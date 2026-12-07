@@ -12,34 +12,44 @@ const MATERIAL = ['wattle-and-daub', 'timber-framed', 'timber-and-brick', 'dress
 const ROOF = [['thatch', 'wooden shingles'], ['thatch', 'wooden shingles'], ['clay tile', 'slate'], ['slate', 'clay tile'], ['slate', 'copper'], ['slate', 'lead']];
 const CONDITION = [['ramshackle', 'sagging', 'weathered'], ['weathered', 'sturdy', 'well-kept'], ['well-kept', 'freshly painted', 'sturdy'],
   ['handsome', 'well-kept', 'imposing'], ['elegant', 'grand', 'immaculate'], ['imposing', 'fortified', 'ancient']];
-const HOOKS = [
-  '{o} is quietly looking for someone to recover a stolen family heirloom.',
-  'A locked trapdoor in the cellar has not been opened in years. {o} claims to have lost the key.',
-  '{o} owes a large debt to a local thieves\' guild and is running out of time.',
-  'Strange noises come from the walls at night. The neighbors blame rats; {o} blames ghosts.',
-  'A regular patron vanished last week, leaving behind a sealed letter addressed to "whoever finds this".',
-  '{o} is secretly smuggling goods for a merchant in another town.',
-  'A rival is spreading rumors to drive {o} out of business.',
-  '{o} will pay well for rare ingredients from the wilds outside town.',
-  'A child in the household claims to talk to a small creature living in the chimney.',
-  'The building was built over an old crypt, and the dead are getting restless.',
-  '{o} recently came into money, and nobody knows how.',
-  'A hooded stranger has been watching the building from across the street for three nights.',
-  '{o} needs an escort for a delivery to a nearby village.',
-  'There is a hidden room behind the bookshelf that {o} does not know about.',
-  'The local watch suspects {o} of a crime they did not commit.',
+// Trouble is rare and ordinary: most households have none worth a stranger's time.
+const TROUBLES = [
+  '{o} is behind on rent to the {lord} and is quietly selling family things to cover it.',
+  '{o} has been feuding with a neighbour over a boundary stone for two years.',
+  'Two of {o}\'s sheep went missing last week. {o} blames the charcoal burners.',
+  '{o}\'s eldest son left for {far} last spring and has not written.',
+  '{o} was cheated by a travelling tinker and would like to see him again.',
+  'A roof beam is rotten; {o} needs timber but cannot afford it this season.',
+  '{o} is courting a widow in {village}, much to the family\'s disapproval.',
+  '{o} owes the miller for three sacks of flour and avoids him at market.',
+  'A dog has been killing hens along the lane. {o} wants it dealt with.',
+  '{o} is a witness in a dispute the sheriff has not yet settled.',
+];
+const GOSSIP = [
+  'Salt has doubled in price since the last cart from {far} never arrived.',
+  'They say the old road to {far} has outlaws on it again. Nobody has come through in weeks.',
+  'The reeve rode out to {village} and came back with a face like thunder.',
+  'Harvest in {village} looks thin this year. Bread will cost more by winter.',
+  'A stranger came through last month asking odd questions, then left before dawn.',
+  'Wolves took a calf near {village}. The shepherds are sleeping out with the flocks.',
+  'The {lord} is raising the tithe again, and folk are grumbling.',
+  'The ford below {village} is running high; carts are waiting for it to drop.',
+  'Someone saw lights in the old watchtower. Probably poachers. Probably.',
+  'A tinker swore the people of {far} speak against us. Nobody here has ever been.',
+  'The smith in {village} has more work than he can manage, mostly mending ploughs.',
+  'Nothing much happens here, and folk like it that way.',
 ];
 const FEATURES = ['a mounted owlbear head', 'a cracked but beautiful stained-glass window', 'a notice board covered in job postings',
-  'a cat that sleeps on the counter', 'a portrait whose eyes seem to follow you', 'an enormous hearth', 'a secret peephole',
+  'a cat that sleeps on the counter', 'a faded portrait of a long-dead lord', 'an enormous hearth', 'a secret peephole',
   'a fountain in the courtyard', 'crooked floorboards that creak loudly', 'a collection of old weapons on the wall',
-  'a caged songbird', 'an ancient map painted on the ceiling', 'carved wooden pillars shaped like trees'];
+  'a caged songbird', 'a hand-drawn map of the local villages', 'carved wooden pillars shaped like trees'];
 
 const STAFF = {
   tavern: ['barkeep', 'cook', 'serving maid', 'bouncer', 'pot boy'], inn: ['cook', 'stable hand', 'maid', 'barkeep', 'porter'],
   shop: ['apprentice', 'clerk'], smithy: ['apprentice', 'striker'], workshop: ['apprentice', 'journeyman'],
-  manor: ['butler', 'cook', 'maid', 'footman', 'groundskeeper', 'guard'], keep: ['steward', 'captain of the guard', 'chamberlain', 'court wizard', 'cook'],
+  manor: ['butler', 'cook', 'maid', 'footman', 'groundskeeper', 'guard'], keep: ['steward', 'captain of the guard', 'chamberlain', 'court physician', 'cook'],
   temple: ['acolyte', 'priest', 'temple guard'], guildhall: ['clerk', 'treasurer', 'guard'], warehouse: ['dockhand', 'guard'],
-  barracks: ['guard', 'sergeant'], bakery: ['apprentice'], house: [], hovel: [], fishmonger: ['gutter'], farmhouse: ['farmhand'], shrine: ['acolyte'],
+  barracks: ['deputy', 'jailer', 'watchman'], bakery: ['apprentice'], house: [], hovel: [], fishmonger: ['gutter'], farmhouse: ['farmhand'], shrine: ['acolyte'],
 };
 
 function layout(rect, labels, out, rng) {
@@ -61,7 +71,18 @@ function layout(rect, labels, out, rng) {
   }
 }
 
-export function generateBuilding(b, city) {
+function placeContext(rng, s, world) {
+  const all = world.settlements;
+  const home = s.parent >= 0 ? all[s.parent] : s;
+  const villages = home.villages.map((v) => all[v]).filter((v) => v !== s);
+  const village = villages.length ? rng.pick(villages).name : home === s ? s.name : home.name;
+  const others = all.filter((o) => o.tier !== 'village' && o !== home);
+  const far = others.length ? rng.pick(others).name : 'the coast';
+  const lord = home.tier === 'town' ? 'reeve' : 'lord';
+  return { village, far, lord };
+}
+
+export function generateBuilding(b, city, world) {
   const rng = makeRng(b.seed);
   const T = TYPES[b.type];
   const s = city.settlement, profile = city.profile;
@@ -101,17 +122,26 @@ export function generateBuilding(b, city) {
   const out = {
     name: b.name, type: b.type, label: T.label, floors, people, garrison, desc,
     size: `${W} × ${H} m (about ${Math.round(W * 3.28)} × ${Math.round(H * 3.28)} ft)`,
-    hooks: rng.shuffle(HOOKS.slice()).slice(0, 2).map((h) => h.replaceAll('{o}', b.owner)),
+    trouble: null,
   };
+  // Names of real places nearby, so talk refers to the map.
+  const ctxNames = placeContext(rng, s, world);
+  const fill = (t) => t.replaceAll('{o}', b.owner).replaceAll('{village}', ctxNames.village).replaceAll('{far}', ctxNames.far).replaceAll('{lord}', ctxNames.lord);
+  if (rng.chance(0.1)) out.trouble = fill(rng.pick(TROUBLES));
   if (b.type === 'tavern' || b.type === 'inn') {
-    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward);
+    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply);
+    out.gossip = rng.shuffle(GOSSIP.slice()).slice(0, rng.int(1, 2)).map(fill);
     out.atmosphere = tavernDescription(rng);
     out.patrons = rng.int(3, 25);
   }
-  if (b.type === 'shop') out.shop = shopInventory(rng, b.shop, profile, s.tier);
-  if (b.type === 'smithy') out.shop = shopInventory(rng, 'Blacksmith', profile, s.tier);
-  if (b.type === 'bakery') out.shop = shopInventory(rng, 'Baker', profile, s.tier);
-  if (b.type === 'fishmonger') out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier);
-  if (b.type === 'workshop' && rng.chance(0.6)) out.shop = shopInventory(rng, rng.pick(['Carpenter', 'Potter', 'Leatherworker', 'Glassblower', 'Tinker']), profile, s.tier);
+  if (b.type === 'shop') out.shop = shopInventory(rng, b.shop, profile, s.tier, s.supply);
+  if (b.type === 'smithy') out.shop = shopInventory(rng, 'Blacksmith', profile, s.tier, s.supply);
+  if (b.type === 'bakery') out.shop = shopInventory(rng, 'Baker', profile, s.tier, s.supply);
+  if (b.type === 'fishmonger') out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier, s.supply);
+  if (b.type === 'workshop' && rng.chance(0.6)) out.shop = shopInventory(rng, rng.pick(['Carpenter', 'Potter', 'Leatherworker', 'Glassblower', 'Tinker']), profile, s.tier, s.supply);
+  if (b.type === 'farmhouse' && rng.chance(0.7)) out.shop = shopInventory(rng, 'Farm Gate', profile, s.tier, s.supply);
+  if (b.type === 'mill') out.shop = shopInventory(rng, 'Miller', profile, s.tier, s.supply);
+  if (b.type === 'woodcutter') out.shop = shopInventory(rng, 'Woodyard', profile, s.tier, s.supply);
+  if (b.type === 'fisherhut' && rng.chance(0.7)) out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier, s.supply);
   return out;
 }

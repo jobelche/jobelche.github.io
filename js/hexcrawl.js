@@ -3,40 +3,49 @@ import { makeRng } from './rng.js';
 import { placeName, personName } from './names.js';
 import { BIOMES } from './world.js';
 
+// Low magic: almost everything out here is people, animals and weather.
+const COMMON = ['Nothing but empty road', 'Nothing but empty road', 'Rain sets in; travel is slowed', 'Shepherd or farmer, wary of strangers',
+  'Outlaws (1d6), will try a toll before a fight', 'Deserters (1d4), hungry and desperate', 'A dead traveller, robbed, a day old'];
 const ENCOUNTERS = {
-  forest: ['Wolf pack (2d4)', 'Brown bear', 'Bandit ambush (1d6+2)', 'Lost woodcutter', 'Owlbear', 'Dryad watching from the trees', 'Giant spiders (1d4)', 'Elven patrol', 'Goblin hunting party (2d4)', 'Will-o\'-wisp lights at dusk'],
-  grass: ['Merchant caravan', 'Wild horses', 'Bandit riders (1d6)', 'Pilgrims on the road', 'Gnoll raiders (1d6)', 'Hippogriff overhead', 'Shepherd and flock', 'Ankheg burrowing', 'Wandering knight', 'Herd of elk'],
-  plains: ['Farmers heading to market', 'Patrol of the local lord', 'Orc warband (2d4)', 'Tax collector and guards', 'Hobgoblin scouts', 'Swarm of locusts', 'Travelling minstrel', 'Lone ogre', 'Herd of aurochs', 'Escaped prisoner'],
-  hills: ['Hill giant', 'Dwarven prospectors', 'Goblin warren entrance', 'Rockslide', 'Griffon nest', 'Hermit in a cave', 'Kobold trap line', 'Ogre twins', 'Stone circle at the summit', 'Bandits in a watchtower'],
-  mountain: ['Rockslide', 'Wyvern', 'Mountain goats on a ledge', 'Stone giant', 'Dwarven border guard', 'Harpies (1d4)', 'Avalanche risk', 'Frost-bitten climber', 'Manticore', 'Cave troll'],
-  snow: ['Blizzard', 'Yeti', 'Frost giant scout', 'White dragon wyrmling', 'Ice mephits', 'Frozen corpse with a map', 'Winter wolves (1d4)', 'Avalanche'],
-  tundra: ['Reindeer herd', 'Winter wolves', 'Nomad camp', 'Blizzard', 'Polar bear', 'Frozen shipwreck in the ice', 'Ice troll', 'Lost explorer'],
-  desert: ['Sandstorm', 'Giant scorpion', 'Nomad caravan', 'Mirage oasis', 'Blue dragon wyrmling', 'Mummy in a half-buried tomb', 'Dust devils', 'Gnoll slavers', 'Lamia', 'Bleached giant skeleton'],
-  swamp: ['Lizardfolk hunters (1d6)', 'Crocodile', 'Hag\'s hut on stilts', 'Will-o\'-wisp', 'Bullywugs (2d4)', 'Sinking mud', 'Black dragon wyrmling', 'Swarm of insects', 'Shambling mound', 'Smugglers\' punt'],
-  beach: ['Shipwreck survivors', 'Smugglers unloading', 'Giant crabs (1d4)', 'Merfolk on the rocks', 'Pirate landing party', 'Sea hag', 'Washed-up chest', 'Sahuagin raiders'],
+  forest: ['Wolf pack (2d4), shadowing you', 'Wild boar', 'Charcoal burners (they want news)', 'Poachers who mistake you for the lord\'s men', 'Brown bear with cubs', 'Woodcutters felling timber', 'Fallen tree across the track'],
+  grass: ['Herd of wild horses', 'Drovers moving cattle to market', 'Riders of the local lord demanding your business', 'Grass fire on the wind', 'Pilgrims walking to a shrine', 'A lame horse left by the road'],
+  plains: ['Farmers who will trade bread for news', 'Tithe collector and two guards', 'Village militia watching for raiders', 'Burned-out farmstead', 'Hailstorm', 'Wandering tinker'],
+  hills: ['Goatherd who knows the passes', 'Rockslide blocks the way', 'Miners heading home', 'Outlaws using an old watchtower', 'Mist rolls in; risk of getting lost', 'Hermit who wants to be left alone'],
+  mountain: ['Rockslide', 'Sudden snowstorm', 'Mountain goats on a ledge', 'Border wardens checking papers', 'A frozen pass; turn back or risk it', 'Smugglers\' cache'],
+  snow: ['Blizzard', 'White-out; navigation DC 15', 'Frostbite risk without furs', 'Wolf pack (2d4)', 'Avalanche', 'Trappers\' hut, empty'],
+  tundra: ['Reindeer herders', 'Blizzard', 'Wolves', 'Frozen bog', 'Trapper with furs to trade', 'Abandoned sled'],
+  desert: ['Sandstorm', 'Dry well', 'Salt traders with guards', 'Scorpions in the night camp', 'Bleached bones of a lost caravan', 'Mirage leads you off course'],
+  swamp: ['Leeches and fever risk', 'Eel-catchers in a punt', 'Sinking mud', 'Smugglers waiting for dark', 'Lost child from a nearby village', 'Swarms of biting flies'],
+  beach: ['Wreckers watching for ships', 'Fishermen hauling nets', 'Smugglers unloading', 'Storm surge', 'Salt boilers at work', 'Washed-up cargo, already being looted'],
 };
 
 const FEATURES = [
-  ['Ruined watchtower', 'Three floors, the top collapsed. Something nests in the rafters.'],
-  ['Abandoned mine', 'Rails lead into the dark. A sign warns: "Closed by order of the guild."'],
-  ['Standing stones', 'Nine stones in a ring. They hum faintly under a full moon.'],
-  ['Hidden shrine', 'A moss-covered altar with fresh offerings — someone still worships here.'],
-  ['Bandit camp', 'Tents, a cookfire and a lookout. Around a dozen bandits.'],
-  ['Monster lair', 'Bones and claw marks litter the entrance. The beast hunts at night.'],
-  ['Ancient barrow', 'A grassy burial mound with a sealed stone door.'],
-  ['Hermit\'s cottage', 'A reclusive sage who trades knowledge for rare herbs.'],
-  ['Battlefield', 'Rusted arms and armor from a war a century ago. Restless spirits linger.'],
-  ['Druid grove', 'A circle of ancient trees. The druids are wary of outsiders.'],
+  ['Ruined watchtower', 'Three floors, the top collapsed. Outlaws or shepherds use it in bad weather.'],
+  ['Abandoned mine', 'Rails lead into the dark. Flooded past the first gallery.'],
+  ['Standing stones', 'Nine stones in a ring. Locals leave offerings and will not graze sheep inside it.'],
+  ['Wayside shrine', 'A moss-covered altar with fresh flowers. Someone still tends it.'],
+  ['Outlaw camp', 'Tents, a cookfire and a lookout. Around a dozen men, some of them local.'],
+  ['Wolf den', 'Bones and fur around a hollow under the roots. The pack hunts the nearby flocks.'],
+  ['Old barrow', 'A grassy burial mound with a sealed stone door. Locals avoid it.'],
+  ['Hermit\'s cottage', 'A reclusive former soldier who trades herbs for salt.'],
+  ['Old battlefield', 'Rusted arms turn up after rain. The plough still finds bones.'],
   ['Collapsed bridge', 'Travellers must ford or find another way across.'],
-  ['Wizard\'s tower', 'A slender tower with no door. Lights flicker in the top window.'],
-  ['Goblin warren', 'A network of tunnels in a hillside. Smoke rises from hidden vents.'],
-  ['Crashed sky-ship', 'A wrecked flying vessel, half-buried. Its cargo hold is still sealed.'],
-  ['Healing spring', 'Drinking here cures minor wounds once per day.'],
-  ['Haunted farmstead', 'An empty farmhouse with the table still set for dinner.'],
-  ['Dragon bones', 'A huge skeleton picked clean. Scavengers prize the scales.'],
-  ['Trading post', 'A fortified waystation selling basic supplies at a markup.'],
-  ['Sinkhole', 'A deep pit opens into an underground river and caves below.'],
-  ['Fey crossing', 'Time moves strangely here; an hour may last a day.'],
+  ['Abandoned farmstead', 'The family left after two bad harvests. Roof still sound.'],
+  ['Hunting lodge', 'A lord\'s lodge, locked up outside the season. A keeper lives nearby.'],
+  ['Toll bridge', 'A local family charges 1 cp a head and 1 sp a cart, and is not polite about it.'],
+  ['Ferry crossing', 'A rope ferry run by an old couple. Closed when the river is high.'],
+  ['Waystation', 'A fortified barn where drovers shelter. Bring your own food.'],
+  ['Cairn', 'A pile of stones marking the realm\'s old boundary.'],
+  ['Sinkhole', 'A deep pit into caves below. Sheep fall in from time to time.'],
+  ['Charcoal burners\' clearing', 'Smoking mounds and rough huts. They see everyone who passes.'],
+];
+
+const RUMORS = [
+  'Locals swear the standing stones are never in the same place twice.',
+  'A shepherd claims something walks the ridge on moonless nights. Most think he drinks.',
+  'Old folk say a cunning-woman lived here once, and that her curse still holds.',
+  'They say no dog will cross this hex. Nobody can say why.',
+  'Travellers report hearing bells where no church stands.',
 ];
 
 const RESOURCES = {
@@ -52,19 +61,20 @@ export function exploreHex(world, hx) {
   const rng = makeRng(`${world.seed}:hex${hx.i}`);
   const b = BIOMES[hx.biome];
   if (b.water) {
-    return { water: true, encounters: ['Merchant ship', 'Pirate sloop', 'Sea serpent sighting', 'Storm', 'Floating wreckage', 'Pod of whales'].slice(0, 4) };
+    return { water: true, encounters: ['Fishing boats', 'Pirate sloop', 'Storm', 'Floating wreckage', 'Fog bank', 'Pod of whales'] };
   }
   const travelHours = (b.move || 1) * (hx.road ? 3 : 6) / (hx.road ? 1 : 1);
-  const feature = rng.chance(0.55) ? rng.pick(FEATURES) : null;
-  const pool = ENCOUNTERS[hx.biome] || ENCOUNTERS.plains;
+  const feature = rng.chance(0.3) ? rng.pick(FEATURES) : null;
+  const pool = (ENCOUNTERS[hx.biome] || ENCOUNTERS.plains).concat(COMMON);
   const encounters = rng.shuffle(pool.slice()).slice(0, 6);
+  const rumor = rng.chance(0.06) ? rng.pick(RUMORS) : null;
   const resource = rng.pick(RESOURCES[hx.biome] || ['None']);
-  const local = rng.chance(0.4) ? `${personName(rng)}, a ${rng.pick(['shepherd', 'trapper', 'pilgrim', 'hedge witch', 'deserter', 'woodcutter', 'prospector', 'outlaw'])}` : null;
+  const local = rng.chance(0.4) ? `${personName(rng)}, a ${rng.pick(['shepherd', 'trapper', 'pilgrim', 'herb-woman', 'deserter', 'woodcutter', 'prospector', 'outlaw'])}` : null;
   const landmark = rng.chance(0.35) ? `${rng.pick(['Old', 'Grey', 'Hollow', 'Black', 'Weeping', 'Broken', 'Giant\'s'])} ${rng.pick(['Oak', 'Rock', 'Tor', 'Pool', 'Ridge', 'Stair', 'Cairn'])} of ${placeName(rng)}` : null;
   return {
     travelHours,
     dangerDC: 8 + Math.round((1 - (hx.road ? 0.5 : 0)) * rng.int(2, 8)),
-    feature, encounters, resource, local, landmark,
+    feature, encounters, resource, local, landmark, rumor,
     weather: rng.pick(WEATHER),
     forage: { beach: 12, plains: 13, grass: 12, forest: 10, hills: 13, mountain: 15, snow: 18, tundra: 16, desert: 18, swamp: 12 }[hx.biome],
   };

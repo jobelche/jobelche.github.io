@@ -10,6 +10,7 @@ const TIER = {
   town: { R: 150, bmin: 28, bmax: 48, fill: 0.85, walled: 0.6 },
   city: { R: 230, bmin: 30, bmax: 52, fill: 0.92, walled: 1 },
   capital: { R: 310, bmin: 32, bmax: 54, fill: 0.95, walled: 1 },
+  fort: { R: 64, bmin: 14, bmax: 22, fill: 0.95, walled: 1 },
 };
 
 function streetLines(rng, T, R) {
@@ -74,9 +75,11 @@ export function generateCity(s) {
     || (river && Math.abs(y - riverY(x)) < river.hw + pad);
 
   const walled = rng.chance(T.walled) && s.tier !== 'village';
+  if (s.tier === 'fort') { water = null; river = null; }
   const nobleAngle = rng.range(-Math.PI, Math.PI);
 
   // Districts from the profile: Voronoi-ish regions around random seed points.
+  if (s.tier === 'fort') profile.districts = [{ name: 'The Garrison', trait: { key: 'Military', desc: "Barracks, stores, stables and the commander's hall, all inside one wall." } }];
   const dPts = profile.districts.map((d, k) => {
     const a = (k / profile.districts.length) * Math.PI * 2 + rng.range(-0.4, 0.4);
     const r = k === 0 ? 0 : R * rng.range(0.35, 0.7);
@@ -90,7 +93,7 @@ export function generateCity(s) {
       const y0 = hs[j].pos + hs[j].w / 2, y1 = hs[j + 1].pos - hs[j + 1].w / 2;
       if (x1 - x0 < 8 || y1 - y0 < 8) continue;
       const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
-      if (s.tier === 'village' ? !inside((x0 + x1) / 2, (y0 + y1) / 2, 0.9) : !corners.every(([x, y]) => inside(x, y))) continue;
+      if (s.tier === 'village' || s.tier === 'fort' ? !inside((x0 + x1) / 2, (y0 + y1) / 2, 0.9) : !corners.every(([x, y]) => inside(x, y))) continue;
       const samples = [...corners, [(x0 + x1) / 2, (y0 + y1) / 2], [(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1], [x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]];
       if (samples.some(([x, y]) => inWater(x, y, 3))) continue;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -105,6 +108,7 @@ export function generateCity(s) {
     const th = Math.atan2(b.cy, b.cx);
     const d = Math.hypot(b.cx, b.cy) / edge(th);
     if (b.nearCenter && s.tier !== 'village') { b.kind = 'plaza'; b.ward = 'market'; }
+    else if (s.tier === 'fort') { b.ward = 'fort'; }
     else if (s.tier === 'village') { b.ward = 'village'; }
     else if (b.nearWater) b.ward = 'docks';
     else if (d < 0.38) b.ward = 'market';
@@ -126,11 +130,20 @@ export function generateCity(s) {
     const c = free().filter((b) => Math.hypot(b.cx, b.cy) < R * maxD);
     return c.length ? rng.pick(c) : null;
   };
-  if (s.tier !== 'village') { const t = pickNear(0.5); if (t) t.kind = 'temple'; }
+  if (s.tier !== 'village' && s.tier !== 'fort') { const t = pickNear(0.5); if (t) t.kind = 'temple'; }
   if (s.tier === 'capital' || (s.tier === 'city' && rng.chance(0.6))) { const k = pickNear(0.7); if (k) k.kind = 'keep'; }
   if (s.tier === 'city' || s.tier === 'capital') for (let n = rng.int(1, 2); n > 0; n--) { const p = pickNear(0.85); if (p) p.kind = 'park'; }
 
-  // Buildings
+  // Buildings. A village's buildings follow what it produces.
+  const VT = {
+    grain: [['farmhouse', 30], ['granary', 4]], cattle: [['farmhouse', 30]], pigs: [['farmhouse', 25]], goats: [['farmhouse', 20]],
+    sheep: [['farmhouse', 25]], apples: [['farmhouse', 25]], honey: [['farmhouse', 20]],
+    timber: [['woodcutter', 25]], charcoal: [['woodcutter', 25]], game: [['woodcutter', 12], ['farmhouse', 8]], furs: [['woodcutter', 15]],
+    fish: [['fisherhut', 30]], salt: [['fisherhut', 20]], eels: [['fisherhut', 20]],
+    iron: [['house', 15]], copper: [['house', 15]], stone: [['house', 15]], peat: [['house', 10], ['farmhouse', 10]],
+  };
+  const villageWeights = [['house', 20], ['smithy', 2]];
+  for (const p of s.produce || []) villageWeights.push(...VT[p]);
   const buildings = [], gardens = [];
   const god = deity(rng);
   let tavernIdx = 0;
@@ -149,7 +162,7 @@ export function generateCity(s) {
     else if (type === 'shrine') bd.name = `Shrine of ${deity(rng).name}`;
     else if (type === 'manor') bd.name = `${owner.split(' ').slice(-1)[0]} Manor`;
     else if (type === 'keep') bd.name = `Keep of ${s.name}`;
-    else if (type === 'guildhall') bd.name = `${['Merchants', 'Masons', 'Weavers', 'Smiths', 'Brewers', 'Mages', 'Shipwrights'][rng.int(0, 6)]}' Guildhall`;
+    else if (type === 'guildhall') bd.name = `${['Merchants', 'Masons', 'Weavers', 'Smiths', 'Brewers', 'Millers', 'Shipwrights'][rng.int(0, 6)]}' Guildhall`;
     else bd.name = `${TYPES[type].label} of ${owner}`;
     buildings.push(bd);
     return bd;
@@ -167,26 +180,40 @@ export function generateCity(s) {
       const r = { x: lot.x + ins, y: lot.y + ins, w: lot.w - 2 * ins, h: lot.h - 2 * ins };
       if (r.w < 4 || r.h < 4) { gardens.push(lot); continue; }
       if (!rng.chance(T.fill)) { gardens.push(lot); continue; }
-      const type = rng.weighted(WARD_TYPES[b.ward]);
+      const type = rng.weighted(b.ward === 'village' ? villageWeights : WARD_TYPES[b.ward]);
       addBuilding(r, type, b.ward, b);
     }
   }
-  // Every settlement gets at least one tavern; towns and up get an inn too.
-  const ensure = (type, n) => {
+  // Every settlement gets at least one tavern; towns get an inn and a sheriff.
+  const ensure = (type, n, from = ['house', 'farmhouse'], minArea = 60) => {
     const have = buildings.filter((x) => x.type === type).length;
-    const cands = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60);
+    const cands = buildings.filter((x) => from.includes(x.type) && x.w * x.h > minArea);
     for (let k = have; k < n && cands.length; k++) {
       const bd = cands.splice(rng.int(0, cands.length - 1), 1)[0];
-      bd.type = type; bd.name = nextTavernName();
+      bd.type = type;
+      bd.name = type === 'tavern' || type === 'inn' ? nextTavernName()
+        : type === 'barracks' ? (s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office")
+        : type === 'mill' ? `${s.name} Mill` : `${TYPES[type].label} of ${bd.owner}`;
     }
   };
+  for (const bd of buildings) if (bd.type === 'barracks') bd.name = rng.chance(0.5) ? 'Watch House' : 'Guard Post';
   ensure('tavern', 1);
-  if (s.tier !== 'village') ensure('inn', 1);
+  if (s.tier !== 'village' && s.tier !== 'fort') { ensure('inn', 1); ensure('barracks', 1, ['house', 'shop', 'workshop'], 80); }
+  const sheriff = buildings.slice().sort((x, y) => y.w * y.h - x.w * x.h).find((x) => x.type === 'barracks');
+  if (sheriff && s.tier !== 'village') { sheriff.name = s.tier === 'fort' ? "Commander's Hall" : s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; sheriff.chief = true; }
+  const prod = s.produce || [];
+  if (s.tier === 'village') {
+    if (prod.includes('grain') || s.river) ensure('mill', 1, ['house', 'farmhouse', 'granary'], 40);
+    if (prod.some((p) => ['iron', 'copper', 'stone'].includes(p))) ensure('minehead', 1, ['house', 'farmhouse'], 30);
+    if (rng.chance(0.6)) ensure('shrine', 1, ['house'], 30);
+  }
 
   // Farm fields outside the walls
   const fields = [];
-  for (let n = 0; n < (s.tier === 'capital' ? 70 : 45); n++) {
-    const a = rng.range(0, Math.PI * 2), r = edge(a) * rng.range(1.12, 1.9);
+  const nFields = s.tier === 'fort' ? 8 : (s.tier === 'capital' ? 70 : 45) * (s.biome === 'desert' ? 0.3 : 1);
+  const ring = s.tier === 'fort' ? [1.45, 2] : [1.12, 1.9];
+  for (let n = 0; n < nFields; n++) {
+    const a = rng.range(0, Math.PI * 2), r = edge(a) * rng.range(ring[0], ring[1]);
     const f = { x: Math.cos(a) * r, y: Math.sin(a) * r, w: rng.range(20, 55), h: rng.range(14, 40), c: rng.int(0, 3) };
     if (inWater(f.x + f.w / 2, f.y + f.h / 2, 10)) continue;
     fields.push(f);
@@ -194,7 +221,7 @@ export function generateCity(s) {
 
   const wall = [];
   for (let k = 0; k < 96; k++) {
-    const a = (k / 96) * Math.PI * 2, r = edge(a) * 1.04;
+    const a = (k / 96) * Math.PI * 2, r = edge(a) * (s.tier === 'fort' ? 1.3 : 1.04);
     wall.push([Math.cos(a) * r, Math.sin(a) * r]);
   }
 

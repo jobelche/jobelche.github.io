@@ -76,6 +76,18 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 .flavor { font-style: italic; background: var(--paper-2); padding: 8px 10px; border-left: 3px solid var(--accent); }
 .collapse { display: none; }
+.tag.imp { background: #f2d6c9; color: #7a2e12; }
+.trust { padding: 8px 10px; border-radius: 6px; background: #e6edd8; border-left: 4px solid #4b7a2a; }
+.trust.t2 { background: #eef0d6; border-color: #9a9a35; }
+.trust.t3 { background: #f6e6cf; border-color: #c7832d; }
+.trust.t4 { background: #f5d9d0; border-color: #a33a1c; }
+.trust.none { background: var(--paper-2); border-color: var(--line); }
+.trust .btn { margin-top: 6px; }
+.addmember { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 10px; background: var(--paper-2); border-radius: 6px; }
+.addmember input, .addmember select { font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fffaf0; flex: 1 1 100%; min-width: 0; }
+.addmember .btn { margin: 0; }
+.member { padding: 6px 0; border-bottom: 1px dotted var(--line); }
+.job { padding: 6px 0; border-bottom: 1px dotted var(--line); }
 
 @media (max-width: 760px) {
   header { gap: 6px; padding: 6px 8px; }

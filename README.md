@@ -4,12 +4,23 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 **Live site:** https://jobelche.github.io
 
+## The setting
+
+This is a hard, low-magic world:
+
+- **Magic and wanderers are rare.** Magic is distrusted, and people who wander for a living are rare and mistrusted.
+- **Towns feed themselves.** Each town lives off the villages around it. The long roads between towns are dangerous and little used.
+- **The land decides where people live.** How much food and water lies within a day's walk sets where settlements stand, how big they get, and how many villages surround them. Forts hold desert springs, mountain passes and borders.
+- **A village's buildings follow its produce.** A grain village has mills and granaries, a fishing village has fisher huts, and so on. Anything a town's own land can't supply is imported, expensive and scarce.
+- **Characters have patrons.** Each character's background ties them to a real person in the company's home town, such as the sheriff, a merchant, a guild or a smith. That patron is the only one who gives the character work, and grants one perk.
+- **Trust fades with distance.** You're known at home and in your own villages, a stranger farther out, and a foreigner across the border. Strangers pay more, and foreigners can't buy arms.
+
 ## Levels
 
 1. **World map**: continents, biomes, rivers, roads, kingdoms and settlements. Switch between political and terrain layers.
-2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 6 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather, a landmark or lair, and a d6 encounter table.
+2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 6 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather, any landmark, and a d6 encounter table.
 3. **Town map**: streets, wards, named districts, walls and gates, docks, rivers and bridges, farm fields, and labeled shops, inns and taverns.
-4. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff and plot hooks.
+4. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff, and the occasional household trouble.
    - Inns and taverns list food, drink and room prices.
    - Shops list their stock and prices. Prices change with the town's wealth, and goods from the local industry cost less.
 
@@ -31,6 +42,7 @@ Base equipment prices follow the 5e SRD.
 | `js/city.js` | Town layout and building placement |
 | `js/building.js` | Floor plans, residents, hooks |
 | `js/economy.js` | Shop inventories, tavern menus, prices |
+| `js/jobs.js` | Backgrounds, patrons, jobs and trust |
 | `js/render.js` | Drawing all map levels |
 | `js/main.js` | Navigation, input, info panel |
 

@@ -43,8 +43,18 @@ export const TYPES = {
     ground: ['Fish Stall', 'Gutting Room', 'Ice Cellar'], upper: ['Bedroom'], occ: ['fishmonger'] },
   farmhouse: { label: 'Farmhouse', color: '#b38a52', floors: [1, 2], wealth: 1,
     ground: ['Hall', 'Kitchen', 'Dairy', 'Storeroom'], upper: ['Bedroom', 'Loft'], occ: ['farmer'] },
-  barracks: { label: 'Guard Post', color: '#6f6a5e', floors: [2, 2], wealth: 2,
-    ground: ['Guardroom', 'Cells', 'Armory'], upper: ['Bunk Room', "Captain's Office"], occ: ['guard captain'] },
+  mill: { label: 'Mill', color: '#9a7b55', floors: [2, 2], wealth: 2,
+    ground: ['Millstones', 'Grain Store', 'Flour Store'], upper: ['Hopper Loft', "Miller's Rooms"], occ: ['miller'] },
+  granary: { label: 'Granary', color: '#b8955c', floors: [1, 2], wealth: 1,
+    ground: ['Grain Bins', 'Threshing Floor'], upper: ['Loft'], occ: ['reeve'] },
+  woodcutter: { label: "Woodcutter's Lodge", color: '#7c6040', floors: [1, 1], wealth: 1,
+    ground: ['Hall', 'Tool Store', 'Drying Shed'], upper: [], occ: ['woodcutter', 'charcoal burner', 'sawyer'] },
+  fisherhut: { label: 'Fisher Hut', color: '#7f8f8a', floors: [1, 1], wealth: 0,
+    ground: ['Main Room', 'Net Store', 'Smokehouse'], upper: [], occ: ['fisher', 'eel-catcher', 'salt boiler'] },
+  minehead: { label: 'Minehead', color: '#5f574e', floors: [1, 2], wealth: 1,
+    ground: ['Shaft House', 'Ore Store', 'Tool Room'], upper: ["Overseer's Room"], occ: ['mine overseer'] },
+  barracks: { label: "Sheriff's Office", color: '#6f6a5e', floors: [2, 2], wealth: 2,
+    ground: ['Front Room', 'Cells', 'Armory'], upper: ['Bunk Room', "Sheriff's Office"], occ: ['sheriff'] },
 };
 
 export const WARD_TYPES = {
@@ -54,6 +64,7 @@ export const WARD_TYPES = {
   noble: [['manor', 70], ['house', 15], ['shrine', 6], ['barracks', 3]],
   slums: [['hovel', 70], ['house', 12], ['tavern', 8], ['workshop', 8]],
   docks: [['warehouse', 40], ['fishmonger', 12], ['tavern', 10], ['house', 25], ['shop', 6]],
+  fort: [['barracks', 30], ['house', 14], ['warehouse', 8], ['smithy', 5], ['granary', 5], ['tavern', 3], ['shrine', 2]],
   village: [['house', 60], ['farmhouse', 20], ['smithy', 4], ['workshop', 6], ['tavern', 4], ['shrine', 3], ['bakery', 3]],
 };
 
@@ -64,5 +75,6 @@ export const WARDS = {
   noble: { label: 'Noble Quarter', tint: '#a2b884', lot: 950, inset: [4, 8] },
   slums: { label: 'Slums', tint: '#a89b7a', lot: 110, inset: [0.4, 1.2] },
   docks: { label: 'Docks', tint: '#b3a78a', lot: 420, inset: [0.8, 2] },
+  fort: { label: 'Garrison', tint: '#bdb193', lot: 120, inset: [0.5, 1.2] },
   village: { label: 'Village', tint: '#a2b977', lot: 380, inset: [2.5, 6] },
 };

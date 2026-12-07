@@ -130,16 +130,23 @@ export function drawWorld(ctx, world, cam, view, opts) {
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
   }
-  // Roads
-  ctx.strokeStyle = 'rgba(110,70,40,0.8)';
-  ctx.lineWidth = Math.max(0.8, 1.4 * px);
-  ctx.setLineDash([3, 2]);
+  // Roads: local cart tracks solid, long roads between towns faint and dashed.
   for (const r of world.roads) {
+    ctx.strokeStyle = r.long ? 'rgba(110,70,40,0.55)' : 'rgba(110,70,40,0.85)';
+    ctx.lineWidth = Math.max(0.7, (r.long ? 1.1 : 1.4) * px);
+    ctx.setLineDash(r.long ? [5 * px, 4 * px] : []);
     ctx.beginPath();
-    r.forEach((i, k) => { const h = world.hexes[i]; k ? ctx.lineTo(h.x, h.y) : ctx.moveTo(h.x, h.y); });
+    r.path.forEach((i, k) => { const h = world.hexes[i]; k ? ctx.lineTo(h.x, h.y) : ctx.moveTo(h.x, h.y); });
     ctx.stroke();
   }
   ctx.setLineDash([]);
+
+  // Home and job target markers
+  if (opts.home >= 0) {
+    const h = world.hexes[world.settlements[opts.home].hex];
+    ctx.strokeStyle = '#2e7d32'; ctx.lineWidth = 3 * px;
+    ctx.beginPath(); hexPath(ctx, h.x, h.y, HEX - px); ctx.stroke();
+  }
 
   // Hex grid when zoomed in (the hex crawl layer)
   const hexPx = HEX * s;
@@ -174,7 +181,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   const showTowns = s > opts.fitS * 1.1;
   for (const st of world.settlements) {
     const h = world.hexes[st.hex];
-    const r = { capital: 5, city: 4, town: 3, village: 2 }[st.tier] * Math.max(px * 1.6, 0.9);
+    const r = { capital: 5, city: 4, town: 3, village: 2, fort: 3 }[st.tier] * Math.max(px * 1.6, 0.9);
     if (st.tier === 'village' && !showVillages && s < opts.fitS * 1.4) continue;
     ctx.fillStyle = st.tier === 'capital' ? '#c0392b' : st.tier === 'city' ? '#2e2419' : '#fff';
     ctx.strokeStyle = '#2e2419'; ctx.lineWidth = Math.max(px, 0.6);
@@ -183,11 +190,12 @@ export function drawWorld(ctx, world, cam, view, opts) {
       for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.5 : r * 1.2; ctx.lineTo(h.x + Math.cos(a) * rr, h.y + Math.sin(a) * rr); }
       ctx.closePath();
     } else if (st.tier === 'city') ctx.rect(h.x - r, h.y - r, r * 2, r * 2);
+    else if (st.tier === 'fort') { ctx.moveTo(h.x, h.y - r * 1.2); ctx.lineTo(h.x + r, h.y + r * 0.8); ctx.lineTo(h.x - r, h.y + r * 0.8); ctx.closePath(); ctx.fillStyle = '#8a3b1f'; }
     else ctx.arc(h.x, h.y, r, 0, 7);
     ctx.fill(); ctx.stroke();
-    const show = st.tier === 'capital' || st.tier === 'city' || (st.tier === 'town' && showTowns) || showVillages;
+    const show = st.tier === 'capital' || st.tier === 'city' || ((st.tier === 'town' || st.tier === 'fort') && showTowns) || showVillages;
     if (show) {
-      const fs = { capital: 15, city: 13, town: 12, village: 11 }[st.tier] * px;
+      const fs = { capital: 15, city: 13, town: 12, village: 11, fort: 11 }[st.tier] * px;
       label(ctx, st.name, h.x, h.y - r - fs * 0.8, fs, { serif: true, bold: st.tier === 'capital' });
     }
   }
@@ -206,8 +214,8 @@ export function drawWorld(ctx, world, cam, view, opts) {
 // ---------- CITY ----------
 const GROUND = { desert: '#dcc896', tundra: '#cfd5c6', swamp: '#8fa06f', forest: '#93b06e', snow: '#e8ecee', mountain: '#b9b39f', hills: '#b9bb88' };
 const FIELD_COLORS = ['#c9c27a', '#b4c57a', '#d6c58b', '#a8bf6e'];
-const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine']);
-const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '🛡️', shrine: '🕯️' };
+const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead']);
+const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️' };
 
 export function iconFor(b) {
   return b.type === 'shop' ? SHOPS[b.shop].icon : TYPE_ICON[b.type] || '';
@@ -360,7 +368,7 @@ export function drawCity(ctx, city, cam, view, opts) {
       ctx.font = `${Math.min(14 * px, Math.max(b.w, b.h) * 0.9)}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(iconFor(b), x, y);
-      if (zoom > 3.2 && (b.type === 'tavern' || b.type === 'inn' || b.type === 'shop' || b.type === 'temple' || b.type === 'keep' || b.type === 'guildhall')) {
+      if (zoom > 3.2 && ['tavern', 'inn', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead'].includes(b.type)) {
         label(ctx, b.name, x, y + Math.max(b.w, b.h) / 2 + fs * 0.7, fs * 0.85, {});
       }
     }

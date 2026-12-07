@@ -31,7 +31,7 @@ const INDUSTRY_BY_BIOME = {
 export function settlementProfile(s) {
   const rng = makeRng(`${s.seed}:profile`);
   const wealthRow = weighted(rng, FSG.settlement_wealth);
-  const wealthBias = { capital: -1, city: 0, town: 0, village: 1 }[s.tier];
+  const wealthBias = { capital: -1, city: 0, town: 0, village: 1, fort: 1 }[s.tier];
   const level = Math.max(1, Math.min(5, parseInt(wealthRow.key, 10) + (rng.chance(0.5) ? wealthBias : 0)));
   const wealth = { level, label: FSG.settlement_wealth.find((r) => parseInt(r.key, 10) === level).desc };
 
@@ -50,11 +50,12 @@ export function settlementProfile(s) {
   const districtTraits = uniqueWeighted(rng, FSG.district_trait, districtCount);
   const districts = districtNames.map((name, k) => ({ name, trait: districtTraits[k % districtTraits.length] }));
 
-  const flavor = rng.chance(0.6) ? weighted(rng, FSG.background_flavor) : null;
+  const flavor = s.tier !== 'fort' && rng.chance(0.6) ? weighted(rng, FSG.background_flavor) : null;
+  const military = FSG.settlement_government.find((r) => /military/i.test(r.key));
 
   return {
-    sizeLabel: sizeLabel(s.pop),
-    government: weighted(rng, FSG.settlement_government),
+    sizeLabel: s.tier === 'fort' ? 'fort' : sizeLabel(s.pop),
+    government: s.tier === 'fort' && military ? military : weighted(rng, FSG.settlement_government),
     wealth,
     age: weighted(rng, FSG.settlement_age).key,
     alignment: weighted(rng, FSG.settlement_alignment).desc,

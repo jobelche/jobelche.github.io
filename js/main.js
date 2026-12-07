@@ -1,5 +1,6 @@
 // App state, navigation between map levels, input handling and the info panel.
-import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL } from './world.js';
+import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE } from './world.js';
+import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } from './jobs.js';
 import { generateCity } from './city.js';
 import { generateBuilding } from './building.js';
 import { exploreHex } from './hexcrawl.js';
@@ -19,7 +20,7 @@ const st = {
   seed: null, world: null, terrain: null, layer: 'political',
   view: 'world', city: null, cityId: -1, cityCache: new Map(),
   building: null, detail: null, floor: 0, selHex: -1, selBuilding: null, selRoom: null,
-  cam: { x: 0, y: 0, s: 1 }, fitS: 1, savedCams: {},
+  cam: { x: 0, y: 0, s: 1 }, fitS: 1, savedCams: {}, home: -1, company: [],
 };
 let W = 0, H = 0, DPR = 1;
 
@@ -61,7 +62,7 @@ function draw() {
   ctx.translate(W / 2, H / 2);
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, layer: st.layer, selHex: st.selHex, fitS: st.fitS });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, layer: st.layer, selHex: st.selHex, fitS: st.fitS, home: st.home });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
   ctx.restore();
@@ -92,6 +93,8 @@ new ResizeObserver(resize).observe(canvas);
 // ---------- navigation ----------
 function writeHash(push) {
   const p = new URLSearchParams({ seed: st.seed });
+  if (st.home >= 0) p.set('home', st.home);
+  if (st.company.length) p.set('co', st.company.map((m) => `${m.name}~${m.bg}`).join('|'));
   if (st.view !== 'world') p.set('town', st.cityId);
   if (st.view === 'building') p.set('b', st.building.id);
   const url = `#${p}`;
@@ -106,6 +109,8 @@ function loadWorld(seed) {
   st.terrain = prerenderWorld(st.world);
   st.cityCache.clear();
   st.selHex = -1;
+  st.home = -1;
+  st.company = [];
 }
 
 function getCity(id) {
@@ -132,7 +137,7 @@ function goBuilding(bid, push = true) {
   st.view = 'building';
   st.building = st.city.buildings[bid];
   st.selBuilding = st.building;
-  st.detail = generateBuilding(st.building, st.city);
+  st.detail = generateBuilding(st.building, st.city, st.world);
   st.floor = 0; st.selRoom = null;
   fit();
   writeHash(push); renderPanel(); requestDraw();
@@ -142,6 +147,12 @@ function applyHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   const seed = p.get('seed') || randomSeed();
   if (seed !== st.seed) loadWorld(seed);
+  let home = p.get('home');
+  if (home === null) { try { home = localStorage.getItem(`home:${seed}`); } catch (e) { home = null; } }
+  st.home = home !== null && st.world.settlements[+home] ? +home : -1;
+  let co = p.get('co');
+  if (co === null) { try { co = localStorage.getItem(`company:${seed}`); } catch (e) { co = null; } }
+  st.company = co ? co.split('|').filter(Boolean).map((x) => { const [name, bg] = x.split('~'); return { name, bg }; }) : [];
   const town = p.get('town'), b = p.get('b');
   if (town !== null && st.world.settlements[+town]) {
     if (st.view !== 'city' || st.cityId !== +town || b === null) goCity(+town, false);
@@ -164,14 +175,77 @@ crumbs.addEventListener('click', (e) => {
 });
 
 // ---------- panel ----------
-const priceTable = (rows, showStock) => `<table class="price">${rows.map((r) => `<tr><td>${esc(r.name)}${r.local ? '<span class="tag">local</span>' : ''}</td>${showStock ? `<td class="q">${r.stock ? `×${r.stock}` : 'sold out'}</td>` : ''}<td class="p">${formatPrice(r.price)}</td></tr>`).join('')}</table>`;
+const priceTable = (rows, showStock, trust = null) => `<table class="price">${rows.map((r) => {
+  const refused = trust && !trust.arms && r.arms;
+  const price = r.price * (trust ? trust.mult : 1);
+  return `<tr><td>${esc(r.name)}${r.local ? '<span class="tag">local</span>' : ''}${r.imported ? '<span class="tag imp">imported</span>' : ''}</td>${showStock ? `<td class="q">${refused ? 'not to you' : r.stock ? `×${r.stock}` : 'sold out'}</td>` : ''}<td class="p">${refused ? '—' : formatPrice(price)}</td></tr>`;
+}).join('')}</table>`;
+function companyBgs() {
+  if (st.home < 0) return [];
+  const home = st.world.settlements[st.home];
+  if (home.tier === 'village') return [];
+  const list = backgroundsFor(st.world, getCity(st.home));
+  return st.company.map((m) => ({ member: m, bg: list.find((b) => b.id === m.bg) })).filter((x) => x.bg);
+}
+const perks = () => new Set(companyBgs().map((x) => x.bg.perk));
+const currentTrust = () => effectiveTrust(st.world, st.home, st.city, perks());
+function trustBanner() {
+  const t = currentTrust();
+  if (t == null) return `<p class="trust none">No home set. A company is known in one town and works for people there. <button class="btn secondary" data-act="home">Make this our home</button></p>`;
+  const why = t.why.length ? ` <em>(${t.why.join('; ')})</em>` : '';
+  return `<p class="trust t${t.level}"><strong>${t.label}.</strong> ${t.note}${why}${t.level === 0 ? '' : ` <a class="link" data-act="home">Make this our home instead</a>`}</p>`;
+}
+const produceList = (s) => s.produce.map((p) => PRODUCE[p].label).join(', ');
+const jobHtml = (j, via) => `<p class="job"><strong>${esc(j.title)}</strong><br>${esc(j.detail)}<br><span class="sub">From ${esc(j.from)}${via ? ` (through ${esc(via)})` : ''} · about ${j.days} days there and back · ${formatPrice(j.pay)} each · <a class="link" data-city="${j.target}">${esc(st.world.settlements[j.target].name)}</a></span></p>`;
+const KIND_LABEL = { sheriff: 'Law', lord: 'Nobility', merchant: 'Merchants', guild: 'Guilds', faith: 'Faith', innkeeper: 'Inns', smith: 'Smiths', village: 'Villages' };
+
+function companyHtml(s) {
+  if (st.home < 0) return '';
+  if (st.home !== s.id) {
+    return st.company.length ? `<p class="sub">Your company's patrons hand out work in <a class="link" data-city="${st.home}">${esc(st.world.settlements[st.home].name)}</a>. Here, nobody owes you anything.</p>` : '';
+  }
+  if (s.tier === 'village') return `<p class="sub">A village is too small to send people out. Make a market town your home to build a company.</p>`;
+  const bgs = backgroundsFor(st.world, st.city);
+  const mine = companyBgs();
+  let html = `<h3>Your company</h3>`;
+  if (!mine.length) html += `<p>Work here goes only to people the town knows. Each character's background ties them to someone in ${esc(s.name)}, and that person is who gives them work.</p>`;
+  html += mine.map(({ member, bg }, k) => `<p class="member"><strong>${esc(member.name)}</strong> <a class="link" data-act="remove" data-k="${k}" title="Remove">✕</a><br>${esc(bg.title)}${bg.bid != null ? ` · <a class="link" data-b="${bg.bid}">visit</a>` : ''}<br><span class="sub">${esc(bg.perkText)}</span></p>`).join('');
+  const groups = {};
+  for (const b of bgs) (groups[b.kind] ||= []).push(b);
+  html += `<form class="addmember"><input name="n" placeholder="Character name" required maxlength="40"><select name="bg">${Object.entries(groups).map(([k, list]) => `<optgroup label="${KIND_LABEL[k]}">${list.map((b) => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join('')}</optgroup>`).join('')}</select><button class="btn">Add character</button></form>`;
+  const seen = new Set();
+  const work = [];
+  for (const { member, bg } of mine) {
+    const key = `${bg.kind}:${bg.bid ?? bg.vid}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const j of jobsFor(st.world, s, bg)) work.push(jobHtml(j, member.name));
+  }
+  html += `<h3>Work for the company</h3>${work.length ? work.join('') : '<p class="sub">No work yet. Add a character to open up their patron\'s jobs.</p>'}`;
+  const kinds = [...new Set(bgs.map((b) => b.kind))].filter((k) => !mine.some((m) => m.bg.kind === k));
+  if (mine.length && kinds.length) html += `<p class="sub">Others with work to give, if someone in the company had ties to them: ${kinds.map((k) => KIND_LABEL[k].toLowerCase()).join(', ')}.</p>`;
+  return html;
+}
+
+function patronHtml(b) {
+  if (st.home !== st.city.settlement.id || st.city.settlement.tier === 'village') return '';
+  const bgs = backgroundsFor(st.world, st.city).filter((x) => x.bid === b.id);
+  if (!bgs.length) return '';
+  const mine = companyBgs().filter((x) => x.bg.bid === b.id);
+  if (mine.length) {
+    return `<h3>Patron of your company</h3><p>${mine.map((m) => `<strong>${esc(m.member.name)}</strong> — ${esc(m.bg.title)}`).join('<br>')}</p>${jobsFor(st.world, st.city.settlement, mine[0].bg).map((j) => jobHtml(j)).join('')}`;
+  }
+  return `<h3>Backgrounds tied to this place</h3><ul>${bgs.map((x) => `<li>${esc(x.title)}<br><span class="sub">${esc(x.perkText)}</span></li>`).join('')}</ul><p class="sub">Add a character with one of these in the town panel to take work from ${esc(b.owner)}.</p>`;
+}
 const collapseBtn = '<button class="collapse" data-act="collapse" title="Show or hide panel">▾</button>';
 
 function worldPanel() {
   const w = st.world;
   const big = w.settlements.filter((s) => s.tier !== 'village').sort((a, b) => b.pop - a.pop);
   return `${collapseBtn}<h2>${esc(w.name)}</h2><div class="sub">Seed: ${esc(w.seed)} · ${w.settlements.length} settlements</div>
-  <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the hex grid for a hex crawl, then tap any hex. Tap a town to walk its streets.</p>
+  <p>A hard, low-magic world. Towns feed themselves from the villages around them, the long roads between towns are dangerous and seldom travelled, and people who wander for a living are rare and mistrusted.</p>
+  <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
+  ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
   <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
   <p class="sub">Map layer button (🗺️) switches between political and terrain views.</p>`;
@@ -185,7 +259,8 @@ function hexPanel(i) {
   let html = `${collapseBtn}<h2>Hex ${code}</h2><div class="sub">${b.name}${realm ? ` · ${esc(realm.name)}` : b.water ? '' : ' · Unclaimed wilds'}</div>`;
   if (h.settlement >= 0) {
     const s = w.settlements[h.settlement];
-    html += `<p><strong>${esc(s.name)}</strong> — ${TIER_LABEL[s.tier]}, population ${fmtPop(s.pop)}${s.coastal ? ', coastal' : ''}${s.river ? ', on a river' : ''}.</p>
+    html += `<p><strong>${esc(s.name)}</strong> — ${TIER_LABEL[s.tier]}, population ${fmtPop(s.pop)}${s.coastal ? ', coastal' : ''}${s.river ? ', on a river' : ''}. Produces ${produceList(s).toLowerCase()}.${s.parent >= 0 ? ` ${s.tier === 'fort' ? 'Supplied from' : 'Sends its goods to'} ${esc(w.settlements[s.parent].name)}.` : ''}</p>
+    <p class="sub">${esc(s.site)}</p>
     <button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
   }
   if (ex.water) return `${html}<h3>At sea</h3><ul>${ex.encounters.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
@@ -199,6 +274,7 @@ function hexPanel(i) {
   if (ex.feature) html += `<h3>${esc(ex.feature[0])}</h3><p>${esc(ex.feature[1])}</p>`;
   if (ex.landmark) html += `<p><strong>Landmark:</strong> ${esc(ex.landmark)}</p>`;
   if (ex.local) html += `<p><strong>Who you might meet:</strong> ${esc(ex.local)}</p>`;
+  if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
   html += `<h3>Encounters (d6)</h3><ol>${ex.encounters.map((e) => `<li>${esc(e)}</li>`).join('')}</ol>`;
   return html;
 }
@@ -206,12 +282,14 @@ function hexPanel(i) {
 function cityPanel() {
   const c = st.city, s = c.settlement, p = c.profile;
   const count = (t) => c.buildings.filter((b) => b.type === t);
-  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'keep', 'guildhall'].includes(b.type));
+  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type));
   const groups = [['Inns & taverns', notable.filter((b) => b.type === 'inn' || b.type === 'tavern')],
     ['Shops', notable.filter((b) => b.type === 'shop').sort((a, b) => a.shop.localeCompare(b.shop))],
-    ['Landmarks', notable.filter((b) => ['temple', 'keep', 'guildhall'].includes(b.type))]];
+    ['Landmarks', notable.filter((b) => ['temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type))]];
   const realm = s.realm >= 0 ? st.world.realms[s.realm] : null;
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(p.sizeLabel)} · pop. ${fmtPop(s.pop)}${realm ? ` · ${esc(realm.name)}` : ''}</div>
+  <p class="site"><strong>Why it's here:</strong> ${esc(s.site)}</p>
+  ${trustBanner()}
   ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
   <p>${esc(s.name)} is a ${esc(p.age)} ${esc(p.sizeLabel)} in the ${BIOMES[s.biome].name.toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
   <dl class="stats">
@@ -219,11 +297,14 @@ function cityPanel() {
     <dt>Alignment</dt><dd>${esc(p.alignment)}</dd>
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
-    <dt>Industry</dt><dd>${cap(p.industry)} <span class="sub">(local goods are cheaper)</span></dd>
+    <dt>Produces</dt><dd>${produceList(s)}</dd>
+    ${s.parent >= 0 ? `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(st.world.settlements[s.parent].name)}</a></dd>` : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}, god of ${esc(c.god.domain)}</dd>
     <dt>Defenses</dt><dd>${c.walled ? 'Stone walls and gates' : 'No walls'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
     <dt>Races</dt><dd>${p.races.map((r) => `${cap(r.race)} ${r.pct}%`).join(', ')}</dd></dl>
+  ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${produceList(v)}</span></li>`).join('')}</ul>` : ''}
+  ${companyHtml(s)}
   <h3>Districts</h3>${c.districts.map((d) => `<p><strong>${esc(d.name)}</strong> — ${esc(d.trait.key)}: ${esc(d.trait.desc)}</p>`).join('')}
   ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;
 }
@@ -237,6 +318,7 @@ function buildingPreview(b) {
 
 function buildingPanel() {
   const b = st.building, d = st.detail, c = st.city;
+  const trust = currentTrust();
   let html = `${collapseBtn}<h2>${iconFor(b)} ${esc(d.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : d.label} · ${esc(c.districts[b.district].name)}, ${esc(c.settlement.name)}</div>
   <div class="tabs">${d.floors.map((f, k) => `<button data-floor="${k}" class="${k === st.floor ? 'on' : ''}">${esc(f.name)}</button>`).join('')}</div>
   ${st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} (${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)</p>` : ''}
@@ -244,16 +326,23 @@ function buildingPanel() {
   <p>${esc(d.desc)}</p><p class="sub">Footprint ${d.size}.</p>`;
   if (d.menu) {
     html += `<h3>Menu</h3><p><strong>Today's special:</strong> ${esc(d.menu.special)}</p>
-    <p><strong>Food</strong></p>${priceTable(d.menu.food)}<p><strong>Drink</strong></p>${priceTable(d.menu.drinks)}
-    <p><strong>${b.type === 'inn' ? 'Lodging' : 'Rooms'}</strong></p>${priceTable(d.menu.rooms)}
-    <p class="sub">About ${d.patrons} patrons inside right now.</p>`;
+    ${trust && trust.level >= 3 ? `<p class="sub">Strangers' prices (×${trust.mult}).</p>` : ''}
+    <p><strong>Food</strong></p>${priceTable(d.menu.food, false, trust)}<p><strong>Drink</strong></p>${priceTable(d.menu.drinks, false, trust)}
+    <p><strong>${b.type === 'inn' ? 'Lodging' : 'Rooms'}</strong></p>${priceTable(trust && !trust.rooms ? d.menu.rooms.map((r) => ({ ...r, price: r.price * 2 })) : d.menu.rooms, false, trust)}
+    <p class="sub">About ${d.patrons} patrons inside right now.${trust && trust.level >= 3 ? ' Conversation drops when you walk in.' : ''}</p>
+    <h3>Talk at the bar</h3><ul>${d.gossip.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>`;
   }
   if (d.shop) {
-    html += `<h3>${d.shop.icon} ${esc(d.shop.kind)} — for sale</h3><p class="sub">${esc(d.shop.quality)} quality · prices ${d.shop.markup > 1.05 ? 'a little above' : d.shop.markup < 0.97 ? 'a little below' : 'around'} the going rate</p>${priceTable(d.shop.items, true)}`;
+    html += `<h3>${d.shop.icon} ${esc(d.shop.kind)} — for sale</h3><p class="sub">${esc(d.shop.quality)} quality · prices ${d.shop.markup > 1.05 ? 'a little above' : d.shop.markup < 0.97 ? 'a little below' : 'around'} the going rate</p>${trust && trust.level >= 3 ? `<p class="sub">Strangers' prices (×${trust.mult})${trust.arms ? '' : '. Arms are not sold to foreigners'}.</p>` : ''}${(() => {
+      const credit = st.home === c.settlement.id && companyBgs().some((x) => x.bg.kind === 'merchant' && x.bg.bid === b.id);
+      return (credit ? '<p class="sub">Your patron\'s shop: credit given, 15% off.</p>' : '') + priceTable(d.shop.items, true, trust && credit ? { ...trust, mult: trust.mult * 0.85 } : trust);
+    })()}`;
   }
   html += `<h3>People</h3><ul>${d.people.map((p) => `<li><strong>${esc(p.name)}</strong>, ${esc(p.role)}, ${p.age} — ${esc(p.trait)}</li>`).join('')}</ul>`;
   if (d.garrison) html += `<p>Garrison: ${d.garrison} soldiers.</p>`;
-  html += `<h3>Plot hooks</h3><ul>${d.hooks.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
+  html += patronHtml(b);
+  if (d.trouble) html += `<h3>Trouble in the house</h3><p>${esc(d.trouble)}</p>`;
+  html += `
   <button class="btn secondary" data-act="back">← Back to ${esc(c.settlement.name)}</button>`;
   return html;
 }
@@ -281,8 +370,38 @@ panel.addEventListener('click', (e) => {
   if (t.dataset.floor !== undefined) { st.floor = +t.dataset.floor; st.selRoom = null; renderPanel(); requestDraw(); return; }
   const act = t.dataset.act;
   if (act === 'collapse') panel.classList.toggle('min');
+  if (act === 'home') {
+    const nh = st.view === 'world' ? st.world.hexes[st.selHex].settlement : st.city.settlement.id;
+    if (nh !== st.home) st.company = [];
+    st.home = nh;
+    saveCompany();
+    try { localStorage.setItem(`home:${st.seed}`, st.home); } catch (e) { /* ignore */ }
+    writeHash(false); renderPanel(); requestDraw();
+  }
+  if (act === 'remove') {
+    st.company.splice(+t.dataset.k, 1);
+    saveCompany(); renderPanel();
+  }
   if (act === 'deselect') { st.selBuilding = null; renderPanel(); requestDraw(); }
   if (act === 'back') history.length > 1 && location.hash.includes('b=') ? history.back() : goCity(st.cityId);
+});
+
+function saveCompany() {
+  try {
+    localStorage.setItem(`company:${st.seed}`, st.company.map((m) => `${m.name}~${m.bg}`).join('|'));
+    localStorage.setItem(`home:${st.seed}`, st.home);
+  } catch (e) { /* storage unavailable */ }
+  writeHash(false);
+}
+panel.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const name = f.n.value.trim().replace(/[~|]/g, '');
+  if (!name) return;
+  st.company.push({ name, bg: f.bg.value });
+  saveCompany(); renderPanel();
+  const job = panel.querySelector('.member:last-of-type');
+  if (job) job.scrollIntoView({ block: 'center' });
 });
 
 function centerOnBuilding(b) {
