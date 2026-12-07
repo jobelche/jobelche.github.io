@@ -5,6 +5,7 @@ import { generateCity } from '../places/city.js';
 import { generateBuilding } from '../places/building.js';
 import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
 import { PATTERNS } from '../gen/population.js';
+import { CULTURES } from '../gen/culture.js';
 import { randomSeed } from '../gen/rng.js';
 import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice } from '../rules/economy.js';
@@ -74,7 +75,7 @@ function draw() {
   ctx.translate(W / 2, H / 2);
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, layer: st.layer, selHex: st.selHex, fitS: st.fitS, home: st.home });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, layer: st.layer, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
   ctx.restore();
@@ -249,6 +250,25 @@ function peopleText(s) {
   return `About ${nf(s.hinterland)} people farm the country that feeds ${s.name}: its own fields, ${below.length} village district${below.length === 1 ? '' : 's'}${deep ? ` and ${deep} daughter settlement${deep === 1 ? '' : 's'} beyond them` : ''}. Roughly one person in ten can live off the work of others, which is what keeps a town of ${nf(s.pop)} fed.${s.fieldWorkers >= 0.3 ? ` Even so, many townsfolk still walk out to the fields each morning.` : ''}${s.boom ? ' As a boom town, it also buys food from far away at painful prices.' : ''}`;
 }
 
+const CULTURE_COLORS = { hearth: '#4f7d5a', qasr: '#c98b3a', liang: '#b4433a', tengri: '#4f86b8', thalassa: '#e2d7c2', varuni: '#d0663a' };
+const SHAPE_WORDS = { round: 'round houses', long: 'long halls', rect: 'rectangular houses', square: 'square flat-roofed houses', courtyard: 'courtyard houses', dome: 'domed buildings', ring: 'stone circles', pagoda: 'pagodas', tower: 'temple towers', colonnade: 'colonnaded temples' };
+function cultureHtml(s) {
+  const C = CULTURES[s.culture];
+  if (!C) return '';
+  const mix = (s.cultureMix || []).filter(([c]) => c !== s.culture && CULTURES[c]);
+  const city = st.city && st.city.settlement === s ? st.city : null;
+  let shapes = '';
+  if (city) {
+    const n = {};
+    for (const b of city.buildings) n[b.shape] = (n[b.shape] || 0) + 1;
+    shapes = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${v} ${SHAPE_WORDS[k] || k}`).join(', ');
+  }
+  return `<h3>People and customs</h3>
+  <p><strong>${esc(C.name)}.</strong> ${esc(C.about)}</p>
+  <p>They worship ${esc(C.faith)}.${mix.length ? ` Being near other peoples, the town also shows ${mix.map(([c, w]) => `${CULTURES[c].adjective} ways (${Math.round(w * 100)}%)`).join(' and ')}: in its buildings, its names and its food.` : ''}${s.oldCulture && CULTURES[s.oldCulture] ? ` Its oldest quarter still stands in the ${CULTURES[s.oldCulture].adjective} style of the empire that founded it.` : ''}</p>
+  ${shapes ? `<p class="sub">Buildings: ${shapes}.</p>` : ''}`;
+}
+
 function companyBgs() {
   if (st.home < 0) return [];
   const home = st.world.settlements[st.home];
@@ -316,10 +336,11 @@ function worldPanel() {
   <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the 12-mile hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
   ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
   <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— ${r.provinces.length} province${r.provinces.length === 1 ? '' : 's'}, founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
-  <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
+  <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(CULTURES[c].name)}</strong> <span class="sub">— ${esc(CULTURES[c].about.split('. ')[0])}.</span></li>`).join('')}</ul>
+  <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
   <p class="sub">Grey roads on the map are imperial roads: solid where still kept up, dotted where grassed over. Brown roads are newer cart tracks.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
-  <p class="sub">The map layer button (🗺️) shows or hides kingdom colors. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
+  <p class="sub">The map layer button (🗺️) switches between terrain, kingdoms with their provinces, and peoples. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
 
 let lastRoll = null;
@@ -410,15 +431,16 @@ function cityPanel() {
     <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
     <dt>Races</dt><dd>${p.races.map((r) => `${cap(r.race)} ${r.pct}%`).join(', ')}</dd></dl>
+  ${cultureHtml(s)}
   ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? 'mining camp: ' : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
   ${companyHtml(s)}
   <h3>Districts</h3>${c.districts.map((d) => `<p><strong>${esc(d.name)}</strong> — ${esc(d.trait.key)}: ${esc(d.trait.desc)}</p>`).join('')}
-  ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;
+  ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${b.label || TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;
 }
 
 function buildingPreview(b) {
   const c = st.city;
-  return `${collapseBtn}<h2>${iconFor(b)} ${esc(b.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : TYPES[b.type].label} · ${WARDS[b.ward].label} ward · ${esc(c.districts[b.district].name)}</div>
+  return `${collapseBtn}<h2>${iconFor(b)} ${esc(b.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : esc(b.label || TYPES[b.type].label)} · ${WARDS[b.ward].label} ward · ${esc(c.districts[b.district].name)}</div>
   <p>Run by ${esc(b.owner)}.</p>
   <button class="btn" data-b="${b.id}">Go inside →</button> <button class="btn secondary" data-act="deselect">Back to ${esc(c.settlement.name)}</button>`;
 }
@@ -428,7 +450,7 @@ function buildingPanel() {
   const trust = currentTrust();
   let html = `${collapseBtn}<h2>${iconFor(b)} ${esc(d.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : d.label} · ${esc(c.districts[b.district].name)}, ${esc(c.settlement.name)}</div>
   <div class="tabs">${d.floors.map((f, k) => `<button data-floor="${k}" class="${k === st.floor ? 'on' : ''}">${esc(f.name)}</button>`).join('')}</div>
-  ${st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} (${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)</p>` : ''}
+  ${st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} ${st.selRoom.kind === 'sector' ? '' : `(${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)`}</p>` : ''}
   ${d.atmosphere ? `<p class="flavor">${esc(d.atmosphere)}</p>` : ''}
   <p>${esc(d.desc)}</p><p class="sub">Footprint ${d.size}.</p>`;
   if (d.menu) {
@@ -589,7 +611,7 @@ canvas.addEventListener('dblclick', (e) => zoomAt(e.offsetX, e.offsetY, 2));
 document.getElementById('zoomIn').onclick = () => zoomAt(W / 2, H / 2, 1.6);
 document.getElementById('zoomOut').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.6);
 document.getElementById('zoomFit').onclick = () => { fit(); requestDraw(); };
-document.getElementById('layer').onclick = () => { st.layer = st.layer === 'political' ? 'terrain' : 'political'; requestDraw(); };
+document.getElementById('layer').onclick = () => { st.layer = { terrain: 'political', political: 'culture', culture: 'terrain' }[st.layer]; hint.textContent = `Map layer: ${st.layer}`; requestDraw(); };
 document.getElementById('seedForm').onsubmit = (e) => {
   e.preventDefault();
   const v = seedInput.value.trim() || randomSeed();

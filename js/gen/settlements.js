@@ -5,14 +5,23 @@ import { placeName } from './names.js';
 
 const POP = { capital: [8000, 22000], city: [2500, 8000], town: [600, 2500], village: [60, 400], fort: [40, 250] };
 
+// Settlement names are unique within a world.
+export function uniqueName(rng, culture, settlements) {
+  const used = new Set(settlements.map((x) => x.name));
+  let n = placeName(rng, culture);
+  for (let k = 0; k < 20 && used.has(n); k++) n = placeName(rng, culture);
+  return n;
+}
+
 // Everything that adds a settlement goes through here, so ids, names and seeds agree.
-export function makeSettlementFactory(seed, rng, hexes, settlements) {
+export function makeSettlementFactory(seed, rng, hexes, settlements, ctx = {}) {
   return function addSettlement(hx, tier, parent = -1) {
+    const culture = ctx.cultureAt ? ctx.cultureAt(hx, parent) : undefined;
     const id = settlements.length;
     const [lo, hi] = POP[tier];
     const mul = { capital: 420, city: 170, town: 55, village: 10, fort: 3 }[tier];
     const st = {
-      id, tier, hex: hx.i, name: placeName(rng), parent,
+      id, tier, hex: hx.i, name: uniqueName(rng, culture, settlements), parent, culture,
       pop: Math.round(Math.max(lo, Math.min(hi, (hx.cap || hx.food * 6) * mul * rng.range(0.8, 1.2))) / 10) * 10,
       coastal: !!hx.coastal, river: !!hx.river, biome: hx.biome, spring: !!hx.spring, lakeside: !!hx.lakeside, cistern: !!hx.cistern,
       cap: Math.round(hx.cap * 10) / 10, seed: `${seed}:s${id}`, villages: [], realm: hx.realm, province: hx.province,

@@ -16,7 +16,7 @@ import { BIOMES, PRODUCE, TIER_LABEL, placeKind } from './land.js';
 import { generateTerrain } from './terrain.js';
 import { sampleHexes } from './hexes.js';
 import { assessLand } from './habitability.js';
-import { makeSettlementFactory, findCore, placeTowns, placeVillages, placeMines, assignProduce } from './settlements.js';
+import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages, placeMines, assignProduce } from './settlements.js';
 import { buildEmpires, datesForTheRest } from './history.js';
 import { growRealms, formProvinces } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
@@ -25,6 +25,8 @@ import { addSatellites, computePopulation, assignPatterns, applyPatterns } from 
 import { computeKnowledge } from './knowledge.js';
 import { siteGeometry } from './sitegeo.js';
 import { describeSite } from './describe.js';
+import { assignCultures, blendCultures } from './culture.js';
+import { placeName, realmName } from './names.js';
 
 export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, PRODUCE, TIER_LABEL, placeKind };
 
@@ -38,7 +40,7 @@ export function generateWorld(seed, onProgress = () => {}) {
     ['Mapping the land into hexes', 3, () => { W.hexes = sampleHexes(W.terrain); }],
     ['Finding water and farmland', 2, () => { assessLand(rng, W.hexes); }],
     ['Founding towns and cities', 3, () => {
-      W.addSettlement = makeSettlementFactory(seed, rng, W.hexes, W.settlements);
+      W.addSettlement = makeSettlementFactory(seed, rng, W.hexes, W.settlements, W);
       Object.assign(W, findCore(rng, W.hexes));
       placeTowns(W);
     }],
@@ -48,6 +50,19 @@ export function generateWorld(seed, onProgress = () => {}) {
       for (const r of W.ruins) if (r.beside != null) W.settlements[r.beside].ruinBeside = r.name;
     }],
     ['Drawing the borders of the realms', 3, () => { W.realms = growRealms(W); }],
+    ['Settling peoples and their cultures', 2, () => {
+      W.cultures = assignCultures(W);
+      // Names follow the culture: realms, empires, ruins and the towns founded so far.
+      for (const r of W.realms) r.name = realmName(rng, r.culture);
+      for (const e of W.empires) e.name = e.name.replace(/^(\S+ )?\S+( \S+)$/, (m, pre, word) => `${pre || ''}${placeName(rng, e.culture)}${word}`);
+      for (const r of W.ruins) r.name = placeName(rng, W.empires[r.empire].culture);
+      for (const s of W.settlements) s.name = null;
+      for (const s of W.settlements) s.name = uniqueName(rng, s.culture, W.settlements.filter((x) => x.name));
+      for (const s of W.settlements) s.ruinBeside = null;
+      for (const r of W.ruins) if (r.beside != null) W.settlements[r.beside].ruinBeside = r.name;
+      // Everything founded from now on takes the culture of its realm (or its parent).
+      W.cultureAt = (hx, parent) => (hx.realm >= 0 ? W.realms[hx.realm].culture : parent >= 0 ? W.settlements[parent].culture : W.cultures[0]);
+    }],
     ['Dividing realms into provinces', 2, () => { W.provinces = formProvinces(W); }],
     ['Settling villages', 2, () => { placeVillages(W); }],
     ['Opening mines', 1, () => { placeMines(W); assignProduce(W); }],
@@ -73,6 +88,7 @@ export function generateWorld(seed, onProgress = () => {}) {
     }],
     ['Finishing towns and roads', 2, () => {
       for (const s of W.settlements) { s.realm = W.hexes[s.hex].realm; s.province = W.hexes[s.hex].province; }
+      blendCultures(W);
       siteGeometry(W);
       computeExits(W);
       for (const s of W.settlements) s.site = describeSite(s, W.hexes);
@@ -88,6 +104,6 @@ export function generateWorld(seed, onProgress = () => {}) {
   onProgress(1, 'Done');
   return {
     seed, name: worldName(rng), hexes: W.hexes, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
-    provinces: W.provinces, roads: W.roads, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins,
+    provinces: W.provinces, cultures: W.cultures, roads: W.roads, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins,
   };
 }

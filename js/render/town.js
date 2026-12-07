@@ -3,12 +3,14 @@
 import { TYPES } from '../places/types.js';
 import { SHOPS } from '../rules/economy.js';
 import { label } from './common.js';
+import { CULTURES } from '../gen/culture.js';
 
 const GROUND = { desert: '#dcc896', tundra: '#cfd5c6', swamp: '#8fa06f', forest: '#93b06e', snow: '#e8ecee', mountain: '#b9b39f', hills: '#b9bb88' };
 const FIELD_COLORS = ['#c9c27a', '#b4c57a', '#d6c58b', '#a8bf6e', '#8f887c'];
 const STREET = { main: '#c2a77a', street: '#cdb68f', lane: '#d3bf9a' };
 const ROAD = { 'imperial road': '#a39d90', 'long road': '#bfa478', 'cart track': '#c8b48c', 'overgrown imperial road': '#a9b08e' };
-const PLAZA = { market: '#dccfae', green: '#8db466', temple: '#d9d0bb', keep: '#c9c2b0', quay: '#cfc4a8' };
+const PLAZA = { market: '#dccfae', green: '#8db466', temple: '#d9d0bb', keep: '#c9c2b0', quay: '#cfc4a8', bazaar: '#d8c39a', tank: '#5f93bf' };
+const HOMES = new Set(['house', 'hovel', 'farmhouse', 'fisherhut', 'woodcutter', 'granary', 'workshop', 'warehouse']);
 const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor']);
 const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡' };
 
@@ -64,7 +66,20 @@ export function drawCity(ctx, city, cam, view, opts) {
   // Plazas
   for (const p of city.plazas) {
     ctx.fillStyle = PLAZA[p.kind] || PLAZA.market;
+    if (p.kind === 'tank') {
+      // Temple tank: square pool with stepped stone sides.
+      ctx.fillStyle = '#cbb89a'; ctx.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      ctx.strokeStyle = 'rgba(120,100,70,.6)'; ctx.lineWidth = 0.5;
+      for (let k = 1; k < 4; k++) { const d = p.r * (1 - k * 0.12); ctx.strokeRect(p.x - d, p.y - d, d * 2, d * 2); }
+      ctx.fillStyle = PLAZA.tank; const d = p.r * 0.55; ctx.fillRect(p.x - d, p.y - d, d * 2, d * 2);
+      continue;
+    }
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+    if (p.kind === 'bazaar') {
+      // Rows of covered stalls.
+      ctx.fillStyle = 'rgba(150,90,50,.45)';
+      for (let k = -2; k <= 2; k++) ctx.fillRect(p.x - p.r * 0.7, p.y + k * p.r * 0.3 - 1.2, p.r * 1.4, 2.4);
+    }
   }
 
   // Streets: roads in from outside, then streets and lanes.
@@ -128,24 +143,20 @@ export function drawCity(ctx, city, cam, view, opts) {
     }
   }
 
-  // Buildings
+  // Buildings: shape and colour follow each building's culture.
   const sel = opts.selBuilding;
-  ctx.lineWidth = Math.max(0.3, 0.7 * px);
+  const lw = Math.max(0.3, 0.7 * px);
   for (const b of city.buildings) {
-    ctx.fillStyle = TYPES[b.type].color;
-    ctx.strokeStyle = 'rgba(40,30,20,.85)';
-    ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
-    // Roof ridge along the long side
-    const c = Math.cos(b.rot), s2 = Math.sin(b.rot);
-    ctx.strokeStyle = 'rgba(0,0,0,.2)';
-    ctx.beginPath();
-    if (b.w > b.h) { const l = (b.w - b.h) / 2; ctx.moveTo(b.cx - c * l, b.cy - s2 * l); ctx.lineTo(b.cx + c * l, b.cy + s2 * l); }
-    else { const l = (b.h - b.w) / 2; ctx.moveTo(b.cx + s2 * l, b.cy - c * l); ctx.lineTo(b.cx - s2 * l, b.cy + c * l); }
-    ctx.stroke();
-    if (b.type === 'temple' || b.type === 'keep') {
-      ctx.fillStyle = b.type === 'temple' ? '#b9ad94' : '#5f5c57';
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.35, b.h * 0.35, b.rot); ctx.fill();
-    }
+    if (!b.pen) continue;
+    ctx.fillStyle = 'rgba(170,150,105,.55)'; ctx.strokeStyle = 'rgba(110,80,50,.8)'; ctx.lineWidth = Math.max(0.4, 0.8 * px);
+    ctx.setLineDash([1.5, 1.2]);
+    ctx.beginPath(); ctx.arc(b.pen.x, b.pen.y, b.pen.r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const b of city.buildings) {
+    const K = CULTURES[b.culture] || CULTURES.hearth;
+    const fill = HOMES.has(b.type) ? K.palette.roof : TYPES[b.type].color;
+    drawShape(ctx, b, fill, K, lw);
   }
 
   // Walls and gates
@@ -174,7 +185,9 @@ export function drawCity(ctx, city, cam, view, opts) {
 
   if (sel) {
     ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
-    ctx.beginPath(); rotRect(ctx, sel.cx, sel.cy, sel.w + px * 4, sel.h + px * 4, sel.rot); ctx.stroke();
+    ctx.beginPath();
+    if (['round', 'ring'].includes(sel.shape)) ctx.arc(sel.cx, sel.cy, sel.w / 2 + px * 2, 0, 7); else rotRect(ctx, sel.cx, sel.cy, sel.w + px * 4, sel.h + px * 4, sel.rot);
+    ctx.stroke();
   }
 
   // Labels and icons
@@ -200,6 +213,79 @@ export function drawCity(ctx, city, cam, view, opts) {
   }
   if (city.ruins) label(ctx, `Ruins of ${city.ruins.name}`, city.ruins.x, city.ruins.y, 13 * px, { serif: true, color: 'rgba(80,65,50,.95)' });
   if (zoom < 3) for (const d of city.districts) label(ctx, d.name, d.x, d.y, 14 * px, { serif: true, color: 'rgba(110,30,25,.9)', halo: 'rgba(244,236,216,.75)' });
+}
+
+function drawShape(ctx, b, fill, K, lw) {
+  const c = Math.cos(b.rot), s = Math.sin(b.rot), r = Math.min(b.w, b.h) / 2;
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = 'rgba(40,30,20,.85)';
+  ctx.fillStyle = fill;
+  switch (b.shape) {
+    case 'round': {
+      ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
+      // Conical roof: lines to the peak.
+      ctx.strokeStyle = 'rgba(0,0,0,.22)';
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + b.rot; ctx.moveTo(b.cx, b.cy); ctx.lineTo(b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r); }
+      ctx.stroke();
+      return;
+    }
+    case 'ring': {
+      // Stone circle: standing stones around a grassy ring.
+      ctx.fillStyle = '#9fb77a'; ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#8b857a';
+      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; ctx.beginPath(); ctx.arc(b.cx + Math.cos(a) * r * 0.85, b.cy + Math.sin(a) * r * 0.85, Math.max(0.8, r * 0.09), 0, 7); ctx.fill(); }
+      return;
+    }
+    case 'dome': {
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
+      const g = ctx.createRadialGradient(b.cx - r * 0.25, b.cy - r * 0.25, r * 0.1, b.cx, b.cy, r * 0.75);
+      g.addColorStop(0, '#f3ead8'); g.addColorStop(1, K === undefined ? '#bba' : '#9fb3b8');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.cx, b.cy, r * 0.7, 0, 7); ctx.fill(); ctx.stroke();
+      return;
+    }
+    case 'pagoda': case 'tower': {
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,.3)';
+      for (const f of [0.72, 0.46, 0.22]) {
+        ctx.beginPath();
+        if (b.shape === 'pagoda') rotRect(ctx, b.cx, b.cy, b.w * f, b.h * f, b.rot);
+        else rotRect(ctx, b.cx, b.cy, b.w * f, b.h * f, b.rot + Math.PI / 4);
+        ctx.stroke();
+      }
+      return;
+    }
+    case 'courtyard': {
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d9cba8';
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.45, b.h * 0.45, b.rot); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
+      return;
+    }
+    case 'colonnade': {
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(90,80,70,.7)';
+      const nx = 6, ny = 4;
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
+        if (i > 0 && i < nx && j > 0 && j < ny) continue;
+        const u = -b.w / 2 + (b.w * i) / nx, v = -b.h / 2 + (b.h * j) / ny;
+        ctx.beginPath(); ctx.arc(b.cx + u * c - v * s, b.cy + u * s + v * c, Math.max(0.5, b.w * 0.025), 0, 7); ctx.fill();
+      }
+      return;
+    }
+    default: {
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,.2)';
+      ctx.beginPath();
+      if (b.w > b.h) { const l = (b.w - b.h) / 2; ctx.moveTo(b.cx - c * l, b.cy - s * l); ctx.lineTo(b.cx + c * l, b.cy + s * l); }
+      else { const l = (b.h - b.w) / 2; ctx.moveTo(b.cx + s * l, b.cy - c * l); ctx.lineTo(b.cx - s * l, b.cy + c * l); }
+      ctx.stroke();
+      if (b.type === 'temple' || b.type === 'keep') {
+        ctx.fillStyle = b.type === 'temple' ? '#b9ad94' : '#5f5c57';
+        ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.35, b.h * 0.35, b.rot); ctx.fill();
+      }
+    }
+  }
 }
 
 export function cityHit(city, x, y) {

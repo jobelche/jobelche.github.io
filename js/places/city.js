@@ -19,6 +19,7 @@ import { TYPES, WARD_TYPES, WARDS } from './types.js';
 import { WARD_SHOPS, shopAllowed } from '../rules/economy.js';
 import { settlementProfile } from './profile.js';
 import { personName, familyName, tavernName, deity } from '../gen/names.js';
+import { CULTURES } from '../gen/culture.js';
 
 const G = 2; // occupancy grid cell, metres
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -102,7 +103,31 @@ export function generateCity(s) {
     }
     if (best) anchors.push({ type, x: best[0], y: best[1], sigma: R * 0.35, strength: 0.85, old: false });
   }
+  // Culture: the ruling people's ways, blended with neighbours' near borders, and an older
+  // empire's style surviving in the old core of towns it founded.
+  const ck = CULTURES[s.culture] ? s.culture : 'hearth';
+  const C = CULTURES[ck];
+  const mix = s.cultureMix && s.cultureMix.length ? s.cultureMix : [[ck, 1]];
+  const planned = C.planned && (s.tier === 'city' || s.tier === 'capital');
+  if (planned) {
+    // A planned city: square walls facing the four directions, the governor's seat in the
+    // middle, markets and temple on the main axes.
+    anchors.length = 0;
+    anchors.push({ type: 'keep', x: 0, y: 0, sigma: R, strength: 0.9, old: true });
+    for (const [type, x, y] of [['market', 0, R * 0.55], ['temple', 0, -R * 0.55]]) if (!inWater(x, y, 20)) anchors.push({ type, x, y, sigma: R * 0.4, strength: 0.9, old: false });
+  }
+  const cultureAt = (x, y) => {
+    const old = anchors[0];
+    if (s.oldCulture && Math.hypot(x - old.x, y - old.y) < old.sigma * 0.8 && rng.chance(0.45)) return s.oldCulture;
+    let r = rng.next();
+    for (const [c, w] of mix) { if ((r -= w) <= 0) return c; }
+    return ck;
+  };
   const density = (x, y) => {
+    if (planned) {
+      const out = Math.max(0, Math.abs(x) - R, Math.abs(y) - R);
+      return 0.85 * Math.exp(-(out * out) / (2 * (R * 0.25) ** 2));
+    }
     let d = 0;
     for (const a of anchors) d = Math.max(d, a.strength * Math.exp(-((x - a.x) ** 2 + (y - a.y) ** 2) / (2 * a.sigma * a.sigma)));
     return d;
@@ -142,8 +167,12 @@ export function generateCity(s) {
   // Open spaces at anchors
   const plazas = [];
   for (const a of anchors) {
-    if (a.type === 'market') { const r = Math.max(10, R * 0.1); plazas.push({ x: a.x, y: a.y, r, kind: village ? 'green' : 'market' }); markDisc(a.x, a.y, r, 3); }
-    if (a.type === 'temple') { const r = Math.max(14, R * 0.09); plazas.push({ x: a.x, y: a.y, r, kind: 'temple' }); }
+    if (a.type === 'market') { const r = Math.max(10, R * 0.1); plazas.push({ x: a.x, y: a.y, r, kind: village ? 'green' : ck === 'qasr' ? 'bazaar' : 'market' }); markDisc(a.x, a.y, r, 3); }
+    if (a.type === 'temple') {
+      const r = Math.max(14, R * 0.09);
+      plazas.push({ x: a.x, y: a.y, r, kind: 'temple' });
+      if (C.tank) { const tx = a.x + r * 1.6, ty = a.y; const ts = Math.max(10, r * 0.8); plazas.push({ x: tx, y: ty, r: ts, kind: 'tank' }); markDisc(tx, ty, ts, 3); }
+    }
     if (a.type === 'keep') { const r = Math.max(18, R * 0.12); plazas.push({ x: a.x, y: a.y, r, kind: 'keep' }); }
     if (a.type === 'port' || a.type === 'quay') { const r = Math.max(10, R * 0.08); plazas.push({ x: a.x, y: a.y, r, kind: 'quay' }); markDisc(a.x, a.y, r, 3); }
   }
@@ -193,20 +222,43 @@ export function generateCity(s) {
         if (!inSea(x2, y2, 0)) { ox = x2; oy = y2; break; }
       }
     }
-    const target = anchors.slice().sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
+    let target = anchors.slice().sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
+    if (planned) {
+      // Roads come in at the gate in the middle of the nearest wall.
+      const gates = [[R, 0], [-R, 0], [0, R], [0, -R]].filter(([x, y]) => !inWater(x, y, 8));
+      const g = gates.sort((a, b) => Math.hypot(a[0] - ox, a[1] - oy) - Math.hypot(b[0] - ox, b[1] - oy))[0] || [0, 0];
+      target = { x: g[0] * 1.05, y: g[1] * 1.05 };
+    }
     const pts = walkTo(ox, oy, target.x, target.y).reverse();
     const st = addStreet(pts, ROADW[e.kind] || 5, 'main');
     st.road = e.kind;
     exitRoads.push({ street: st, kind: e.kind, names: e.toNames || [], end: pts[pts.length - 1] });
   }
+  // Planned grid
+  if (planned) {
+    const S = rng.range(48, 64);
+    const n = Math.floor(R / S);
+    for (let i = -n; i <= n; i++) {
+      const p = i * S, main = i === 0;
+      for (const vertical of [true, false]) {
+        let seg = [];
+        for (let t = -R; t <= R + 0.1; t += 8) {
+          const x = vertical ? p : t, y = vertical ? t : p;
+          if (inWater(x, y, 2)) { if (seg.length > 2) addStreet(seg, main ? 10 : 5, main ? 'main' : 'street'); seg = []; continue; }
+          seg.push([x, y]);
+        }
+        if (seg.length > 2) addStreet(seg, main ? 10 : 5, main ? 'main' : 'street');
+      }
+    }
+  }
   // Streets joining the anchors
-  for (let i = 1; i < anchors.length; i++) {
+  for (let i = 1; i < anchors.length && !planned; i++) {
     const a = anchors[i];
     const b = anchors.slice(0, i).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
     addStreet(walkTo(a.x, a.y, b.x, b.y, 8), 7, 'main');
   }
   // Side streets and lanes grow off existing streets where the town is dense.
-  const queue = streets.map((st) => ({ st, level: 0 }));
+  const queue = planned ? [] : streets.map((st) => ({ st, level: 0 }));
   const maxStreets = fort ? 10 : crossroads || estate ? 4 : 14 + target / 10;
   while (queue.length && streets.length < maxStreets) {
     const { st, level } = queue.shift();
@@ -284,13 +336,16 @@ export function generateCity(s) {
   cands.sort((a, b) => b.score - a.score);
 
   const buildings = [];
-  const god = deity(rng);
+  const god = deity(rng, ck);
   let tavernIdx = 0;
-  const nextTavernName = () => profile.tavernNames[tavernIdx++] || tavernName(rng);
+  const westernTaverns = ck === 'hearth' || ck === 'thalassa';
+  const nextTavernName = () => (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, ck);
   const addBuilding = (r, type, ward, b) => {
     const id = buildings.length;
     const bd = { id, cx: r.cx, cy: r.cy, w: r.w, h: r.h, rot: r.rot || 0, x: r.cx - r.w / 2, y: r.cy - r.h / 2, ward, type, district: b.district, seed: `${s.seed}:b${id}` };
-    const owner = personName(rng);
+    const bc = r.culture || ck;
+    bd.culture = bc;
+    const owner = personName(rng, bc);
     bd.owner = owner;
     if (type === 'shop') {
       const kinds = (WARD_SHOPS[ward] || WARD_SHOPS.residential).filter((k) => shopAllowed(k, s.tier));
@@ -298,13 +353,43 @@ export function generateCity(s) {
       bd.name = rng.chance(0.5) ? `${owner.split(' ')[0]}'s ${bd.shop}` : `${familyName(rng)} ${bd.shop}`;
     } else if (type === 'tavern' || type === 'inn') bd.name = nextTavernName();
     else if (type === 'temple') bd.name = `Temple of ${god.name}`;
-    else if (type === 'shrine') bd.name = `Shrine of ${deity(rng).name}`;
+    else if (type === 'shrine') bd.name = `${CULTURES[bc].labels.shrine || 'Shrine'} of ${deity(rng, bc).name}`;
     else if (type === 'manor') bd.name = `${owner.split(' ').slice(-1)[0]} Manor`;
-    else if (type === 'keep') bd.name = `Keep of ${s.name}`;
+    else if (type === 'keep') bd.name = `${C.labels.keep || 'Keep'} of ${s.name}`;
     else if (type === 'guildhall') bd.name = `${['Merchants', 'Masons', 'Weavers', 'Smiths', 'Brewers', 'Millers', 'Shipwrights'][rng.int(0, 6)]}' Guildhall`;
-    else bd.name = `${TYPES[type].label} of ${owner}`;
+    else bd.name = `${CULTURES[bc].labels[type] || TYPES[type].label} of ${owner}`;
+    if (CULTURES[bc].labels[type]) bd.label = CULTURES[bc].labels[type];
+    if (CULTURES[bc].labels[type]) bd.label = CULTURES[bc].labels[type];
+    bd.shape = r.shape || 'rect';
+    if (r.pen) bd.pen = r.pen;
     buildings.push(bd);
     return bd;
+  };
+  // Building shape by culture and setting; round and square shapes are made square-ish.
+  const HALLS = new Set(['manor', 'keep', 'guildhall', 'inn']);
+  const shapeFor = (type, bc, rural) => {
+    const S = CULTURES[bc].shapes;
+    const cat = type === 'temple' || type === 'shrine' ? 'temple' : HALLS.has(type) ? 'hall' : rural ? 'rural' : 'urban';
+    return rng.weighted(S[cat]);
+  };
+  const fitShape = (c, shape) => {
+    if (['round', 'dome', 'ring', 'pagoda', 'tower'].includes(shape)) { const d = Math.max(6, Math.min(c.w, c.h) * 1.05); return { ...c, w: d, h: d, shape }; }
+    if (shape === 'square') { const d = Math.max(6, (c.w + c.h) / 2); return { ...c, w: d, h: d, shape }; }
+    if (shape === 'long') return { ...c, w: Math.max(c.w, c.h) * 1.5, h: Math.max(5, Math.min(c.w, c.h) * 0.75), shape };
+    if (shape === 'courtyard') return { ...c, w: Math.max(10, c.w * 1.2), h: Math.max(10, c.h * 1.1), shape };
+    return { ...c, shape };
+  };
+  // Round houses in pen-keeping cultures get a round stock pen behind them.
+  const tryPen = (c, bc, rural) => {
+    const K = CULTURES[bc];
+    if (!rural || !rng.chance(K.pens)) return null;
+    const r = K.bigPens ? rng.range(9, 15) : rng.range(5, 8);
+    for (const side of [1, -1]) {
+      const off = c.h / 2 + r + 1.5;
+      const px = c.cx - Math.sin(c.rot) * off * side, py = c.cy + Math.cos(c.rot) * off * side;
+      if (rectFree(px, py, r * 1.6, r * 1.6, 0, 0.5)) { markDisc(px, py, r, 2); return { x: px, y: py, r }; }
+    }
+    return null;
   };
 
   // Districts: one per anchor first, then others spread around.
@@ -330,7 +415,9 @@ export function generateCity(s) {
     if (rectFree(a.x, a.y, sz[0], sz[1], rot, 0)) {
       markRect(a.x, a.y, sz[0] + 6, sz[1] + 6, rot, 3);
       const type = a.type === 'keep' ? (fort ? 'barracks' : 'keep') : a.type === 'temple' ? 'temple' : 'manor';
-      const bd = addBuilding({ cx: a.x, cy: a.y, w: sz[0], h: sz[1], rot }, type, 'market', { district: districtOf(a.x, a.y) });
+      const bc = a.old && s.oldCulture ? s.oldCulture : ck;
+      const shaped = fitShape({ cx: a.x, cy: a.y, w: sz[0], h: sz[1], rot }, shapeFor(type, bc, false));
+      const bd = addBuilding({ ...shaped, culture: bc }, type, 'market', { district: districtOf(a.x, a.y) });
       if (a.type === 'manor') { bd.name = `${bd.owner.split(' ').slice(-1)[0]} ${rng.pick(['Villa', 'Hall', 'House', 'Court'])}`; bd.estateHouse = true; }
     }
   }
@@ -362,12 +449,15 @@ export function generateCity(s) {
     if (c.D < 0.12) return rng.chance(0.4) ? 'slums' : 'residential';
     return rng.chance(0.3) ? 'craft' : 'residential';
   };
-  for (const c of cands) {
+  for (const c0 of cands) {
     if (buildings.length >= target) break;
+    const ward = wardFor(c0);
+    const type = rng.weighted(ward === 'village' ? villageWeights : WARD_TYPES[ward]);
+    const bc = cultureAt(c0.cx, c0.cy), rural = village || c0.D < 0.25;
+    const c = { ...fitShape(c0, shapeFor(type, bc, rural)), culture: bc };
     if (!rectFree(c.cx, c.cy, c.w, c.h, c.rot)) continue;
     markRect(c.cx, c.cy, c.w, c.h, c.rot);
-    const ward = wardFor(c);
-    const type = rng.weighted(ward === 'village' ? villageWeights : WARD_TYPES[ward]);
+    if (['house', 'farmhouse', 'hovel'].includes(type)) c.pen = tryPen(c, bc, rural);
     addBuilding(c, type, ward, { district: districtOf(c.cx, c.cy) });
   }
 
@@ -382,11 +472,14 @@ export function generateCity(s) {
       if (D < 0.2 || rng.next() > D * 1.3) continue;
       const rot = Math.atan2(gy, gx) + (rng.chance(0.5) ? Math.PI / 2 : 0) + rng.range(-0.15, 0.15);
       const w = lerp(11, 7, D) * rng.range(0.85, 1.2), h = lerp(8, 11, D) * rng.range(0.85, 1.15);
-      if (!rectFree(x, y, w, h, rot, 0.7)) continue;
-      markRect(x, y, w, h, rot);
-      const c = { cx: x, cy: y, w, h, rot, D };
-      const ward = wardFor(c);
-      addBuilding(c, rng.weighted(ward === 'village' ? villageWeights : WARD_TYPES[ward]), ward, { district: districtOf(x, y) });
+      const c0 = { cx: x, cy: y, w, h, rot, D };
+      const ward = wardFor(c0);
+      const type = rng.weighted(ward === 'village' ? villageWeights : WARD_TYPES[ward]);
+      const bc = cultureAt(x, y);
+      const c = { ...fitShape(c0, shapeFor(type, bc, village)), culture: bc };
+      if (!rectFree(c.cx, c.cy, c.w, c.h, c.rot, 0.7)) continue;
+      markRect(c.cx, c.cy, c.w, c.h, c.rot);
+      addBuilding(c, type, ward, { district: districtOf(x, y) });
     }
   }
 
@@ -454,7 +547,8 @@ export function generateCity(s) {
       const a = rng.range(0, Math.PI * 2), r = R * rng.range(1.6, 2.9);
       const cx = first.x + Math.cos(a) * r, cy = first.y + Math.sin(a) * r, rot = rng.range(-0.5, 0.5);
       if (!placeField(cx, cy, rng.range(40, 70), rng.range(30, 50), rot, rng.int(0, 3))) continue;
-      const bd = addBuilding({ cx: cx - 12, cy: cy - 8, w: rng.range(7, 11), h: rng.range(5, 8), rot }, 'farmhouse', 'village', { district: 0 });
+      const fc = fitShape({ cx: cx - 12, cy: cy - 8, w: rng.range(7, 11), h: rng.range(5, 8), rot }, shapeFor('farmhouse', ck, true));
+      const bd = addBuilding({ ...fc, culture: ck }, 'farmhouse', 'village', { district: 0 });
       bd.name = `${bd.owner.split(' ').slice(-1)[0]} Farm`;
       bd.homestead = true;
     }
@@ -471,7 +565,7 @@ export function generateCity(s) {
   }
 
   // ---- 6. Walls around the dense core.
-  const walled = !s.boom && !village && (fort || (s.tier === 'town' ? rng.chance(0.6) : true) || (s.founded < -600 && rng.chance(0.8)));
+  const walled = !s.boom && !village && (planned || fort || (s.tier === 'town' ? rng.chance(0.6) : true) || (s.founded < -600 && rng.chance(0.8)));
   let wall = null;
   if (walled) {
     const core = buildings.filter((b) => density(b.cx, b.cy) > (fort ? 0 : 0.32));
@@ -493,7 +587,12 @@ export function generateCity(s) {
       rad.set(sm);
     }
     const minR = Math.max(...rad) * 0.45;
-    wall = { pts: [...rad].map((r, k) => { const a = (k / BINS) * Math.PI * 2, rr = Math.max(r, minR); return [wc[0] + Math.cos(a) * rr, wc[1] + Math.sin(a) * rr]; }), cx: wc[0], cy: wc[1] };
+    if (planned) {
+      const L = R + 8, pts = [];
+      for (const [ax, ay, bx, by] of [[-L, -L, L, -L], [L, -L, L, L], [L, L, -L, L], [-L, L, -L, -L]]) for (let t = 0; t < 1; t += 1 / 18) pts.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+      for (let k = 0; k < BINS; k++) rad[k] = 0;
+      wall = { pts, cx: 0, cy: 0 };
+    } else wall = { pts: [...rad].map((r, k) => { const a = (k / BINS) * Math.PI * 2, rr = Math.max(r, minR); return [wc[0] + Math.cos(a) * rr, wc[1] + Math.sin(a) * rr]; }), cx: wc[0], cy: wc[1] };
     // Gates: where main roads cross the wall line.
     wall.gates = [];
     const n = wall.pts.length;

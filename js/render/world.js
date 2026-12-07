@@ -153,6 +153,19 @@ export function drawWorld(ctx, world, cam, view, opts) {
     }
     ctx.globalAlpha = 1;
   }
+  // Peoples: each hex tinted by its blend of cultures
+  if (opts.layer === 'culture') {
+    const hexRGB = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    ctx.globalAlpha = 0.5;
+    for (const h of world.hexes) {
+      if (h.water || !h.cultureMix || !h.cultureMix.length) continue;
+      const rgb = [0, 0, 0];
+      for (const [c, w] of h.cultureMix) { const v = hexRGB(opts.cultureColors[c] || '#888888'); rgb[0] += v[0] * w; rgb[1] += v[1] * w; rgb[2] += v[2] * w; }
+      ctx.fillStyle = `rgb(${rgb.map(Math.round).join(',')})`;
+      ctx.beginPath(); hexPath(ctx, h.x, h.y, HEX + 0.5); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
   // Province borders, faint and dotted, when the political layer is on or when zoomed in
   if (opts.layer === 'political' || s > opts.fitS * 1.8) {
     ctx.strokeStyle = 'rgba(120,30,30,0.4)';

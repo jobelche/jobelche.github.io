@@ -45,6 +45,7 @@ Base equipment prices follow the 5e SRD.
 | Towns and cities | `settlements.js` | A settled core on the richest land. Capitals, cities and towns go on the best-watered, best-fed ground, spaced by rank. |
 | Fallen empires | `history.js` | Empires founded cities on the best sites and paved roads between them. Their cities became ancient towns or ruins, and their roads were kept up or grassed over. |
 | Realms | `realms.js` | Each realm grows out from its capital until terrain and distance stop it. Some are strong, some weak. |
+| Peoples | `culture.js` | Each realm and empire takes the culture that best fits its homeland, so realms differ. Names, buildings, faith, food and town plans follow the culture. Cultures blend toward borders, and an old empire's style survives in the towns it founded. |
 | Provinces | `realms.js` | Each realm is split into provinces governed from seats: crown lands around the capital, plus the realm's cities and largest towns. |
 | Villages and mines | `settlements.js` | Villages on the farmland around each town. Mines where there is ore, water, and a market town within reach. |
 | Forts | `defense.js` | Garrisons at desert springs, mountain passes, realm borders, and province edges that face the unclaimed wilds. |
@@ -54,6 +55,19 @@ Base equipment prices follow the 5e SRD.
 | Knowledge | `knowledge.js` | How well each hex is mapped, fading with distance from major towns. |
 | Countryside and people | `population.js` | Nucleated villages, homesteads, estates or hamlets depending on safety and government. Population at medieval densities, with towns living on their hinterland's surplus. |
 | Finishing | `sitegeo.js`, `roads.js`, `describe.js` | Which side of each town the water is on, where its roads leave, and why it is where it is. |
+
+### Peoples
+
+There are six cultures, each drawn loosely from real traditions:
+
+- **Hearthfolk** (northern Europe): round thatched houses with round stock pens, long halls, stone circles, mead halls.
+- **Qasrani** (Near East): mudbrick courtyard houses, domes, bazaars, caravanserais, fire temples.
+- **Liang** (East Asia): planned square walled cities on a grid, courtyard compounds, pagodas, teahouses.
+- **Tengri** (steppe): round felt tents with large herd pens, sky cairns, kumis tents.
+- **Thalassan** (Mediterranean): atrium houses, colonnaded temples, agoras.
+- **Varuni** (South Asia): brick compounds, temple towers, temple tanks with stepped sides.
+
+Rectangles are common where land is scarce and boundaries matter. Round houses and pens are common in the countryside of round-house cultures. Each building's style is drawn from the town's blend of cultures, so border towns are mixed and an ancient town's old quarter keeps its founders' style. Round and courtyard buildings get matching floor plans.
 
 ### Towns
 

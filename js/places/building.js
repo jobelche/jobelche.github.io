@@ -82,6 +82,37 @@ function placeContext(rng, s, world) {
   return { village, far, lord };
 }
 
+// Round buildings: rooms are wedges around a central hearth.
+function roundLayout(r, labels, out) {
+  if (labels.length === 1) { out.push({ kind: 'sector', r0: 0, r1: r, a0: 0, a1: Math.PI * 2, label: labels[0], x: -r, y: -r, w: 2 * r, h: 2 * r }); return; }
+  const hearth = r * 0.28;
+  out.push({ kind: 'sector', r0: 0, r1: hearth, a0: 0, a1: Math.PI * 2, label: 'Hearth', x: -hearth, y: -hearth, w: 2 * hearth, h: 2 * hearth });
+  const wts = labels.map((l, i) => (l === 'Stairs' ? 0.5 : i === 0 ? 2 : 1));
+  const tot = wts.reduce((a, b) => a + b, 0);
+  let a = -Math.PI / 2;
+  labels.forEach((l, i) => {
+    const da = (wts[i] / tot) * Math.PI * 2;
+    out.push({ kind: 'sector', r0: hearth, r1: r, a0: a, a1: a + da, label: l, x: -r, y: -r, w: 2 * r, h: 2 * r });
+    a += da;
+  });
+}
+
+// Courtyard buildings: rooms on four sides of an open court.
+function courtyardLayout(W, H, labels, out, rng) {
+  const cw = W * 0.45, ch = H * 0.45;
+  out.push({ x: -cw / 2, y: -ch / 2, w: cw, h: ch, label: 'Courtyard', court: true });
+  const strips = [
+    { x: -W / 2, y: -H / 2, w: W, h: (H - ch) / 2 }, { x: -W / 2, y: ch / 2, w: W, h: (H - ch) / 2 },
+    { x: -W / 2, y: -ch / 2, w: (W - cw) / 2, h: ch }, { x: cw / 2, y: -ch / 2, w: (W - cw) / 2, h: ch },
+  ];
+  const groups = [[], [], [], []];
+  labels.forEach((l, i) => groups[i % 4].push(l));
+  strips.forEach((st, k) => {
+    if (!groups[k].length) groups[k] = [k < 2 ? 'Gallery' : 'Store'];
+    layout(st, groups[k], out, rng);
+  });
+}
+
 export function generateBuilding(b, city, world) {
   const rng = makeRng(b.seed);
   const T = TYPES[b.type];
@@ -95,8 +126,11 @@ export function generateBuilding(b, city, world) {
     if (floorsN > 1 || name === 'Cellar') labels.splice(1, 0, 'Stairs');
     labels = labels.slice(0, Math.max(1, maxRooms));
     const rooms = [];
-    layout({ x: -W / 2, y: -H / 2, w: W, h: H }, labels, rooms, rng);
-    floors.push({ name, rooms });
+    const shape = b.shape || 'rect';
+    if (shape === 'round' || shape === 'ring') roundLayout(Math.min(W, H) / 2, shape === 'ring' ? ['Sacred ring'] : labels, rooms);
+    else if (shape === 'courtyard' && W >= 9 && H >= 9) courtyardLayout(W, H, labels, rooms, rng);
+    else layout({ x: -W / 2, y: -H / 2, w: W, h: H }, labels, rooms, rng);
+    floors.push({ name, rooms, shape });
   };
   for (let f = 0; f < floorsN; f++) {
     makeFloor(f === 0 ? 'Ground floor' : `Floor ${f + 1}`, f === 0 || !T.upper.length ? T.ground : T.upper);
@@ -109,18 +143,19 @@ export function generateBuilding(b, city, world) {
   const family = { manor: [2, 5], house: [1, 5], hovel: [0, 4], farmhouse: [2, 6], shop: [0, 3], keep: [2, 4] }[b.type] || [0, 2];
   const last = b.owner.split(' ').slice(-1)[0];
   for (let k = rng.int(family[0], family[1]); k > 0; k--) {
-    people.push({ name: `${rng.chance(0.4) ? npcFirstName(rng) : firstName(rng)} ${last}`, role: rng.pick(['spouse', 'child', 'child', 'parent', 'sibling', 'cousin']), age: rng.int(4, 75), trait: rng.pick(TRAITS) });
+    const fam = b.culture && b.culture !== 'hearth' && b.culture !== 'thalassa';
+    people.push({ name: fam ? personName(rng, b.culture) : `${rng.chance(0.4) ? npcFirstName(rng) : firstName(rng)} ${last}`, role: rng.pick(['spouse', 'child', 'child', 'parent', 'sibling', 'cousin']), age: rng.int(4, 75), trait: rng.pick(TRAITS) });
   }
   const staffPool = STAFF[b.type] || [];
   const staffN = staffPool.length ? rng.int(1, Math.min(6, staffPool.length + 2)) : 0;
-  for (let k = 0; k < staffN; k++) people.push({ name: personName(rng), role: rng.pick(staffPool), age: rng.int(14, 60), trait: rng.pick(TRAITS) });
+  for (let k = 0; k < staffN; k++) people.push({ name: personName(rng, b.culture), role: rng.pick(staffPool), age: rng.int(14, 60), trait: rng.pick(TRAITS) });
   const garrison = b.type === 'keep' ? rng.int(20, 80) : b.type === 'barracks' ? rng.int(6, 20) : 0;
 
   const w = Math.min(5, Math.max(0, T.wealth + (5 - profile.wealth.level - 2) + (b.ward === 'noble' ? 1 : b.ward === 'slums' ? -1 : 0)));
   const desc = `A ${rng.pick(CONDITION[w])} ${MATERIAL[w]} building with a ${rng.pick(ROOF[w])} roof, ${floorsN} ${floorsN > 1 ? 'storeys' : 'storey'} tall. Inside you notice ${rng.pick(FEATURES)}.`;
 
   const out = {
-    name: b.name, type: b.type, label: T.label, floors, people, garrison, desc,
+    name: b.name, type: b.type, label: b.label || T.label, shape: b.shape, culture: b.culture, floors, people, garrison, desc,
     size: `${W} × ${H} m (about ${Math.round(W * 3.28)} × ${Math.round(H * 3.28)} ft)`,
     trouble: null,
   };
@@ -129,7 +164,7 @@ export function generateBuilding(b, city, world) {
   const fill = (t) => t.replaceAll('{o}', b.owner).replaceAll('{village}', ctxNames.village).replaceAll('{far}', ctxNames.far).replaceAll('{lord}', ctxNames.lord);
   if (rng.chance(0.1)) out.trouble = fill(rng.pick(TROUBLES));
   if (b.type === 'tavern' || b.type === 'inn') {
-    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply);
+    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply, b.culture);
     out.gossip = rng.shuffle(GOSSIP.slice()).slice(0, rng.int(1, 2)).map(fill);
     out.atmosphere = tavernDescription(rng);
     out.patrons = rng.int(3, 25);

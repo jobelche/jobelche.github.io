@@ -74,8 +74,8 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
       const capitalLands = seat.tier === 'capital';
       provinces.push({
         id, realm: realm.id, seat: seat.id, hexes: 0,
-        name: capitalLands ? `Crown lands of ${seat.name}` : `${rng.pick(PROVINCE_WORDS)} of ${rng.chance(0.6) ? seat.name : placeName(rng)}`,
-        governor: capitalLands ? null : personName(rng),
+        name: capitalLands ? `Crown lands of ${seat.name}` : `${rng.pick(PROVINCE_WORDS)} of ${rng.chance(0.6) ? seat.name : placeName(rng, realm.culture)}`,
+        governor: capitalLands ? null : personName(rng, realm.culture),
         title: capitalLands ? 'ruled directly by the crown' : rng.pick(['governor', 'count', 'baron', 'lord warden', 'reeve-general']),
       });
       realm.provinces.push(id);
