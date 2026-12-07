@@ -234,6 +234,16 @@ export function generateCity(s) {
         if (type === 'shop') { bd.shop = 'General Store'; bd.name = `${bd.owner.split(' ')[0]}'s General Store`; }
         if (type === 'tavern') bd.name = nextTavernName();
       }
+      // Every crossroads has its alehouse: find dry ground for it if the river took its spot.
+      if (!buildings.some((x) => x.type === 'tavern')) {
+        for (let k = 0; k < 24; k++) {
+          const a2 = (k / 24) * Math.PI * 2, x = Math.cos(a2) * 30 - 7, y = Math.sin(a2) * 30 - 5;
+          if (inWater(x + 7, y + 5, 4)) continue;
+          const bd = addBuilding({ x, y, w: 14, h: 10 }, 'tavern', 'village', { district: 0 });
+          bd.name = nextTavernName();
+          break;
+        }
+      }
     } else if (s.kind === 'estate') {
       // The great house at the centre, barns and labourers' cottages around it.
       const big = buildings.filter((x) => x.type !== 'tavern' && x.type !== 'inn').sort((x, y) => Math.hypot(x.x, x.y) - Math.hypot(y.x, y.y) || y.w * y.h - x.w * x.h).slice(0, 4).sort((x, y) => y.w * y.h - x.w * x.h)[0];
