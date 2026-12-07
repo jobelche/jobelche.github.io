@@ -12,6 +12,19 @@ living are distrusted. Magic is real but small, slow and costly, and most of it 
 Adventures begin with a local patron giving a job to people they trust, and those people
 become strangers the further they go from home.
 
+## 1a. We build the world; the world doesn't build us
+
+Only what matters at the scale of the world map is generated up front: land, water,
+peoples, realms, towns and roads. Everything smaller waits until it is needed:
+- A hex, town or building is built when someone opens it. *(built)*
+- **Story things are placed by the story.** A relic, a remote monastery, a particular
+  hermit or a rival sect does not exist until a quest needs it. When a quest calls for a
+  far temple holding a salt crystal, the generator finds a believable place for that
+  temple in the existing world (remote, defensible, with a faith that fits) and adds it,
+  with its monks and relic, consistently with everything already there. *(planned)*
+- What is added becomes permanent for that world and seed, so it is still there next
+  time.
+
 ## 2. Magic and the divine
 
 **Magic is rare and distrusted.** *(built: no magic shops or services)*
@@ -54,7 +67,7 @@ become strangers the further they go from home.
   only judge by results over time, so a "holy man" may be the real thing, a sincere
   imitator, or a fraud.
 
-**Holy places and holy people can live where others can't.** *(planned)*
+**Holy places and holy people can live where others can't.** *(planned; placed when a quest needs one)*
 - Because the devout can count on their harvest and water, a monastery, hermitage or
   shrine community can survive on land far too poor or too risky for a village: cliff
   hermitages, desert-spring monasteries, island priories, high-pass hospices. In the hex
@@ -62,7 +75,7 @@ become strangers the further they go from home.
 - Habitability rule: a fully devout community needs only a fraction of the food and water
   margin an ordinary settlement needs, but stays small (a few dozen people).
 
-**Relics** *(planned)* are divine power held in an object: small, steady and undeniable.
+**Relics** *(planned; created only when a quest needs one)* are divine power held in an object: small, steady and undeniable.
 - Example: a salt crystal that is always damp and drips a few gallons of slightly brackish
   water a day. Enough to keep a squad alive in an emergency; drunk alone for months, it
   would harm you. It changes nothing in the world, except that it proves magic is real.
@@ -181,7 +194,9 @@ Findings:
 
 ## 11. Build order (proposed)
 
-1. World: sacred sites and relics, realm relations, province attitudes, unrest, fewer
+1. World: realm relations, province attitudes to soldiers, unrest, rival faiths, fewer
    cross-border roads.
 2. Characters: military background and billeting; fix repeated background entries.
-3. Journey mode with daily turns, a log and the pursuit clock.
+3. Quests: a patron gives a job, and the generator places what the job needs (such as a
+   remote monastery with its relic) where it fits the world.
+4. Journey mode with daily turns, a log and the pursuit clock.
