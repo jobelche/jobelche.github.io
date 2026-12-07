@@ -50,11 +50,11 @@ export function settlementProfile(s) {
   const districtTraits = uniqueWeighted(rng, FSG.district_trait, districtCount);
   const districts = districtNames.map((name, k) => ({ name, trait: districtTraits[k % districtTraits.length] }));
 
-  const flavor = s.tier !== 'fort' && rng.chance(0.6) ? weighted(rng, FSG.background_flavor) : null;
+  const flavor = s.tier !== 'fort' && !s.kind && rng.chance(0.6) ? weighted(rng, FSG.background_flavor) : null;
   const military = FSG.settlement_government.find((r) => /military/i.test(r.key));
 
   return {
-    sizeLabel: s.tier === 'fort' ? 'fort' : sizeLabel(s.pop),
+    sizeLabel: s.kind || (s.tier === 'fort' ? 'fort' : sizeLabel(s.pop)),
     government: s.tier === 'fort' && military ? military : weighted(rng, FSG.settlement_government),
     wealth,
     age: weighted(rng, FSG.settlement_age).key,

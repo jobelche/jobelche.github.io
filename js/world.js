@@ -53,7 +53,7 @@ function describeSite(st, hexes, within) {
   const around = [...within(st.hex, 2)].map(([i]) => hexes[i]);
   const count = (b) => around.filter((h) => h.biome === b).length;
   const highland = count('mountain') + count('snow');
-  const water = st.spring ? 'a spring' : st.river ? 'a river' : st.lakeside ? 'a lake shore' : st.coastal ? 'the coast' : st.tier === 'fort' ? 'a rock-cut cistern' : 'wells';
+  const water = st.spring ? 'a spring' : st.river ? 'a river' : st.lakeside ? 'the lake' : st.coastal ? 'the coast' : st.cistern ? 'cisterns that catch the rain' : st.tier === 'fort' ? 'a deep well' : 'wells';
   let setting;
   if (highland >= 4 && st.river) setting = `On a river in a mountain valley`;
   else if (highland >= 4) setting = `High in the mountains, beside ${water}`;
@@ -74,16 +74,21 @@ function describeSite(st, hexes, within) {
   if (count('hills') + highland >= 3) parts.push('ore and stone in the hills');
   if (st.coastal) parts.push('fish from the sea');
   if (count('swamp') >= 3) parts.push('peat and eels from the marsh');
+  if (st.kind === 'mining camp') {
+    return `A mining camp ${highland >= 3 ? 'high in the mountains' : 'in the hills'}, drinking from ${water}. Rough huts, a minehead and spoil heaps. Food comes up by mule from the town below; ore goes down.`;
+  }
   if (st.tier === 'fort') {
     const why = { spring: 'It holds the only spring for days in any direction; whoever holds it controls the desert crossing.',
       pass: 'It guards a pass through the mountains.', border: 'It watches the border with a rival realm.' }[st.fortWhy];
     return `${setting}. ${why} The garrison is fed by carts from its market town.`;
   }
+  if (st.cistern && !st.river && !st.coastal && !st.spring && !st.lakeside) parts.push('no river or spring, so every roof drains into cisterns');
   const size = st.cap >= 26 ? 'The land here can feed a great many people.' : st.cap >= 18 ? 'The land feeds a good-sized town.' : st.cap >= 10 ? 'The land supports a modest town, no more.' : 'The land is poor; folk here get by.';
   return `${setting}: ${parts.join(', ')}. ${size}`;
 }
 
 export const TIER_LABEL = { capital: 'Capital', city: 'City', town: 'Town', village: 'Village', fort: 'Fort' };
+export const placeKind = (s) => (s.kind ? s.kind.charAt(0).toUpperCase() + s.kind.slice(1) : TIER_LABEL[s.tier]);
 
 const REALM_COLORS = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6',
   '#d4a017', '#b5527d', '#5f9e6e', '#a0522d', '#6a7fdb', '#c76e3a'];
@@ -251,13 +256,16 @@ export function generateWorld(seed) {
     hx.lakeside = !hx.water && neighbors(hx.i).some((n) => n >= 0 && hexes[n].biome === 'lake');
     hx.food = (FOOD[hx.biome] || 0) + (hx.river && !hx.water ? 1.5 : 0) + (hx.spring ? 1.5 : 0);
     hx.hasWater = !hx.water && (hx.river > 0 || hx.coastal || hx.lakeside || hx.spring);
+    // Enough rain: runoff can be caught in cisterns even with no river or spring.
+    hx.cistern = !hx.water && !hx.hasWater && hx.biome !== 'desert' && hx.m >= 0.45;
   }
   const capacity = (i) => {
     let c = 0;
     for (const [n, d] of within(i, 2)) c += hexes[n].food * (d === 0 ? 1 : d === 1 ? 0.8 : 0.5);
     return c;
   };
-  for (const hx of hexes) hx.cap = hx.hasWater && !['mountain', 'snow'].includes(hx.biome) ? capacity(hx.i) : 0;
+  // Cisterns hold only so much: a cistern town can never grow past a small town.
+  for (const hx of hexes) hx.cap = (hx.hasWater || hx.cistern) && !['mountain', 'snow'].includes(hx.biome) ? capacity(hx.i) * (hx.hasWater ? 1 : 0.5) : 0;
 
   const POP = { capital: [8000, 22000], city: [2500, 8000], town: [600, 2500], village: [60, 400], fort: [40, 250] };
   const settlements = [];
@@ -268,7 +276,7 @@ export function generateWorld(seed) {
     const st = {
       id, tier, hex: hx.i, name: placeName(rng), parent,
       pop: Math.round(Math.max(lo, Math.min(hi, (hx.cap || hx.food * 6) * mul * rng.range(0.8, 1.2))) / 10) * 10,
-      coastal: !!hx.coastal, river: !!hx.river, biome: hx.biome, spring: !!hx.spring, lakeside: !!hx.lakeside,
+      coastal: !!hx.coastal, river: !!hx.river, biome: hx.biome, spring: !!hx.spring, lakeside: !!hx.lakeside, cistern: !!hx.cistern,
       cap: Math.round(hx.cap * 10) / 10, seed: `${seed}:s${id}`, villages: [],
     };
     hx.settlement = id;
@@ -283,6 +291,7 @@ export function generateWorld(seed) {
     for (const c of sites) {
       if (placed >= count || c.s < best * frac * (tier === 'capital' ? 0.85 : 1)) break;
       if (c.hx.settlement >= 0) continue;
+      if (!c.hx.hasWater && tier !== 'town') continue;
       if (settlements.some((o) => hexDistance(o.hex, c.hx.i) < minD)) continue;
       addSettlement(c.hx, tier);
       placed++;
@@ -301,8 +310,26 @@ export function generateWorld(seed) {
       town.villages.push(v.id);
     }
   }
+  // Mining camps: where there is ore in the high country and water to drink (a spring,
+  // a stream, or rain caught in cisterns), a camp works the rock and sends ore to its town.
+  let camps = 0;
+  const maxCamps = rng.int(3, 6);
+  const campSites = hexes.filter((hx) => !hx.water && hx.settlement < 0 && ['hills', 'mountain'].includes(hx.biome)
+    && (hx.hasWater || hx.cistern) && neighbors(hx.i).some((n) => n >= 0 && ['mountain', 'snow'].includes(hexes[n].biome)));
+  rng.shuffle(campSites);
+  for (const hx of campSites) {
+    if (camps >= maxCamps) break;
+    if (settlements.some((o) => hexDistance(o.hex, hx.i) < 3)) continue;
+    const town = settlements.filter((o) => o.tier !== 'village').sort((a, b) => hexDistance(a.hex, hx.i) - hexDistance(b.hex, hx.i))[0];
+    if (!town || hexDistance(town.hex, hx.i) > 8) continue;
+    const camp = addSettlement(hx, 'village', town.id);
+    camp.kind = 'mining camp';
+    camp.pop = rng.int(3, 12) * 10;
+    town.villages.push(camp.id);
+    camps++;
+  }
   // What each settlement's own land produces.
-  for (const st of settlements) st.produce = produceFor(hexes[st.hex], rng);
+  for (const st of settlements) st.produce = st.kind === 'mining camp' ? rng.shuffle(['iron', 'copper', 'stone']).slice(0, 2) : produceFor(hexes[st.hex], rng);
   for (const st of settlements) {
     const cats = new Set(st.produce.map((p) => PRODUCE[p].cat));
     for (const v of st.villages) settlements[v].produce.forEach((p) => cats.add(PRODUCE[p].cat));
@@ -355,6 +382,7 @@ export function generateWorld(seed) {
     if (!parent || hexDistance(parent.hex, f.hx.i) > 16) continue;
     const fort = addSettlement(f.hx, 'fort', parent.id);
     fort.fortWhy = f.why;
+    if (!fort.spring && !fort.river && f.hx.m >= 0.35) fort.cistern = true;
     perWhy[f.why]++;
     fort.pop = rng.int(4, 25) * 10;
     fort.realm = f.hx.realm;

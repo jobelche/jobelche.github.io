@@ -1,5 +1,5 @@
 // App state, navigation between map levels, input handling and the info panel.
-import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE } from './world.js';
+import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE, placeKind } from './world.js';
 import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } from './jobs.js';
 import { generateCity } from './city.js';
 import { generateBuilding } from './building.js';
@@ -259,7 +259,7 @@ function hexPanel(i) {
   let html = `${collapseBtn}<h2>Hex ${code}</h2><div class="sub">${b.name}${realm ? ` · ${esc(realm.name)}` : b.water ? '' : ' · Unclaimed wilds'}</div>`;
   if (h.settlement >= 0) {
     const s = w.settlements[h.settlement];
-    html += `<p><strong>${esc(s.name)}</strong> — ${TIER_LABEL[s.tier]}, population ${fmtPop(s.pop)}${s.coastal ? ', coastal' : ''}${s.river ? ', on a river' : ''}. Produces ${produceList(s).toLowerCase()}.${s.parent >= 0 ? ` ${s.tier === 'fort' ? 'Supplied from' : 'Sends its goods to'} ${esc(w.settlements[s.parent].name)}.` : ''}</p>
+    html += `<p><strong>${esc(s.name)}</strong> — ${placeKind(s)}, population ${fmtPop(s.pop)}${s.coastal ? ', coastal' : ''}${s.river ? ', on a river' : ''}. Produces ${produceList(s).toLowerCase()}.${s.parent >= 0 ? ` ${s.tier === 'fort' ? 'Supplied from' : 'Sends its goods to'} ${esc(w.settlements[s.parent].name)}.` : ''}</p>
     <p class="sub">${esc(s.site)}</p>
     <button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
   }
@@ -287,7 +287,7 @@ function cityPanel() {
     ['Shops', notable.filter((b) => b.type === 'shop').sort((a, b) => a.shop.localeCompare(b.shop))],
     ['Landmarks', notable.filter((b) => ['temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type))]];
   const realm = s.realm >= 0 ? st.world.realms[s.realm] : null;
-  return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(p.sizeLabel)} · pop. ${fmtPop(s.pop)}${realm ? ` · ${esc(realm.name)}` : ''}</div>
+  return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${s.kind ? placeKind(s) : cap(p.sizeLabel)} · pop. ${fmtPop(s.pop)}${realm ? ` · ${esc(realm.name)}` : ''}</div>
   <p class="site"><strong>Why it's here:</strong> ${esc(s.site)}</p>
   ${trustBanner()}
   ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
@@ -303,7 +303,7 @@ function cityPanel() {
     <dt>Defenses</dt><dd>${c.walled ? 'Stone walls and gates' : 'No walls'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
     <dt>Races</dt><dd>${p.races.map((r) => `${cap(r.race)} ${r.pct}%`).join(', ')}</dd></dl>
-  ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${produceList(v)}</span></li>`).join('')}</ul>` : ''}
+  ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? 'mining camp: ' : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
   ${companyHtml(s)}
   <h3>Districts</h3>${c.districts.map((d) => `<p><strong>${esc(d.name)}</strong> — ${esc(d.trait.key)}: ${esc(d.trait.desc)}</p>`).join('')}
   ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;

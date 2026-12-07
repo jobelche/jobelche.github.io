@@ -48,7 +48,7 @@ const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
 
 export function generateCity(s) {
   const rng = makeRng(s.seed);
-  const T = TIER[s.tier];
+  const T = s.kind === 'mining camp' ? { R: 62, bmin: 16, bmax: 24, fill: 0.7, walled: 0 } : TIER[s.tier];
   const R = T.R;
   const profile = settlementProfile(s);
   const p1 = rng.range(0, 6.28), p2 = rng.range(0, 6.28);
@@ -79,6 +79,7 @@ export function generateCity(s) {
   const nobleAngle = rng.range(-Math.PI, Math.PI);
 
   // Districts from the profile: Voronoi-ish regions around random seed points.
+  if (s.kind === 'mining camp') profile.districts = [{ name: 'The Diggings', trait: { key: 'Mining', desc: 'Huts, the minehead, ore sheds and spoil heaps, all within a shout of each other.' } }];
   if (s.tier === 'fort') profile.districts = [{ name: 'The Garrison', trait: { key: 'Military', desc: "Barracks, stores, stables and the commander's hall, all inside one wall." } }];
   const dPts = profile.districts.map((d, k) => {
     const a = (k / profile.districts.length) * Math.PI * 2 + rng.range(-0.4, 0.4);
@@ -210,11 +211,13 @@ export function generateCity(s) {
 
   // Farm fields outside the walls
   const fields = [];
-  const nFields = s.tier === 'fort' ? 8 : (s.tier === 'capital' ? 70 : 45) * (s.biome === 'desert' ? 0.3 : 1);
+  const camp = s.kind === 'mining camp';
+  const nFields = camp ? 10 : s.tier === 'fort' ? 8 : (s.tier === 'capital' ? 70 : 45) * (s.biome === 'desert' ? 0.3 : 1);
   const ring = s.tier === 'fort' ? [1.45, 2] : [1.12, 1.9];
   for (let n = 0; n < nFields; n++) {
     const a = rng.range(0, Math.PI * 2), r = edge(a) * rng.range(ring[0], ring[1]);
-    const f = { x: Math.cos(a) * r, y: Math.sin(a) * r, w: rng.range(20, 55), h: rng.range(14, 40), c: rng.int(0, 3) };
+    const f = camp ? { x: Math.cos(a) * r, y: Math.sin(a) * r, w: rng.range(10, 25), h: rng.range(8, 18), c: 4 }
+      : { x: Math.cos(a) * r, y: Math.sin(a) * r, w: rng.range(20, 55), h: rng.range(14, 40), c: rng.int(0, 3) };
     if (inWater(f.x + f.w / 2, f.y + f.h / 2, 10)) continue;
     fields.push(f);
   }

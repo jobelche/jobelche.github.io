@@ -213,7 +213,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
 
 // ---------- CITY ----------
 const GROUND = { desert: '#dcc896', tundra: '#cfd5c6', swamp: '#8fa06f', forest: '#93b06e', snow: '#e8ecee', mountain: '#b9b39f', hills: '#b9bb88' };
-const FIELD_COLORS = ['#c9c27a', '#b4c57a', '#d6c58b', '#a8bf6e'];
+const FIELD_COLORS = ['#c9c27a', '#b4c57a', '#d6c58b', '#a8bf6e', '#8f887c'];
 const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead']);
 const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️' };
 
@@ -233,7 +233,7 @@ export function drawCity(ctx, city, cam, view, opts) {
     ctx.fillRect(f.x, f.y, f.w, f.h);
     ctx.strokeStyle = 'rgba(90,80,40,.25)'; ctx.lineWidth = 0.6;
     ctx.beginPath();
-    for (let k = 3; k < f.h; k += 4) { ctx.moveTo(f.x, f.y + k); ctx.lineTo(f.x + f.w, f.y + k); }
+    if (f.c < 4) for (let k = 3; k < f.h; k += 4) { ctx.moveTo(f.x, f.y + k); ctx.lineTo(f.x + f.w, f.y + k); }
     ctx.stroke();
   }
 

@@ -11,6 +11,7 @@ This is a hard, low-magic world:
 - **Magic and wanderers are rare.** Magic is distrusted, and people who wander for a living are rare and mistrusted.
 - **Towns feed themselves.** Each town lives off the villages around it. The long roads between towns are dangerous and little used.
 - **The land decides where people live.** How much food and water lies within a day's walk sets where settlements stand, how big they get, and how many villages surround them. Forts hold desert springs, mountain passes and borders.
+- **Rain can stand in for a river.** Where enough rain falls, cisterns catch the runoff. That supports villages, mountain garrisons and mining camps, but never a large town.
 - **A village's buildings follow its produce.** A grain village has mills and granaries, a fishing village has fisher huts, and so on. Anything a town's own land can't supply is imported, expensive and scarce.
 - **Characters have patrons.** Each character's background ties them to a real person in the company's home town, such as the sheriff, a merchant, a guild or a smith. That patron is the only one who gives the character work, and grants one perk.
 - **Trust fades with distance.** You're known at home and in your own villages, a stranger farther out, and a foreigner across the border. Strangers pay more, and foreigners can't buy arms.
