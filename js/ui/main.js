@@ -12,6 +12,10 @@ import { formatPrice } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
+import { generateHexMap, HEX_R } from '../places/hexmap.js';
+import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
+import { placeName, familyName } from '../gen/names.js';
+import { produceFor } from '../gen/land.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
@@ -28,6 +32,7 @@ const st = {
   view: 'world', city: null, cityId: -1, cityCache: new Map(),
   building: null, detail: null, floor: 0, selHex: -1, selBuilding: null, selRoom: null,
   cam: { x: 0, y: 0, s: 1 }, fitS: 1, savedCams: {}, home: -1, company: [],
+  hexCache: new Map(), hexId: -1, hexmap: null, heximg: null, hexSel: null,
 };
 let W = 0, H = 0, DPR = 1;
 
@@ -45,6 +50,7 @@ function bounds() {
     return x0 < x1 ? { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP_W, x1 + m), y1: Math.min(MAP_H, y1 + m) } : { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
   }
   if (st.view === 'city') return st.city.bounds;
+  if (st.view === 'hex') { const r = HEX_R + 0.6; return { x0: -r, y0: -r, x1: r, y1: r }; }
   const b = st.building; return { x0: -b.w / 2 - 2, y0: -b.h / 2 - 2.5, x1: b.w / 2 + 2, y1: b.h / 2 + 2 };
 }
 function fit() {
@@ -52,7 +58,7 @@ function fit() {
   st.fitS = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0));
   st.cam = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s: st.fitS };
 }
-const limits = () => (st.view === 'world' ? [st.fitS * 0.7, st.fitS * 14] : st.view === 'city' ? [st.fitS * 0.5, st.fitS * 12] : [st.fitS * 0.6, st.fitS * 5]);
+const limits = () => (st.view === 'world' ? [st.fitS * 0.7, st.fitS * 14] : st.view === 'hex' ? [st.fitS * 0.6, st.fitS * 25] : st.view === 'city' ? [st.fitS * 0.5, st.fitS * 12] : [st.fitS * 0.6, st.fitS * 5]);
 const toWorld = (sx, sy) => ({ x: (sx - W / 2) / st.cam.s + st.cam.x, y: (sy - H / 2) / st.cam.s + st.cam.y });
 function zoomAt(sx, sy, f) {
   const before = toWorld(sx, sy);
@@ -76,6 +82,7 @@ function draw() {
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
   if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, layer: st.layer, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
+  else if (st.view === 'hex') drawHex(ctx, st.world, st.hexmap, st.heximg, st.cam, { sel: st.hexSel });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
   ctx.restore();
@@ -84,6 +91,7 @@ function draw() {
 function updateHint() {
   const z = st.cam.s / st.fitS;
   if (st.view === 'world') hint.textContent = z < 2.5 ? 'Zoom in for the hex grid · tap a town to visit' : 'Tap a hex to explore it · 1 hex = 12 miles';
+  else if (st.view === 'hex') hint.textContent = 'Tap any place in this hex · zoom in for the farms';
   else if (st.view === 'city') hint.textContent = z < 1.6 ? 'Zoom in to see shops and inns · tap any building' : 'Tap a building for details';
   else hint.textContent = 'Tap a room · switch floors in the panel';
 }
@@ -108,7 +116,10 @@ function writeHash(push) {
   const p = new URLSearchParams({ seed: st.seed });
   if (st.home >= 0) p.set('home', st.home);
   if (st.company.length) p.set('co', st.company.map((m) => `${m.name}~${m.bg}`).join('|'));
-  if (st.view !== 'world') p.set('town', st.cityId);
+  if (st.view === 'hex') p.set('hex', st.hexId);
+  if (st.view === 'city' || st.view === 'building') {
+    if (typeof st.cityId === 'string') { const [h, k] = st.cityId.slice(1).split(':'); p.set('hex', h); p.set('place', k); } else p.set('town', st.cityId);
+  }
   if (st.view === 'building') p.set('b', st.building.id);
   const url = `#${p}`;
   if (location.hash === url) return;
@@ -157,6 +168,7 @@ async function loadWorld(seed) {
   st.terrain = prerenderWorld(st.world);
   st.fog = prerenderFog(st.world);
   st.cityCache.clear();
+  st.hexCache.clear();
   st.selHex = -1;
   st.home = -1;
   st.company = [];
@@ -164,9 +176,68 @@ async function loadWorld(seed) {
   return true;
 }
 
+// Hex detail is built the first time a hex is opened, then kept.
+function getHexMap(i) {
+  if (!st.hexCache.has(i)) {
+    const hm = generateHexMap(st.world, i);
+    st.hexCache.set(i, { hm, img: prerenderHex(hm) });
+  }
+  return st.hexCache.get(i);
+}
+// Places inside a hex get their names only when someone looks at them.
+function nameHexPlace(i, it) {
+  if (it.name) return it.name;
+  const r = makeRng(it.seed), c = st.world.hexes[i].culture;
+  it.name = it.kind === 'farm' ? `${familyName(r, c)} farm` : it.kind === 'estate' ? `${placeName(r, c)} estate` : placeName(r, c);
+  return it.name;
+}
+// A village, hamlet, estate or farm inside a hex, as a settlement a town map can be built for.
+function hexPlace(i, idx) {
+  const { hm } = getHexMap(i);
+  const it = hm.items.find((x) => x.idx === idx && x.seed);
+  if (!it) return null;
+  const hx = st.world.hexes[i], r = makeRng(`${it.seed}:place`);
+  const parentId = hm.main ? hm.main.sid : hx.servedBy >= 0 ? hx.servedBy : -1;
+  const parent = parentId >= 0 ? st.world.settlements[parentId] : null;
+  const produce = produceFor(hx, r);
+  return {
+    id: `h${i}:${idx}`, synthetic: true, hexItem: it, tier: 'village',
+    kind: it.kind === 'estate' ? 'estate' : it.kind === 'farm' ? 'farmstead' : it.kind === 'hamlet' ? 'hamlet' : undefined,
+    name: nameHexPlace(i, it), hex: i,
+    pop: { village: r.int(120, 450), hamlet: r.int(15, 60), estate: r.int(40, 160), farm: r.int(4, 12) }[it.kind],
+    culture: hx.culture || (parent && parent.culture), cultureMix: hx.cultureMix, produce, supply: parent ? parent.supply : [],
+    parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern,
+    river: it.riverDir != null, riverDir: it.riverDir, riverSide: it.riverSide, coastal: it.coastDir != null, coastDir: it.coastDir,
+    seed: it.seed, villages: [], founded: parent && parent.founded != null ? Math.min(-5, parent.founded + r.int(20, 300)) : -r.int(50, 400),
+    exits: it.trackDir != null ? [{ angle: it.trackDir, kind: 'cart track', to: parent ? [parentId] : [], toNames: parent ? [parent.name] : [] }] : [],
+  };
+}
 function getCity(id) {
-  if (!st.cityCache.has(id)) st.cityCache.set(id, generateCity(st.world.settlements[id]));
+  if (!st.cityCache.has(id)) {
+    if (typeof id === 'string') {
+      const [h, k] = id.slice(1).split(':').map(Number);
+      st.cityCache.set(id, generateCity(hexPlace(h, k)));
+    } else {
+      // A town's land comes from its hex: water on the same side, the river the same way.
+      const s = st.world.settlements[id];
+      const { hm } = getHexMap(s.hex);
+      if (hm.main && hm.main.sid === id) {
+        if (hm.main.coastDir != null) { if (s.coastal) s.coastDir = hm.main.coastDir; else if (s.lakeside) s.lakeDir = hm.main.coastDir; }
+        if (hm.main.riverDir != null) { s.riverDir = hm.main.riverDir; s.riverSide = hm.main.riverSide; }
+      }
+      st.cityCache.set(id, generateCity(s));
+    }
+  }
   return st.cityCache.get(id);
+}
+function goHex(i, push = true) {
+  if (st.view === 'world') st.savedCams.world = { ...st.cam };
+  const { hm, img } = getHexMap(i);
+  st.view = 'hex'; st.hexId = i; st.hexmap = hm; st.heximg = img; st.hexSel = null; st.selHex = i;
+  st.city = null; st.building = null; st.selBuilding = null;
+  fit();
+  if (st.savedCams.hexId === i && st.savedCams.hex) st.cam = { ...st.savedCams.hex };
+  writeHash(push); renderPanel(); requestDraw();
 }
 
 function goWorld(push = true) {
@@ -177,8 +248,9 @@ function goWorld(push = true) {
 }
 function goCity(id, push = true) {
   if (st.view === 'world') st.savedCams.world = { ...st.cam };
+  if (st.view === 'hex') { st.savedCams.hex = { ...st.cam }; st.savedCams.hexId = st.hexId; }
   st.view = 'city'; st.cityId = id; st.city = getCity(id); st.building = null; st.selBuilding = null; st.selRoom = null;
-  st.selHex = st.world.settlements[id].hex;
+  st.selHex = st.city.settlement.hex;
   fit();
   if (st.savedCams.cityId === id && st.savedCams.city) st.cam = { ...st.savedCams.city };
   writeHash(push); renderPanel(); requestDraw();
@@ -204,18 +276,25 @@ async function applyHash() {
   let co = p.get('co');
   if (co === null) { try { co = localStorage.getItem(`company:${seed}`); } catch (e) { co = null; } }
   st.company = co ? co.split('|').filter(Boolean).map((x) => { const [name, bg] = x.split('~'); return { name, bg }; }) : [];
-  const town = p.get('town'), b = p.get('b');
-  if (town !== null && st.world.settlements[+town]) {
+  const town = p.get('town'), b = p.get('b'), hex = p.get('hex'), place = p.get('place');
+  if (hex !== null && place !== null && st.world.hexes[+hex]) {
+    const id = `h${+hex}:${+place}`;
+    if (st.view !== 'city' || st.cityId !== id || b === null) goCity(id, false);
+    if (b !== null && st.city.buildings[+b]) goBuilding(+b, false);
+  } else if (town !== null && st.world.settlements[+town]) {
     if (st.view !== 'city' || st.cityId !== +town || b === null) goCity(+town, false);
     if (b !== null && st.city.buildings[+b]) goBuilding(+b, false);
-  } else goWorld(false);
+  } else if (hex !== null && st.world.hexes[+hex]) goHex(+hex, false);
+  else goWorld(false);
 }
 window.addEventListener('popstate', applyHash);
 
 // ---------- crumbs ----------
 function renderCrumbs() {
   const parts = [`<a data-nav="world">${esc(st.world.name)}</a>`];
-  if (st.view !== 'world') parts.push(`<a data-nav="city">${esc(st.city.settlement.name)}</a>`);
+  const hi = st.view === 'hex' ? st.hexId : st.city ? st.city.settlement.hex : -1;
+  if (hi >= 0) { const h = st.world.hexes[hi]; parts.push(`<a data-nav="hex" data-hex="${hi}">Hex ${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}</a>`); }
+  if (st.view === 'city' || st.view === 'building') parts.push(`<a data-nav="city">${esc(st.city.settlement.name)}</a>`);
   if (st.view === 'building') parts.push(`<span>${esc(st.building.name)}</span>`);
   crumbs.innerHTML = parts.join('<span class="sep">›</span>');
 }
@@ -223,6 +302,7 @@ crumbs.addEventListener('click', (e) => {
   const n = e.target.dataset.nav;
   if (n === 'world' && st.view !== 'world') goWorld();
   if (n === 'city' && st.view === 'building') goCity(st.cityId);
+  if (n === 'hex' && st.view !== 'hex') goHex(+e.target.dataset.hex);
 });
 
 // ---------- panel ----------
@@ -277,7 +357,14 @@ function companyBgs() {
   return st.company.map((m) => ({ member: m, bg: list.find((b) => b.id === m.bg) })).filter((x) => x.bg);
 }
 const perks = () => new Set(companyBgs().map((x) => x.bg.perk));
-const currentTrust = () => effectiveTrust(st.world, st.home, st.city, perks());
+const currentTrust = () => {
+  const c = st.city;
+  if (c.settlement.synthetic) {
+    if (c.settlement.parent < 0) return null;
+    return effectiveTrust(st.world, st.home, { settlement: st.world.settlements[c.settlement.parent], buildings: c.buildings }, perks());
+  }
+  return effectiveTrust(st.world, st.home, c, perks());
+};
 function trustBanner() {
   const t = currentTrust();
   if (t == null) return `<p class="trust none">No home set. A company is known in one town and works for people there. <button class="btn secondary" data-act="home">Make this our home</button></p>`;
@@ -364,6 +451,7 @@ function hexPanel(i) {
   const realm = h.realm >= 0 ? w.realms[h.realm] : null;
   let html = `${collapseBtn}<h2>Hex ${code}</h2><div class="sub">${lvl >= 3 ? 'Unknown' : reported.name}${realm && lvl < 2 ? ` · ${esc(realm.name)}` : ''}</div>
   <p class="know k${lvl}"><strong>${K.label}.</strong> ${K.note}</p>`;
+  if (st.view === 'world' && !h.water) html += `<button class="btn" data-act="openhex">Open this hex →</button>`;
   if (lvl === 3) return `${html}<p>Beyond the edge of any map you could buy. Whatever is here, you will be the first from your country to see it and come back.</p>`;
   const b = BIOMES[h.biome];
   if (h.settlement >= 0) {
@@ -401,6 +489,48 @@ function hexPanel(i) {
   if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
   html += `<h3>Encounters</h3>${encounterHtml(ex)}`;
   return html;
+}
+
+// The hex in detail: what is in it, and whatever has been tapped.
+const PLACE_WORDS = { village: 'village', hamlet: 'hamlet', estate: 'estate', farm: 'farmstead' };
+function hexDetailPanel() {
+  const w = st.world, i = st.hexId, h = w.hexes[i], hm = st.hexmap;
+  const counts = {};
+  for (const it of hm.items) if (PLACE_WORDS[it.kind]) counts[it.kind] = (counts[it.kind] || 0) + 1;
+  const list = Object.entries(counts).map(([k, n]) => `${n} ${PLACE_WORDS[k]}${n === 1 ? '' : 's'}`).join(', ');
+  let html = `${collapseBtn}<h2>Hex ${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}</h2><div class="sub">12 miles across · ${BIOMES[h.biome].name}${h.realm >= 0 ? ` · ${esc(w.realms[h.realm].name)}` : ''}</div>`;
+  const it = st.hexSel;
+  if (it) {
+    html += '<div class="selbox">';
+    if (it.kind === 'main') {
+      const s = w.settlements[it.sid];
+      html += `<h3>${esc(s.name)}</h3><p>${placeKind(s)}, population ${fmtPop(s.pop)}.</p><p class="sub">${esc(s.site)}</p><button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
+    } else if (PLACE_WORDS[it.kind]) {
+      const name = nameHexPlace(i, it);
+      const pl = hexPlace(i, it.idx);
+      html += `<h3>${esc(name)}</h3><p>A ${PLACE_WORDS[it.kind]} of about ${pl.pop} people${pl.parent >= 0 ? `, farming for ${esc(w.settlements[pl.parent].name)}` : ''}.${it.riverDir != null ? ' It stands by the river.' : ''}${it.coastDir != null ? ' It looks out over the water.' : ''}</p>
+      <button class="btn" data-act="enterplace" data-idx="${it.idx}">Walk into ${esc(name)} →</button>`;
+    } else if (it.kind === 'ruin') html += `<h3>Ruins of ${esc(w.ruins[it.ruin].name)}</h3><p>${esc(ruinText(w, w.ruins[it.ruin]))}</p>`;
+    else if (it.kind === 'feature') html += `<h3>${esc(it.data[0])}</h3><p>${esc(it.data[1])}</p>`;
+    else if (it.kind === 'landmark') html += `<h3>${esc(it.data)}</h3><p>A landmark the locals give directions by.</p>`;
+    html += '</div>';
+  }
+  html += `<p>${list ? `Within these 12 miles: ${list}.` : 'Nobody lives here.'} ${h.pattern ? esc(PATTERNS[h.pattern].note) : ''}</p>`;
+  // The rest of the hex report (terrain, encounters) as on the world map.
+  return html + hexPanel(i).replace(/^[\s\S]*?<\/p>/, '');
+}
+
+function placePanel() {
+  const c = st.city, s = c.settlement, w = st.world;
+  const parent = s.parent >= 0 ? w.settlements[s.parent] : null;
+  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'shrine', 'manor', 'smithy', 'mill', 'barracks'].includes(b.type));
+  return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(PLACE_WORDS[s.hexItem.kind])} · about ${s.pop} people${parent ? ` · near ${esc(parent.name)}` : ''}</div>
+  ${trustBanner()}
+  <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
+  <dl class="stats"><dt>Produces</dt><dd>${produceList(s)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd></dl>
+  ${cultureHtml(s)}
+  ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
+  <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
 }
 
 function cityPanel() {
@@ -480,7 +610,8 @@ function renderPanel() {
   renderCrumbs();
   let html;
   if (st.view === 'world') html = st.selHex >= 0 ? hexPanel(st.selHex) : worldPanel();
-  else if (st.view === 'city') html = st.selBuilding ? buildingPreview(st.selBuilding) : cityPanel();
+  else if (st.view === 'hex') html = hexDetailPanel();
+  else if (st.view === 'city') html = st.selBuilding ? buildingPreview(st.selBuilding) : st.city.settlement.synthetic ? placePanel() : cityPanel();
   else html = buildingPanel();
   panel.innerHTML = html;
   panel.scrollTop = 0;
@@ -516,6 +647,9 @@ panel.addEventListener('click', (e) => {
     panel.scrollTop = top;
     return;
   }
+  if (act === 'openhex') { goHex(st.selHex); return; }
+  if (act === 'tohex') { goHex(st.city.settlement.hex); return; }
+  if (act === 'enterplace') { goCity(`h${st.hexId}:${+t.dataset.idx}`); return; }
   if (act === 'remove') {
     st.company.splice(+t.dataset.k, 1);
     saveCompany(); renderPanel();
@@ -554,6 +688,14 @@ function tap(sx, sy) {
   if (st.view === 'world') {
     const i = hexAt(p.x, p.y);
     st.selHex = i === st.selHex ? -1 : i;
+    panel.classList.remove('min');
+    renderPanel();
+  } else if (st.view === 'hex') {
+    const it = hexHit(st.hexmap, p.x, p.y, 1 / st.cam.s);
+    if (it && it === st.hexSel && it.kind === 'main') { goCity(it.sid); return; }
+    if (it && it === st.hexSel && it.idx != null) { goCity(`h${st.hexId}:${it.idx}`); return; }
+    st.hexSel = it;
+    if (it && it.idx != null) nameHexPlace(st.hexId, it);
     panel.classList.remove('min');
     renderPanel();
   } else if (st.view === 'city') {

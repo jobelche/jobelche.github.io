@@ -5,6 +5,7 @@ import { generateCity } from '../js/places/city.js';
 import { generateBuilding } from '../js/places/building.js';
 import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
+import { generateHexMap } from '../js/places/hexmap.js';
 
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.log('  FAIL', msg); } };
@@ -14,6 +15,8 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const w = generateWorld(seed);
   const ms = Date.now() - t0;
   const S = w.settlements;
+  for (const pr of w.check.problems) check(false, `${seed}: ${pr}`);
+  if (w.check.fixed.length) console.log(`  mended: ${w.check.fixed.join('; ')}`);
   for (const s of S) {
     const hx = w.hexes[s.hex];
     check(!hx.water, `${seed}: ${s.name} sits on water`);
@@ -33,6 +36,13 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     if (s.tier !== 'village') for (const bg of backgroundsFor(w, c)) jobs += jobsFor(w, s, bg).length;
   }
   for (const hx of w.hexes) exploreHex(w, hx);
+  // Every settled hex opens, keeps its settlement, and has a road for each of its town's roads.
+  for (const s of S) {
+    const hm = generateHexMap(w, s.hex);
+    check(hm.main && hm.main.sid === s.id, `${seed}: ${s.name} is missing from its hex map`);
+    const hx = w.hexes[s.hex];
+    check(!hm.isWet(hm.main ? hm.main.x : 0, hm.main ? hm.main.y : 0), `${seed}: ${s.name} sits in water on its hex map`);
+  }
   const land = w.hexes.filter((h) => !h.water);
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);

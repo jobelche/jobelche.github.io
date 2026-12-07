@@ -1,0 +1,175 @@
+// A single hex in detail: land, rivers, roads, tracks, fields and every place in it.
+// Units are miles.
+import { HEX_R, inHex } from '../places/hexmap.js';
+import { CULTURES } from '../gen/culture.js';
+import { label } from './common.js';
+
+const VEG = {
+  plains: [176, 188, 128], grass: [150, 180, 110], forest: [96, 136, 84], swamp: [112, 132, 98],
+  desert: [222, 202, 150], tundra: [188, 192, 176], hills: [176, 166, 128], mountain: [150, 138, 122],
+  snow: [244, 244, 242], beach: [226, 212, 168],
+};
+
+export function prerenderHex(hm) {
+  const { N, elev, water, biome } = hm;
+  const c = document.createElement('canvas');
+  c.width = N; c.height = N;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const k = y * N + x;
+    let col;
+    if (water[k]) {
+      const d = Math.min(1, -elev[k] * 2);
+      col = [150 - d * 90, 190 - d * 80, 215 - d * 60];
+    } else {
+      col = VEG[biome[k]] ? VEG[biome[k]].slice() : [170, 180, 130];
+      const e = (kk) => (water[kk] ? 0 : elev[kk]);
+      const xl = Math.max(0, x - 1), xr = Math.min(N - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(N - 1, y + 1);
+      const sh = 1 + (-(e(y * N + xr) - e(y * N + xl)) - (e(yd * N + x) - e(yu * N + x))) * 9;
+      col = col.map((v) => v * Math.max(0.6, Math.min(1.3, sh)));
+      if (biome[k] === 'forest') { const n = ((x * 73856093) ^ (y * 19349663)) & 7; if (n < 2) col = col.map((v) => v * 0.8); }
+    }
+    img.data[k * 4] = col[0]; img.data[k * 4 + 1] = col[1]; img.data[k * 4 + 2] = col[2]; img.data[k * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+function hexOutline(ctx) {
+  ctx.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const a = ((60 * k - 30) * Math.PI) / 180;
+    const x = Math.cos(a) * HEX_R, y = Math.sin(a) * HEX_R;
+    k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+
+const ROAD = { 'imperial road': ['#8a8478', 0.09], 'long road': ['#9c7a52', 0.07], 'cart track': ['#a8875c', 0.05], 'overgrown imperial road': ['#8f957c', 0.05] };
+
+export function drawHex(ctx, world, hm, img, cam, opts) {
+  const px = 1 / cam.s;
+  const { RAD } = hm;
+  ctx.fillStyle = '#e8dcc0';
+  ctx.fillRect(-RAD * 3, -RAD * 3, RAD * 6, RAD * 6);
+  // Neighbouring land, faded; then this hex at full strength.
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.35;
+  ctx.drawImage(img, -RAD, -RAD, RAD * 2, RAD * 2);
+  ctx.globalAlpha = 1;
+  ctx.save(); hexOutline(ctx); ctx.clip();
+  ctx.drawImage(img, -RAD, -RAD, RAD * 2, RAD * 2);
+
+  // Fields around each place where people live
+  for (const it of hm.items) {
+    if (!['village', 'hamlet', 'estate', 'main'].includes(it.kind)) continue;
+    const R = it.kind === 'main' ? 1.3 : it.kind === 'hamlet' ? 0.35 : 0.75;
+    const n = it.kind === 'hamlet' ? 6 : 18;
+    for (let k = 0; k < n; k++) {
+      const a = (k * 2.399) % (Math.PI * 2), r = R * (0.35 + ((k * 37) % 10) / 15);
+      const x = it.x + Math.cos(a) * r, y = it.y + Math.sin(a) * r;
+      if (hm.isWet(x, y)) continue;
+      ctx.fillStyle = ['rgba(214,198,120,.55)', 'rgba(180,200,110,.5)', 'rgba(200,180,110,.5)'][k % 3];
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.fillRect(-0.12, -0.08, 0.24, 0.16);
+      ctx.restore();
+    }
+  }
+  // Rivers
+  ctx.strokeStyle = '#4c80b0'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const r of hm.rivers) {
+    ctx.lineWidth = r.w;
+    ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+  }
+  // Tracks and roads
+  ctx.strokeStyle = 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.025, 1.2 * px);
+  ctx.setLineDash([0.12, 0.08]);
+  for (const [a, b] of hm.tracks) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  ctx.setLineDash([]);
+  for (const r of hm.roads) {
+    const [col, w] = ROAD[r.kind];
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(w, 2 * px);
+    ctx.setLineDash(r.kind === 'overgrown imperial road' ? [0.15, 0.12] : []);
+    ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Places
+  const K = CULTURES[hm.culture] || CULTURES.hearth;
+  const roundFolk = K.shapes.rural[0][0] === 'round';
+  const sel = opts.sel;
+  const house = (x, y, s, round, fill) => {
+    ctx.fillStyle = fill; ctx.strokeStyle = 'rgba(40,30,20,.8)'; ctx.lineWidth = Math.max(0.006, 0.6 * px);
+    ctx.beginPath();
+    if (round) ctx.arc(x, y, s / 2, 0, 7); else ctx.rect(x - s / 2, y - s / 2, s, s * 0.7);
+    ctx.fill(); ctx.stroke();
+  };
+  for (const it of hm.items) {
+    const scale = Math.max(1, 6 * px / 0.06);
+    if (it.kind === 'farm') house(it.x, it.y, 0.05 * scale, roundFolk, K.palette.roof);
+    else if (it.kind === 'hamlet') for (let k = 0; k < 3; k++) house(it.x + (k - 1) * 0.07 * scale, it.y + ((k % 2) * 0.06) * scale, 0.05 * scale, roundFolk, K.palette.roof);
+    else if (it.kind === 'village') {
+      for (let k = 0; k < 7; k++) { const a = k * 0.9, r = (k ? 0.06 : 0) * scale; house(it.x + Math.cos(a) * r, it.y + Math.sin(a) * r, 0.045 * scale, roundFolk, K.palette.roof); }
+    } else if (it.kind === 'estate') {
+      ctx.fillStyle = K.palette.wall; ctx.strokeStyle = '#3b2f25'; ctx.lineWidth = Math.max(0.006, 0.7 * px);
+      const s = 0.09 * scale;
+      ctx.fillRect(it.x - s / 2, it.y - s / 2, s, s); ctx.strokeRect(it.x - s / 2, it.y - s / 2, s, s);
+      ctx.fillStyle = '#d9cba8'; ctx.fillRect(it.x - s / 5, it.y - s / 5, s / 2.5, s / 2.5);
+    } else if (it.kind === 'main') {
+      const s = world.settlements[it.sid];
+      const r = ({ capital: 0.55, city: 0.45, town: 0.32, village: 0.16, fort: 0.12 }[s.tier]) * Math.max(1, scale * 0.4);
+      ctx.fillStyle = s.tier === 'fort' ? '#8a6f5a' : '#b0694a';
+      ctx.strokeStyle = '#3b2f25'; ctx.lineWidth = Math.max(0.02, 1.2 * px);
+      ctx.beginPath(); ctx.arc(it.x, it.y, r, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(60,40,30,.35)';
+      for (let k = 0; k < 14; k++) { const a = k * 2.4, rr = r * Math.sqrt((k + 0.5) / 14) * 0.85; ctx.fillRect(it.x + Math.cos(a) * rr - r * 0.07, it.y + Math.sin(a) * rr - r * 0.07, r * 0.14, r * 0.14); }
+    } else if (it.kind === 'ruin') {
+      const z = 0.09 * scale;
+      ctx.strokeStyle = 'rgba(70,60,50,.95)'; ctx.lineWidth = Math.max(0.01, 1.2 * px);
+      ctx.beginPath();
+      ctx.moveTo(it.x - z, it.y + z * 0.2); ctx.lineTo(it.x - z, it.y - z); ctx.lineTo(it.x + z * 0.2, it.y - z);
+      ctx.moveTo(it.x + z * 0.5, it.y - z); ctx.lineTo(it.x + z, it.y - z); ctx.lineTo(it.x + z, it.y + z); ctx.lineTo(it.x - z * 0.4, it.y + z);
+      ctx.stroke();
+    } else if (it.kind === 'feature' || it.kind === 'landmark') {
+      const z = 0.07 * scale;
+      ctx.fillStyle = '#7a3b2a';
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? z * 0.45 : z; ctx.lineTo(it.x + Math.cos(a) * rr, it.y + Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill();
+    }
+    if (sel === it) {
+      ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
+      ctx.beginPath(); ctx.arc(it.x, it.y, Math.max(0.15, 10 * px), 0, 7); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // Hex edge
+  ctx.strokeStyle = 'rgba(60,40,25,.85)'; ctx.lineWidth = 2.5 * px;
+  hexOutline(ctx); ctx.stroke();
+
+  // Labels: the hex's town, and anything already named by a click.
+  for (const it of hm.items) {
+    let name = null;
+    if (it.kind === 'main') name = world.settlements[it.sid].name;
+    else if (it.kind === 'ruin') name = `ruins of ${world.ruins[it.ruin].name}`;
+    else if (it.kind === 'feature') name = it.data[0];
+    else if (it.kind === 'landmark') name = it.data;
+    else if (it.name) name = it.name;
+    if (!name) continue;
+    label(ctx, name, it.x, it.y - Math.max(0.22, 16 * px), (it.kind === 'main' ? 14 : 11) * px, { serif: true, bold: it.kind === 'main' });
+  }
+  // Scale bar: one mile
+  const sx = -HEX_R * 0.9, sy = HEX_R * 0.98;
+  ctx.fillStyle = '#3b2f25'; ctx.fillRect(sx, sy, 1, 0.05);
+  label(ctx, '1 mile', sx + 0.5, sy - 0.18, 10 * px, {});
+}
+
+export function hexHit(hm, x, y, px) {
+  let best = null, bd = Math.max(0.2, 14 * px);
+  for (const it of hm.items) {
+    const d = Math.hypot(it.x - x, it.y - y) - (it.kind === 'main' ? 0.3 : 0);
+    if (d < bd) { bd = d; best = it; }
+  }
+  return best;
+}

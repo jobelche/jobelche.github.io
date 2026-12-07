@@ -20,12 +20,13 @@ This is a hard, low-magic world:
 
 1. **World map**: a physical map of one large continent, with shaded relief, vegetation, sea depths, rivers, roads, kingdoms and settlements. The edges fade into fog.
 2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather and any landmark. Encounters use a 2d6 reaction roll, from 2 (violent) to 12 (very friendly). The roll gets a bonus near towns and on travelled roads and a penalty in wild or unmapped country, so trouble is rare at home and common far from it. A button rolls it for you.
-3. **Town map**: streets, wards, named districts, walls and gates, docks, rivers and bridges, farm fields, and labeled shops, inns and taverns.
-4. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff, and the occasional household trouble.
+3. **Hex map**: open a hex to see its 12 miles in detail. The land is the world terrain under the hex at about 100-yard resolution. Rivers, coast and roads continue from the world map. The hex shows its town or fort and everywhere else its people live, according to the local pattern: up to 30 villages, 45 hamlets, 22 estates or 260 farmsteads. It also shows tracks, fields, ruins and landmarks. A hex is built only when it is opened, and the places in it are named only when tapped. Any village, hamlet, estate or farm can be entered as its own small map.
+4. **Town map**: streets, wards, named districts, walls and gates, docks, rivers and bridges, farm fields, and labeled shops, inns and taverns.
+5. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff, and the occasional household trouble.
    - Inns and taverns list food, drink and room prices.
    - Shops list their stock and prices. Prices change with the town's wealth, and goods from the local industry cost less.
 
-Every world is built from a seed, so the same seed always gives the same world. Each view has its own link (`#seed=...&town=...&b=...`) that you can share.
+Every world is built from a seed, so the same seed always gives the same world. Each view has its own link (`#seed=...&hex=...`, `#seed=...&town=...&b=...`) that you can share.
 
 ## Data
 
@@ -55,6 +56,9 @@ Base equipment prices follow the 5e SRD.
 | Knowledge | `knowledge.js` | How well each hex is mapped, fading with distance from major towns. |
 | Countryside and people | `population.js` | Nucleated villages, homesteads, estates or hamlets depending on safety and government. Population at medieval densities, with towns living on their hinterland's surplus. |
 | Finishing | `sitegeo.js`, `roads.js`, `describe.js` | Which side of each town the water is on, where its roads leave, and why it is where it is. |
+| Checks | `validate.js` | Looks for anything broken before the map is shown: places in water, towns without water, villages without a market, missing supplies, duplicate names, realms without a capital. Mends what it can and lists the rest. |
+
+Hexes, towns and buildings are built later, when someone opens them (`places/hexmap.js`, `places/city.js`, `places/building.js`). Each level takes its land from the one above: a hex from the world terrain, and a town from where it sits in its hex.
 
 ### Peoples
 
