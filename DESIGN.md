@@ -278,8 +278,57 @@ zealots.
   stabilise them. A second person with some Medicine is worth having.
 - Found and fixed in the test: the crystal's water adds to supplies each day (a few
   gallons, slightly short of four people's needs) rather than replacing them.
-- Still crude: the rule that a side breaks off when half of it is down is generous to
-  the party against large groups; morale needs its own house rule.
+- Still crude at this stage: one break point for everyone. Replaced by the morale rule
+  below.
+
+### Relic mission, version 3: errands, cover and the gang (`tools/relic-mission.mjs`)
+
+The rival temple is dropped. The danger now comes from the party's own preparations.
+
+**Preparation errands** *(tried in the script)*. Before leaving, each soldier has an
+errand in the capital, rolled on Mini Six. Whatever is happening in town that week
+changes the rolls, and the quality of the result follows them all the way:
+- *Cover papers* (the sergeant): real seals, false names, and a fake prisoner-return
+  request for the town nearest the temple. Command to get the seals; then the scribe's
+  roll sets the quality. If the master scribe is sick, his twelve-year-old apprentice
+  writes them, unless the sergeant can find and pay someone better.
+- *Uniforms matching the cover* (the scout): talked out of the quartermaster's clerk,
+  or taken from the stores at night, or bought as cast-offs and re-badged.
+- *Donkey and supplies* (the spearman): Animals to judge the beast. In a festival week
+  with a donkey race, every sound animal has been raced half to death.
+- *Healing pack* (the medic): rare, so it takes days of asking around; the others help
+  once their own errands are done. A fever in town strips the apothecaries.
+- Town events: donkey-race festival, sick scribe, fever, the quartermaster's stock
+  count, a caravan arriving, late pay (prices up), or an ordinary week.
+- Quality runs Poor, Fair, Good, Excellent. Papers plus uniforms set a cover number
+  that officials must beat with Perception to doubt them. At home the sergeant just
+  shows her real rank.
+
+**The leak.** Every errand records how loudly it spent. Whoever spent hardest is noticed
+by an informant for a road gang. A shadow follows them out (the scout may spot him), a
+man watches the handover at the temple (she may spot him), and on the way back a
+messenger overtakes them and can't be caught.
+
+**The gang** then comes in growing waves, every few days, until the party is deep in
+home country: a few cutthroats; a bigger crew; the whole gang with its boss and
+bowmen; finally hired swords. The cutthroats expect frightened travellers and walk
+straight in. Each time, if the scout sees them first, the party chooses to slip past
+(Stealth, losing half a day; the gang tries again) or to fight from ground the
+sergeant picks (Tactics for cover). Once the party knows it is hunted it can't be
+surprised.
+
+**Veterans.** The four are built as Mini Six starting characters plus 3D of
+experience each in the skills that keep soldiers alive (melee or missile, dodge, and
+one speciality). They are professionals against rabble.
+
+**Morale** *(house rule, in `js/rules/minisix.js`)*: a side gives up when the share of
+it that is down reaches its break point: rabble 0.3, ordinary fighters 0.5,
+professionals 0.6. A surprised side loses the first round.
+
+Results over 20 runs: 14 brought the relic home (3 of those with a soldier dead), 6
+lost it, nearly always to the whole gang in the third wave. Poor papers mean bribes at
+every border and patrol and days held for checks. The medic is still the soldier most
+often killed, because nobody else can save a mortally wounded medic.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

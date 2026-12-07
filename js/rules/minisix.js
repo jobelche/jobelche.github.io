@@ -92,15 +92,19 @@ export const damageOf = (c) => (c.weapon.might ? c.attrs.might : 0) + c.weapon.b
 
 // ---------- a skirmish ----------
 // Each round everyone able attacks one enemy. Melee rolls against the target's best of
-// dodge or parry, missiles against dodge. Cover adds to defences. Side B gives up when
-// half of it is out of the fight, or when morale fails.
+// dodge or parry, missiles against dodge. Cover adds to defences.
+// Morale (house rule): a side gives up once the share of it that is down reaches its
+// break point: rabble 0.3, ordinary fighters 0.5, professionals 0.6. A surprised side
+// loses the first round.
 export function skirmish(rng, A, B, opts = {}) {
   const log = [];
   const coverA = opts.coverA || 0, coverB = opts.coverB || 0;
+  const breakA = opts.breakA ?? 0.5, breakB = opts.breakB ?? 0.5;
   const up = (c) => c.wound < 4 && c.fatigue < 3;
-  const out = (side) => side.filter((c) => !up(c)).length;
+  const down = (side) => side.filter((c) => !up(c)).length / side.length;
   for (let round = 1; round <= (opts.rounds || 8); round++) {
-    for (const [att, def, cov] of [[A, B, coverB], [B, A, coverA]]) {
+    const sides = [[A, B, coverB], [B, A, coverA]].filter(([att]) => !(round === 1 && ((opts.surpriseA && att === B) || (opts.surpriseB && att === A))));
+    for (const [att, def, cov] of sides) {
       for (const c of att) {
         if (!up(c)) continue;
         const targets = def.filter(up);
@@ -115,8 +119,8 @@ export function skirmish(rng, A, B, opts = {}) {
         }
       }
     }
-    if (out(B) * 2 >= B.length) { log.push(`${opts.bName || 'They'} break off.`); return { winner: 'A', rounds: round, log }; }
-    if (out(A) * 2 >= A.length) { log.push(`${opts.aName || 'The party'} can fight no more.`); return { winner: 'B', rounds: round, log }; }
+    if (down(B) >= breakB) { log.push(`${opts.bName || 'They'} break and run`); return { winner: 'A', rounds: round, log }; }
+    if (down(A) >= breakA) { log.push(`${opts.aName || 'The party'} can fight no more`); return { winner: 'B', rounds: round, log }; }
   }
   return { winner: 'none', rounds: opts.rounds || 8, log };
 }
