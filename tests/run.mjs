@@ -28,7 +28,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   for (const s of S) {
     const c = generateCity(s);
     check(c.buildings.length > 0, `${seed}: ${s.name} has no buildings`);
-    check(c.buildings.some((b) => b.type === 'tavern' || b.type === 'inn'), `${seed}: ${s.name} has nowhere to drink`);
+    if (s.kind !== 'estate') check(c.buildings.some((b) => b.type === 'tavern' || b.type === 'inn'), `${seed}: ${s.name} has nowhere to drink`);
     for (const b of c.buildings) { generateBuilding(b, c, w); buildings++; }
     if (s.tier !== 'village') for (const bg of backgroundsFor(w, c)) jobs += jobsFor(w, s, bg).length;
   }

@@ -47,13 +47,18 @@ The world is built in stages. Each stage is a small library that takes data in a
    - Peasants farm within about an hour's walk of home, so each village district is really dozens of villages and hamlets a few miles apart. The map shows the principal one.
    - Fields are worked from the nearest settlement. Roads extend that reach, and daughter villages grow up along roads beyond it, feeding their parent village and, through it, the market town.
    - Towns live on the surplus of everything below them. Only about 8% of all people live in the named towns.
+   - How the countryside is organized depends on safety and government:
+     - **Nucleated villages** around a lord's manor near borders, near the wilds, or under weak realms.
+     - **Homesteads** in the safe interior of strong, settled realms. Free farmers live on their own land, and a crossroads with a smithy, a store and an alehouse takes the place of a village.
+     - **Estates** (villas) in the old imperial heartlands.
+     - **Hamlets** in hill and forest country.
 7. **Knowledge** (`gen/knowledge.js`): how well each hex is mapped. It fades with travel distance from major towns, from surveyed land to travellers' accounts to rumor (which can be wrong) to unmapped.
 
 ## Code layout
 
 | Folder | What's in it |
 | --- | --- |
-| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, history, roads, population, world, knowledge, hexcrawl |
+| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, history, roads, population, sitegeo, world, knowledge, hexcrawl |
 | `js/places/` | Settlement contents: town layout, buildings, profiles, building types, FSG data |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans |

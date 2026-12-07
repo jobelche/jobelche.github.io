@@ -91,7 +91,15 @@ export function backgroundsFor(world, city) {
   B.filter((b) => b.type === 'temple' || b.type === 'shrine').slice(0, 2).forEach((b) => add('faith', b, { p: b.owner, b: b.name }));
   B.filter((b) => b.type === 'inn' || b.type === 'tavern').slice(0, 3).forEach((b) => add('innkeeper', b, { p: b.owner, b: b.name }));
   B.filter((b) => b.type === 'smithy').slice(0, 2).forEach((b) => add('smith', b, { p: b.owner, b: b.name }));
-  for (const v of s.villages) add('village', null, { v: world.settlements[v].name, vid: v, p: world.settlements[v].name });
+  for (const v of s.villages) {
+    const vs = world.settlements[v];
+    const before = out.length;
+    add('village', null, { v: vs.name, vid: v, p: vs.name });
+    const alt = { homesteads: [`Homesteader's child from the ${vs.name} country`, `Hired hand on a homestead near ${vs.name}`, `Smith's child from ${vs.name} crossroads`],
+      estates: [`Tenant on the ${vs.name} estate`, `Steward's child from ${vs.name}`, `Labourer on the ${vs.name} estate`],
+      hamlets: [`From the hill hamlets around ${vs.name}`, `Charcoal burner's child from near ${vs.name}`, `Shepherd from the ${vs.name} hamlets`] }[vs.pattern];
+    if (alt) alt.forEach((t, k) => { if (out[before + k]) out[before + k].title = t; });
+  }
   return out;
 }
 

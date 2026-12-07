@@ -14,6 +14,7 @@
 // how many more there are.
 import { neighbors, hexDistance } from './hexgrid.js';
 import { produceFor, PRODUCE, BIOMES } from './land.js';
+import { makeRng } from './rng.js';
 
 export const HEX_AREA_SQMI = 125;
 // People per square mile on settled land, by terrain (medieval England peaked around
@@ -108,7 +109,10 @@ export function computePopulation({ hexes, settlements }) {
   for (const s of settlements) {
     if (s.tier !== 'village') continue;
     s.pop = Math.round(Math.max(40, Math.min(700, 60 + s.catchment * 0.012)) / 10) * 10;
-    s.hamlets = Math.max(0, Math.round((s.catchment - s.pop) / 230));
+    const per = { nucleated: 230, homesteads: 5, estates: 160, hamlets: 30 }[s.pattern || 'nucleated'];
+    s.hamlets = Math.max(0, Math.round((s.catchment - s.pop) / per));
+    if (s.pattern === 'homesteads') s.pop = Math.round(Math.max(20, Math.min(120, s.pop * 0.25)) / 10) * 10;
+    if (s.pattern === 'estates') s.pop = Math.round(Math.max(40, Math.min(300, s.pop * 0.6)) / 10) * 10;
     if (s.kind === 'mining camp') { s.pop = Math.min(s.pop, 150); s.hamlets = Math.min(s.hamlets, 2); }
   }
   // Towns live on the surplus of everything that feeds them (their own fields plus all
@@ -126,5 +130,63 @@ export function computePopulation({ hexes, settlements }) {
     s.pop = Math.round(Math.max({ town: 500, city: 2000, capital: 6000 }[s.tier], p) / 10) * 10;
     // Small towns still send many of their own people out to the fields each morning.
     s.fieldWorkers = s.tier === 'town' ? 0.4 : s.tier === 'city' ? 0.15 : 0.05;
+  }
+}
+
+// ---- How the countryside is organised.
+// Where life is dangerous (borders, the edge of the wilds) or a lord holds the land,
+// people cluster in nucleated villages around a manor. Deep inside a strong, settled
+// realm, free farmers spread out onto homesteads and carry their goods to market
+// themselves. In the old imperial heartlands, great estates (villas) survive, worked by
+// labourers. Rough upland and forest is settled in small hamlets.
+export const PATTERNS = {
+  nucleated: { label: 'Nucleated villages', note: 'Houses cluster around the lord\'s manor and church for safety; the fields lie in strips around the village and the lord takes his share.' },
+  homesteads: { label: 'Homesteads', note: 'Free farmers live on their own land, each farm a mile or so from the next. There is no village to speak of: on market day they carry their goods to town themselves.' },
+  estates: { label: 'Estates', note: 'Great estates from older times: a landowner\'s villa with its barns, mill and labourers\' cottages, surrounded by its own fields.' },
+  hamlets: { label: 'Hamlets', note: 'Rough country settled in small hamlets of a few households each, scattered wherever there is a patch of good ground.' },
+};
+
+export function assignPatterns({ seed, hexes, realms, empires }) {
+  const N = hexes.length;
+  // Distance to the nearest border or unclaimed land.
+  const dist = new Int32Array(N).fill(99);
+  const q = [];
+  for (const hx of hexes) {
+    if (hx.water) continue;
+    if (hx.realm < 0 || neighbors(hx.i).some((n) => n >= 0 && !hexes[n].water && hexes[n].realm !== hx.realm)) { dist[hx.i] = 0; q.push(hx.i); }
+  }
+  for (let k = 0; k < q.length; k++) {
+    const c = q[k];
+    for (const n of neighbors(c)) if (n >= 0 && !hexes[n].water && dist[n] > dist[c] + 1) { dist[n] = dist[c] + 1; q.push(n); }
+  }
+  for (const r of realms) {
+    const rr = makeRng(`${seed}:order:${r.id}`);
+    r.order = (r.founded < -200 ? rr.chance(0.7) : rr.chance(0.3)) ? 'strong' : 'weak';
+  }
+  for (const hx of hexes) {
+    if (hx.water) continue;
+    hx.borderDist = dist[hx.i];
+    const frontier = dist[hx.i] <= 2 || hx.know < 0.4;
+    const realm = hx.realm >= 0 ? realms[hx.realm] : null;
+    const patch = makeRng(`${seed}:pat:${Math.floor(hx.col / 5)}:${Math.floor(hx.row / 5)}`);
+    const heartland = empires.some((e) => hexDistance(e.center, hx.i) <= e.radius * 0.6);
+    let p;
+    if (['hills', 'forest', 'tundra', 'swamp', 'mountain'].includes(hx.biome)) p = frontier ? 'nucleated' : 'hamlets';
+    else if (frontier || !realm) p = 'nucleated';
+    else if (heartland && hx.t > 0.35 && patch.chance(0.55)) p = 'estates';
+    else if (realm.order === 'strong') p = 'homesteads';
+    else p = 'nucleated';
+    hx.pattern = p;
+  }
+}
+
+// What each village-tier settlement actually is, given how its country is organised.
+export function applyPatterns({ hexes, settlements }) {
+  for (const s of settlements) {
+    if (s.tier !== 'village' || s.kind === 'mining camp') continue;
+    const p = hexes[s.hex].pattern;
+    s.pattern = p;
+    if (p === 'homesteads') s.kind = 'crossroads hamlet';
+    else if (p === 'estates') s.kind = 'estate';
   }
 }

@@ -4,6 +4,7 @@ import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } fro
 import { generateCity } from '../places/city.js';
 import { generateBuilding } from '../places/building.js';
 import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
+import { PATTERNS } from '../gen/population.js';
 import { randomSeed } from '../gen/rng.js';
 import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice } from '../rules/economy.js';
@@ -42,7 +43,7 @@ function bounds() {
     const m = 40;
     return x0 < x1 ? { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP_W, x1 + m), y1: Math.min(MAP_H, y1 + m) } : { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
   }
-  if (st.view === 'city') { const r = st.city.R * (st.city.ruins ? 1.5 : 1.15) + (st.city.ruins ? 30 : 0); return { x0: -r, y0: -r, x1: r, y1: r }; }
+  if (st.view === 'city') { const r = st.city.R * (st.city.settlement.kind === 'crossroads hamlet' ? 3.5 : st.city.ruins ? 1.5 : 1.15) + (st.city.ruins ? 30 : 0); return { x0: -r, y0: -r, x1: r, y1: r }; }
   const b = st.building; return { x0: -b.w / 2 - 2, y0: -b.h / 2 - 2.5, x1: b.w / 2 + 2, y1: b.h / 2 + 2 };
 }
 function fit() {
@@ -197,8 +198,14 @@ function peopleText(s) {
   const W = st.world;
   if (s.tier === 'fort') return `A garrison of about ${nf(s.pop)}, fed entirely by carts from ${W.settlements[s.parent].name}.`;
   if (s.tier === 'village') {
-    const more = s.hamlets ? ` Across its district (about ${nf(s.farmHexes * 125)} square miles), ${s.hamlets} more villages and hamlets stand two to four miles apart, each ringed by fields no more than an hour's walk from its doors.` : '';
-    return `${s.name} is the principal village of its district, with about ${nf(s.pop)} people.${more} In all, about ${nf(s.catchment)} country folk work the land here${s.villages.length ? `, and ${s.villages.length} daughter settlement${s.villages.length > 1 ? 's' : ''} further out along the roads send their surplus through ${s.name}` : ''}.`;
+    const area = `about ${nf(s.farmHexes * 125)} square miles`;
+    let top = s; while (top.parent >= 0 && top.tier === 'village') top = W.settlements[top.parent];
+    const lead = {
+      homesteads: `${s.name} is not a village at all: just a crossroads with a smithy, a store and an alehouse, about ${nf(s.pop)} people. Around it, across ${area}, some ${nf(s.hamlets)} families farm their own land on homesteads a mile or so apart, and carry their goods to ${top.name} on market day themselves.`,
+      estates: `${s.name} is a great estate: the landowner's house, barns and labourers' cottages, about ${nf(s.pop)} people. Across ${area}, ${s.hamlets} more estates like it divide the land between them.`,
+      hamlets: `${s.name} is the largest of the hamlets in this rough country, about ${nf(s.pop)} people. Some ${s.hamlets} more hamlets of a few households each are scattered across ${area}.`,
+    }[s.pattern] || `${s.name} is the principal village of its district, with about ${nf(s.pop)} people, clustered around its lord's manor. Across its district (${area}), ${s.hamlets} more villages stand two to four miles apart, each ringed by fields no more than an hour's walk from its doors.`;
+    return `${lead} In all, about ${nf(s.catchment)} country folk work the land here${s.villages.length ? `, and ${s.villages.length} daughter settlement${s.villages.length > 1 ? 's' : ''} further out along the roads send their surplus through ${s.name}` : ''}.`;
   }
   const below = s.villages.map((v) => W.settlements[v]);
   const deep = below.reduce((a, v) => a + v.villages.length, 0);
@@ -271,7 +278,7 @@ function worldPanel() {
   <p>A hard, low-magic world. Towns feed themselves from the villages around them, the long roads between towns are dangerous and seldom travelled, and people who wander for a living are rare and mistrusted.</p>
   <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the 12-mile hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
   ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
-  <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— founded ${(-r.founded).toLocaleString()} years ago, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
+  <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
   <p class="sub">Grey roads on the map are imperial roads: solid where still kept up, dotted where grassed over. Brown roads are newer cart tracks.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
@@ -324,6 +331,7 @@ function hexPanel(i) {
   html += `<dl class="stats">
     <dt>Terrain</dt><dd>${b.name}${h.river ? ', river' : ''}${h.road ? ', road' : ''}</dd>
     <dt>Elevation</dt><dd>${Math.round(Math.max(0, h.h) * 12000).toLocaleString()} ft</dd>
+    <dt>Country</dt><dd>${h.pattern ? `${PATTERNS[h.pattern].label}. <span class="sub">${esc(PATTERNS[h.pattern].note)}</span>` : '—'}</dd>
     <dt>Country folk</dt><dd>${h.ruralPop ? `about ${nf(h.ruralPop)}${h.servedBy >= 0 ? `, farming for ${esc(w.settlements[h.servedBy].name)}` : ', in scattered farmsteads'}` : 'none'}</dd>
     <dt>Crossing</dt><dd>about ${ex.travelHours} hours on foot</dd>
     <dt>Forage DC</dt><dd>${ex.forage}</dd>

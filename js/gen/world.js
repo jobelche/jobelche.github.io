@@ -9,7 +9,8 @@ import { generateTerrain, cellBiome } from './terrain.js';
 import { computeKnowledge } from './knowledge.js';
 import { makePathfinder } from './roads.js';
 import { buildHistory } from './history.js';
-import { addSatellites, computePopulation } from './population.js';
+import { addSatellites, computePopulation, assignPatterns, applyPatterns } from './population.js';
+import { siteGeometry } from './sitegeo.js';
 
 export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, PRODUCE, TIER_LABEL, placeKind };
 
@@ -293,7 +294,11 @@ export function generateWorld(seed) {
     v.founded = Math.min(-2, (p.founded ?? -200) + rng.int(10, 200));
     v.site = describeSite(v, hexes, within);
   }
+  computeKnowledge({ hexes, settlements });
+  assignPatterns({ seed, hexes, realms, empires: history.empires });
+  applyPatterns({ hexes, settlements });
   computePopulation({ hexes, settlements });
+  siteGeometry({ hexes, settlements, terrain });
 
   // Where each road leaves each settlement, so town maps show the same roads.
   const placeAt = (i) => hexes[i].settlement;
@@ -336,6 +341,5 @@ export function generateWorld(seed) {
     if (!e.toNames.length && e.ruin) e.toNames = [`the ruins of ${e.ruin}`];
   }
   const world = { seed, name: worldName(rng), hexes, rivers, settlements, realms, roads, terrain, coreHex, empires: history.empires, ruins: history.ruins };
-  computeKnowledge(world);
   return world;
 }

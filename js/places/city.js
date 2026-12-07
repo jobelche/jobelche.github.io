@@ -48,7 +48,10 @@ const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
 
 export function generateCity(s) {
   const rng = makeRng(s.seed);
-  const T = s.kind === 'mining camp' ? { R: 62, bmin: 16, bmax: 24, fill: 0.7, walled: 0 } : TIER[s.tier];
+  const T = s.kind === 'mining camp' ? { R: 62, bmin: 16, bmax: 24, fill: 0.7, walled: 0 }
+    : s.kind === 'crossroads hamlet' ? { R: 40, bmin: 14, bmax: 22, fill: 0.55, walled: 0 }
+    : s.kind === 'estate' ? { R: 58, bmin: 16, bmax: 26, fill: 0.7, walled: 0 }
+    : TIER[s.tier];
   const R = T.R;
   const profile = settlementProfile(s);
   const p1 = rng.range(0, 6.28), p2 = rng.range(0, 6.28);
@@ -58,17 +61,21 @@ export function generateCity(s) {
 
   const vs = streetLines(rng, T, R), hs = streetLines(rng, T, R);
 
-  // Water: coast on one side (axis-aligned), and/or a river crossing the town.
+  // Water lies where the world map says it does. The town grid is turned so that the
+  // sea (or lake) is towards local +x, or so that a river runs along local x. The
+  // renderer rotates local +x to world direction `angle`.
+  let angle = rng.range(-0.45, 0.45);
   let water = null;
-  if (s.coastal) {
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-    const d = rng.pick(dirs);
-    water = { dx: d[0], dy: d[1], c: R * rng.range(0.4, 0.65) };
+  const shoreDir = s.coastal && s.coastDir != null ? s.coastDir : s.lakeside && s.lakeDir != null ? s.lakeDir : null;
+  if (shoreDir != null) {
+    angle = shoreDir;
+    water = { dx: 1, dy: 0, c: R * rng.range(0.4, 0.65), lake: !s.coastal };
   }
   let river = null;
   if (s.river) {
-    river = { off: (rng.chance(0.5) ? 1 : -1) * R * rng.range(0.25, 0.45), amp: rng.range(8, 22), f: rng.range(0.006, 0.014), ph: rng.range(0, 6.28), hw: s.tier === 'village' ? 6 : 9 };
-    if (water && water.dy !== 0 && Math.sign(river.off) === water.dy) river.off = -river.off;
+    if (shoreDir == null && s.riverDir != null) angle = s.riverDir;
+    const side = s.riverSide || (rng.chance(0.5) ? 1 : -1);
+    river = { off: -side * R * rng.range(0.2, 0.4), amp: rng.range(8, 22), f: rng.range(0.006, 0.014), ph: rng.range(0, 6.28), hw: s.tier === 'village' ? 6 : 9 };
   }
   const riverY = (x) => river.off + river.amp * Math.sin(x * river.f + river.ph);
   const inWater = (x, y, pad = 0) => (water && x * water.dx + y * water.dy > water.c - pad)
@@ -199,7 +206,7 @@ export function generateCity(s) {
     }
   };
   for (const bd of buildings) if (bd.type === 'barracks') bd.name = rng.chance(0.5) ? 'Watch House' : 'Guard Post';
-  ensure('tavern', s.boom ? 6 : 1);
+  ensure('tavern', s.boom ? 6 : 1, ['house', 'farmhouse'], s.tier === 'village' ? 12 : 60);
   if (s.boom) {
     const gh = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60).slice(0, 2);
     for (const bd of gh) { bd.type = 'shop'; bd.shop = 'Gambling House'; bd.name = `${bd.owner.split(' ')[0]}'s Gambling House`; }
@@ -212,6 +219,27 @@ export function generateCity(s) {
     if (prod.includes('grain') || s.river) ensure('mill', 1, ['house', 'farmhouse', 'granary'], 40);
     if (prod.some((p) => ['iron', 'copper', 'stone'].includes(p))) ensure('minehead', 1, ['house', 'farmhouse'], 30);
     if (rng.chance(0.6)) ensure('shrine', 1, ['house'], 30);
+    if (s.kind === 'crossroads hamlet') {
+      // No village here: just what farmers need on the way to market, around the crossing.
+      buildings.length = 0;
+      gardens.length = 0;
+      const plan = [['tavern', 9, 9, 14, 10], ['smithy', -23, 9, 11, 9], ['shop', 9, -21, 12, 9], ['shrine', -21, -19, 8, 8], ['house', 26, 10, 8, 6], ['house', 10, 24, 8, 6], ['house', -22, 23, 7, 6]];
+      for (const [type, x, y, w, h] of plan.slice(0, rng.int(5, 7))) {
+        const bd = addBuilding({ x, y, w, h }, type, 'village', { district: 0 });
+        if (type === 'shop') { bd.shop = 'General Store'; bd.name = `${bd.owner.split(' ')[0]}'s General Store`; }
+        if (type === 'tavern') bd.name = nextTavernName();
+      }
+    } else if (s.kind === 'estate') {
+      // The great house at the centre, barns and labourers' cottages around it.
+      const big = buildings.filter((x) => x.type !== 'tavern' && x.type !== 'inn').sort((x, y) => Math.hypot(x.x, x.y) - Math.hypot(y.x, y.y) || y.w * y.h - x.w * x.h).slice(0, 4).sort((x, y) => y.w * y.h - x.w * x.h)[0];
+      if (big) { big.type = 'manor'; big.name = `${big.owner.split(' ').slice(-1)[0]} ${rng.pick(['Villa', 'Hall', 'House', 'Court'])}`; big.estateHouse = true; }
+      ensure('granary', 2, ['house', 'farmhouse'], 25);
+      for (const bd of buildings) if ((bd.type === 'house' || bd.type === 'farmhouse') && rng.chance(0.6)) { bd.type = 'hovel'; bd.name = `Labourers' cottage`; }
+    } else if (s.kind !== 'mining camp') {
+      // A nucleated village belongs to a lord: his manor house stands among the houses.
+      const cands = buildings.filter((x) => x.type === 'house' || x.type === 'farmhouse').sort((x, y) => y.w * y.h - x.w * x.h);
+      if (cands[0]) { cands[0].type = 'manor'; cands[0].name = `The Manor of ${s.name}`; }
+    }
   }
 
   // Farm fields outside the walls
@@ -219,7 +247,20 @@ export function generateCity(s) {
   const camp = s.kind === 'mining camp';
   const nFields = camp ? 10 : s.tier === 'fort' ? 8 : (s.tier === 'capital' ? 70 : 45) * (s.biome === 'desert' ? 0.3 : 1);
   const ring = s.tier === 'fort' ? [1.45, 2] : [1.12, 1.9];
-  for (let n = 0; n < nFields; n++) {
+  // Homesteads: each farm a family's own, with the farmhouse out among its fields.
+  if (s.kind === 'crossroads hamlet') {
+    for (let n = 0; n < 16; n++) {
+      const a = rng.range(0, Math.PI * 2), r = edge(a) * rng.range(1.8, 3.4);
+      const f = { x: Math.cos(a) * r - 22, y: Math.sin(a) * r - 16, w: rng.range(36, 60), h: rng.range(28, 44), c: rng.int(0, 3) };
+      if (inWater(f.x + f.w / 2, f.y + f.h / 2, 10)) continue;
+      fields.push(f);
+      const id = buildings.length;
+      const owner = personName(rng);
+      buildings.push({ id, x: f.x + 3, y: f.y + 3, w: rng.range(7, 11), h: rng.range(5, 8), ward: 'village', type: 'farmhouse', district: 0,
+        seed: `${s.seed}:b${id}`, owner, name: `${owner.split(' ').slice(-1)[0]} Farm`, homestead: true });
+    }
+  }
+  for (let n = 0; n < (s.kind === 'crossroads hamlet' ? 0 : nFields); n++) {
     const a = rng.range(0, Math.PI * 2), r = edge(a) * rng.range(ring[0], ring[1]);
     const f = camp ? { x: Math.cos(a) * r, y: Math.sin(a) * r, w: rng.range(10, 25), h: rng.range(8, 18), c: 4 }
       : { x: Math.cos(a) * r, y: Math.sin(a) * r, w: rng.range(20, 55), h: rng.range(14, 40), c: rng.int(0, 3) };
@@ -247,7 +288,7 @@ export function generateCity(s) {
     ruins = { x: cx, y: cy, walls, name: s.ruinBeside };
   }
   return {
-    settlement: s, profile, R, ruins, angle: rng.range(-0.45, 0.45), walled, wall, water, river,
+    settlement: s, profile, R, ruins, angle, walled, wall, water, river,
     streets: { vs, hs }, blocks, buildings, gardens, fields, districts: dPts, god,
     riverY: river ? riverY : null, inWater,
   };
