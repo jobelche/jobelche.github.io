@@ -42,10 +42,30 @@ export function drawCity(ctx, city, cam, view, opts) {
     }
   }
 
-  // Roads leaving town
-  ctx.fillStyle = '#bfa478';
-  ctx.fillRect(-R * 3, -5, R * 6, 10);
-  ctx.fillRect(-5, -R * 3, 10, R * 6);
+  // Roads leaving town: exactly the roads that reach this place on the world map,
+  // in the same directions.
+  const exits = (s.exits || []).map((e) => {
+    const a = e.angle - city.angle;
+    const k = ((Math.round((a / (2 * Math.PI)) * city.wall.length) % city.wall.length) + city.wall.length) % city.wall.length;
+    return { ...e, a, k, gate: city.wall[k] };
+  });
+  const ROAD_STYLE = { 'imperial road': ['#a39d90', 11], 'long road': ['#bfa478', 8], 'cart track': ['#c8b48c', 6], 'overgrown imperial road': ['#9aa585', 6] };
+  for (const e of exits) {
+    const [col, w] = ROAD_STYLE[e.kind];
+    const [gx, gy] = e.gate;
+    ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
+    ctx.setLineDash(e.kind === 'overgrown imperial road' ? [6, 5] : []);
+    ctx.beginPath();
+    ctx.moveTo(gx * 0.85, gy * 0.85);
+    const L = R * 3, steps = 12;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, r = Math.hypot(gx, gy) + (L - Math.hypot(gx, gy)) * t;
+      const wob = Math.sin(t * 5 + e.a * 3) * 10 * t;
+      ctx.lineTo(Math.cos(e.a) * r - Math.sin(e.a) * wob, Math.sin(e.a) * r + Math.cos(e.a) * wob);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   // Streets, clipped to the town outline
   ctx.save();
@@ -123,17 +143,15 @@ export function drawCity(ctx, city, cam, view, opts) {
     ctx.stroke();
     ctx.fillStyle = '#5d554b';
     city.wall.forEach(([x, y], k) => { if (k % 8 === 0 && !city.inWater(x, y, 2)) { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); } });
-    // Gates where the main streets meet the wall
-    for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
-      const k = Math.round(((a + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * city.wall.length) % city.wall.length;
-      const [x, y] = city.wall[k];
-      if (city.inWater(x, y, 2)) continue;
-      ctx.fillStyle = '#c4aa7d';
-      ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.fill();
+    // A gate wherever a road comes in, and nowhere else.
+    for (const e of exits) {
+      const [x, y] = e.gate;
+      ctx.fillStyle = ROAD_STYLE[e.kind][0];
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
       ctx.fillStyle = '#4a433b';
-      const nx = Math.cos(a) === 0 ? 1 : 0, ny = 1 - nx;
-      ctx.fillRect(x + nx * 7 - 3, y + ny * 7 - 3, 6, 6);
-      ctx.fillRect(x - nx * 7 - 3, y - ny * 7 - 3, 6, 6);
+      const nx = -Math.sin(e.a), ny = Math.cos(e.a);
+      ctx.fillRect(x + nx * 8 - 3.5, y + ny * 8 - 3.5, 7, 7);
+      ctx.fillRect(x - nx * 8 - 3.5, y - ny * 8 - 3.5, 7, 7);
     }
   }
   if (city.water) {
@@ -177,6 +195,14 @@ export function drawCity(ctx, city, cam, view, opts) {
         label(ctx, b.name, x, y + Math.max(b.w, b.h) / 2 + fs * 0.7, fs * 0.85, {});
       }
     }
+  }
+  // Where each road goes
+  for (const e of exits) {
+    if (!e.toNames.length) continue;
+    const [gx, gy] = e.gate, r0 = Math.hypot(gx, gy);
+    const r = r0 + Math.min(R * 0.9, 60 + R * 0.25);
+    const [x, y] = rot(Math.cos(e.a) * r, Math.sin(e.a) * r);
+    label(ctx, `to ${e.toNames.join(' & ')}`, x, y, 12 * px, { serif: true, color: 'rgba(60,45,30,.95)' });
   }
   if (city.ruins) {
     const [x, y] = rot(city.ruins.x, city.ruins.y);

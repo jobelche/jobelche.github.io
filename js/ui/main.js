@@ -345,7 +345,8 @@ function cityPanel() {
     <dt>Produces</dt><dd>${produceList(s)}</dd>
     ${s.parent >= 0 ? `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(st.world.settlements[s.parent].name)}</a></dd>` : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}, god of ${esc(c.god.domain)}</dd>
-    <dt>Defenses</dt><dd>${c.walled ? 'Stone walls and gates' : 'No walls'}</dd>
+    <dt>Defenses</dt><dd>${c.walled ? `Stone walls, ${s.exits.length} gate${s.exits.length === 1 ? '' : 's'}` : 'No walls'}</dd>
+    <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
     <dt>Races</dt><dd>${p.races.map((r) => `${cap(r.race)} ${r.pct}%`).join(', ')}</dd></dl>
   ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? 'mining camp: ' : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}

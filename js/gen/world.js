@@ -284,6 +284,46 @@ export function generateWorld(seed) {
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: true }); }
   }
 
+  // Where each road leaves each settlement, so town maps show the same roads.
+  const placeAt = (i) => hexes[i].settlement;
+  for (const st of settlements) st.exits = [];
+  const pendingRuin = new Map();
+  for (const r of roads) {
+    const p = r.path;
+    for (let k = 0; k < p.length; k++) {
+      const sid = placeAt(p[k]);
+      if (sid < 0) continue;
+      const st = settlements[sid];
+      for (const dir of [-1, 1]) {
+        const nb = p[k + dir];
+        if (nb == null) continue;
+        // The destination: where this road ends in this direction (a long road may pass
+        // through villages on the way).
+        const end = dir < 0 ? p[0] : p[p.length - 1];
+        const dest = placeAt(end);
+        if (dest < 0 && hexes[end].ruin != null) {
+          const ex0 = st.exits.find((e) => e.via === nb);
+          const ruinName = history.ruins[hexes[end].ruin].name;
+          if (ex0) { ex0.ruin = ruinName; } else pendingRuin.set(`${sid}:${nb}`, ruinName);
+        }
+        const kind = r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track';
+        const angle = Math.atan2(hexes[nb].y - hexes[p[k]].y, hexes[nb].x - hexes[p[k]].x);
+        const ex = st.exits.find((e) => e.via === nb);
+        const rank = { 'imperial road': 3, 'long road': 2, 'cart track': 1, 'overgrown imperial road': 0 };
+        if (ex) {
+          if (dest >= 0 && dest !== sid && !ex.to.includes(dest)) ex.to.push(dest);
+          if (rank[kind] > rank[ex.kind]) ex.kind = kind;
+        } else st.exits.push({ via: nb, angle, kind, to: dest >= 0 && dest !== sid ? [dest] : [], ruin: pendingRuin.get(`${sid}:${nb}`) });
+      }
+    }
+  }
+
+  for (const st of settlements) for (const e of st.exits) {
+    const tr = { capital: 4, city: 3, town: 2, fort: 1, village: 0 };
+    e.to.sort((x, y) => tr[settlements[y].tier] - tr[settlements[x].tier]);
+    e.toNames = e.to.map((id) => settlements[id].name);
+    if (!e.toNames.length && e.ruin) e.toNames = [`the ruins of ${e.ruin}`];
+  }
   const world = { seed, name: worldName(rng), hexes, rivers, settlements, realms, roads, terrain, coreHex, empires: history.empires, ruins: history.ruins };
   computeKnowledge(world);
   return world;
