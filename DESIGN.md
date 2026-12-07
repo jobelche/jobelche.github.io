@@ -329,7 +329,7 @@ Credit line for the site: "Rules based on Mini Six: Bare Knuckle Edition by Ray 
 (AntiPaladin Games), CC BY 4.0, with house rules." Rule text on the site is written in
 our own words.
 
-## 13. Build order (proposed)
+## 12. Build order (proposed)
 
 1. World: realm relations, province attitudes to soldiers, unrest, rival faiths, fewer
    cross-border roads.
