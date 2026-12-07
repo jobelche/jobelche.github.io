@@ -75,6 +75,11 @@ become strangers the further they go from home.
   nobody has had time to follow or a locked box whose key will turn up someday. In the
   generator a relic is never shown on the map: at most there is a rumour, a guarded
   room, or monks who won't say what they keep. Its nature is learned through play.
+- **Relics look ordinary.** Most aren't revered or obviously wondrous; they are oddities.
+  A damp salt crystal could sit forgotten on a back shelf for years. Only when someone
+  studies it long and hard does it become clear that it cannot be natural: the water never
+  runs out and nothing explains it. Its importance comes from that slow realisation, not
+  from spectacle. Keepers may value it highly, or hardly at all.
 
 **Deities differ by region.** *(partly built: each culture has its own faith and gods)*
 Each deity should say what it values and what vows impress it.
