@@ -96,7 +96,7 @@ function writeHash(push) {
   if (st.view === 'building') p.set('b', st.building.id);
   const url = `#${p}`;
   if (location.hash === url) return;
-  push ? history.pushState(null, '', url) : history.replaceState(null, '', url);
+  try { push ? history.pushState(null, '', url) : history.replaceState(null, '', url); } catch (e) { /* sandboxed preview */ }
 }
 
 function loadWorld(seed) {
