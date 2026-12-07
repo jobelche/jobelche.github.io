@@ -224,7 +224,12 @@ export function generateCity(s) {
       buildings.length = 0;
       gardens.length = 0;
       const plan = [['tavern', 9, 9, 14, 10], ['smithy', -23, 9, 11, 9], ['shop', 9, -21, 12, 9], ['shrine', -21, -19, 8, 8], ['house', 26, 10, 8, 6], ['house', 10, 24, 8, 6], ['house', -22, 23, 7, 6]];
-      for (const [type, x, y, w, h] of plan.slice(0, rng.int(5, 7))) {
+      // Keep the buildings on dry ground: mirror any that would sit in the river.
+      for (const [type, x0, y0, w, h] of plan.slice(0, rng.int(5, 7))) {
+        let x = x0, y = y0;
+        if (inWater(x + w / 2, y + h / 2, 4)) y = -y0 - h;
+        if (inWater(x + w / 2, y + h / 2, 4)) y = y0 > 0 ? y0 + 30 : y0 - 30;
+        if (inWater(x + w / 2, y + h / 2, 4)) continue;
         const bd = addBuilding({ x, y, w, h }, type, 'village', { district: 0 });
         if (type === 'shop') { bd.shop = 'General Store'; bd.name = `${bd.owner.split(' ')[0]}'s General Store`; }
         if (type === 'tavern') bd.name = nextTavernName();
