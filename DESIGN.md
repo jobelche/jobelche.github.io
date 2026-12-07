@@ -188,6 +188,26 @@ Each deity should say what it values and what vows impress it.
   every 8 hexes). Abroad there is no billeting, though allies may be planned to give some.
 - **Foraging** is only needed when food runs low.
 
+## 9b. Coins and what they're worth *(planned; tried in the smoke-test script)*
+
+- **Each realm mints its own coin.** It is worth full value near the mint and less the
+  further it travels.
+- **Metal matters.**
+  - *Copper* is small change, good only near home. Abroad it is often refused.
+  - *Silver* spends throughout its own realm (a little less in the far provinces, where
+    people suspect clipping), and abroad at a discount, through a money-changer in towns.
+    Villages abroad have no use for foreign silver and give poor value, or would rather
+    barter.
+  - *Gold* is weighed rather than counted and is accepted almost anywhere, but it is rare,
+    and too large for buying bread.
+- **A few coins are trusted everywhere.** An old imperial coin still in circulation, or
+  the coin of a famous trading city, is taken at close to full value across the
+  continent. They are scarce and worth carrying for a long journey.
+- **Money-changers** in towns take a cut (around 10%) to swap foreign coin for local.
+- **Barter** fills the gap in the countryside: salt, needles, news, a day's work.
+- Stand-in values used in the smoke test: own realm 100%, falling about 1% per hex from
+  the capital to no less than 80%; foreign towns 70%; foreign villages 55%.
+
 ## 10. Smoke test: four soldiers fetch a relic (7 Dec 2026)
 
 Scenario: four soldiers, sent by their commander (a friend of the party's leader from an
@@ -213,7 +233,10 @@ Findings:
 - On every world tried, the capital was only 1 to 4 days from the border, so billeting
   mattered for a day or two and the rest of the trip was tents and bought food.
 - The purse always lasted (about 60 to 70% left on arrival, which covers most of the
-  return). Food and water were never a problem, because the route ran through farmland
+  return) when coins kept full value. With coin worth falling abroad, the purse dropped
+  to 30 to 50% on arrival, and 20 to 30% of what was spent was lost to exchange: not
+  enough for the return without billeting, barter, foraging or work. Food and water
+  were never a problem, because the route ran through farmland
   with a village every day or two. Supplies only matter on routes through wild country,
   which current roads avoid.
 
