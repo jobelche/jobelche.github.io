@@ -7,6 +7,8 @@ import { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighb
 import { BIOMES, PRODUCE, produceFor, TIER_LABEL, placeKind } from './land.js';
 import { generateTerrain, cellBiome } from './terrain.js';
 import { computeKnowledge } from './knowledge.js';
+import { makePathfinder } from './roads.js';
+import { buildHistory } from './history.js';
 
 export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, PRODUCE, TIER_LABEL, placeKind };
 
@@ -256,34 +258,15 @@ export function generateWorld(seed) {
   for (const st of settlements) st.site = describeSite(st, hexes, within);
 
 
-  // Roads: every village has a cart track to its market town. Long roads between
-  // towns are few, old and dangerous: one per town, to the nearest larger place in its realm.
-  const roads = [];
-  const findPath = (a, b) => {
-    const g = new Map([[a, 0]]), from = new Map(), open = [a];
-    while (open.length) {
-      let bi = 0, bf = Infinity;
-      for (let q = 0; q < open.length; q++) {
-        const f = g.get(open[q]) + hexDistance(open[q], b);
-        if (f < bf) { bf = f; bi = q; }
-      }
-      const cur = open.splice(bi, 1)[0];
-      if (cur === b) {
-        const path = [b];
-        let k = b;
-        while (from.has(k)) { k = from.get(k); path.push(k); }
-        return path.reverse();
-      }
-      for (const n of neighbors(cur)) {
-        if (n < 0 || hexes[n].water) continue;
-        const step = (hexes[n].road ? 0.5 : BIOMES[hexes[n].biome].move || 1);
-        const ng = g.get(cur) + step;
-        if (ng < (g.has(n) ? g.get(n) : Infinity)) { g.set(n, ng); from.set(n, cur); if (!open.includes(n)) open.push(n); }
-      }
-      if (g.size > 3500) break;
-    }
-    return null;
-  };
+  // ---- History first: ancient empires, their cities, ruins and roads.
+  const findPath = makePathfinder(hexes);
+  const history = buildHistory({ rng, hexes, settlements, realms, findPath, inCore });
+  const roads = history.ancientRoads.slice();
+  for (const r of history.ruins) if (r.beside != null) settlements[r.beside].ruinBeside = r.name;
+
+  // ---- Present-day roads. Every village has a cart track to its market town. Long roads
+  // between towns are few: one per town, to the nearest larger place in its realm.
+  // New roads follow old ones where they can. Boom towns are too new for a long road.
   for (const st of settlements) {
     if (st.parent < 0) continue;
     const path = findPath(st.hex, settlements[st.parent].hex);
@@ -291,15 +274,17 @@ export function generateWorld(seed) {
   }
   const rank = { capital: 3, city: 2, town: 1 };
   for (const st of settlements) {
-    if (st.tier === 'village' || st.tier === 'capital' || st.tier === 'fort') continue;
+    if (st.tier === 'village' || st.tier === 'capital' || st.tier === 'fort' || st.boom) continue;
     const target = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort' && rank[o.tier] >= rank[st.tier] && o !== st && o.realm === st.realm)
       .sort((a, b) => hexDistance(st.hex, a.hex) - hexDistance(st.hex, b.hex))[0];
     if (!target || hexDistance(st.hex, target.hex) > 22) continue;
+    // Already joined by a kept-up ancient road? Then nothing new is built.
+    if (history.ancientRoads.some((r) => r.kept && r.path.includes(st.hex) && r.path.includes(target.hex))) continue;
     const path = findPath(st.hex, target.hex);
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: true }); }
   }
 
-  const world = { seed, name: worldName(rng), hexes, rivers, settlements, realms, roads, terrain, coreHex };
+  const world = { seed, name: worldName(rng), hexes, rivers, settlements, realms, roads, terrain, coreHex, empires: history.empires, ruins: history.ruins };
   computeKnowledge(world);
   return world;
 }

@@ -74,7 +74,8 @@ export function generateCity(s) {
   const inWater = (x, y, pad = 0) => (water && x * water.dx + y * water.dy > water.c - pad)
     || (river && Math.abs(y - riverY(x)) < river.hw + pad);
 
-  const walled = rng.chance(T.walled) && s.tier !== 'village';
+  // Old towns have had centuries to build walls; boom towns have not had the time.
+  const walled = !s.boom && s.tier !== 'village' && (rng.chance(T.walled) || (s.founded < -600 && rng.chance(0.8)));
   if (s.tier === 'fort') { water = null; river = null; }
   const nobleAngle = rng.range(-Math.PI, Math.PI);
 
@@ -198,7 +199,11 @@ export function generateCity(s) {
     }
   };
   for (const bd of buildings) if (bd.type === 'barracks') bd.name = rng.chance(0.5) ? 'Watch House' : 'Guard Post';
-  ensure('tavern', 1);
+  ensure('tavern', s.boom ? 6 : 1);
+  if (s.boom) {
+    const gh = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60).slice(0, 2);
+    for (const bd of gh) { bd.type = 'shop'; bd.shop = 'Gambling House'; bd.name = `${bd.owner.split(' ')[0]}'s Gambling House`; }
+  }
   if (s.tier !== 'village' && s.tier !== 'fort') { ensure('inn', 1); ensure('barracks', 1, ['house', 'shop', 'workshop'], 80); }
   const sheriff = buildings.slice().sort((x, y) => y.w * y.h - x.w * x.h).find((x) => x.type === 'barracks');
   if (sheriff && s.tier !== 'village') { sheriff.name = s.tier === 'fort' ? "Commander's Hall" : s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; sheriff.chief = true; }
@@ -228,8 +233,21 @@ export function generateCity(s) {
     wall.push([Math.cos(a) * r, Math.sin(a) * r]);
   }
 
+  // Old ruins beside the town: broken walls and foundations outside the edge.
+  let ruins = null;
+  if (s.ruinBeside) {
+    const a = rng.range(0, Math.PI * 2), r = edge(a) * 1.28 + 20;
+    const cx = Math.cos(a) * r, cy = Math.sin(a) * r, size = Math.max(25, R * 0.2);
+    const walls = [];
+    for (let k = 0; k < 26; k++) {
+      const x = cx + rng.range(-size, size), y = cy + rng.range(-size, size);
+      if (inWater(x, y, 4)) continue;
+      walls.push({ x, y, w: rng.range(6, 18), h: rng.range(6, 18), broken: rng.int(0, 3) });
+    }
+    ruins = { x: cx, y: cy, walls, name: s.ruinBeside };
+  }
   return {
-    settlement: s, profile, R, angle: rng.range(-0.45, 0.45), walled, wall, water, river,
+    settlement: s, profile, R, ruins, angle: rng.range(-0.45, 0.45), walled, wall, water, river,
     streets: { vs, hs }, blocks, buildings, gardens, fields, districts: dPts, god,
     riverY: river ? riverY : null, inWater,
   };

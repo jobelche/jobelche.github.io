@@ -12,6 +12,7 @@ import { drawCity, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
+import { historyText, ruinText } from '../gen/history.js';
 
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d');
@@ -41,7 +42,7 @@ function bounds() {
     const m = 40;
     return x0 < x1 ? { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP_W, x1 + m), y1: Math.min(MAP_H, y1 + m) } : { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
   }
-  if (st.view === 'city') { const r = st.city.R * 1.15; return { x0: -r, y0: -r, x1: r, y1: r }; }
+  if (st.view === 'city') { const r = st.city.R * (st.city.ruins ? 1.5 : 1.15) + (st.city.ruins ? 30 : 0); return { x0: -r, y0: -r, x1: r, y1: r }; }
   const b = st.building; return { x0: -b.w / 2 - 2, y0: -b.h / 2 - 2.5, x1: b.w / 2 + 2, y1: b.h / 2 + 2 };
 }
 function fit() {
@@ -257,7 +258,9 @@ function worldPanel() {
   <p>A hard, low-magic world. Towns feed themselves from the villages around them, the long roads between towns are dangerous and seldom travelled, and people who wander for a living are rare and mistrusted.</p>
   <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the 12-mile hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
   ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
-  <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
+  <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— founded ${(-r.founded).toLocaleString()} years ago, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
+  <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
+  <p class="sub">Grey roads on the map are imperial roads: solid where still kept up, dotted where grassed over. Brown roads are newer cart tracks.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
   <p class="sub">The map layer button (🗺️) shows or hides kingdom colors. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
@@ -279,9 +282,13 @@ function hexPanel(i) {
     const s = w.settlements[h.settlement];
     if (lvl <= 1) {
       html += `<p><strong>${esc(s.name)}</strong> — ${placeKind(s)}, population ${fmtPop(s.pop)}${s.coastal ? ', coastal' : ''}${s.river ? ', on a river' : ''}. Produces ${produceList(s).toLowerCase()}.${s.parent >= 0 ? ` ${s.tier === 'fort' ? 'Supplied from' : 'Sends its goods to'} ${esc(w.settlements[s.parent].name)}.` : ''}</p>
-      <p class="sub">${esc(s.site)}</p>`;
+      <p class="sub">${esc(s.site)}</p><p class="sub">${esc(historyText(w, s))}</p>`;
     } else html += `<p>Travellers speak of a ${s.tier === 'village' ? 'village' : 'town'} called <strong>${esc(s.name)}</strong> somewhere about here.</p>`;
     html += `<button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
+  }
+  if (h.ruin != null) {
+    const r = w.ruins[h.ruin];
+    html += lvl <= 1 ? `<h3>Ruins of ${esc(r.name)}</h3><p>${esc(ruinText(w, r))}</p>` : `<h3>Old stones</h3><p>Travellers say the ruins of some great place stand here, from before any kingdom now living.</p>`;
   }
   const ex = exploreHex(w, h);
   if (ex.water) return `${html}<h3>At sea</h3><ul>${ex.encounters.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
@@ -316,8 +323,9 @@ function cityPanel() {
   const realm = s.realm >= 0 ? st.world.realms[s.realm] : null;
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${s.kind ? placeKind(s) : cap(p.sizeLabel)} · pop. ${fmtPop(s.pop)}${realm ? ` · ${esc(realm.name)}` : ''}</div>
   <p class="site"><strong>Why it's here:</strong> ${esc(s.site)}</p>
+  <p class="site"><strong>History:</strong> ${esc(historyText(st.world, s))}</p>
   ${trustBanner()}
-  ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
+  ${p.flavor && !s.boom && s.foundedBy == null ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
   <p>${esc(s.name)} is a ${esc(p.age)} ${esc(p.sizeLabel)} in the ${BIOMES[s.biome].name.toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
   <dl class="stats">
     <dt>Wealth</dt><dd>${esc(p.wealth.label)}</dd>

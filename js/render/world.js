@@ -172,16 +172,35 @@ export function drawWorld(ctx, world, cam, view, opts) {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Roads: cart tracks solid, long roads faint and dashed.
+  // Roads: ancient paved roads (grey, dotted where overgrown), cart tracks solid brown,
+  // long roads between towns faint and dashed.
   for (const r of world.roads) {
-    ctx.strokeStyle = r.long ? 'rgba(110,70,40,0.55)' : 'rgba(110,70,40,0.85)';
-    ctx.lineWidth = Math.max(0.7, (r.long ? 1.1 : 1.4) * px);
-    ctx.setLineDash(r.long ? [5 * px, 4 * px] : []);
+    if (r.ancient) {
+      ctx.strokeStyle = r.kept ? 'rgba(70,64,58,0.85)' : 'rgba(90,80,70,0.5)';
+      ctx.lineWidth = Math.max(0.9, (r.kept ? 2 : 1.4) * px);
+      ctx.setLineDash(r.kept ? [] : [1.5 * px, 3 * px]);
+    } else {
+      ctx.strokeStyle = r.long ? 'rgba(110,70,40,0.55)' : 'rgba(110,70,40,0.85)';
+      ctx.lineWidth = Math.max(0.7, (r.long ? 1.1 : 1.4) * px);
+      ctx.setLineDash(r.long ? [5 * px, 4 * px] : []);
+    }
     ctx.beginPath();
     r.path.forEach((i, k) => { const h = world.hexes[i]; k ? ctx.lineTo(h.x, h.y) : ctx.moveTo(h.x, h.y); });
     ctx.stroke();
   }
   ctx.setLineDash([]);
+
+  // Ruins: broken walls, drawn under the fog so remote ones fade with everything else.
+  for (const r of world.ruins) {
+    const h = world.hexes[r.hex];
+    const z = Math.max(px * 4, 2.2);
+    ctx.strokeStyle = 'rgba(70,60,50,0.9)'; ctx.lineWidth = Math.max(px * 1.2, 0.5);
+    ctx.beginPath();
+    ctx.moveTo(h.x - z, h.y + z * 0.2); ctx.lineTo(h.x - z, h.y - z); ctx.lineTo(h.x + z * 0.2, h.y - z);
+    ctx.moveTo(h.x + z * 0.5, h.y - z); ctx.lineTo(h.x + z, h.y - z); ctx.lineTo(h.x + z, h.y + z); ctx.lineTo(h.x - z * 0.4, h.y + z);
+    ctx.stroke();
+    if (s > opts.fitS * 2.6 && h.know >= 0.15) label(ctx, `ruins of ${r.name}`, h.x, h.y + z + 9 * px, 10 * px, { serif: true, color: 'rgba(80,65,50,.85)' });
+  }
 
   // Fog over the unknown
   ctx.drawImage(opts.fog, 0, 0, MAP_W, MAP_H);

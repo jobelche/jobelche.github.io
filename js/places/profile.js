@@ -1,6 +1,7 @@
 // Settlement profile built from the FSG data tables (government, wealth, age, districts, taverns...).
 import { makeRng } from '../gen/rng.js';
 import { FSG } from './data/fsg.js';
+import { ageLabel } from '../gen/history.js';
 
 const weighted = (rng, rows) => rng.weighted(rows.map((r) => [r, r.weight || 1]));
 
@@ -57,7 +58,7 @@ export function settlementProfile(s) {
     sizeLabel: s.kind || (s.tier === 'fort' ? 'fort' : sizeLabel(s.pop)),
     government: s.tier === 'fort' && military ? military : weighted(rng, FSG.settlement_government),
     wealth,
-    age: weighted(rng, FSG.settlement_age).key,
+    age: s.founded != null ? ageLabel(-s.founded) : weighted(rng, FSG.settlement_age).key,
     alignment: weighted(rng, FSG.settlement_alignment).desc,
     trait: weighted(rng, FSG.settlement_trait).key,
     density: weighted(rng, FSG.settlement_density).desc,

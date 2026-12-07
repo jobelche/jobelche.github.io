@@ -28,6 +28,20 @@ export function drawCity(ctx, city, cam, view, opts) {
     ctx.stroke();
   }
 
+  // Ruins of an older place beside the town
+  if (city.ruins) {
+    ctx.strokeStyle = 'rgba(90,82,72,0.9)'; ctx.lineWidth = 1.6;
+    for (const w of city.ruins.walls) {
+      ctx.fillStyle = 'rgba(150,140,125,0.35)';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.beginPath();
+      // Draw three of four sides, with one broken
+      const pts = [[w.x, w.y], [w.x + w.w, w.y], [w.x + w.w, w.y + w.h], [w.x, w.y + w.h], [w.x, w.y]];
+      for (let k = 0; k < 4; k++) if (k !== w.broken) { ctx.moveTo(...pts[k]); ctx.lineTo(...pts[k + 1]); }
+      ctx.stroke();
+    }
+  }
+
   // Roads leaving town
   ctx.fillStyle = '#bfa478';
   ctx.fillRect(-R * 3, -5, R * 6, 10);
@@ -163,6 +177,10 @@ export function drawCity(ctx, city, cam, view, opts) {
         label(ctx, b.name, x, y + Math.max(b.w, b.h) / 2 + fs * 0.7, fs * 0.85, {});
       }
     }
+  }
+  if (city.ruins) {
+    const [x, y] = rot(city.ruins.x, city.ruins.y);
+    label(ctx, `Ruins of ${city.ruins.name}`, x, y, 13 * px, { serif: true, color: 'rgba(80,65,50,.95)' });
   }
   if (zoom < 3) {
     for (const d of city.districts) {

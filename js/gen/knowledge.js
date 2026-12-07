@@ -17,6 +17,7 @@ export const knowLevel = (k) => KNOW_LEVELS.findIndex((l) => k >= l.min);
 function stepCost(hx) {
   if (hx.water) return hx.biome === 'coast' || hx.biome === 'lake' ? 1.2 : hx.biome === 'ocean' ? 2 : 4;
   if (hx.road) return 0.5;
+  if (hx.oldRoad) return 0.8;
   return (BIOMES[hx.biome].move || 1) * (hx.river ? 0.8 : 1);
 }
 

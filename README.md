@@ -41,13 +41,14 @@ The world is built in stages. Each stage is a small library that takes data in a
 2. **Climate**: wind brings rain off the ocean and mountains wring it out, leaving rain shadows behind them. Temperature falls toward the north and with height.
 3. **Hexes** (`gen/hexgrid.js`, `gen/world.js`): the fine terrain is sampled into 12-mile hexes.
 4. **Settlements**: food and water within a day's walk decide where towns stand and how big they get, inside a settled core of the continent. Villages, forts, mining camps, realms and roads follow.
-5. **Knowledge** (`gen/knowledge.js`): how well each hex is mapped. It fades with travel distance from major towns, from surveyed land to travellers' accounts to rumor (which can be wrong) to unmapped.
+5. **History** (`gen/history.js`, `gen/roads.js`): two to four empires rose and fell before the present kingdoms. They built cities on the best ground and paved roads between them. Some of those cities still stand under new masters, giving young kingdoms ancient towns. Others are ruins, sometimes with a newer town beside them. Imperial roads are kept up where people still live at both ends and grassed over where they don't, and new roads follow the old alignments. Boom towns are young, rich, unwalled and reached only by a rough track.
+6. **Knowledge** (`gen/knowledge.js`): how well each hex is mapped. It fades with travel distance from major towns, from surveyed land to travellers' accounts to rumor (which can be wrong) to unmapped.
 
 ## Code layout
 
 | Folder | What's in it |
 | --- | --- |
-| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, world, knowledge, hexcrawl |
+| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, history, roads, world, knowledge, hexcrawl |
 | `js/places/` | Settlement contents: town layout, buildings, profiles, building types, FSG data |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans |
