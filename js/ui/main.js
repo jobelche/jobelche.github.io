@@ -3,7 +3,7 @@ import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE, placeK
 import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } from '../rules/jobs.js';
 import { generateCity } from '../places/city.js';
 import { generateBuilding } from '../places/building.js';
-import { exploreHex } from '../gen/hexcrawl.js';
+import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
 import { randomSeed } from '../gen/rng.js';
 import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice } from '../rules/economy.js';
@@ -265,6 +265,16 @@ function worldPanel() {
   <p class="sub">The map layer button (🗺️) shows or hides kingdom colors. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
 
+let lastRoll = null;
+function encounterHtml(ex) {
+  const modTxt = ex.mod ? ` ${ex.mod > 0 ? '+' : '−'} ${Math.abs(ex.mod)}` : '';
+  let html = `<p class="sub">Check once a day: someone is met on a d6 roll of ${ex.chance === 2 ? '1–2' : '1'}. Then roll 2d6${modTxt} for how it goes.${ex.modWhy.length ? ` (${ex.modWhy.map(esc).join(', ')})` : ''}</p>
+  <table class="price enc">${ex.table.map((e) => `<tr class="tone-${e.tone.replace(' ', '-').toLowerCase()}"><td class="q">${e.min === e.max ? e.min : `${e.min}–${e.max}`}</td><td><strong>${e.tone}.</strong> ${esc(e.text)}</td></tr>`).join('')}</table>
+  <button class="btn secondary" data-act="roll">Roll 2d6${modTxt}</button>`;
+  if (lastRoll && lastRoll.hex === st.selHex) html += `<p class="roll">Rolled ${lastRoll.dice[0]} + ${lastRoll.dice[1]}${modTxt} = <strong>${lastRoll.total}</strong>: ${esc(rollEntry(ex.table, lastRoll.total).tone)} — ${esc(rollEntry(ex.table, lastRoll.total).text)}</p>`;
+  return html;
+}
+
 function hexPanel(i) {
   const w = st.world, h = w.hexes[i];
   const lvl = knowLevel(h.know), K = KNOW_LEVELS[lvl];
@@ -291,10 +301,10 @@ function hexPanel(i) {
     html += lvl <= 1 ? `<h3>Ruins of ${esc(r.name)}</h3><p>${esc(ruinText(w, r))}</p>` : `<h3>Old stones</h3><p>Travellers say the ruins of some great place stand here, from before any kingdom now living.</p>`;
   }
   const ex = exploreHex(w, h);
-  if (ex.water) return `${html}<h3>At sea</h3><ul>${ex.encounters.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
+  if (ex.water) return `${html}<h3>At sea</h3>${encounterHtml(ex)}`;
   if (lvl === 2) {
     html += `<dl class="stats"><dt>Said to be</dt><dd>${reported.name}${h.river && !wrong ? ', with a river' : ''}</dd><dt>Crossing</dt><dd>Nobody agrees</dd><dt>Elevation</dt><dd>Unknown</dd></dl>
-    <h3>Tales told of this country</h3><ul>${ex.encounters.slice(0, 3).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
+    <h3>Tales told of this country</h3>${encounterHtml(ex)}`;
     if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
     return html;
   }
@@ -309,7 +319,7 @@ function hexPanel(i) {
   if (ex.landmark) html += `<p><strong>Landmark:</strong> ${esc(ex.landmark)}</p>`;
   if (ex.local) html += `<p><strong>Who you might meet:</strong> ${esc(ex.local)}</p>`;
   if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
-  html += `<h3>Encounters (d6)</h3><ol>${ex.encounters.map((e) => `<li>${esc(e)}</li>`).join('')}</ol>`;
+  html += `<h3>Encounters</h3>${encounterHtml(ex)}`;
   return html;
 }
 
@@ -412,6 +422,15 @@ panel.addEventListener('click', (e) => {
     saveCompany();
     try { localStorage.setItem(`home:${st.seed}`, st.home); } catch (e) { /* ignore */ }
     writeHash(false); renderPanel(); requestDraw();
+  }
+  if (act === 'roll') {
+    const ex = exploreHex(st.world, st.world.hexes[st.selHex]);
+    const d = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
+    lastRoll = { hex: st.selHex, dice: d, total: d[0] + d[1] + ex.mod };
+    const top = panel.scrollTop;
+    renderPanel();
+    panel.scrollTop = top;
+    return;
   }
   if (act === 'remove') {
     st.company.splice(+t.dataset.k, 1);

@@ -19,7 +19,7 @@ This is a hard, low-magic world:
 ## Levels
 
 1. **World map**: a physical map of one large continent, with shaded relief, vegetation, sea depths, rivers, roads, kingdoms and settlements. The edges fade into fog.
-2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather, any landmark, and a d6 encounter table.
+2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather and any landmark. Encounters use a 2d6 reaction roll, from 2 (violent) to 12 (very friendly). The roll gets a bonus near towns and on travelled roads and a penalty in wild or unmapped country, so trouble is rare at home and common far from it. A button rolls it for you.
 3. **Town map**: streets, wards, named districts, walls and gates, docks, rivers and bridges, farm fields, and labeled shops, inns and taverns.
 4. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff, and the occasional household trouble.
    - Inns and taverns list food, drink and room prices.

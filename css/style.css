@@ -103,3 +103,8 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
   aside.min { height: 52px; overflow: hidden; }
   .collapse { display: block; float: right; border: 0; background: none; font-size: 20px; cursor: pointer; padding: 0 4px; }
 }
+.enc td { padding: 4px; }
+.enc .tone-violent td:first-child { color: #8b1a0f; font-weight: 600; }
+.enc .tone-hostile td:first-child { color: #a3461c; }
+.enc .tone-friendly td:first-child, .enc .tone-very-friendly td:first-child { color: #3c6a1d; font-weight: 600; }
+.roll { padding: 8px 10px; background: #fff8e6; border: 1px solid var(--line); border-radius: 6px; }
