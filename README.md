@@ -8,6 +8,8 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 The full design, including planned features, is in [DESIGN.md](DESIGN.md).
 
+Rules are based on [Mini Six: Bare Knuckle Edition](https://www.antipaladingames.com/) by Ray Nolan (AntiPaladin Games), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with house rules described in DESIGN.md.
+
 This is a hard, low-magic world:
 
 - **Magic and wanderers are rare.** Magic is distrusted, and people who wander for a living are rare and mistrusted.

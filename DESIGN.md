@@ -262,6 +262,73 @@ the stories are:
 This counts as a patron's job, not a plot hook in the "something is wrong here" sense.
 The hooks come from the commander's reasons, the leak, and the wet pack on the way home.
 
+## 12. Rules: Mini Six (Bare Knuckle Edition) plus house rules
+
+**The core system is Mini Six: Bare Knuckle Edition** by Ray Nolan, AntiPaladin Games,
+licensed CC BY 4.0. It is a short, complete version of OpenD6 (the West End Games D6
+System). Use it as written wherever it covers something; the house rules below fill the
+gaps for this setting. The earlier homemade 2d6 reaction rules are retired.
+
+Why this one:
+- It uses only six-sided dice, is short enough to show in a sidebar, and is complete.
+- It is CC BY 4.0, so the site can use and adapt it with a credit line. (The larger
+  OpenD6 books are OGL and much heavier; they can still be consulted for ideas.)
+- Wound levels, static defences and difficulty numbers are easy to show in the app.
+
+**What we take from Mini Six as written:** attributes (Might, Agility, Wit, Charm), skills
+and specialisations, dice codes with plusses, the exploding die, difficulty numbers
+(5, 10, 15, 20, 25, 30+), static defences and soak, wound levels and healing, hero
+points, experience, perks and complications, and combat.
+
+**House rules** *(planned)*:
+- **No sorcery.** The Sorcerer perk and spellcasting are not available to characters.
+- **Devotion replaces magic.** A Devout perk, bought like any perk, names the god and
+  the vow. Only Devout characters can call on miracles, using a Faith skill (Charm).
+  Miracles are slow: one roll per day of prayer for a single patient, field or well, at
+  Hard (20) or more, and the result is that things go right (no infection, the crop
+  holds), never anything faster or showier. Breaking the vow loses the perk until it is
+  restored. Anyone can take Faith skill for ordinary piety (festivals, rites, knowing
+  the gods), but without the perk it never works miracles; the character may not know
+  that. The GM keeps the perk secret if the player wishes.
+- **Healing:** Mini Six's natural healing as written. A devout blessing means failed
+  healing rolls never make a wound worse, but healing is no faster.
+- **Meeting people (replaces the old 2d6 reaction table):** each hex sets how strangers
+  tend to feel: friendly, neutral, wary or hostile, from population, roads, the
+  province's attitude to soldiers and whether the party is foreign. The party may try a
+  Charm roll (Persuasion, or Command for soldiers dealing with their own side) at
+  Moderate (15) to move it one step, Hard (20) for two. Violence comes only from hostile
+  meetings that go badly, or from monsters and outlaws in wild country.
+- **Travel day:** choose a pace: slow (half distance, can forage and hide tracks), normal,
+  or forced (half again more distance, Might roll at Simple 10 rising by 5 for each
+  forced day in a row).
+- **Fatigue** works like wound levels, but separately: Tired (-1D), Exhausted (-2D),
+  Collapsed (can't march). A failed forced-march roll, a day without enough water, or two
+  days without food adds a level. A full rest day or a night billeted under a roof
+  removes one.
+- **Navigation:** Wit (Navigation) at Simple (10) in hearsay hexes, Moderate (15) beyond
+  the maps; failure costs half a day.
+- **Foraging:** Wit (Survival): Simple (10) in forest, swamp, grassland and coast;
+  Moderate (15) in plains and hills; Hard (20) in mountains, tundra, snow and desert.
+  Success feeds two people for a day, plus one more per 5 points over.
+- **Supplies, coins and billeting:** as in sections 9a and 9b. Mini Six has no money or
+  encumbrance rules, so ours stand.
+- **Carrying:** a person carries a pack (about 4 days' food, half a day's water, kit)
+  without penalty; more gives -1D to Agility rolls and forced marches. A donkey carries
+  three packs' worth.
+- **Pursuit:** track the distance in hours. Each day, pursuers make a tracking roll
+  (Wit, Survival) against the party's best Survival roll to hide their trail (only at
+  slow pace) or a fixed Simple (10) otherwise. Success closes the gap by the difference
+  in pace; failure loses half a day. When the scouts close the gap there is a fight or
+  a standoff.
+- **Fortifying:** stopping for half a day in a defensible spot, with a Wit (Tactics) roll
+  at Moderate (15), gives the party Mini Six cover: +5 to their defences, or +10 in a
+  strong place (ruined tower, walled farm, ford). Pursuers who see a fortified party
+  must decide whether to attack, wait or parley.
+
+Credit line for the site: "Rules based on Mini Six: Bare Knuckle Edition by Ray Nolan
+(AntiPaladin Games), CC BY 4.0, with house rules." Rule text on the site is written in
+our own words.
+
 ## 11. Build order (proposed)
 
 1. World: realm relations, province attitudes to soldiers, unrest, rival faiths, fewer
@@ -269,4 +336,6 @@ The hooks come from the commander's reasons, the leak, and the wet pack on the w
 2. Characters: military background and billeting; fix repeated background entries.
 3. Quests: a patron gives a job, and the generator places what the job needs (such as a
    remote monastery with its relic) where it fits the world.
-4. Journey mode with daily turns, a log and the pursuit clock.
+4. Journey mode with daily turns, a log and the pursuit clock, using the Mini Six rules
+   and house rules in section 12 (party sheets with attributes, skills, wounds and
+   fatigue).
