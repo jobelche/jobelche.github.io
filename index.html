@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fantasy World Generator</title>
+  <meta name="description" content="Generate a fantasy world, explore it hex by hex, and zoom into towns, shops and taverns.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">Fantasy World Generator</div>
+    <nav id="crumbs"></nav>
+    <form id="seedForm" class="seed">
+      <input id="seed" aria-label="World seed" autocomplete="off" spellcheck="false">
+      <button type="submit" title="Generate this seed">Go</button>
+      <button type="button" id="random" title="New random world">🎲</button>
+    </form>
+  </header>
+  <main>
+    <div class="stage">
+      <canvas id="map"></canvas>
+      <div class="tools">
+        <button id="zoomIn" title="Zoom in">+</button>
+        <button id="zoomOut" title="Zoom out">−</button>
+        <button id="zoomFit" title="Fit to screen">⤢</button>
+        <button id="layer" title="Switch map layer">🗺️</button>
+      </div>
+      <div id="hint" class="hint"></div>
+    </div>
+    <aside id="panel"></aside>
+  </main>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

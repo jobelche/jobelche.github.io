@@ -1,0 +1,206 @@
+// Town and city layout: streets, blocks, wards, districts, walls, water and buildings.
+import { makeRng } from './rng.js';
+import { TYPES, WARD_TYPES, WARDS } from './types.js';
+import { WARD_SHOPS, shopAllowed } from './economy.js';
+import { settlementProfile } from './profile.js';
+import { personName, familyName, tavernName, deity } from './names.js';
+
+const TIER = {
+  village: { R: 115, bmin: 22, bmax: 34, fill: 0.6, walled: 0 },
+  town: { R: 150, bmin: 28, bmax: 48, fill: 0.85, walled: 0.6 },
+  city: { R: 230, bmin: 30, bmax: 52, fill: 0.92, walled: 1 },
+  capital: { R: 310, bmin: 32, bmax: 54, fill: 0.95, walled: 1 },
+};
+
+function streetLines(rng, T, R) {
+  const out = [{ pos: 0, w: 12, main: true }];
+  for (const dir of [1, -1]) {
+    let prev = out[0], count = 0;
+    while (Math.abs(prev.pos) < R * 1.3) {
+      count++;
+      const main = count % 4 === 0;
+      const w = main ? 10 : rng.range(4, 6.5);
+      const pos = prev.pos + dir * (prev.w / 2 + rng.range(T.bmin, T.bmax) + w / 2);
+      const st = { pos, w, main };
+      out.push(st);
+      prev = st;
+    }
+  }
+  return out.sort((a, b) => a.pos - b.pos);
+}
+
+function splitLots(rng, r, maxArea, out, depth = 0) {
+  if (r.w * r.h <= maxArea || depth > 8 || (r.w < 9 && r.h < 9)) { out.push(r); return; }
+  const t = rng.range(0.38, 0.62);
+  if (r.w >= r.h) {
+    const w1 = r.w * t;
+    splitLots(rng, { x: r.x, y: r.y, w: w1, h: r.h }, maxArea, out, depth + 1);
+    splitLots(rng, { x: r.x + w1, y: r.y, w: r.w - w1, h: r.h }, maxArea, out, depth + 1);
+  } else {
+    const h1 = r.h * t;
+    splitLots(rng, { x: r.x, y: r.y, w: r.w, h: h1 }, maxArea, out, depth + 1);
+    splitLots(rng, { x: r.x, y: r.y + h1, w: r.w, h: r.h - h1 }, maxArea, out, depth + 1);
+  }
+}
+
+const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+export function generateCity(s) {
+  const rng = makeRng(s.seed);
+  const T = TIER[s.tier];
+  const R = T.R;
+  const profile = settlementProfile(s);
+  const p1 = rng.range(0, 6.28), p2 = rng.range(0, 6.28);
+  const a1 = rng.range(0.05, 0.13), a2 = rng.range(0.03, 0.08);
+  const edge = (th) => R * (1 + a1 * Math.sin(3 * th + p1) + a2 * Math.sin(5 * th + p2));
+  const inside = (x, y, k = 1) => Math.hypot(x, y) < edge(Math.atan2(y, x)) * k;
+
+  const vs = streetLines(rng, T, R), hs = streetLines(rng, T, R);
+
+  // Water: coast on one side (axis-aligned), and/or a river crossing the town.
+  let water = null;
+  if (s.coastal) {
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const d = rng.pick(dirs);
+    water = { dx: d[0], dy: d[1], c: R * rng.range(0.4, 0.65) };
+  }
+  let river = null;
+  if (s.river) {
+    river = { off: (rng.chance(0.5) ? 1 : -1) * R * rng.range(0.25, 0.45), amp: rng.range(8, 22), f: rng.range(0.006, 0.014), ph: rng.range(0, 6.28), hw: s.tier === 'village' ? 6 : 9 };
+    if (water && water.dy !== 0 && Math.sign(river.off) === water.dy) river.off = -river.off;
+  }
+  const riverY = (x) => river.off + river.amp * Math.sin(x * river.f + river.ph);
+  const inWater = (x, y, pad = 0) => (water && x * water.dx + y * water.dy > water.c - pad)
+    || (river && Math.abs(y - riverY(x)) < river.hw + pad);
+
+  const walled = rng.chance(T.walled) && s.tier !== 'village';
+  const nobleAngle = rng.range(-Math.PI, Math.PI);
+
+  // Districts from the profile: Voronoi-ish regions around random seed points.
+  const dPts = profile.districts.map((d, k) => {
+    const a = (k / profile.districts.length) * Math.PI * 2 + rng.range(-0.4, 0.4);
+    const r = k === 0 ? 0 : R * rng.range(0.35, 0.7);
+    return { ...d, x: Math.cos(a) * r, y: Math.sin(a) * r };
+  });
+
+  const blocks = [];
+  for (let i = 0; i < vs.length - 1; i++) {
+    for (let j = 0; j < hs.length - 1; j++) {
+      const x0 = vs[i].pos + vs[i].w / 2, x1 = vs[i + 1].pos - vs[i + 1].w / 2;
+      const y0 = hs[j].pos + hs[j].w / 2, y1 = hs[j + 1].pos - hs[j + 1].w / 2;
+      if (x1 - x0 < 8 || y1 - y0 < 8) continue;
+      const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+      if (s.tier === 'village' ? !inside((x0 + x1) / 2, (y0 + y1) / 2, 0.9) : !corners.every(([x, y]) => inside(x, y))) continue;
+      const samples = [...corners, [(x0 + x1) / 2, (y0 + y1) / 2], [(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1], [x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]];
+      if (samples.some(([x, y]) => inWater(x, y, 3))) continue;
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      const nearCenter = Math.min(...corners.map(([x, y]) => Math.hypot(x, y))) < 14;
+      const nearWater = water && samples.some(([x, y]) => x * water.dx + y * water.dy > water.c - 55);
+      blocks.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, cx, cy, nearCenter, nearWater });
+    }
+  }
+
+  // Wards
+  for (const b of blocks) {
+    const th = Math.atan2(b.cy, b.cx);
+    const d = Math.hypot(b.cx, b.cy) / edge(th);
+    if (b.nearCenter && s.tier !== 'village') { b.kind = 'plaza'; b.ward = 'market'; }
+    else if (s.tier === 'village') { b.ward = 'village'; }
+    else if (b.nearWater) b.ward = 'docks';
+    else if (d < 0.38) b.ward = 'market';
+    else if ((s.tier === 'city' || s.tier === 'capital') && angDiff(th, nobleAngle) < 0.75 && d < 0.85) b.ward = 'noble';
+    else if (s.tier !== 'town' && d > 0.78 && angDiff(th, nobleAngle) > 1.9) b.ward = 'slums';
+    else if (s.tier === 'town' && d > 0.75 && rng.chance(0.35)) b.ward = 'slums';
+    else b.ward = rng.chance(0.3) ? 'craft' : 'residential';
+    let best = 0, bd = Infinity;
+    dPts.forEach((p, k) => { const dd = Math.hypot(p.x - b.cx, p.y - b.cy); if (dd < bd) { bd = dd; best = k; } });
+    b.district = best;
+  }
+  if (s.tier === 'village') {
+    const c = blocks.filter((b) => b.nearCenter);
+    if (c.length) rng.pick(c).kind = 'green';
+  }
+  // Special blocks: temple, keep, parks
+  const free = () => blocks.filter((b) => !b.kind && b.ward !== 'docks');
+  const pickNear = (maxD) => {
+    const c = free().filter((b) => Math.hypot(b.cx, b.cy) < R * maxD);
+    return c.length ? rng.pick(c) : null;
+  };
+  if (s.tier !== 'village') { const t = pickNear(0.5); if (t) t.kind = 'temple'; }
+  if (s.tier === 'capital' || (s.tier === 'city' && rng.chance(0.6))) { const k = pickNear(0.7); if (k) k.kind = 'keep'; }
+  if (s.tier === 'city' || s.tier === 'capital') for (let n = rng.int(1, 2); n > 0; n--) { const p = pickNear(0.85); if (p) p.kind = 'park'; }
+
+  // Buildings
+  const buildings = [], gardens = [];
+  const god = deity(rng);
+  let tavernIdx = 0;
+  const nextTavernName = () => profile.tavernNames[tavernIdx++] || tavernName(rng);
+  const addBuilding = (r, type, ward, b) => {
+    const id = buildings.length;
+    const bd = { id, x: r.x, y: r.y, w: r.w, h: r.h, ward, type, district: b.district, seed: `${s.seed}:b${id}` };
+    const owner = personName(rng);
+    bd.owner = owner;
+    if (type === 'shop') {
+      const kinds = (WARD_SHOPS[ward] || WARD_SHOPS.residential).filter((k) => shopAllowed(k, s.tier));
+      bd.shop = rng.pick(kinds);
+      bd.name = rng.chance(0.5) ? `${owner.split(' ')[0]}'s ${bd.shop}` : `${familyName(rng)} ${bd.shop}`;
+    } else if (type === 'tavern' || type === 'inn') bd.name = nextTavernName();
+    else if (type === 'temple') bd.name = `Temple of ${god.name}`;
+    else if (type === 'shrine') bd.name = `Shrine of ${deity(rng).name}`;
+    else if (type === 'manor') bd.name = `${owner.split(' ').slice(-1)[0]} Manor`;
+    else if (type === 'keep') bd.name = `Keep of ${s.name}`;
+    else if (type === 'guildhall') bd.name = `${['Merchants', 'Masons', 'Weavers', 'Smiths', 'Brewers', 'Mages', 'Shipwrights'][rng.int(0, 6)]}' Guildhall`;
+    else bd.name = `${TYPES[type].label} of ${owner}`;
+    buildings.push(bd);
+    return bd;
+  };
+
+  for (const b of blocks) {
+    if (b.kind === 'plaza' || b.kind === 'park' || b.kind === 'green') continue;
+    if (b.kind === 'temple') { addBuilding({ x: b.x + 5, y: b.y + 5, w: b.w - 10, h: b.h - 10 }, 'temple', b.ward, b); continue; }
+    if (b.kind === 'keep') { addBuilding({ x: b.x + 4, y: b.y + 4, w: b.w - 8, h: b.h - 8 }, 'keep', b.ward, b); continue; }
+    const W = WARDS[b.ward];
+    const lots = [];
+    splitLots(rng, { x: b.x, y: b.y, w: b.w, h: b.h }, W.lot, lots);
+    for (const lot of lots) {
+      const ins = rng.range(W.inset[0], W.inset[1]);
+      const r = { x: lot.x + ins, y: lot.y + ins, w: lot.w - 2 * ins, h: lot.h - 2 * ins };
+      if (r.w < 4 || r.h < 4) { gardens.push(lot); continue; }
+      if (!rng.chance(T.fill)) { gardens.push(lot); continue; }
+      const type = rng.weighted(WARD_TYPES[b.ward]);
+      addBuilding(r, type, b.ward, b);
+    }
+  }
+  // Every settlement gets at least one tavern; towns and up get an inn too.
+  const ensure = (type, n) => {
+    const have = buildings.filter((x) => x.type === type).length;
+    const cands = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60);
+    for (let k = have; k < n && cands.length; k++) {
+      const bd = cands.splice(rng.int(0, cands.length - 1), 1)[0];
+      bd.type = type; bd.name = nextTavernName();
+    }
+  };
+  ensure('tavern', 1);
+  if (s.tier !== 'village') ensure('inn', 1);
+
+  // Farm fields outside the walls
+  const fields = [];
+  for (let n = 0; n < (s.tier === 'capital' ? 70 : 45); n++) {
+    const a = rng.range(0, Math.PI * 2), r = edge(a) * rng.range(1.12, 1.9);
+    const f = { x: Math.cos(a) * r, y: Math.sin(a) * r, w: rng.range(20, 55), h: rng.range(14, 40), c: rng.int(0, 3) };
+    if (inWater(f.x + f.w / 2, f.y + f.h / 2, 10)) continue;
+    fields.push(f);
+  }
+
+  const wall = [];
+  for (let k = 0; k < 96; k++) {
+    const a = (k / 96) * Math.PI * 2, r = edge(a) * 1.04;
+    wall.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+
+  return {
+    settlement: s, profile, R, angle: rng.range(-0.45, 0.45), walled, wall, water, river,
+    streets: { vs, hs }, blocks, buildings, gardens, fields, districts: dPts, god,
+    riverY: river ? riverY : null, inWater,
+  };
+}
