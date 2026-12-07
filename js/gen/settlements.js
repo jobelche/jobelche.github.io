@@ -1,0 +1,101 @@
+// Stages: where civilization sits, and its towns, villages and mines.
+import { neighbors, hexDistance, within } from './hexgrid.js';
+import { PRODUCE, produceFor } from './land.js';
+import { placeName } from './names.js';
+
+const POP = { capital: [8000, 22000], city: [2500, 8000], town: [600, 2500], village: [60, 400], fort: [40, 250] };
+
+// Everything that adds a settlement goes through here, so ids, names and seeds agree.
+export function makeSettlementFactory(seed, rng, hexes, settlements) {
+  return function addSettlement(hx, tier, parent = -1) {
+    const id = settlements.length;
+    const [lo, hi] = POP[tier];
+    const mul = { capital: 420, city: 170, town: 55, village: 10, fort: 3 }[tier];
+    const st = {
+      id, tier, hex: hx.i, name: placeName(rng), parent,
+      pop: Math.round(Math.max(lo, Math.min(hi, (hx.cap || hx.food * 6) * mul * rng.range(0.8, 1.2))) / 10) * 10,
+      coastal: !!hx.coastal, river: !!hx.river, biome: hx.biome, spring: !!hx.spring, lakeside: !!hx.lakeside, cistern: !!hx.cistern,
+      cap: Math.round(hx.cap * 10) / 10, seed: `${seed}:s${id}`, villages: [], realm: hx.realm, province: hx.province,
+    };
+    hx.settlement = id;
+    settlements.push(st);
+    return st;
+  };
+}
+
+// Civilization holds only the heart of the continent, centred on the richest land; the far
+// coasts are wild and barely mapped.
+export function findCore(rng, hexes) {
+  const coreHex = hexes.reduce((best, hx) => (hx.cap > best.cap ? hx : best), hexes[0]).i;
+  const coreR = rng.int(19, 25);
+  return { coreHex, coreR, inCore: (i, extra = 0) => hexDistance(i, coreHex) <= coreR + extra };
+}
+
+// Capitals, cities and towns on the best-watered, best-fed ground, spaced apart by rank.
+export function placeTowns({ rng, hexes, addSettlement, settlements, inCore }) {
+  const sites = hexes.filter((hx) => hx.cap > 0 && inCore(hx.i)).map((hx) => ({ hx, s: hx.cap + rng.next() * 2 })).sort((x, y) => y.s - x.s);
+  const best = sites.length ? sites[0].s : 1;
+  const tiers = [['capital', rng.int(2, 3), 11, 0.75], ['city', rng.int(3, 5), 6, 0.6], ['town', 14, 4, 0.33]];
+  for (const [tier, count, minD, frac] of tiers) {
+    let placed = 0;
+    for (const c of sites) {
+      if (placed >= count || c.s < best * frac * (tier === 'capital' ? 0.85 : 1)) break;
+      if (c.hx.settlement >= 0) continue;
+      if (!c.hx.hasWater && tier !== 'town') continue;
+      if (settlements.some((o) => hexDistance(o.hex, c.hx.i) < minD)) continue;
+      addSettlement(c.hx, tier);
+      placed++;
+    }
+  }
+}
+
+// Villages: farmland within a day or so of each market town, as many as the land can feed.
+export function placeVillages({ rng, hexes, addSettlement, settlements }) {
+  for (const town of settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort')) {
+    const want = Math.max(1, Math.min(5, Math.round(town.cap / 8)));
+    const near = [...within(town.hex, 2)].filter(([i, d]) => d >= 1 && !hexes[i].water && hexes[i].settlement < 0 && hexes[i].food >= 1)
+      .map(([i]) => ({ hx: hexes[i], s: hexes[i].food + (hexes[i].hasWater ? 1 : 0) + rng.next() * 1.5 }))
+      .sort((x, y) => y.s - x.s);
+    for (const { hx } of near) {
+      if (town.villages.length >= want) break;
+      if (settlements.some((o) => o.tier === 'village' && hexDistance(o.hex, hx.i) < 2)) continue;
+      const v = addSettlement(hx, 'village', town.id);
+      town.villages.push(v.id);
+    }
+  }
+}
+
+// Mines: ore in the high country, water to drink (spring, stream or cisterns), and a
+// market town close enough to buy the ore and send up food.
+export function placeMines({ rng, hexes, addSettlement, settlements, inCore }) {
+  let camps = 0;
+  const maxCamps = rng.int(3, 6);
+  const campSites = hexes.filter((hx) => !hx.water && hx.settlement < 0 && inCore(hx.i, 3) && ['hills', 'mountain'].includes(hx.biome)
+    && (hx.hasWater || hx.cistern) && neighbors(hx.i).some((n) => n >= 0 && ['mountain', 'snow'].includes(hexes[n].biome)));
+  rng.shuffle(campSites);
+  for (const hx of campSites) {
+    if (camps >= maxCamps) break;
+    if (settlements.some((o) => hexDistance(o.hex, hx.i) < 3)) continue;
+    const town = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort').sort((a, b) => hexDistance(a.hex, hx.i) - hexDistance(b.hex, hx.i))[0];
+    if (!town || hexDistance(town.hex, hx.i) > 5) continue;
+    const camp = addSettlement(hx, 'village', town.id);
+    camp.kind = 'mining camp';
+    camp.pop = rng.int(3, 12) * 10;
+    town.villages.push(camp.id);
+    camps++;
+  }
+}
+
+// What each settlement's land produces, and what its market can get locally.
+export function assignProduce({ rng, hexes, settlements }) {
+  for (const st of settlements) {
+    if (st.produce) continue;
+    st.produce = st.kind === 'mining camp' ? rng.shuffle(['iron', 'copper', 'stone']).slice(0, 2) : produceFor(hexes[st.hex], rng);
+  }
+  for (const st of settlements) {
+    const cats = new Set(st.produce.map((p) => PRODUCE[p].cat));
+    for (const v of st.villages) settlements[v].produce.forEach((p) => cats.add(PRODUCE[p].cat));
+    for (const [i] of within(st.hex, 2)) if (['hills', 'mountain'].includes(hexes[i].biome)) cats.add('mining');
+    st.supply = [...cats];
+  }
+}

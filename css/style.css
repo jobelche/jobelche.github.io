@@ -108,3 +108,10 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .enc .tone-hostile td:first-child { color: #a3461c; }
 .enc .tone-friendly td:first-child, .enc .tone-very-friendly td:first-child { color: #3c6a1d; font-weight: 600; }
 .roll { padding: 8px 10px; background: #fff8e6; border: 1px solid var(--line); border-radius: 6px; }
+.loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(232,220,192,.88); z-index: 5; }
+.loading[hidden] { display: none; }
+.loadbox { width: min(420px, 86%); text-align: center; color: var(--ink); }
+.loadtitle { font-family: 'IM Fell English SC', serif; font-size: 24px; margin-bottom: 12px; color: var(--accent); }
+.loadtrack { height: 12px; border-radius: 6px; background: #d8cba8; overflow: hidden; border: 1px solid var(--line); }
+.loadbar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.loadlabel { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.4em; }

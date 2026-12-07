@@ -79,7 +79,7 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 
-export function generateTerrain(rng, mapW, mapH) {
+export function generateTerrain(rng, mapW, mapH, onProgress = () => {}) {
   const W = Math.ceil(mapW / CS), H = Math.ceil(mapH / CS), N = W * H;
   const nShape = makeNoise(rng), nDetail = makeNoise(rng), nRidge = makeNoise(rng), nRain = makeNoise(rng), nMisc = makeNoise(rng);
 
@@ -140,6 +140,7 @@ export function generateTerrain(rng, mapW, mapH) {
     temp[i] = 0.22 + 0.85 * (cy / H) - Math.max(0, h[i]) * 0.45 + (nMisc.fbm(cx / (40 * KS), cy / (40 * KS)) - 0.5) * 0.15;
   }
 
+  onProgress(0.08, 'Bringing rain off the ocean');
   // ---- 2. Rain: wind off the ocean, rain shadows behind mountains.
   const rain = new Float32Array(N);
   const fromWest = rng.chance(0.65);
@@ -187,9 +188,10 @@ export function generateTerrain(rng, mapW, mapH) {
     const glacial = Math.max(0, Math.min(1, (0.45 - temp[i]) * 4));
     K[i] = 0.004 * (1 + glacial * 5);
   }
-  const ITER = 40, dt = 1, m = 0.5;
+  const ITER = 60, dt = 1, m = 0.5;
   const hn = new Float64Array(N);
   for (let it = 0; it < ITER; it++) {
+    onProgress(0.15 + 0.75 * (it / ITER), `Eroding the land (${it + 1} of ${ITER})`);
     priorityFlood(h, W, H, rec, order, seen, heap);
     for (let i = 0; i < N; i++) A[i] = 0.2 + rain[i];
     for (let k = N - 1; k >= 0; k--) { const i = order[k], r = rec[i]; if (r !== i) A[r] += A[i]; }
@@ -216,6 +218,7 @@ export function generateTerrain(rng, mapW, mapH) {
   for (let i = 0; i < N; i++) A[i] = 0.2 + rain[i];
   for (let k = N - 1; k >= 0; k--) { const i = order[k], r = rec[i]; if (r !== i) A[r] += A[i]; }
 
+  onProgress(0.92, 'Filling the oceans');
   // ---- 4. Fill the oceans.
   let landCells = 0;
   for (let i = 0; i < N; i++) if (mask[i] > 0.5) landCells++;
@@ -316,6 +319,7 @@ export function generateTerrain(rng, mapW, mapH) {
     }
   }
 
+  onProgress(0.97, 'Laying down deltas and sandbars');
   // ---- 5. Deposition: deltas and barrier islands.
   const deltaThr = A[mouths[Math.min(mouths.length - 1, 4)]] || Infinity;
   for (const mth of mouths) {

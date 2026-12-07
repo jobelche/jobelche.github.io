@@ -35,30 +35,41 @@ Base equipment prices follow the 5e SRD.
 
 ## How the world is built
 
-The world is built in stages. Each stage is a small library that takes data in and returns data out, with no drawing code.
+`js/gen/world.js` is a pipeline. Each stage is a small library that takes data in and returns data out, and builds on the stages before it. Generation runs in a background worker (`js/gen/worker.js`) with a progress bar.
 
-1. **Terrain** (`gen/terrain.js`): a continent's uplift and mountain belts are eroded with the stream power law (Cordonnier et al., 2016). Rivers are routed with priority-flood, which also turns closed basins into lakes. Rivers carve down to a base level far below the future sea. Only then is the ocean filled in, so drowned valleys become rias and fjords (cold coasts get extra glacial carving) and the biggest rivers keep cutting across the shelf as submarine canyons. Deltas and barrier islands are deposited last.
-2. **Climate**: wind brings rain off the ocean and mountains wring it out, leaving rain shadows behind them. Temperature falls toward the north and with height.
-3. **Hexes** (`gen/hexgrid.js`, `gen/world.js`): the fine terrain is sampled into 12-mile hexes.
-4. **Settlements**: food and water within a day's walk decide where towns stand and how big they get, inside a settled core of the continent. Villages, forts, mining camps, realms and roads follow.
-5. **History** (`gen/history.js`, `gen/roads.js`): two to four empires rose and fell before the present kingdoms. They built cities on the best ground and paved roads between them. Some of those cities still stand under new masters, giving young kingdoms ancient towns. Others are ruins, sometimes with a newer town beside them. Imperial roads are kept up where people still live at both ends and grassed over where they don't, and new roads follow the old alignments. Boom towns are young, rich, unwalled and reached only by a rough track.
-6. **Population** (`gen/population.js`): how many people the land holds, and why villages exist.
-   - Each hex's country population comes from its terrain, at medieval densities (good arable land around 45 people per square mile; forest, hills and marsh much less).
-   - Peasants farm within about an hour's walk of home, so each village district is really dozens of villages and hamlets a few miles apart. The map shows the principal one.
-   - Fields are worked from the nearest settlement. Roads extend that reach, and daughter villages grow up along roads beyond it, feeding their parent village and, through it, the market town.
-   - Towns live on the surplus of everything below them. Only about 8% of all people live in the named towns.
-   - How the countryside is organized depends on safety and government:
-     - **Nucleated villages** around a lord's manor near borders, near the wilds, or under weak realms.
-     - **Homesteads** in the safe interior of strong, settled realms. Free farmers live on their own land, and a crossroads with a smithy, a store and an alehouse takes the place of a village.
-     - **Estates** (villas) in the old imperial heartlands.
-     - **Hamlets** in hill and forest country.
-7. **Knowledge** (`gen/knowledge.js`): how well each hex is mapped. It fades with travel distance from major towns, from surveyed land to travellers' accounts to rumor (which can be wrong) to unmapped.
+| Stage | Library | What it decides, and why |
+| --- | --- | --- |
+| Land | `terrain.js` | A continent's uplift and mountain belts. Rain comes off the ocean and leaves rain shadows. Erosion uses the stream power law (Cordonnier et al., 2016), with priority-flood routing and lakes. Rivers carve below the future sea, then the oceans are filled, giving rias, fjords and submarine canyons. Deltas and barrier islands come last. |
+| Hexes | `hexes.js` | The fine terrain sampled into 12-mile hexes and biomes. |
+| Habitability | `habitability.js` | Water (river, coast, lake, spring, or rain-fed cisterns), food, and how many people the land within a day's walk could feed. |
+| Towns and cities | `settlements.js` | A settled core on the richest land. Capitals, cities and towns go on the best-watered, best-fed ground, spaced by rank. |
+| Fallen empires | `history.js` | Empires founded cities on the best sites and paved roads between them. Their cities became ancient towns or ruins, and their roads were kept up or grassed over. |
+| Realms | `realms.js` | Each realm grows out from its capital until terrain and distance stop it. Some are strong, some weak. |
+| Provinces | `realms.js` | Each realm is split into provinces governed from seats: crown lands around the capital, plus the realm's cities and largest towns. |
+| Villages and mines | `settlements.js` | Villages on the farmland around each town. Mines where there is ore, water, and a market town within reach. |
+| Forts | `defense.js` | Garrisons at desert springs, mountain passes, realm borders, and province edges that face the unclaimed wilds. |
+| Roads | `roads.js` | Tracks from villages, mines and forts to their towns. One long road per town, plus roads between capitals. New roads follow imperial alignments, and boom towns get no long road. |
+| Guard posts | `defense.js` | A guard post on each side of every road that crosses a realm border, or a ford post where a river is the border. |
+| Daughter villages | `population.js` | New villages along roads that run past the existing ones. |
+| Knowledge | `knowledge.js` | How well each hex is mapped, fading with distance from major towns. |
+| Countryside and people | `population.js` | Nucleated villages, homesteads, estates or hamlets depending on safety and government. Population at medieval densities, with towns living on their hinterland's surplus. |
+| Finishing | `sitegeo.js`, `roads.js`, `describe.js` | Which side of each town the water is on, where its roads leave, and why it is where it is. |
+
+### Towns
+
+Towns are grown, not gridded (`js/places/city.js`):
+
+- **Site.** The sea, lake or river sits where the world map shows it.
+- **Anchors.** Each town grows from what made it: a harbour, a river crossing or a crossroads market. Larger towns add later anchors, such as a new temple quarter, a castle on high ground or a second market. Each anchor has its own dense core.
+- **Streets.** Main roads come in from the world's roads. Side streets and lanes branch where it is dense, and lots line every street.
+- **Density.** The densest lots fill first, and yards behind them fill in, so towns thin out naturally toward the edges.
+- **Walls.** Walls wrap the dense core, with gates where the roads come in. Suburbs spill outside.
 
 ## Code layout
 
 | Folder | What's in it |
 | --- | --- |
-| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, history, roads, population, sitegeo, world, knowledge, hexcrawl |
+| `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl |
 | `js/places/` | Settlement contents: town layout, buildings, profiles, building types, FSG data |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans |

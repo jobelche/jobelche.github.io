@@ -15,7 +15,7 @@ const BOOM_REASONS = {
   farming: ['newly drained marshland', 'a lord granting free land to settlers'],
 };
 
-export function buildHistory({ rng, hexes, settlements, realms, findPath, inCore }) {
+export function buildEmpires({ rng, hexes, settlements, findPath, inCore }) {
   // ---- Empires: oldest first. Each held a region for a few centuries.
   const empires = [];
   const nEmp = rng.int(2, 4);
@@ -34,9 +34,6 @@ export function buildHistory({ rng, hexes, settlements, realms, findPath, inCore
       start, end, center: center.i, radius: rng.int(10, 18), cities: [],
     });
   }
-
-  // ---- Current realms: some young, some old.
-  for (const r of realms) r.founded = -(rng.chance(0.4) ? rng.int(25, 120) : rng.int(150, 600));
 
   // ---- Empire cities: on the best ground within reach. A living town on (or right
   // next to) the site means the town is that old; otherwise the site is a ruin.
@@ -91,6 +88,12 @@ export function buildHistory({ rng, hexes, settlements, realms, findPath, inCore
     }
   }
 
+  return { empires, ruins, ancientRoads };
+}
+
+// Founding dates for everything an empire did not found: towns of the present age,
+// boom towns, and the villages, forts and posts that serve them.
+export function datesForTheRest({ rng, settlements, realms }) {
   // ---- Everyone else: founded in the time of the present realms, or just before.
   for (const s of settlements) {
     if (s.founded != null) continue;
@@ -101,7 +104,7 @@ export function buildHistory({ rng, hexes, settlements, realms, findPath, inCore
     s.founded = realm && !youngRealm && rng.chance(0.5) ? realm.founded + rng.int(0, Math.max(1, -realm.founded - 10)) : -rng.int(150, 1200);
   }
   // ---- Boom towns: new money, young streets, few roads.
-  const boomCands = settlements.filter((s) => (s.tier === 'town' || s.tier === 'city') && s.foundedBy == null);
+  const boomCands = settlements.some((x) => x.boom) ? [] : settlements.filter((s) => (s.tier === 'town' || s.tier === 'city') && s.foundedBy == null);
   rng.shuffle(boomCands);
   for (const s of boomCands.slice(0, rng.int(1, 3))) {
     const cat = s.supply.find((c) => BOOM_REASONS[c] && c === 'mining') || rng.pick(s.supply.filter((c) => BOOM_REASONS[c])) || 'mining';
@@ -116,7 +119,6 @@ export function buildHistory({ rng, hexes, settlements, realms, findPath, inCore
     s.founded = p && p.boom ? base + rng.int(0, Math.max(1, -base - 1)) : base + rng.int(-200, Math.max(10, Math.floor(-base * 0.7)));
     s.founded = Math.min(-2, s.founded);
   }
-  return { empires, ruins, ancientRoads };
 }
 
 // Words for an age, matching the FSG table's labels.

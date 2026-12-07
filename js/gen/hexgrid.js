@@ -59,3 +59,15 @@ export function hexAt(x, y) {
   }
   return bd <= HEX * HEX * 1.1 ? best : -1;
 }
+
+// All hexes within r steps of hex i, with their step distance.
+export function within(i, r) {
+  const seen = new Map([[i, 0]]);
+  let frontier = [i];
+  for (let d = 1; d <= r; d++) {
+    const next = [];
+    for (const f of frontier) for (const n of neighbors(f)) if (n >= 0 && !seen.has(n)) { seen.set(n, d); next.push(n); }
+    frontier = next;
+  }
+  return seen;
+}

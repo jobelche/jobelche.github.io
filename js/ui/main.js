@@ -114,16 +114,53 @@ function writeHash(push) {
   try { push ? history.pushState(null, '', url) : history.replaceState(null, '', url); } catch (e) { /* sandboxed preview */ }
 }
 
-function loadWorld(seed) {
+// World generation runs in a background worker, with a progress bar; if workers are not
+// available it runs here instead.
+const loading = document.getElementById('loading');
+const loadBar = document.getElementById('loadBar');
+const loadLabel = document.getElementById('loadLabel');
+let activeWorker = null;
+function showProgress(p, label) {
+  loading.hidden = false;
+  loadBar.style.width = `${Math.round(p * 100)}%`;
+  loadLabel.textContent = `${label}… ${Math.round(p * 100)}%`;
+}
+function buildWorld(seed) {
+  if (activeWorker) { activeWorker.terminate(); activeWorker = null; }
+  showProgress(0, 'Starting');
+  return new Promise((resolve) => {
+    let worker;
+    try { worker = new Worker(new URL('../gen/worker.js', import.meta.url), { type: 'module' }); } catch (e) { worker = null; }
+    if (!worker) {
+      setTimeout(() => resolve(generateWorld(seed, showProgress)), 30);
+      return;
+    }
+    activeWorker = worker;
+    worker.onmessage = (e) => {
+      if (e.data.type === 'progress') showProgress(e.data.p, e.data.label);
+      else { worker.terminate(); activeWorker = null; resolve(e.data.world); }
+    };
+    worker.onerror = () => { worker.terminate(); activeWorker = null; resolve(generateWorld(seed, showProgress)); };
+    worker.postMessage({ seed });
+  });
+}
+
+async function loadWorld(seed) {
   st.seed = seed;
   seedInput.value = seed;
-  st.world = generateWorld(seed);
+  const world = await buildWorld(seed);
+  if (st.seed !== seed) return false; // a newer request replaced this one
+  showProgress(1, 'Drawing the map');
+  await new Promise((r) => setTimeout(r, 20));
+  st.world = world;
   st.terrain = prerenderWorld(st.world);
   st.fog = prerenderFog(st.world);
   st.cityCache.clear();
   st.selHex = -1;
   st.home = -1;
   st.company = [];
+  loading.hidden = true;
+  return true;
 }
 
 function getCity(id) {
@@ -156,10 +193,10 @@ function goBuilding(bid, push = true) {
   writeHash(push); renderPanel(); requestDraw();
 }
 
-function applyHash() {
+async function applyHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   const seed = p.get('seed') || randomSeed();
-  if (seed !== st.seed) loadWorld(seed);
+  if (seed !== st.seed || !st.world) { if (!(await loadWorld(seed))) return; }
   let home = p.get('home');
   if (home === null) { try { home = localStorage.getItem(`home:${seed}`); } catch (e) { home = null; } }
   st.home = home !== null && st.world.settlements[+home] ? +home : -1;
@@ -278,7 +315,7 @@ function worldPanel() {
   <p>A hard, low-magic world. Towns feed themselves from the villages around them, the long roads between towns are dangerous and seldom travelled, and people who wander for a living are rare and mistrusted.</p>
   <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the 12-mile hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
   ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
-  <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
+  <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— ${r.provinces.length} province${r.provinces.length === 1 ? '' : 's'}, founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
   <p class="sub">Grey roads on the map are imperial roads: solid where still kept up, dotted where grassed over. Brown roads are newer cart tracks.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
@@ -361,6 +398,7 @@ function cityPanel() {
   ${p.flavor && !s.boom && s.foundedBy == null ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
   <p>${esc(s.name)} is a ${esc(p.age)} ${esc(p.sizeLabel)} in the ${BIOMES[s.biome].name.toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
   <dl class="stats">
+    ${s.province >= 0 ? (() => { const pv = st.world.provinces[s.province]; const seat = st.world.settlements[pv.seat]; return `<dt>Province</dt><dd>${esc(pv.name)}${pv.seat === s.id ? ' (seat of government)' : `, governed from <a class="link" data-city="${seat.id}">${esc(seat.name)}</a>`}${pv.governor ? `; ${esc(pv.title)} ${esc(pv.governor)}` : ` (${esc(pv.title)})`}</dd>`; })() : ''}
     <dt>Wealth</dt><dd>${esc(p.wealth.label)}</dd>
     <dt>Alignment</dt><dd>${esc(p.alignment)}</dd>
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
@@ -555,12 +593,10 @@ document.getElementById('layer').onclick = () => { st.layer = st.layer === 'poli
 document.getElementById('seedForm').onsubmit = (e) => {
   e.preventDefault();
   const v = seedInput.value.trim() || randomSeed();
-  st.savedCams = {}; loadWorld(v); goWorld(true);
+  st.savedCams = {}; loadWorld(v).then((ok) => ok && goWorld(true));
 };
-document.getElementById('random').onclick = () => { st.savedCams = {}; loadWorld(randomSeed()); goWorld(true); };
+document.getElementById('random').onclick = () => { st.savedCams = {}; loadWorld(randomSeed()).then((ok) => ok && goWorld(true)); };
 
 // ---------- start ----------
 resize();
-applyHash();
-fit();
-requestDraw();
+applyHash().then(() => { fit(); requestDraw(); });

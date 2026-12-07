@@ -153,6 +153,26 @@ export function drawWorld(ctx, world, cam, view, opts) {
     }
     ctx.globalAlpha = 1;
   }
+  // Province borders, faint and dotted, when the political layer is on or when zoomed in
+  if (opts.layer === 'political' || s > opts.fitS * 1.8) {
+    ctx.strokeStyle = 'rgba(120,30,30,0.4)';
+    ctx.lineWidth = Math.max(0.6, px);
+    ctx.setLineDash([1.5 * px + 1, 3 * px + 1.5]);
+    ctx.beginPath();
+    for (const h of world.hexes) {
+      if (h.water || h.province < 0) continue;
+      neighbors(h.i).forEach((n, d) => {
+        if (n < 0 || n < h.i) return;
+        const o = world.hexes[n];
+        if (o.water || o.province < 0 || o.province === h.province || o.realm !== h.realm) return;
+        const [a, b] = EDGE_CORNERS[d];
+        ctx.moveTo(h.x + CORNERS[a][0] * HEX, h.y + CORNERS[a][1] * HEX);
+        ctx.lineTo(h.x + CORNERS[b][0] * HEX, h.y + CORNERS[b][1] * HEX);
+      });
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // Realm borders
   ctx.strokeStyle = 'rgba(120,30,30,0.7)';
   ctx.lineWidth = Math.max(1, 1.8 * px);

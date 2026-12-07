@@ -32,7 +32,7 @@ export function generateCity(s) {
 
   // Size of the dense core from population; buildings at roughly one per household.
   const pop = Math.max(30, s.pop || 200);
-  const target = crossroads ? 7 : estate ? 12 : Math.round(Math.max(8, Math.min(1500, pop / (village ? 5 : 6))));
+  const target = s.kind === 'guard post' ? 3 : crossroads ? 7 : estate ? 12 : Math.round(Math.max(8, Math.min(1500, pop / (village ? 5 : 6))));
   // Core radius from the ground the buildings need: about 150 m² each with yards and lanes.
   const R = Math.max(30, Math.min(420, Math.sqrt((target * 150) / Math.PI) * 1.15)) * (fort ? 0.9 : 1);
   const B = R * 3.2; // extent of the town map
