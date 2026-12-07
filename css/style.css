@@ -41,7 +41,7 @@ header {
 .btn { background: var(--accent); border-color: #6d2c15; display: inline-block; margin: 6px 6px 0 0; }
 .btn.secondary { background: #e3d5b3; color: var(--ink); border-color: var(--line); }
 main { flex: 1; display: flex; min-height: 0; }
-.stage { position: relative; flex: 1; min-width: 0; background: #2a4d74; }
+.stage { position: relative; flex: 1; min-width: 0; background: #e8dcc0; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .tools { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 6px; }
 .tools button { width: 40px; height: 40px; font-size: 18px; padding: 0; background: rgba(43, 34, 25, .85); }
@@ -81,6 +81,10 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .trust.t2 { background: #eef0d6; border-color: #9a9a35; }
 .trust.t3 { background: #f6e6cf; border-color: #c7832d; }
 .trust.t4 { background: #f5d9d0; border-color: #a33a1c; }
+.know { padding: 8px 10px; border-radius: 6px; border-left: 4px solid #4b7a2a; background: #e6edd8; }
+.know.k1 { background: #eef0d6; border-color: #9a9a35; }
+.know.k2 { background: #f6e6cf; border-color: #c7832d; }
+.know.k3 { background: #ece3cf; border-color: #8a7a5a; }
 .trust.none { background: var(--paper-2); border-color: var(--line); }
 .trust .btn { margin-top: 6px; }
 .addmember { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 10px; background: var(--paper-2); border-radius: 6px; }

@@ -1,5 +1,5 @@
 // Settlement profile built from the FSG data tables (government, wealth, age, districts, taverns...).
-import { makeRng } from './rng.js';
+import { makeRng } from '../gen/rng.js';
 import { FSG } from './data/fsg.js';
 
 const weighted = (rng, rows) => rng.weighted(rows.map((r) => [r, r.weight || 1]));

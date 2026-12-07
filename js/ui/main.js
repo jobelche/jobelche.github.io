@@ -1,13 +1,17 @@
 // App state, navigation between map levels, input handling and the info panel.
-import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE, placeKind } from './world.js';
-import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } from './jobs.js';
-import { generateCity } from './city.js';
-import { generateBuilding } from './building.js';
-import { exploreHex } from './hexcrawl.js';
-import { randomSeed } from './rng.js';
-import { TYPES, WARDS } from './types.js';
-import { formatPrice } from './economy.js';
-import { prerenderWorld, drawWorld, drawCity, cityHit, drawBuilding, roomHit, iconFor } from './render.js';
+import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE, placeKind } from '../gen/world.js';
+import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } from '../rules/jobs.js';
+import { generateCity } from '../places/city.js';
+import { generateBuilding } from '../places/building.js';
+import { exploreHex } from '../gen/hexcrawl.js';
+import { randomSeed } from '../gen/rng.js';
+import { TYPES, WARDS } from '../places/types.js';
+import { formatPrice } from '../rules/economy.js';
+import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
+import { drawCity, cityHit, iconFor } from '../render/town.js';
+import { drawBuilding, roomHit } from '../render/building.js';
+import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
+import { makeRng } from '../gen/rng.js';
 
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d');
@@ -17,7 +21,7 @@ const hint = document.getElementById('hint');
 const seedInput = document.getElementById('seed');
 
 const st = {
-  seed: null, world: null, terrain: null, layer: 'political',
+  seed: null, world: null, terrain: null, fog: null, layer: 'terrain',
   view: 'world', city: null, cityId: -1, cityCache: new Map(),
   building: null, detail: null, floor: 0, selHex: -1, selBuilding: null, selRoom: null,
   cam: { x: 0, y: 0, s: 1 }, fitS: 1, savedCams: {}, home: -1, company: [],
@@ -30,7 +34,13 @@ const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const fmtPop = (n) => n.toLocaleString('en-US');
 
 function bounds() {
-  if (st.view === 'world') return { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
+  if (st.view === 'world') {
+    // Frame the known world rather than the whole sheet of parchment.
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const h of st.world.hexes) if (h.know > 0.2) { x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x); y1 = Math.max(y1, h.y); }
+    const m = 40;
+    return x0 < x1 ? { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP_W, x1 + m), y1: Math.min(MAP_H, y1 + m) } : { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
+  }
   if (st.view === 'city') { const r = st.city.R * 1.15; return { x0: -r, y0: -r, x1: r, y1: r }; }
   const b = st.building; return { x0: -b.w / 2 - 2, y0: -b.h / 2 - 2.5, x1: b.w / 2 + 2, y1: b.h / 2 + 2 };
 }
@@ -62,7 +72,7 @@ function draw() {
   ctx.translate(W / 2, H / 2);
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, layer: st.layer, selHex: st.selHex, fitS: st.fitS, home: st.home });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, layer: st.layer, selHex: st.selHex, fitS: st.fitS, home: st.home });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
   ctx.restore();
@@ -70,7 +80,7 @@ function draw() {
 }
 function updateHint() {
   const z = st.cam.s / st.fitS;
-  if (st.view === 'world') hint.textContent = z < 3 ? 'Zoom in for the hex grid · tap a town to visit' : 'Tap a hex to explore it · 1 hex = 6 miles';
+  if (st.view === 'world') hint.textContent = z < 2.5 ? 'Zoom in for the hex grid · tap a town to visit' : 'Tap a hex to explore it · 1 hex = 12 miles';
   else if (st.view === 'city') hint.textContent = z < 1.6 ? 'Zoom in to see shops and inns · tap any building' : 'Tap a building for details';
   else hint.textContent = 'Tap a room · switch floors in the panel';
 }
@@ -107,6 +117,7 @@ function loadWorld(seed) {
   seedInput.value = seed;
   st.world = generateWorld(seed);
   st.terrain = prerenderWorld(st.world);
+  st.fog = prerenderFog(st.world);
   st.cityCache.clear();
   st.selHex = -1;
   st.home = -1;
@@ -244,29 +255,45 @@ function worldPanel() {
   const big = w.settlements.filter((s) => s.tier !== 'village').sort((a, b) => b.pop - a.pop);
   return `${collapseBtn}<h2>${esc(w.name)}</h2><div class="sub">Seed: ${esc(w.seed)} · ${w.settlements.length} settlements</div>
   <p>A hard, low-magic world. Towns feed themselves from the villages around them, the long roads between towns are dangerous and seldom travelled, and people who wander for a living are rare and mistrusted.</p>
-  <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
+  <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the 12-mile hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
   ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
   <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
-  <p class="sub">Map layer button (🗺️) switches between political and terrain views.</p>`;
+  <p class="sub">The map layer button (🗺️) shows or hides kingdom colors. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
 
 function hexPanel(i) {
-  const w = st.world, h = w.hexes[i], b = BIOMES[h.biome];
-  const realm = h.realm >= 0 ? w.realms[h.realm] : null;
-  const ex = exploreHex(w, h);
+  const w = st.world, h = w.hexes[i];
+  const lvl = knowLevel(h.know), K = KNOW_LEVELS[lvl];
   const code = `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`;
-  let html = `${collapseBtn}<h2>Hex ${code}</h2><div class="sub">${b.name}${realm ? ` · ${esc(realm.name)}` : b.water ? '' : ' · Unclaimed wilds'}</div>`;
+  // Hearsay can be wrong: in rumored country the reported terrain may not be the real one.
+  const rr = makeRng(`${w.seed}:hearsay:${i}`);
+  const wrong = lvl === 2 && rr.chance(0.4);
+  const reported = wrong ? BIOMES[rr.pick(['forest', 'hills', 'plains', 'swamp', 'grass', 'mountain', 'desert'])] : BIOMES[h.biome];
+  const realm = h.realm >= 0 ? w.realms[h.realm] : null;
+  let html = `${collapseBtn}<h2>Hex ${code}</h2><div class="sub">${lvl >= 3 ? 'Unknown' : reported.name}${realm && lvl < 2 ? ` · ${esc(realm.name)}` : ''}</div>
+  <p class="know k${lvl}"><strong>${K.label}.</strong> ${K.note}</p>`;
+  if (lvl === 3) return `${html}<p>Beyond the edge of any map you could buy. Whatever is here, you will be the first from your country to see it and come back.</p>`;
+  const b = BIOMES[h.biome];
   if (h.settlement >= 0) {
     const s = w.settlements[h.settlement];
-    html += `<p><strong>${esc(s.name)}</strong> — ${placeKind(s)}, population ${fmtPop(s.pop)}${s.coastal ? ', coastal' : ''}${s.river ? ', on a river' : ''}. Produces ${produceList(s).toLowerCase()}.${s.parent >= 0 ? ` ${s.tier === 'fort' ? 'Supplied from' : 'Sends its goods to'} ${esc(w.settlements[s.parent].name)}.` : ''}</p>
-    <p class="sub">${esc(s.site)}</p>
-    <button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
+    if (lvl <= 1) {
+      html += `<p><strong>${esc(s.name)}</strong> — ${placeKind(s)}, population ${fmtPop(s.pop)}${s.coastal ? ', coastal' : ''}${s.river ? ', on a river' : ''}. Produces ${produceList(s).toLowerCase()}.${s.parent >= 0 ? ` ${s.tier === 'fort' ? 'Supplied from' : 'Sends its goods to'} ${esc(w.settlements[s.parent].name)}.` : ''}</p>
+      <p class="sub">${esc(s.site)}</p>`;
+    } else html += `<p>Travellers speak of a ${s.tier === 'village' ? 'village' : 'town'} called <strong>${esc(s.name)}</strong> somewhere about here.</p>`;
+    html += `<button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
   }
+  const ex = exploreHex(w, h);
   if (ex.water) return `${html}<h3>At sea</h3><ul>${ex.encounters.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
+  if (lvl === 2) {
+    html += `<dl class="stats"><dt>Said to be</dt><dd>${reported.name}${h.river && !wrong ? ', with a river' : ''}</dd><dt>Crossing</dt><dd>Nobody agrees</dd><dt>Elevation</dt><dd>Unknown</dd></dl>
+    <h3>Tales told of this country</h3><ul>${ex.encounters.slice(0, 3).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`;
+    if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
+    return html;
+  }
   html += `<dl class="stats">
     <dt>Terrain</dt><dd>${b.name}${h.river ? ', river' : ''}${h.road ? ', road' : ''}</dd>
-    <dt>Elevation</dt><dd>${Math.round(h.h * 9000).toLocaleString()} ft</dd>
+    <dt>Elevation</dt><dd>${Math.round(Math.max(0, h.h) * 12000).toLocaleString()} ft</dd>
     <dt>Crossing</dt><dd>about ${ex.travelHours} hours on foot</dd>
     <dt>Forage DC</dt><dd>${ex.forage}</dd>
     <dt>Resource</dt><dd>${esc(ex.resource)}</dd>

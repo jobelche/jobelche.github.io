@@ -1,9 +1,9 @@
 // Town and city layout: streets, blocks, wards, districts, walls, water and buildings.
-import { makeRng } from './rng.js';
+import { makeRng } from '../gen/rng.js';
 import { TYPES, WARD_TYPES, WARDS } from './types.js';
-import { WARD_SHOPS, shopAllowed } from './economy.js';
+import { WARD_SHOPS, shopAllowed } from '../rules/economy.js';
 import { settlementProfile } from './profile.js';
-import { personName, familyName, tavernName, deity } from './names.js';
+import { personName, familyName, tavernName, deity } from '../gen/names.js';
 
 const TIER = {
   village: { R: 115, bmin: 22, bmax: 34, fill: 0.6, walled: 0 },

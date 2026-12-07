@@ -1,7 +1,7 @@
 // What a party finds when exploring a single hex.
 import { makeRng } from './rng.js';
 import { placeName, personName } from './names.js';
-import { BIOMES } from './world.js';
+import { BIOMES } from './land.js';
 
 // Low magic: almost everything out here is people, animals and weather.
 const COMMON = ['Nothing but empty road', 'Nothing but empty road', 'Rain sets in; travel is slowed', 'Shepherd or farmer, wary of strangers',
@@ -63,7 +63,8 @@ export function exploreHex(world, hx) {
   if (b.water) {
     return { water: true, encounters: ['Fishing boats', 'Pirate sloop', 'Storm', 'Floating wreckage', 'Fog bank', 'Pod of whales'] };
   }
-  const travelHours = (b.move || 1) * (hx.road ? 3 : 6) / (hx.road ? 1 : 1);
+  // 12 miles: about 4 hours on a road, 6 across open country, much longer in rough land.
+  const travelHours = hx.road ? 4 : Math.round(6 * (b.move || 1) * (hx.river ? 1.1 : 1));
   const feature = rng.chance(0.3) ? rng.pick(FEATURES) : null;
   const pool = (ENCOUNTERS[hx.biome] || ENCOUNTERS.plains).concat(COMMON);
   const encounters = rng.shuffle(pool.slice()).slice(0, 6);

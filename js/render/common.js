@@ -1,0 +1,30 @@
+// Shared drawing helpers.
+import { CORNERS } from '../gen/hexgrid.js';
+
+export function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+
+export function hexPath(ctx, x, y, size) {
+  ctx.moveTo(x + CORNERS[0][0] * size, y + CORNERS[0][1] * size);
+  for (let k = 1; k < 6; k++) ctx.lineTo(x + CORNERS[k][0] * size, y + CORNERS[k][1] * size);
+  ctx.closePath();
+}
+
+
+export function label(ctx, text, x, y, size, opts = {}) {
+  ctx.font = `${opts.bold ? '600 ' : ''}${size}px ${opts.serif ? "'IM Fell English SC', serif" : 'Inter, sans-serif'}`;
+  ctx.textAlign = opts.align || 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size * 0.28;
+  ctx.strokeStyle = opts.halo || 'rgba(244,236,216,0.9)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = opts.color || '#2e2419';
+  ctx.fillText(text, x, y);
+}
+

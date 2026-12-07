@@ -3,9 +3,9 @@
 // A character's background ties them to a real person in the company's home town.
 // That person is their patron: the only one who will hand them work, and the source
 // of a small advantage on the road.
-import { makeRng } from './rng.js';
-import { hexDistance } from './world.js';
-import { personName } from './names.js';
+import { makeRng } from '../gen/rng.js';
+import { hexDistance } from '../gen/hexgrid.js';
+import { personName } from '../gen/names.js';
 
 // ---------- trust ----------
 export const TRUST = [
@@ -44,7 +44,7 @@ export function effectiveTrust(world, homeId, city, perks) {
 
 export function travelDays(world, a, b) {
   const d = hexDistance(world.settlements[a].hex, world.settlements[b].hex);
-  return Math.max(1, Math.ceil(d / 3)); // about 18 miles (3 hexes) a day on foot
+  return Math.max(1, Math.ceil((d * 12) / 18)); // 12-mile hexes, about 18 miles a day on foot
 }
 
 // ---------- backgrounds ----------

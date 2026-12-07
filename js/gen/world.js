@@ -3,50 +3,12 @@ import { makeRng } from './rng.js';
 import { makeNoise } from './noise.js';
 import { placeName, realmName, worldName } from './names.js';
 
-export const COLS = 84;
-export const ROWS = 56;
-export const HEX = 12; // hex radius in map units (one hex = 6 miles)
-const SQ3 = Math.sqrt(3);
+import { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX } from './hexgrid.js';
+import { BIOMES, PRODUCE, produceFor, TIER_LABEL, placeKind } from './land.js';
+import { generateTerrain, cellBiome } from './terrain.js';
+import { computeKnowledge } from './knowledge.js';
 
-export const BIOMES = {
-  deep: { name: 'Deep Ocean', color: '#2a4d74', water: true },
-  ocean: { name: 'Ocean', color: '#3a6a98', water: true },
-  coast: { name: 'Shallows', color: '#5b8fbd', water: true },
-  lake: { name: 'Lake', color: '#4f86b8', water: true },
-  beach: { name: 'Beach', color: '#e0d29b', move: 1 },
-  plains: { name: 'Plains', color: '#b5c97a', move: 1 },
-  grass: { name: 'Grassland', color: '#94bb64', move: 1 },
-  forest: { name: 'Forest', color: '#5a8f4a', move: 2 },
-  swamp: { name: 'Swamp', color: '#6f8460', move: 3 },
-  desert: { name: 'Desert', color: '#e3c584', move: 2 },
-  hills: { name: 'Hills', color: '#b6a772', move: 2 },
-  mountain: { name: 'Mountains', color: '#9a8f82', move: 3 },
-  snow: { name: 'Snowy Peaks', color: '#eef1f4', move: 4 },
-  tundra: { name: 'Tundra', color: '#c4ccbd', move: 2 },
-};
-
-export const PRODUCE = {
-  grain: { cat: 'farming', label: 'Grain' }, cattle: { cat: 'farming', label: 'Cattle & dairy' }, sheep: { cat: 'farming', label: 'Sheep & wool' },
-  apples: { cat: 'farming', label: 'Apples & cider' }, honey: { cat: 'farming', label: 'Honey & wax' }, goats: { cat: 'farming', label: 'Goats' },
-  pigs: { cat: 'farming', label: 'Pigs' }, timber: { cat: 'forestry', label: 'Timber' }, charcoal: { cat: 'forestry', label: 'Charcoal' },
-  game: { cat: 'forestry', label: 'Game & hides' }, furs: { cat: 'forestry', label: 'Furs' }, fish: { cat: 'fishing', label: 'Fish' },
-  salt: { cat: 'fishing', label: 'Salt' }, eels: { cat: 'fishing', label: 'Eels & reeds' }, iron: { cat: 'mining', label: 'Iron ore' },
-  copper: { cat: 'mining', label: 'Copper' }, stone: { cat: 'mining', label: 'Quarried stone' }, peat: { cat: 'mining', label: 'Peat' },
-};
-const PRODUCE_BY_BIOME = {
-  plains: ['grain', 'grain', 'cattle', 'pigs', 'apples'], grass: ['cattle', 'sheep', 'grain', 'honey'],
-  forest: ['timber', 'charcoal', 'game', 'pigs', 'honey'], hills: ['sheep', 'iron', 'copper', 'stone', 'goats'],
-  swamp: ['eels', 'peat'], desert: ['salt', 'goats'], tundra: ['furs', 'peat', 'game'], beach: ['fish', 'salt'],
-};
-function produceFor(hx, rng) {
-  const pool = (PRODUCE_BY_BIOME[hx.biome] || ['grain']).slice();
-  if (hx.coastal) pool.push('fish', 'fish');
-  if (hx.river) pool.push('grain', 'eels');
-  const a = rng.pick(pool);
-  let b = rng.pick(pool);
-  for (let k = 0; k < 4 && b === a; k++) b = rng.pick(pool);
-  return a === b ? [a] : [a, b];
-}
+export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, PRODUCE, TIER_LABEL, placeKind };
 
 function describeSite(st, hexes, within) {
   const hx = hexes[st.hex];
@@ -87,152 +49,48 @@ function describeSite(st, hexes, within) {
   return `${setting}: ${parts.join(', ')}. ${size}`;
 }
 
-export const TIER_LABEL = { capital: 'Capital', city: 'City', town: 'Town', village: 'Village', fort: 'Fort' };
-export const placeKind = (s) => (s.kind ? s.kind.charAt(0).toUpperCase() + s.kind.slice(1) : TIER_LABEL[s.tier]);
-
 const REALM_COLORS = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6',
   '#d4a017', '#b5527d', '#5f9e6e', '#a0522d', '#6a7fdb', '#c76e3a'];
 
-const DIRS_EVEN = [[1, 0], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1]];
-const DIRS_ODD = [[1, 0], [1, -1], [0, -1], [-1, 0], [0, 1], [1, 1]];
-// For each neighbor direction, which two corners make the shared edge.
-export const EDGE_CORNERS = [[0, 1], [5, 0], [4, 5], [3, 4], [2, 3], [1, 2]];
-
-export const CORNERS = [...Array(6)].map((_, i) => {
-  const a = ((60 * i - 30) * Math.PI) / 180;
-  return [Math.cos(a), Math.sin(a)];
-});
-
-export function hexCenter(col, row) {
-  return [HEX * SQ3 * (col + 0.5 * (row & 1)) + HEX * SQ3 / 2, HEX * 1.5 * row + HEX];
-}
-
-export const MAP_W = HEX * SQ3 * (COLS + 0.5);
-export const MAP_H = HEX * 1.5 * (ROWS - 1) + HEX * 2;
-
-export function neighbors(idx) {
-  const col = idx % COLS, row = (idx / COLS) | 0;
-  const dirs = row & 1 ? DIRS_ODD : DIRS_EVEN;
-  const out = [];
-  for (let d = 0; d < 6; d++) {
-    const c = col + dirs[d][0], r = row + dirs[d][1];
-    out.push(c >= 0 && c < COLS && r >= 0 && r < ROWS ? r * COLS + c : -1);
-  }
-  return out;
-}
-
-export function hexDistance(a, b) {
-  const cube = (i) => {
-    const col = i % COLS, row = (i / COLS) | 0;
-    const x = col - (row - (row & 1)) / 2;
-    return [x, row, -x - row];
-  };
-  const [ax, ay, az] = cube(a), [bx, by, bz] = cube(b);
-  return Math.max(Math.abs(ax - bx), Math.abs(ay - by), Math.abs(az - bz));
-}
-
-export function hexAt(x, y) {
-  const row = Math.round((y - HEX) / (HEX * 1.5));
-  let best = -1, bd = Infinity;
-  for (let r = row - 1; r <= row + 1; r++) {
-    if (r < 0 || r >= ROWS) continue;
-    const col = Math.round((x - HEX * SQ3 / 2) / (HEX * SQ3) - 0.5 * (r & 1));
-    for (let c = col - 1; c <= col + 1; c++) {
-      if (c < 0 || c >= COLS) continue;
-      const [cx, cy] = hexCenter(c, r);
-      const d = (cx - x) ** 2 + (cy - y) ** 2;
-      if (d < bd) { bd = d; best = r * COLS + c; }
-    }
-  }
-  return bd <= HEX * HEX * 1.1 ? best : -1;
-}
-
 export function generateWorld(seed) {
   const rng = makeRng(`${seed}:world`);
-  const nElev = makeNoise(rng), nMoist = makeNoise(rng), nTemp = makeNoise(rng);
   const N = COLS * ROWS;
+
+  // ---- Physical geography on a fine raster (see terrain.js), then sampled into hexes.
+  const terrain = generateTerrain(rng, MAP_W, MAP_H);
+  const { W: TW, H: TH, CS } = terrain;
   const hexes = new Array(N);
-
-  // Continent shape: noise minus a soft falloff, with a few random "pull" points.
-  const blobs = [...Array(rng.int(2, 4))].map(() => ({
-    x: rng.range(0.2, 0.8), y: rng.range(0.25, 0.75), r: rng.range(0.25, 0.45),
-  }));
-  const elev = new Float32Array(N);
+  const R = HEX * 0.9;
   for (let i = 0; i < N; i++) {
     const col = i % COLS, row = (i / COLS) | 0;
     const [x, y] = hexCenter(col, row);
-    const nx = x / MAP_W, ny = y / MAP_H;
-    let shape = 0;
-    for (const b of blobs) {
-      const d = Math.hypot((nx - b.x) * 1.3, ny - b.y) / b.r;
-      shape = Math.max(shape, 1 - d);
+    let n = 0, wat = 0, lak = 0, eWat = 0, eLand = 0, rSum = 0, tSum = 0, maxFlow = 0;
+    const cx0 = Math.max(0, Math.floor((x - R) / CS)), cx1 = Math.min(TW - 1, Math.floor((x + R) / CS));
+    const cy0 = Math.max(0, Math.floor((y - R) / CS)), cy1 = Math.min(TH - 1, Math.floor((y + R) / CS));
+    for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+      if (Math.hypot((cx + 0.5) * CS - x, (cy + 0.5) * CS - y) > R) continue;
+      const k = cy * TW + cx;
+      n++;
+      rSum += terrain.rain[k]; tSum += terrain.temp[k];
+      if (terrain.water[k]) { wat++; eWat += terrain.elev[k]; if (terrain.lake[k]) lak++; }
+      else { eLand += terrain.elev[k]; maxFlow = Math.max(maxFlow, terrain.flow[k]); }
     }
-    const edge = Math.min(nx, 1 - nx, ny, 1 - ny) * 6;
-    elev[i] = nElev.fbm(x / 210, y / 210, 6) + shape * 0.55 + Math.min(0, edge - 0.6) * 0.4;
+    n = Math.max(1, n);
+    const water = wat > n / 2;
+    const h = water ? eWat / Math.max(1, wat) : eLand / Math.max(1, n - wat);
+    const river = !water && maxFlow > terrain.riverThr * 2 ? Math.max(1, Math.round(Math.sqrt(maxFlow / terrain.riverThr))) : 0;
+    hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, biome: null, river, realm: -1, settlement: -1, road: false };
   }
-  const sorted = Array.from(elev).sort((a, b) => a - b);
-  const landFrac = rng.range(0.36, 0.48);
-  const sea = sorted[Math.floor((1 - landFrac) * N)];
-  const maxE = sorted[N - 1], minE = sorted[0];
-
-  for (let i = 0; i < N; i++) {
-    const col = i % COLS, row = (i / COLS) | 0;
-    const [x, y] = hexCenter(col, row);
-    const e = elev[i];
-    const water = e < sea;
-    const h = water ? -(sea - e) / (sea - minE) : (e - sea) / (maxE - sea);
-    const m = Math.min(1, Math.max(0, (nMoist.fbm(x / 170, y / 170) - 0.28) / 0.44));
-    const lat = y / MAP_H;
-    const t = 1 - Math.abs(lat - 0.62) * 1.5 - Math.max(0, h) * 0.55 + (nTemp.fbm(x / 300, y / 300) - 0.5) * 0.35;
-    hexes[i] = { i, col, row, x, y, h, m, t, water, biome: null, river: 0, realm: -1, settlement: -1, road: false };
-  }
-
-  // Biomes
   for (const hx of hexes) {
     if (hx.water) {
-      hx.biome = hx.h > -0.12 ? 'coast' : hx.h > -0.45 ? 'ocean' : 'deep';
+      hx.biome = hx.lakeHex ? 'lake' : hx.h > -0.1 ? 'coast' : hx.h > -0.4 ? 'ocean' : 'deep';
       continue;
     }
-    const coastal = neighbors(hx.i).some((n) => n >= 0 && hexes[n].water);
-    const { h, m, t } = hx;
-    if (h > 0.8) hx.biome = 'snow';
-    else if (h > 0.6) hx.biome = t < 0.15 ? 'snow' : 'mountain';
-    else if (h > 0.42) hx.biome = t < 0.2 ? 'tundra' : 'hills';
-    else if (t < 0.18) hx.biome = 'tundra';
-    else if (coastal && h < 0.05 && m < 0.6) hx.biome = 'beach';
-    else if (m < 0.3 && t > 0.55) hx.biome = 'desert';
-    else if (m > 0.72 && h < 0.18) hx.biome = 'swamp';
-    else if (m > 0.5) hx.biome = 'forest';
-    else if (m > 0.36) hx.biome = 'grass';
-    else hx.biome = 'plains';
+    const coastal = neighbors(hx.i).some((n) => n >= 0 && hexes[n].water && hexes[n].biome !== 'lake' && !hexes[n].lakeHex);
     hx.coastal = coastal;
+    hx.biome = coastal && hx.h < 0.04 && hx.m < 0.6 && hx.t > 0.3 ? 'beach' : cellBiome(hx.h, hx.m, hx.t);
   }
-
-  // Rivers: start high, flow downhill to the sea.
-  const rivers = [];
-  const sources = hexes.filter((hx) => !hx.water && hx.h > 0.45 && hx.m > 0.3);
-  rng.shuffle(sources);
-  for (const src of sources.slice(0, rng.int(10, 18))) {
-    const path = [src.i];
-    let cur = src.i;
-    for (let step = 0; step < 120; step++) {
-      const ns = neighbors(cur).filter((n) => n >= 0);
-      let best = -1, be = elev[cur];
-      for (const n of ns) if (elev[n] < be && !path.includes(n)) { be = elev[n]; best = n; }
-      if (best < 0) {
-        // Stuck in a dip: becomes a lake.
-        if (path.length > 3) { hexes[cur].biome = 'lake'; hexes[cur].water = true; }
-        break;
-      }
-      path.push(best);
-      if (hexes[best].water) break;
-      if (hexes[best].river) { break; }
-      cur = best;
-    }
-    if (path.length < 4) continue;
-    path.forEach((p, k) => { if (!hexes[p].water) hexes[p].river = Math.max(hexes[p].river, k + 1); });
-    rivers.push(path);
-  }
+  const rivers = terrain.rivers;
 
   // ---- Settlements follow the land: food and water within a day's walk decide where
   // people can live and how many. Nothing is built without water.
@@ -283,9 +141,14 @@ export function generateWorld(seed) {
     settlements.push(st);
     return st;
   };
-  const sites = hexes.filter((hx) => hx.cap > 0).map((hx) => ({ hx, s: hx.cap + rng.next() * 2 })).sort((x, y) => y.s - x.s);
+  // Civilization holds only the heart of the continent; the far coasts are wild and
+  // barely mapped. The settled core is centred on the richest land.
+  const coreHex = hexes.reduce((best, hx) => (hx.cap > best.cap ? hx : best), hexes[0]).i;
+  const coreR = rng.int(19, 25);
+  const inCore = (i, extra = 0) => hexDistance(i, coreHex) <= coreR + extra;
+  const sites = hexes.filter((hx) => hx.cap > 0 && inCore(hx.i)).map((hx) => ({ hx, s: hx.cap + rng.next() * 2 })).sort((x, y) => y.s - x.s);
   const best = sites.length ? sites[0].s : 1;
-  const tiers = [['capital', rng.int(2, 3), 11, 0.75], ['city', rng.int(3, 5), 7, 0.6], ['town', 14, 5, 0.33]];
+  const tiers = [['capital', rng.int(2, 3), 11, 0.75], ['city', rng.int(3, 5), 6, 0.6], ['town', 14, 4, 0.33]];
   for (const [tier, count, minD, frac] of tiers) {
     let placed = 0;
     for (const c of sites) {
@@ -299,13 +162,13 @@ export function generateWorld(seed) {
   }
   // Villages: farmland within a day or so of each market town, as many as the land can feed.
   for (const town of settlements.slice()) {
-    const want = Math.max(1, Math.min(6, Math.round(town.cap / 7)));
-    const near = [...within(town.hex, 4)].filter(([i, d]) => d >= 2 && !hexes[i].water && hexes[i].settlement < 0 && hexes[i].food >= 1)
+    const want = Math.max(1, Math.min(5, Math.round(town.cap / 8)));
+    const near = [...within(town.hex, 2)].filter(([i, d]) => d >= 1 && !hexes[i].water && hexes[i].settlement < 0 && hexes[i].food >= 1)
       .map(([i]) => ({ hx: hexes[i], s: hexes[i].food + (hexes[i].hasWater ? 1 : 0) + rng.next() * 1.5 }))
       .sort((x, y) => y.s - x.s);
     for (const { hx } of near) {
       if (town.villages.length >= want) break;
-      if (settlements.some((o) => hexDistance(o.hex, hx.i) < 2)) continue;
+      if (settlements.some((o) => o.tier === 'village' && hexDistance(o.hex, hx.i) < 2)) continue;
       const v = addSettlement(hx, 'village', town.id);
       town.villages.push(v.id);
     }
@@ -314,14 +177,14 @@ export function generateWorld(seed) {
   // a stream, or rain caught in cisterns), a camp works the rock and sends ore to its town.
   let camps = 0;
   const maxCamps = rng.int(3, 6);
-  const campSites = hexes.filter((hx) => !hx.water && hx.settlement < 0 && ['hills', 'mountain'].includes(hx.biome)
+  const campSites = hexes.filter((hx) => !hx.water && hx.settlement < 0 && inCore(hx.i, 3) && ['hills', 'mountain'].includes(hx.biome)
     && (hx.hasWater || hx.cistern) && neighbors(hx.i).some((n) => n >= 0 && ['mountain', 'snow'].includes(hexes[n].biome)));
   rng.shuffle(campSites);
   for (const hx of campSites) {
     if (camps >= maxCamps) break;
     if (settlements.some((o) => hexDistance(o.hex, hx.i) < 3)) continue;
     const town = settlements.filter((o) => o.tier !== 'village').sort((a, b) => hexDistance(a.hex, hx.i) - hexDistance(b.hex, hx.i))[0];
-    if (!town || hexDistance(town.hex, hx.i) > 8) continue;
+    if (!town || hexDistance(town.hex, hx.i) > 5) continue;
     const camp = addSettlement(hx, 'village', town.id);
     camp.kind = 'mining camp';
     camp.pop = rng.int(3, 12) * 10;
@@ -359,7 +222,7 @@ export function generateWorld(seed) {
 
   // Forts: small garrisons where the land cannot feed a town but someone must hold it:
   // desert springs, mountain passes and the borders between realms.
-  const fortOK = (hx) => !hx.water && hx.settlement < 0 && !['snow'].includes(hx.biome) && !settlements.some((o) => hexDistance(o.hex, hx.i) < 4);
+  const fortOK = (hx) => !hx.water && hx.settlement < 0 && !['snow'].includes(hx.biome) && inCore(hx.i, 4) && !settlements.some((o) => hexDistance(o.hex, hx.i) < 3);
   const fortSites = [];
   for (const hx of hexes) {
     if (!fortOK(hx)) continue;
@@ -379,7 +242,7 @@ export function generateWorld(seed) {
     if (!fortOK(f.hx) || f.hx.realm < 0) continue;
     const parent = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort' && o.realm === f.hx.realm)
       .sort((x, y) => hexDistance(x.hex, f.hx.i) - hexDistance(y.hex, f.hx.i))[0];
-    if (!parent || hexDistance(parent.hex, f.hx.i) > 16) continue;
+    if (!parent || hexDistance(parent.hex, f.hx.i) > 12) continue;
     const fort = addSettlement(f.hx, 'fort', parent.id);
     fort.fortWhy = f.why;
     if (!fort.spring && !fort.river && f.hx.m >= 0.35) fort.cistern = true;
@@ -436,5 +299,7 @@ export function generateWorld(seed) {
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: true }); }
   }
 
-  return { seed, name: worldName(rng), hexes, rivers, settlements, realms, roads };
+  const world = { seed, name: worldName(rng), hexes, rivers, settlements, realms, roads, terrain, coreHex };
+  computeKnowledge(world);
+  return world;
 }

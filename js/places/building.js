@@ -1,8 +1,8 @@
 // Details for a single building: floor plan, residents, menu or inventory, and plot hooks.
-import { makeRng } from './rng.js';
+import { makeRng } from '../gen/rng.js';
 import { TYPES } from './types.js';
-import { personName, firstName } from './names.js';
-import { shopInventory, tavernMenu } from './economy.js';
+import { personName, firstName } from '../gen/names.js';
+import { shopInventory, tavernMenu } from '../rules/economy.js';
 import { tavernDescription, npcFirstName } from './profile.js';
 
 const TRAITS = ['gruff but fair', 'nervous and talkative', 'cheerful', 'suspicious of strangers', 'pious', 'greedy',

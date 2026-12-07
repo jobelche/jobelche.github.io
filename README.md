@@ -18,8 +18,8 @@ This is a hard, low-magic world:
 
 ## Levels
 
-1. **World map**: continents, biomes, rivers, roads, kingdoms and settlements. Switch between political and terrain layers.
-2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 6 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather, any landmark, and a d6 encounter table.
+1. **World map**: a physical map of one large continent, with shaded relief, vegetation, sea depths, rivers, roads, kingdoms and settlements. The edges fade into fog.
+2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather, any landmark, and a d6 encounter table.
 3. **Town map**: streets, wards, named districts, walls and gates, docks, rivers and bridges, farm fields, and labeled shops, inns and taverns.
 4. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff, and the occasional household trouble.
    - Inns and taverns list food, drink and room prices.
@@ -33,18 +33,25 @@ Settlement profiles come from the data tables of my earlier Python project, *fan
 
 Base equipment prices follow the 5e SRD.
 
+## How the world is built
+
+The world is built in stages. Each stage is a small library that takes data in and returns data out, with no drawing code.
+
+1. **Terrain** (`gen/terrain.js`): a continent's uplift and mountain belts are eroded with the stream power law (Cordonnier et al., 2016). Rivers are routed with priority-flood, which also turns closed basins into lakes. Rivers carve down to a base level far below the future sea. Only then is the ocean filled in, so drowned valleys become rias and fjords (cold coasts get extra glacial carving) and the biggest rivers keep cutting across the shelf as submarine canyons. Deltas and barrier islands are deposited last.
+2. **Climate**: wind brings rain off the ocean and mountains wring it out, leaving rain shadows behind them. Temperature falls toward the north and with height.
+3. **Hexes** (`gen/hexgrid.js`, `gen/world.js`): the fine terrain is sampled into 12-mile hexes.
+4. **Settlements**: food and water within a day's walk decide where towns stand and how big they get, inside a settled core of the continent. Villages, forts, mining camps, realms and roads follow.
+5. **Knowledge** (`gen/knowledge.js`): how well each hex is mapped. It fades with travel distance from major towns, from surveyed land to travellers' accounts to rumor (which can be wrong) to unmapped.
+
 ## Code layout
 
-| File | What it does |
+| Folder | What's in it |
 | --- | --- |
-| `js/world.js` | Hex grid, terrain, rivers, kingdoms, settlements, roads |
-| `js/hexcrawl.js` | Contents of each hex |
-| `js/profile.js` | Settlement profile from the FSG tables |
-| `js/city.js` | Town layout and building placement |
-| `js/building.js` | Floor plans, residents, hooks |
-| `js/economy.js` | Shop inventories, tavern menus, prices |
-| `js/jobs.js` | Backgrounds, patrons, jobs and trust |
-| `js/render.js` | Drawing all map levels |
-| `js/main.js` | Navigation, input, info panel |
+| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, world, knowledge, hexcrawl |
+| `js/places/` | Settlement contents: town layout, buildings, profiles, building types, FSG data |
+| `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
+| `js/render/` | Drawing only: world map, town map, floor plans |
+| `js/ui/` | Screen, panels, navigation, input |
+| `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules |
 
 It uses plain JavaScript with no build step. To run it locally, use `python3 -m http.server` and open http://localhost:8000.

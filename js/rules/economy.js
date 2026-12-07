@@ -1,6 +1,6 @@
 // Shops, inventories, tavern menus and prices. Prices are stored in copper pieces (cp).
 // Base prices follow the 5e SRD equipment lists; local wealth and industry adjust them.
-import { FSG } from './data/fsg.js';
+import { FSG } from '../places/data/fsg.js';
 
 export function formatPrice(cp) {
   cp = Math.max(1, Math.round(cp));
