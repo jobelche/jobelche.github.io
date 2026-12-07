@@ -42,6 +42,17 @@ become strangers the further they go from home.
     people can guarantee that no harm comes to a whole crop, but they contribute little
     else, so a community must be able to feed them.
 - Not everyone is expected to be devout, and nobody is blamed for ordinary piety.
+- **Devotion is private.** The devout keep their dealings with their god to themselves;
+  it is a personal god, not a great congregation. Large temples and famous preachers do
+  exist, but size and fame say nothing about real devotion.
+- **Imitation is not devotion.** Many people copy what the devout do without the personal
+  bond: instead of never going out by day, they stay in one day a week. Their god is not
+  false and their piety is not worthless; it counts as ordinary piety. It just never
+  crosses the threshold where the divine actually acts. Some know this; many don't, and
+  sincerely believe they are devout. Outright frauds exist too.
+- **Nobody can see devotion.** In play it is a hidden quality of a character. Others can
+  only judge by results over time, so a "holy man" may be the real thing, a sincere
+  imitator, or a fraud.
 
 **Holy places and holy people can live where others can't.** *(planned)*
 - Because the devout can count on their harvest and water, a monastery, hermitage or
@@ -59,6 +70,11 @@ become strangers the further they go from home.
   be, bread that keeps for a season.
 - Because they prove the divine, rival faiths and wary lords want them, hide them, or call
   them witchcraft.
+- **Relics are secrets.** Their existence, and even more what they do, is usually known
+  to very few. Often even their keepers only half understand them, like a treasure map
+  nobody has had time to follow or a locked box whose key will turn up someday. In the
+  generator a relic is never shown on the map: at most there is a rumour, a guarded
+  room, or monks who won't say what they keep. Its nature is learned through play.
 
 **Deities differ by region.** *(partly built: each culture has its own faith and gods)*
 Each deity should say what it values and what vows impress it.
@@ -155,7 +171,7 @@ Findings:
 - There is no military background, and the background list repeats entries.
 - Food and water never matter, because villages are always close.
 - No route planner or travel turn exists; travel days are estimated straight-line.
-- A sacred, ancient temple with a relic shouldn't be in a capital; it is more likely a
+- A sacred, ancient temple with a relic shouldn't usually be in a capital; it is more likely a
   remote monastery (see section 2).
 
 ## 11. Build order (proposed)
