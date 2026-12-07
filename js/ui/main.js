@@ -43,7 +43,7 @@ function bounds() {
     const m = 40;
     return x0 < x1 ? { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP_W, x1 + m), y1: Math.min(MAP_H, y1 + m) } : { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
   }
-  if (st.view === 'city') { const r = st.city.R * (st.city.settlement.kind === 'crossroads hamlet' ? 3.5 : st.city.ruins ? 1.5 : 1.15) + (st.city.ruins ? 30 : 0); return { x0: -r, y0: -r, x1: r, y1: r }; }
+  if (st.view === 'city') return st.city.bounds;
   const b = st.building; return { x0: -b.w / 2 - 2, y0: -b.h / 2 - 2.5, x1: b.w / 2 + 2, y1: b.h / 2 + 2 };
 }
 function fit() {
@@ -483,9 +483,7 @@ panel.addEventListener('submit', (e) => {
 });
 
 function centerOnBuilding(b) {
-  const a = st.city.angle, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-  st.cam.x = cx * Math.cos(a) - cy * Math.sin(a);
-  st.cam.y = cx * Math.sin(a) + cy * Math.cos(a);
+  st.cam.x = b.cx; st.cam.y = b.cy;
   st.cam.s = Math.max(st.cam.s, st.fitS * 3.5);
   requestDraw();
 }

@@ -10,8 +10,10 @@
 // Flow routing uses priority-flood, which also fills closed basins into lakes.
 import { makeNoise } from './noise.js';
 
-export const CS = 6; // raster cell size in map units (a hex is 12 units in radius)
+export const CS = 4; // raster cell size in map units (a hex is 12 units in radius)
 
+// Many distances below were tuned in cells at CS = 6; KS rescales them for other CS.
+const KS = 6 / CS;
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const ND = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
 
@@ -109,15 +111,15 @@ export function generateTerrain(rng, mapW, mapH) {
       x += Math.cos(a) * W * 0.022; y += Math.sin(a) * W * 0.022;
       pts.push([x, y]);
     }
-    ranges.push({ pts, h: rng.range(0.55, 0.95), w: rng.range(5, 9) });
+    ranges.push({ pts, h: rng.range(0.55, 0.95), w: rng.range(5, 9) * KS });
   }
   const north = [];
   for (let x = 0; x < W; x += 4) {
     let y = 0;
     while (y < H && mask[y * W + x] < 0.5) y++;
-    if (y < H * 0.6) north.push([x, y + rng.range(11, 16)]);
+    if (y < H * 0.6) north.push([x, y + rng.range(11, 16) * KS]);
   }
-  if (north.length > 4) ranges.push({ pts: north, h: rng.range(0.6, 0.85), w: 7, coastal: true });
+  if (north.length > 4) ranges.push({ pts: north, h: rng.range(0.6, 0.85), w: 7 * KS, coastal: true });
 
   const h = new Float64Array(N), U = new Float32Array(N), temp = new Float32Array(N);
   for (let i = 0; i < N; i++) {
@@ -128,14 +130,14 @@ export function generateTerrain(rng, mapW, mapH) {
       for (let s = 1; s < r.pts.length; s++) d = Math.min(d, segDist(cx, cy, r.pts[s - 1][0], r.pts[s - 1][1], r.pts[s][0], r.pts[s][1]));
       mtn = Math.max(mtn, r.h * Math.exp(-(d * d) / (2 * r.w * r.w)));
     }
-    const ridge = 1 - Math.abs(2 * nRidge.fbm(cx / 18, cy / 18, 5) - 1);
+    const ridge = 1 - Math.abs(2 * nRidge.fbm(cx / (18 * KS), cy / (18 * KS), 5) - 1);
     const land = mask[i];
     mtn *= 0.55 + 0.45 * ridge;
     mtn *= Math.min(1, land * 2);
-    h[i] = (land - 0.5) * 0.5 + mtn * 0.8 + (nDetail.fbm(cx / 12, cy / 12, 6) - 0.5) * 0.35;
+    h[i] = (land - 0.5) * 0.5 + mtn * 0.8 + (nDetail.fbm(cx / (12 * KS), cy / (12 * KS), 6) - 0.5) * 0.35;
     U[i] = (land > 0.45 ? 0.002 + land * 0.003 : 0) + mtn * 0.016;
     // Temperature: cold north, warm south, colder with height.
-    temp[i] = 0.22 + 0.85 * (cy / H) - Math.max(0, h[i]) * 0.45 + (nMisc.fbm(cx / 40, cy / 40) - 0.5) * 0.15;
+    temp[i] = 0.22 + 0.85 * (cy / H) - Math.max(0, h[i]) * 0.45 + (nMisc.fbm(cx / (40 * KS), cy / (40 * KS)) - 0.5) * 0.15;
   }
 
   // ---- 2. Rain: wind off the ocean, rain shadows behind mountains.
@@ -156,7 +158,7 @@ export function generateTerrain(rng, mapW, mapH) {
   }
   // Smooth and add weather noise.
   const tmp = new Float32Array(N);
-  for (let pass = 0; pass < 4; pass++) {
+  for (let pass = 0; pass < Math.round(4 * KS * KS); pass++) {
     for (let i = 0; i < N; i++) {
       const x = i % W, y = (i / W) | 0;
       let s = 0, c = 0;
@@ -170,7 +172,7 @@ export function generateTerrain(rng, mapW, mapH) {
     rain.set(tmp);
   }
   const landRain = [];
-  for (let i = 0; i < N; i++) { rain[i] *= 0.75 + 0.5 * nRain.fbm((i % W) / 30, ((i / W) | 0) / 30); if (mask[i] > 0.5) landRain.push(rain[i]); }
+  for (let i = 0; i < N; i++) { rain[i] *= 0.75 + 0.5 * nRain.fbm((i % W) / (30 * KS), ((i / W) | 0) / (30 * KS)); if (mask[i] > 0.5) landRain.push(rain[i]); }
   landRain.sort((a, b) => a - b);
   const r90 = landRain[Math.floor(landRain.length * 0.9)] || 1;
   for (let i = 0; i < N; i++) rain[i] = Math.min(1, (rain[i] / r90) * 0.9);
@@ -257,10 +259,10 @@ export function generateTerrain(rng, mapW, mapH) {
   for (let i = 0; i < N; i++) {
     if (!ocean[i]) continue;
     const x = i % W, y = (i / W) | 0;
-    const shelf = 4 + 9 * nMisc.fbm(x / 35 + 7, y / 35 + 7);
+    const shelf = (4 + 9 * nMisc.fbm(x / (35 * KS) + 7, y / (35 * KS) + 7)) * KS;
     const d = dist[i];
     if (d <= shelf) h[i] = Math.min(h[i], sea - 0.01 - 0.05 * (d / shelf));
-    else h[i] = Math.min(h[i], sea - 0.06 - Math.min(depth * 3, (d - shelf) * 0.05));
+    else h[i] = Math.min(h[i], sea - 0.06 - Math.min(depth * 3, ((d - shelf) * 0.05) / KS));
   }
 
   // Submarine canyons: the biggest rivers keep cutting across the shelf.
@@ -270,8 +272,8 @@ export function generateTerrain(rng, mapW, mapH) {
   const canyonN = rng.int(1, 3);
   for (const mth of mouths.slice(0, canyonN * 3).filter(() => rng.chance(0.4)).slice(0, canyonN)) {
     let c = rec[mth];
-    for (let s = 0; s < 45 && ocean[c]; s++) {
-      const carve = 0.08 * (1 - s / 60);
+    for (let s = 0; s < 45 * KS && ocean[c]; s++) {
+      const carve = 0.08 * (1 - s / (60 * KS));
       h[c] -= carve;
       const cx = c % W, cy = (c / W) | 0;
       for (let d = 0; d < 4; d++) {
@@ -294,10 +296,10 @@ export function generateTerrain(rng, mapW, mapH) {
   for (const mth of cold) {
     if (fjordHeads.length >= rng.int(5, 9)) break;
     const mx = mth % W, my = (mth / W) | 0;
-    if (fjordHeads.some(([x, y]) => Math.hypot(x - mx, y - my) < 9)) continue;
+    if (fjordHeads.some(([x, y]) => Math.hypot(x - mx, y - my) < 9 * KS)) continue;
     fjordHeads.push([mx, my]);
     let c = mth;
-    const len = rng.int(8, 18);
+    const len = Math.round(rng.int(8, 18) * KS);
     for (let s = 0; s < len && c >= 0; s++) {
       h[c] = Math.min(h[c], sea - 0.04 * (1 - s / len) - 0.006);
       water[c] = 1; ocean[c] = 1;
@@ -319,30 +321,31 @@ export function generateTerrain(rng, mapW, mapH) {
   for (const mth of mouths) {
     if (A[mth] < deltaThr || h[mth] - sea > 0.03) continue;
     const mx = mth % W, my = (mth / W) | 0;
-    const R = Math.min(8, 2 + Math.sqrt(A[mth]) / 18);
-    for (let y = Math.max(0, my - 9); y < Math.min(H, my + 10); y++) for (let x = Math.max(0, mx - 9); x < Math.min(W, mx + 10); x++) {
+    const R = Math.min(8, 2 + Math.sqrt(A[mth] / (KS * KS)) / 18) * KS;
+    for (let y = Math.max(0, my - Math.ceil(9 * KS)); y < Math.min(H, my + Math.ceil(10 * KS)); y++) for (let x = Math.max(0, mx - Math.ceil(9 * KS)); x < Math.min(W, mx + Math.ceil(10 * KS)); x++) {
       const i = y * W + x;
       if (!ocean[i]) continue;
       const d = Math.hypot(x - mx, y - my);
-      if (d < R * (0.55 + 0.7 * nMisc.fbm(x / 5, y / 5)) && nDetail.noise(x / 2.2, y / 2.2) > 0.32) {
+      if (d < R * (0.55 + 0.7 * nMisc.fbm(x / (5 * KS), y / (5 * KS))) && nDetail.noise(x / (2.2 * KS), y / (2.2 * KS)) > 0.32) {
         h[i] = sea + 0.002; water[i] = 0; ocean[i] = 0; mask[i] = 1;
       }
     }
   }
   for (let i = 0; i < N; i++) {
-    if (!ocean[i] || dist[i] < 2 || dist[i] > 3) continue;
+    if (!ocean[i] || dist[i] < 2 * KS || dist[i] > 3 * KS) continue;
     const x = i % W, y = (i / W) | 0;
-    const shelf = 4 + 9 * nMisc.fbm(x / 35 + 7, y / 35 + 7);
-    if (shelf < 9) continue;
+    const shelf = (4 + 9 * nMisc.fbm(x / (35 * KS) + 7, y / (35 * KS) + 7)) * KS;
+    if (shelf < 9 * KS) continue;
     // Only off low coasts.
     let low = true;
-    for (let dy = -3; dy <= 3 && low; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const LR = Math.round(3 * KS);
+    for (let dy = -LR; dy <= LR && low; dy++) for (let dx = -LR; dx <= LR; dx++) {
       const xx = x + dx, yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
       const n = yy * W + xx;
       if (!water[n] && h[n] - sea > 0.05) { low = false; break; }
     }
-    if (low && nRidge.fbm(x / 14, y / 14, 3) > 0.5) { h[i] = sea + 0.0015; water[i] = 0; ocean[i] = 0; }
+    if (low && nRidge.fbm(x / (14 * KS), y / (14 * KS), 3) > 0.5) { h[i] = sea + 0.0015; water[i] = 0; ocean[i] = 0; }
   }
 
   // ---- Outputs
