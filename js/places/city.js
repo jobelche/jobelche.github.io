@@ -409,10 +409,24 @@ export function generateCity(s) {
   // Landmark buildings at their anchors.
   const anchorSize = { temple: [Math.min(46, 16 + R * 0.06), Math.min(26, 10 + R * 0.035)], keep: [Math.min(54, 18 + R * 0.07), Math.min(54, 18 + R * 0.07)], manor: [24, 16] };
   for (const a of anchors) {
-    const sz = anchorSize[a.type === 'market' && fort ? 'keep' : a.type];
+    let sz = anchorSize[a.type === 'market' && fort ? 'keep' : a.type];
+    if (sz) sz = sz.slice();
     if (!sz) continue;
     const rot = rng.range(-0.3, 0.3);
-    if (rectFree(a.x, a.y, sz[0], sz[1], rot, 0)) {
+    // On the anchor if there is room; otherwise the nearest free ground facing it, smaller if need be.
+    let spot = null;
+    for (let shrink = 1; shrink >= 0.6 && !spot; shrink -= 0.2) {
+      const w0 = sz[0] * shrink, h0 = sz[1] * shrink;
+      for (let r = 0; r <= R * 0.35 && !spot; r += 6) {
+        const n = r ? Math.max(8, Math.round(r / 4)) : 1;
+        for (let k = 0; k < n; k++) {
+          const t = (k / n) * Math.PI * 2, x = a.x + Math.cos(t) * r, y = a.y + Math.sin(t) * r;
+          if (!inWater(x, y, Math.max(w0, h0) / 2) && rectFree(x, y, w0, h0, rot, 0)) { spot = { x, y, w: w0, h: h0 }; break; }
+        }
+      }
+    }
+    if (spot) {
+      a.x = spot.x; a.y = spot.y; sz[0] = spot.w; sz[1] = spot.h;
       markRect(a.x, a.y, sz[0] + 6, sz[1] + 6, rot, 3);
       const type = a.type === 'keep' ? (fort ? 'barracks' : 'keep') : a.type === 'temple' ? 'temple' : 'manor';
       const bc = a.old && s.oldCulture ? s.oldCulture : ck;
