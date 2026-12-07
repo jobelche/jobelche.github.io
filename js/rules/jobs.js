@@ -16,7 +16,10 @@ export const TRUST = [
   { label: 'Foreigners', note: 'You are from another realm. Weapons and armor will not be sold to you, and rooms cost double if you get one at all.', mult: 1.5, arms: false, rooms: false },
 ];
 
-const marketTown = (world, s) => (s.parent >= 0 ? world.settlements[s.parent] : s);
+const marketTown = (world, s) => {
+  while (s.parent >= 0 && (s.tier === 'village' || s.tier === 'fort')) s = world.settlements[s.parent];
+  return s;
+};
 
 export function trustLevel(world, homeId, targetId) {
   if (homeId < 0 || homeId == null) return null;

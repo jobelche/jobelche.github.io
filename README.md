@@ -42,13 +42,18 @@ The world is built in stages. Each stage is a small library that takes data in a
 3. **Hexes** (`gen/hexgrid.js`, `gen/world.js`): the fine terrain is sampled into 12-mile hexes.
 4. **Settlements**: food and water within a day's walk decide where towns stand and how big they get, inside a settled core of the continent. Villages, forts, mining camps, realms and roads follow.
 5. **History** (`gen/history.js`, `gen/roads.js`): two to four empires rose and fell before the present kingdoms. They built cities on the best ground and paved roads between them. Some of those cities still stand under new masters, giving young kingdoms ancient towns. Others are ruins, sometimes with a newer town beside them. Imperial roads are kept up where people still live at both ends and grassed over where they don't, and new roads follow the old alignments. Boom towns are young, rich, unwalled and reached only by a rough track.
-6. **Knowledge** (`gen/knowledge.js`): how well each hex is mapped. It fades with travel distance from major towns, from surveyed land to travellers' accounts to rumor (which can be wrong) to unmapped.
+6. **Population** (`gen/population.js`): how many people the land holds, and why villages exist.
+   - Each hex's country population comes from its terrain, at medieval densities (good arable land around 45 people per square mile; forest, hills and marsh much less).
+   - Peasants farm within about an hour's walk of home, so each village district is really dozens of villages and hamlets a few miles apart. The map shows the principal one.
+   - Fields are worked from the nearest settlement. Roads extend that reach, and daughter villages grow up along roads beyond it, feeding their parent village and, through it, the market town.
+   - Towns live on the surplus of everything below them. Only about 8% of all people live in the named towns.
+7. **Knowledge** (`gen/knowledge.js`): how well each hex is mapped. It fades with travel distance from major towns, from surveyed land to travellers' accounts to rumor (which can be wrong) to unmapped.
 
 ## Code layout
 
 | Folder | What's in it |
 | --- | --- |
-| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, history, roads, world, knowledge, hexcrawl |
+| `js/gen/` | World building: rng, noise, names, terrain, hexgrid, land, history, roads, population, world, knowledge, hexcrawl |
 | `js/places/` | Settlement contents: town layout, buildings, profiles, building types, FSG data |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans |

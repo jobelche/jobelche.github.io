@@ -9,6 +9,7 @@ import { generateTerrain, cellBiome } from './terrain.js';
 import { computeKnowledge } from './knowledge.js';
 import { makePathfinder } from './roads.js';
 import { buildHistory } from './history.js';
+import { addSatellites, computePopulation } from './population.js';
 
 export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, PRODUCE, TIER_LABEL, placeKind };
 
@@ -48,7 +49,7 @@ function describeSite(st, hexes, within) {
   }
   if (st.cistern && !st.river && !st.coastal && !st.spring && !st.lakeside) parts.push('no river or spring, so every roof drains into cisterns');
   const size = st.cap >= 26 ? 'The land here can feed a great many people.' : st.cap >= 18 ? 'The land feeds a good-sized town.' : st.cap >= 10 ? 'The land supports a modest town, no more.' : 'The land is poor; folk here get by.';
-  return `${setting}: ${parts.join(', ')}. ${size}`;
+  return `${setting}: ${parts.join(', ')}.${st.tier === 'village' ? '' : ` ${size}`}`;
 }
 
 const REALM_COLORS = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6',
@@ -283,6 +284,16 @@ export function generateWorld(seed) {
     const path = findPath(st.hex, target.hex);
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: true }); }
   }
+
+  // ---- Daughter villages along the roads, then who farms where and how many people
+  // each place can hold.
+  const sats = addSatellites({ rng, hexes, settlements, addSettlement, findPath, roads, inCore });
+  for (const v of sats) {
+    const p = settlements[v.parent];
+    v.founded = Math.min(-2, (p.founded ?? -200) + rng.int(10, 200));
+    v.site = describeSite(v, hexes, within);
+  }
+  computePopulation({ hexes, settlements });
 
   // Where each road leaves each settlement, so town maps show the same roads.
   const placeAt = (i) => hexes[i].settlement;

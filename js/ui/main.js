@@ -192,6 +192,19 @@ const priceTable = (rows, showStock, trust = null) => `<table class="price">${ro
   const price = r.price * (trust ? trust.mult : 1);
   return `<tr><td>${esc(r.name)}${r.local ? '<span class="tag">local</span>' : ''}${r.imported ? '<span class="tag imp">imported</span>' : ''}</td>${showStock ? `<td class="q">${refused ? 'not to you' : r.stock ? `×${r.stock}` : 'sold out'}</td>` : ''}<td class="p">${refused ? '—' : formatPrice(price)}</td></tr>`;
 }).join('')}</table>`;
+const nf = (n) => Math.round(n).toLocaleString('en-US');
+function peopleText(s) {
+  const W = st.world;
+  if (s.tier === 'fort') return `A garrison of about ${nf(s.pop)}, fed entirely by carts from ${W.settlements[s.parent].name}.`;
+  if (s.tier === 'village') {
+    const more = s.hamlets ? ` Across its district (about ${nf(s.farmHexes * 125)} square miles), ${s.hamlets} more villages and hamlets stand two to four miles apart, each ringed by fields no more than an hour's walk from its doors.` : '';
+    return `${s.name} is the principal village of its district, with about ${nf(s.pop)} people.${more} In all, about ${nf(s.catchment)} country folk work the land here${s.villages.length ? `, and ${s.villages.length} daughter settlement${s.villages.length > 1 ? 's' : ''} further out along the roads send their surplus through ${s.name}` : ''}.`;
+  }
+  const below = s.villages.map((v) => W.settlements[v]);
+  const deep = below.reduce((a, v) => a + v.villages.length, 0);
+  return `About ${nf(s.hinterland)} people farm the country that feeds ${s.name}: its own fields, ${below.length} village district${below.length === 1 ? '' : 's'}${deep ? ` and ${deep} daughter settlement${deep === 1 ? '' : 's'} beyond them` : ''}. Roughly one person in ten can live off the work of others, which is what keeps a town of ${nf(s.pop)} fed.${s.fieldWorkers >= 0.3 ? ` Even so, many townsfolk still walk out to the fields each morning.` : ''}${s.boom ? ' As a boom town, it also buys food from far away at painful prices.' : ''}`;
+}
+
 function companyBgs() {
   if (st.home < 0) return [];
   const home = st.world.settlements[st.home];
@@ -311,6 +324,7 @@ function hexPanel(i) {
   html += `<dl class="stats">
     <dt>Terrain</dt><dd>${b.name}${h.river ? ', river' : ''}${h.road ? ', road' : ''}</dd>
     <dt>Elevation</dt><dd>${Math.round(Math.max(0, h.h) * 12000).toLocaleString()} ft</dd>
+    <dt>Country folk</dt><dd>${h.ruralPop ? `about ${nf(h.ruralPop)}${h.servedBy >= 0 ? `, farming for ${esc(w.settlements[h.servedBy].name)}` : ', in scattered farmsteads'}` : 'none'}</dd>
     <dt>Crossing</dt><dd>about ${ex.travelHours} hours on foot</dd>
     <dt>Forage DC</dt><dd>${ex.forage}</dd>
     <dt>Resource</dt><dd>${esc(ex.resource)}</dd>
@@ -334,6 +348,7 @@ function cityPanel() {
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${s.kind ? placeKind(s) : cap(p.sizeLabel)} · pop. ${fmtPop(s.pop)}${realm ? ` · ${esc(realm.name)}` : ''}</div>
   <p class="site"><strong>Why it's here:</strong> ${esc(s.site)}</p>
   <p class="site"><strong>History:</strong> ${esc(historyText(st.world, s))}</p>
+  <p class="site"><strong>Land and people:</strong> ${esc(peopleText(s))}</p>
   ${trustBanner()}
   ${p.flavor && !s.boom && s.foundedBy == null ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
   <p>${esc(s.name)} is a ${esc(p.age)} ${esc(p.sizeLabel)} in the ${BIOMES[s.biome].name.toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
@@ -343,7 +358,7 @@ function cityPanel() {
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
     <dt>Produces</dt><dd>${produceList(s)}</dd>
-    ${s.parent >= 0 ? `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(st.world.settlements[s.parent].name)}</a></dd>` : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
+    ${s.parent >= 0 ? (() => { const p = st.world.settlements[s.parent]; let top = p; while (top.parent >= 0 && top.tier === 'village') top = st.world.settlements[top.parent]; return p.tier === 'village' ? `<dt>Daughter of</dt><dd><a class="link" data-city="${p.id}">${esc(p.name)}</a>, whose market town is <a class="link" data-city="${top.id}">${esc(top.name)}</a></dd>` : `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(p.name)}</a></dd>`; })() : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}, god of ${esc(c.god.domain)}</dd>
     <dt>Defenses</dt><dd>${c.walled ? `Stone walls, ${s.exits.length} gate${s.exits.length === 1 ? '' : 's'}` : 'No walls'}</dd>
     <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
