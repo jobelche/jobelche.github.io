@@ -172,6 +172,22 @@ Each deity should say what it values and what vows impress it.
   ruined tower, ford, friendly fort or a village that hides you) trades distance for an
   advantage. Whether anyone notices depends on where the relic was collected and how.
 
+## 9a. Supplies on the road *(planned; tried in the smoke-test script)*
+
+- **Kit:** each soldier carries a pack with about 4 days of food and half a day of
+  water. The pack donkey carries the tents, about 7 more days of food for four, 1.5 days
+  of water and a few days of fodder. The donkey grazes on grass and farmland but needs
+  fodder in desert, snow, mountains and tundra.
+- **Water** refills at rivers, lakes, settlements and wet country. Desert days cost
+  extra. Water is heavy, so a party carries only one or two days of it.
+- **The army's purse** covers cheap food for the round trip plus a little for trouble.
+  Soldiers are expected to sleep in tents and eat cheap food, not to stay at inns.
+- **Billeting:** in their own realm, villages and forts may feed and house soldiers for
+  free. The chance depends on the province's attitude (proud about 90%, tolerant 60%,
+  resentful 25%, occupied 5%) and falls with distance from the capital (halving roughly
+  every 8 hexes). Abroad there is no billeting, though allies may be planned to give some.
+- **Foraging** is only needed when food runs low.
+
 ## 10. Smoke test: four soldiers fetch a relic (7 Dec 2026)
 
 Scenario: four soldiers, sent by their commander (a friend of the party's leader from an
@@ -191,6 +207,37 @@ Findings:
 - No route planner or travel turn exists; travel days are estimated straight-line.
 - A sacred, ancient temple with a relic shouldn't usually be in a capital; it is more likely a
   remote monastery (see section 2).
+
+### Supplies run (same scenario, with packs, donkey, purse and billeting)
+
+- On every world tried, the capital was only 1 to 4 days from the border, so billeting
+  mattered for a day or two and the rest of the trip was tents and bought food.
+- The purse always lasted (about 60 to 70% left on arrival, which covers most of the
+  return). Food and water were never a problem, because the route ran through farmland
+  with a village every day or two. Supplies only matter on routes through wild country,
+  which current roads avoid.
+
+### Does the commander's plan hold up?
+
+Mostly yes. A small, trusted, deniable party is the right choice when a commander is
+unsure a thing exists and doesn't want to be seen reaching for it. The gaps are where
+the stories are:
+- **Soldiers abroad are noticed.** Four armed men in their realm's colours with a donkey
+  and an army purse are a small party, but not an invisible one. Crossing the border
+  needs papers, and papers are a record. A believable cover (escorting a letter, a
+  pilgrimage, a remount purchase) works better than secrecy.
+- **The temple's promise leaks.** Someone carried the promise to the commander, and the
+  monks are in a district in unrest. Others may already know.
+- **The relic gives itself away.** A crystal that drips gallons of brine a day leaves the
+  donkey's pack always wet and salt-crusted. It is hard to hide, and very useful in the
+  desert.
+- **What is the commander's plan?** Proof that the divine is real is worth something to
+  a lord, a rival faith or a crown, and the party doesn't know which.
+- **The monks may not agree.** Some may not know which object was promised, or may not
+  want it to go.
+
+This counts as a patron's job, not a plot hook in the "something is wrong here" sense.
+The hooks come from the commander's reasons, the leak, and the wet pack on the way home.
 
 ## 11. Build order (proposed)
 
