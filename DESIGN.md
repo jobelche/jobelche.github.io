@@ -1,0 +1,166 @@
+# Design notes
+
+The rules of the setting and how the generator should follow them. Each idea is marked
+**built**, **partly built** or **planned**. The README describes how the current code works;
+this file is the record of what the world is meant to be.
+
+## 1. The world in one paragraph
+
+A low-magic, mostly self-sufficient medieval world. Towns feed themselves from the
+villages around them, long-distance travel is rare and risky, and people who wander for a
+living are distrusted. Magic is real but small, slow and costly, and most of it is divine.
+Adventures begin with a local patron giving a job to people they trust, and those people
+become strangers the further they go from home.
+
+## 2. Magic and the divine
+
+**Magic is rare and distrusted.** *(built: no magic shops or services)*
+
+**Divine power is real, quiet and slow.** *(planned)*
+- It never produces spectacle. It makes things go right that might have gone wrong: a
+  harvest comes in, a cistern stays sweet through a drought, a brew doesn't sour, a
+  festival gets fair weather, a broken leg heals clean without infection (but no faster).
+- What it does is small. That it can be relied on makes it very powerful over a lifetime:
+  "if you sow, it will come up" is a huge guarantee in a world of famines.
+- It works at a distance and for others: a devout traveller can pray over a farmer's only
+  horse, and if the horse recovers over a season, that is a miracle to the farmer.
+
+**Devotion belongs to people, not places.** *(planned)*
+- Devotion is personal. A devout person makes vows and keeps them, and in return gets the
+  benefit of the doubt from their god.
+- **A vow must cost something that matters where you live.** Each deity expects different
+  things, and what impresses depends on local life. Giving up beef means nothing in a
+  swamp where cattle can't live. A moon god's devotee might give up daylight and live by
+  night. Other vows: blindness, silence, never sleeping under a roof, never cutting hair,
+  fasting on certain days.
+- **The bigger the result, the greater the devotion it takes.**
+  - *Ordinary piety* (most people): festivals, offerings and household rites. Enough to
+    tilt small things, such as good weather for the festival itself.
+  - *Real devotion* (a few in any district): vows kept for years. Enough to protect one
+    field, one well or one patient.
+  - *Full devotion* (rare): worship as a full-time and difficult life. Two or three such
+    people can guarantee that no harm comes to a whole crop, but they contribute little
+    else, so a community must be able to feed them.
+- Not everyone is expected to be devout, and nobody is blamed for ordinary piety.
+
+**Holy places and holy people can live where others can't.** *(planned)*
+- Because the devout can count on their harvest and water, a monastery, hermitage or
+  shrine community can survive on land far too poor or too risky for a village: cliff
+  hermitages, desert-spring monasteries, island priories, high-pass hospices. In the hex
+  map they show as an unlikely green terrace or garden in harsh country.
+- Habitability rule: a fully devout community needs only a fraction of the food and water
+  margin an ordinary settlement needs, but stays small (a few dozen people).
+
+**Relics** *(planned)* are divine power held in an object: small, steady and undeniable.
+- Example: a salt crystal that is always damp and drips a few gallons of slightly brackish
+  water a day. Enough to keep a squad alive in an emergency; drunk alone for months, it
+  would harm you. It changes nothing in the world, except that it proves magic is real.
+- Others: a lamp that burns on very little oil, a bell heard a mile further than it should
+  be, bread that keeps for a season.
+- Because they prove the divine, rival faiths and wary lords want them, hide them, or call
+  them witchcraft.
+
+**Deities differ by region.** *(partly built: each culture has its own faith and gods)*
+Each deity should say what it values and what vows impress it.
+
+## 3. Land, water and food
+
+- Settlements exist only where water and food support them. *(built)*
+- Water can come from rivers, coast, lakes, springs or rain-fed cisterns. Cisterns support
+  villages, garrisons and mining camps, never large towns. *(built)*
+- About 95% of people work the land, walking to fields from a town or village. Satellite
+  villages grow further out where roads give access, and they have satellites of their
+  own. *(built)*
+- How the countryside is settled depends on safety and government: nucleated villages
+  where protection is needed, homesteads under strong governments, estates in old imperial
+  land, and hamlets in rough country. *(built)*
+- A village's buildings follow its produce. *(built)*
+- Towns are self-supporting. Imports are expensive and scarce. *(built)*
+
+## 4. Map and knowledge
+
+- A realistic physical top map of one large continent with the rest in fog. Terrain is
+  built land first, then oceans, giving fjords, rias, submarine canyons, deltas and
+  barrier islands. *(built)*
+- Information becomes less reliable away from major towns: hearsay hexes can be
+  wrong. *(built)*
+- Levels: world → 12-mile hex → town or village → building. Each level takes its land
+  from the one above, and water and roads line up across levels. *(built)*
+- Detail is generated lazily: names, people and encounters only when opened. *(built)*
+
+## 5. History
+
+- Ancient realms can hold new towns and new realms ancient ones. Ruins stand near new
+  towns. Imperial roads outlast their empires. Boom towns have few roads. *(built)*
+- Old empires leave their building styles in the towns they founded. *(built)*
+
+## 6. Peoples and cultures
+
+- Six cultures, including eastern and near-eastern ones, each with its own buildings
+  (often not rectangular), town plans, food, names and faith. *(built)*
+- Cultures fade and mix toward borders. *(built)*
+
+## 7. Politics *(planned)*
+
+- **Relations between realms:** allied, neutral, rival or at war. Allied soldiers are
+  treated as strangers rather than foreigners and can carry letters of passage.
+- **How a province feels about its own crown's soldiers:** proud, tolerant, resentful or
+  occupied. Set from history (recent conquest, a different culture from the crown) plus
+  chance. This affects billeting, prices, reactions and who reports your movements.
+- **Unrest:** some provinces or towns are in turmoil (riots, rival factions, a pretender),
+  which makes encounters near them tense.
+- **Rival faiths:** where two faiths share a city, each watches the other.
+
+## 8. Characters, patrons and trust
+
+- Adventurers are rare and rarely call themselves that. *(built)*
+- Each character's background ties them to a real patron in the home town, who is the
+  source of work and of one perk. *(built: sheriff, lord, merchant, guild, faith,
+  innkeeper, smith, village)*
+- Trust fades with distance: home, known, heard of, strangers, foreigners. *(built)*
+- **Military background** *(planned)*: the patron is a commander. The perk is billeting:
+  near home, villages and forts feed and house soldiers freely because the army is
+  respected. The chance falls with distance from the capital and depends on the province's
+  attitude to soldiers.
+
+## 9. Travel and encounters
+
+- Encounters use a 2d6 reaction roll: 2 is potentially violent, 12 friendly. Friendlier
+  near people and roads, harsher in the wilds. *(built)*
+- **Journey mode** *(planned)*, in the spirit of The Oregon Trail: choose a destination
+  and get a route with its days, hexes and resupply points. Then travel day by day,
+  choosing road or shortcut, pace, camp, tolls, and billeting, with a roll and a log entry
+  each day. Some days go well, some go badly through bad luck.
+- **Pursuit** *(planned)*: when something valuable (such as a relic) is noticed, a clock
+  starts. A fast scouting party comes first, with the main band a day or two behind. A
+  forced march gains ground at a cost, normal pace holds it, and rest or slow ground loses
+  it. Stay ahead and you never meet the main band. Stopping somewhere defensible (a hill,
+  ruined tower, ford, friendly fort or a village that hides you) trades distance for an
+  advantage. Whether anyone notices depends on where the relic was collected and how.
+
+## 10. Smoke test: four soldiers fetch a relic (7 Dec 2026)
+
+Scenario: four soldiers, sent by their commander (a friend of the party's leader from an
+old war), travel to a distant friendly temple in a time of unrest to collect a promised
+relic. Run on six worlds and 40 dice sequences.
+
+Findings:
+- Fixed: towns had no temples or keeps, because landmark buildings failed when streets
+  already covered their anchor.
+- Too safe: routes stay on roads and pass 10 to 19 settlements, so nearly every hex has a
+  +2 or +3 reaction bonus. In 40 runs there were no violent encounters and 7 wounds.
+  Long roads between realms are too common for a world where trade is rare.
+- The far temple is always well mapped; missions never reach hearsay country.
+- There are no allied realms, so the friendly temple town treats soldiers as foreigners.
+- There is no military background, and the background list repeats entries.
+- Food and water never matter, because villages are always close.
+- No route planner or travel turn exists; travel days are estimated straight-line.
+- A sacred, ancient temple with a relic shouldn't be in a capital; it is more likely a
+  remote monastery (see section 2).
+
+## 11. Build order (proposed)
+
+1. World: sacred sites and relics, realm relations, province attitudes, unrest, fewer
+   cross-border roads.
+2. Characters: military background and billeting; fix repeated background entries.
+3. Journey mode with daily turns, a log and the pursuit clock.

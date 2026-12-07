@@ -6,6 +6,8 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 ## The setting
 
+The full design, including planned features, is in [DESIGN.md](DESIGN.md).
+
 This is a hard, low-magic world:
 
 - **Magic and wanderers are rare.** Magic is distrusted, and people who wander for a living are rare and mistrusted.
