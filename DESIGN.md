@@ -262,7 +262,7 @@ the stories are:
 This counts as a patron's job, not a plot hook in the "something is wrong here" sense.
 The hooks come from the commander's reasons, the leak, and the wet pack on the way home.
 
-## 12. Rules: Mini Six (Bare Knuckle Edition) plus house rules
+## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 **The core system is Mini Six: Bare Knuckle Edition** by Ray Nolan, AntiPaladin Games,
 licensed CC BY 4.0. It is a short, complete version of OpenD6 (the West End Games D6
@@ -329,7 +329,7 @@ Credit line for the site: "Rules based on Mini Six: Bare Knuckle Edition by Ray 
 (AntiPaladin Games), CC BY 4.0, with house rules." Rule text on the site is written in
 our own words.
 
-## 11. Build order (proposed)
+## 13. Build order (proposed)
 
 1. World: realm relations, province attitudes to soldiers, unrest, rival faiths, fewer
    cross-border roads.
@@ -337,5 +337,5 @@ our own words.
 3. Quests: a patron gives a job, and the generator places what the job needs (such as a
    remote monastery with its relic) where it fits the world.
 4. Journey mode with daily turns, a log and the pursuit clock, using the Mini Six rules
-   and house rules in section 12 (party sheets with attributes, skills, wounds and
+   and house rules in section 11 (party sheets with attributes, skills, wounds and
    fatigue).
