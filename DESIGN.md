@@ -262,7 +262,29 @@ the stories are:
 This counts as a patron's job, not a plot hook in the "something is wrong here" sense.
 The hooks come from the commander's reasons, the leak, and the wet pack on the way home.
 
+### Mini Six run (same mission, real rules; `tools/relic-mission.mjs`)
+
+Party: a sergeant (the commander's old comrade), a scout-archer, a spearman who minds
+the donkey, and a camp hand who is the field medic. Ordinary opponents are built at 2D
+with one skill die; the rival temple sends 2 to 3 riders ahead of a band of 8 to 12
+zealots.
+- 16 runs: 13 brought the relic home (one with a soldier dead), 3 lost it. Trips took
+  34 to 71 days for the round trip.
+- Mini Six fights are short and deadly: one or two hits decide them, so good ground
+  (+5/+10 cover) and numbers matter a lot. That makes the fortify choice meaningful.
+- The purse ran out on almost every run, so the return depends on foraging, which slows
+  the party and lets pursuers close. Two runs stretched to 60 to 70 days this way.
+- The medic is a single point of failure: when the medic is mortally wounded nobody can
+  stabilise them. A second person with some Medicine is worth having.
+- Found and fixed in the test: the crystal's water adds to supplies each day (a few
+  gallons, slightly short of four people's needs) rather than replacing them.
+- Still crude: the rule that a side breaks off when half of it is down is generous to
+  the party against large groups; morale needs its own house rule.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
+
+The core rules and the house rules for fatigue, wounds and skirmishes are in
+`js/rules/minisix.js` *(partly built)*.
 
 **The core system is Mini Six: Bare Knuckle Edition** by Ray Nolan, AntiPaladin Games,
 licensed CC BY 4.0. It is a short, complete version of OpenD6 (the West End Games D6
