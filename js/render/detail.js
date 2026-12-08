@@ -3,12 +3,13 @@
 // are drawn as smoothed vector lines on top so they stay sharp.
 import { TILE, makeTiler } from './detailtile.js';
 
-const MAX_TILES = 48;
+const MAX_PIXELS = 24e6; // tile cache budget (about 96 MB of pixels)
 
 export function makeDetail(world, onReady) {
   const T = world.terrain;
   const cache = new Map(); // key -> canvas (insertion order = LRU)
   const pending = new Set();
+  let pixels = 0, lastRes = 0;
   const gen = Math.random();
   let worker = null, local = null, queue = [];
   try {
@@ -25,7 +26,11 @@ export function makeDetail(world, onReady) {
     c.width = n; c.height = n;
     c.getContext('2d').putImageData(new ImageData(data, n, n), 0, 0);
     cache.set(key, c);
-    while (cache.size > MAX_TILES) cache.delete(cache.keys().next().value);
+    pixels += n * n;
+    while (pixels > MAX_PIXELS && cache.size > 1) {
+      const k = cache.keys().next().value, old = cache.get(k);
+      pixels -= old.width * old.height; cache.delete(k);
+    }
     onReady();
   }
   // Without a worker, make tiles on the page one at a time between frames.
@@ -52,8 +57,16 @@ export function makeDetail(world, onReady) {
     threshold: 2.6,
     draw(ctx, cam, view, dpr) {
       const ppu = cam.s * dpr;
-      if (ppu < this.threshold) return false;
-      const res = ppu <= 4 ? 4 : ppu <= 8 ? 8 : 16;
+      if (ppu < this.threshold) {
+        // Nearly there: start making the first tiles so they are ready when needed.
+        if (ppu > this.threshold * 0.7) this.prefetch(cam, view, 4);
+        lastRes = 0;
+        return false;
+      }
+      // Pick a resolution, but don't switch back and forth near a boundary.
+      let res = ppu <= 4 ? 4 : ppu <= 8 ? 8 : 16;
+      if (lastRes && ppu > lastRes * 0.6 && ppu < lastRes * 1.35) res = lastRes;
+      lastRes = res;
       const x0 = cam.x - view.w / 2 / cam.s, x1 = cam.x + view.w / 2 / cam.s;
       const y0 = cam.y - view.h / 2 / cam.s, y1 = cam.y + view.h / 2 / cam.s;
       const ix0 = Math.max(0, Math.floor(x0 / TILE)), ix1 = Math.floor(x1 / TILE);
@@ -68,8 +81,9 @@ export function makeDetail(world, onReady) {
         if (c) { cache.delete(key); cache.set(key, c); } // most recently used
         else {
           request(ix, iy, res, key);
-          // Meanwhile show a coarser tile if one is cached.
-          c = cache.get(`${res / 2}:${ix}:${iy}`) || cache.get(`${res / 4}:${ix}:${iy}`);
+          // Meanwhile show whatever version of this tile is cached, finer or coarser,
+          // rather than dropping back to the blurry base map.
+          for (const r of [res * 2, res / 2, res * 4, res / 4]) { c = cache.get(`${r}:${ix}:${iy}`); if (c) break; }
         }
         if (c) ctx.drawImage(c, ix * TILE, iy * TILE, TILE + 0.02, TILE + 0.02);
       }
@@ -83,6 +97,16 @@ export function makeDetail(world, onReady) {
         ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
       }
       return true;
+    },
+    prefetch(cam, view, res) {
+      const x0 = cam.x - view.w / 2 / cam.s, x1 = cam.x + view.w / 2 / cam.s;
+      const y0 = cam.y - view.h / 2 / cam.s, y1 = cam.y + view.h / 2 / cam.s;
+      const maxX = Math.ceil(T.W * T.CS / TILE), maxY = Math.ceil(T.H * T.CS / TILE);
+      for (let iy = Math.max(0, Math.floor(y0 / TILE)); iy <= Math.min(maxY - 1, Math.floor(y1 / TILE)); iy++)
+        for (let ix = Math.max(0, Math.floor(x0 / TILE)); ix <= Math.min(maxX - 1, Math.floor(x1 / TILE)); ix++) {
+          const key = `${res}:${ix}:${iy}`;
+          if (!cache.has(key)) request(ix, iy, res, key);
+        }
     },
     dispose() { if (worker) worker.terminate(); },
   };

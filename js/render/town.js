@@ -33,8 +33,18 @@ function polyline(ctx, pts) {
 
 export function drawCity(ctx, city, cam, view, opts) {
   const s = city.settlement, B = city.B, px = 1 / cam.s;
-  ctx.fillStyle = GROUND[s.biome] || '#a9bf7d';
-  ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4);
+  if (opts.backdrop) {
+    // The land around the town comes from its hex; the town's own ground fades into it.
+    opts.backdrop(ctx);
+    const g = ctx.createRadialGradient(0, 0, B * 0.55, 0, 0, B * 0.95);
+    const base = GROUND[s.biome] || '#a9bf7d';
+    g.addColorStop(0, base); g.addColorStop(1, base + '00');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.fill();
+  } else {
+    ctx.fillStyle = GROUND[s.biome] || '#a9bf7d';
+    ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4);
+  }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 
   // Fields
@@ -94,7 +104,10 @@ export function drawCity(ctx, city, cam, view, opts) {
   }
   ctx.setLineDash([]);
 
-  // Water: sea or lake, then river, then bridges where streets cross it.
+  // Water: sea or lake, then river, then bridges where streets cross it. With land drawn
+  // around the town, its water stops at the town's edge and the hex's carries on.
+  ctx.save();
+  if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B * 0.98, 0, 7); ctx.clip(); }
   if (city.water) {
     const { nx, ny } = city.water, ex = -ny, ey = nx;
     ctx.fillStyle = city.water.lake ? '#6c9fc8' : '#5b8fbd';
@@ -130,6 +143,7 @@ export function drawCity(ctx, city, cam, view, opts) {
       }
     }
   }
+  ctx.restore();
   ctx.lineCap = 'round';
   // Piers at the harbour
   for (const a of city.anchors) {
@@ -298,4 +312,48 @@ export function cityHit(city, x, y) {
     if (d < bd) { bd = d; best = b; }
   }
   return best;
+}
+
+// A town or village seen from its hex: streets, plazas, walls and building footprints,
+// without water, ground or labels (the hex map draws those). Units are metres.
+export function drawFootprint(ctx, city, pxPerMetre) {
+  const lw = Math.max(0.3, 0.6 / pxPerMetre);
+  for (const f of city.fields) {
+    ctx.fillStyle = FIELD_COLORS[f.c];
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath(); rotRect(ctx, f.cx, f.cy, f.w, f.h, f.rot); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (const p of city.plazas) { ctx.fillStyle = PLAZA[p.kind] || PLAZA.market; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (const kind of ['main', 'street', 'lane']) {
+    if (kind === 'lane' && pxPerMetre < 0.25) continue;
+    for (const st of city.streets) {
+      if (st.kind !== kind) continue;
+      ctx.strokeStyle = st.road ? ROAD[st.road] : STREET[kind];
+      ctx.lineWidth = Math.max(st.w, 1.2 / pxPerMetre);
+      polyline(ctx, st.pts); ctx.stroke();
+    }
+  }
+  for (const b of city.buildings) {
+    if (!b.pen) continue;
+    ctx.fillStyle = 'rgba(170,150,105,.55)';
+    ctx.beginPath(); ctx.arc(b.pen.x, b.pen.y, b.pen.r, 0, 7); ctx.fill();
+  }
+  for (const b of city.buildings) {
+    const K = CULTURES[b.culture] || CULTURES.hearth;
+    drawShape(ctx, b, HOMES.has(b.type) ? K.palette.roof : TYPES[b.type].color, K, lw);
+  }
+  if (city.wall) {
+    const pts = city.wall.pts, n = pts.length;
+    ctx.strokeStyle = '#5d554b'; ctx.lineWidth = Math.max(3, 1.5 / pxPerMetre);
+    ctx.beginPath();
+    let pen = false;
+    for (let k = 0; k <= n; k++) {
+      const [x, y] = pts[k % n];
+      if (city.inWater(x, y, 1)) { pen = false; continue; }
+      pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
+    }
+    ctx.stroke();
+  }
 }

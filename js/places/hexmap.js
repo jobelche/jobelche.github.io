@@ -94,20 +94,20 @@ export function generateHexMap(world, i) {
         const off = k === 4 ? 0 : (nz.fbm(mu / 1.1 + 11, mv / 1.1, 3) - 0.5) * 1.4;
         raw.push([mu - ((g.v2 - g.v1) / L) * off, mv + ((g.u2 - g.u1) / L) * off]);
       }
-      w = Math.max(w, Math.min(0.3, 0.04 + Math.sqrt(g.a) * 0.022));
+      w = Math.max(w, Math.min(0.08, 0.008 + Math.sqrt(g.a) * 0.006)); // miles: a brook ~15 m, a great river ~130 m
     }
     rivers.push({ pts: smooth(raw, 3), w });
   }
   const distToRiver = (u, v) => {
-    let best = Infinity, dir = 0, side = 1;
+    let best = Infinity, dir = 0, side = 1, px = 0, py = 0, w = 0;
     for (const r of rivers) for (let k = 1; k < r.pts.length; k++) {
       const [ax, ay] = r.pts[k - 1], [bx, by] = r.pts[k];
       const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
       const t = Math.max(0, Math.min(1, ((u - ax) * dx + (v - ay) * dy) / L2));
       const d = Math.hypot(u - ax - t * dx, v - ay - t * dy);
-      if (d < best) { best = d; dir = Math.atan2(dy, dx); side = Math.sign(-(u - ax) * dy / Math.sqrt(L2) + (v - ay) * dx / Math.sqrt(L2)) || 1; }
+      if (d < best) { best = d; w = r.w; dir = Math.atan2(dy, dx); px = ax + t * dx; py = ay + t * dy; side = Math.sign(-(u - ax) * dy / Math.sqrt(L2) + (v - ay) * dx / Math.sqrt(L2)) || 1; }
     }
-    return { d: best, dir, side };
+    return { d: best, dir, side, px, py, w };
   };
   // Direction to open water from a point (within about a mile), or null.
   const waterDir = (u, v, R = 1.3) => {
@@ -117,6 +117,25 @@ export function generateHexMap(world, i) {
       for (let r = 0.15; r <= R; r += 0.15) if (isWet(u + Math.cos(a) * r, v + Math.sin(a) * r)) { sx += Math.cos(a) / r; sy += Math.sin(a) / r; break; }
     }
     return sx || sy ? Math.atan2(sy, sx) : null;
+  };
+
+  // Where a place's river and shore lie, in metres from it, so its own map can put them
+  // exactly where the hex map has them.
+  const M = 1609.34;
+  const siteWater = (it, riverMax) => {
+    const r = rivers.length ? distToRiver(it.x, it.y) : { d: Infinity };
+    if (r.d < riverMax) {
+      it.riverDir = r.dir; it.riverSide = r.side;
+      const ux = Math.cos(r.dir), uy = Math.sin(r.dir);
+      it.riverOff = (-(r.px - it.x) * uy + (r.py - it.y) * ux) * M; // river's offset across its own direction
+      it.riverW = r.w * M;
+    }
+    it.coastDir = waterDir(it.x, it.y, riverMax > 1 ? 1.2 : 0.6);
+    if (it.coastDir != null) {
+      let d = 0;
+      while (d < 2 && !isWet(it.x + Math.cos(it.coastDir) * d, it.y + Math.sin(it.coastDir) * d)) d += 0.01;
+      it.shoreDist = d * M;
+    }
   };
 
   // ---- The hex's own settlement, sited where its reason for being is.
@@ -129,16 +148,14 @@ export function generateHexMap(world, i) {
       const u = rng.range(-4.5, 4.5), v = rng.range(-4.5, 4.5);
       if (!inHex(u, v) || isWet(u, v)) continue;
       let sc = -Math.hypot(u, v) * 0.15;
-      if (S.river) { const r = distToRiver(u, v); sc -= Math.abs(r.d - 0.25) * 2; }
-      if (S.coastal || S.lakeside) { const wd = waterDir(u, v, 0.8); sc += wd != null ? 1.5 : -1; }
+      if (S.river) { const r = distToRiver(u, v); sc -= Math.abs(r.d - 0.1) * 4; }
+      if (S.coastal || S.lakeside) { const wd = waterDir(u, v, 0.35); sc += wd != null ? 1.5 : waterDir(u, v, 0.8) != null ? 0.5 : -1; }
       if (sc > bs) { bs = sc; best = [u, v]; }
     }
     if (best) {
       main = { kind: 'main', sid: S.id, x: best[0], y: best[1] };
       // Town maps take their water from here, so the two always agree.
-      const r = distToRiver(main.x, main.y);
-      if (r.d < 1.5) { main.riverDir = r.dir; main.riverSide = r.side; }
-      main.coastDir = waterDir(main.x, main.y, 1.2);
+      siteWater(main, 1.5);
       items.push(main);
     }
   }
@@ -231,11 +248,7 @@ export function generateHexMap(world, i) {
     p.trackDir = Math.atan2(best[1] - p.y, best[0] - p.x);
     net.push([p.x, p.y]);
   }
-  for (const p of placed) {
-    const r = distToRiver(p.x, p.y);
-    if (r.d < 0.5) { p.riverDir = r.dir; p.riverSide = r.side; }
-    p.coastDir = waterDir(p.x, p.y, 0.6);
-  }
+  for (const p of placed) siteWater(p, 0.5);
 
   return { i, RAD, RES, N, elev, water, biome, rivers, roads, tracks, items, main, pattern, culture: hx.culture, isWet };
 }

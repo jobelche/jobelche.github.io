@@ -84,8 +84,8 @@ function draw() {
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
   if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layer: st.layer, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
-  else if (st.view === 'hex') drawHex(ctx, st.world, st.hexmap, st.heximg, st.cam, { sel: st.hexSel });
-  else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS });
+  else if (st.view === 'hex') drawHex(ctx, st.world, st.hexmap, st.heximg, st.cam, { sel: st.hexSel, view: { w: W, h: H }, place: placeFor(st.hexId) });
+  else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
   ctx.restore();
   updateHint();
@@ -198,12 +198,12 @@ function getHexMap(i) {
   return st.hexCache.get(i);
 }
 // Places inside a hex get their names only when someone looks at them.
-function nameHexPlace(i, it) {
+function hexPlaceName(i, it) {
   if (it.name) return it.name;
   const r = makeRng(it.seed), c = st.world.hexes[i].culture;
-  it.name = it.kind === 'farm' ? `${familyName(r, c)} farm` : it.kind === 'estate' ? `${placeName(r, c)} estate` : placeName(r, c);
-  return it.name;
+  return it.kind === 'farm' ? `${familyName(r, c)} farm` : it.kind === 'estate' ? `${placeName(r, c)} estate` : placeName(r, c);
 }
+function nameHexPlace(i, it) { return (it.name = hexPlaceName(i, it)); }
 // A village, hamlet, estate or farm inside a hex, as a settlement a town map can be built for.
 function hexPlace(i, idx) {
   const { hm } = getHexMap(i);
@@ -216,11 +216,11 @@ function hexPlace(i, idx) {
   return {
     id: `h${i}:${idx}`, synthetic: true, hexItem: it, tier: 'village',
     kind: it.kind === 'estate' ? 'estate' : it.kind === 'farm' ? 'farmstead' : it.kind === 'hamlet' ? 'hamlet' : undefined,
-    name: nameHexPlace(i, it), hex: i,
+    name: hexPlaceName(i, it), hex: i,
     pop: { village: r.int(120, 450), hamlet: r.int(15, 60), estate: r.int(40, 160), farm: r.int(4, 12) }[it.kind],
     culture: hx.culture || (parent && parent.culture), cultureMix: hx.cultureMix, produce, supply: parent ? parent.supply : [],
     parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern,
-    river: it.riverDir != null, riverDir: it.riverDir, riverSide: it.riverSide, coastal: it.coastDir != null, coastDir: it.coastDir,
+    river: it.riverDir != null, riverDir: it.riverDir, riverSide: it.riverSide, riverOff: it.riverOff, riverW: it.riverW, coastal: it.coastDir != null, coastDir: it.coastDir, shoreDist: it.shoreDist,
     seed: it.seed, villages: [], founded: parent && parent.founded != null ? Math.min(-5, parent.founded + r.int(20, 300)) : -r.int(50, 400),
     exits: it.trackDir != null ? [{ angle: it.trackDir, kind: 'cart track', to: parent ? [parentId] : [], toNames: parent ? [parent.name] : [] }] : [],
   };
@@ -235,15 +235,47 @@ function getCity(id) {
       const s = st.world.settlements[id];
       const { hm } = getHexMap(s.hex);
       if (hm.main && hm.main.sid === id) {
-        if (hm.main.coastDir != null) { if (s.coastal) s.coastDir = hm.main.coastDir; else if (s.lakeside) s.lakeDir = hm.main.coastDir; }
-        if (hm.main.riverDir != null) { s.riverDir = hm.main.riverDir; s.riverSide = hm.main.riverSide; }
+        const m = hm.main;
+        if (m.coastDir != null) { if (s.coastal) s.coastDir = m.coastDir; else if (s.lakeside) s.lakeDir = m.coastDir; s.shoreDist = m.shoreDist; }
+        if (m.riverDir != null) { s.riverDir = m.riverDir; s.riverSide = m.riverSide; s.riverOff = m.riverOff; s.riverW = m.riverW; }
+        else if (s.river) s.riverOff = 1e9; // the hex shows the river too far off to pass through town
       }
       st.cityCache.set(id, generateCity(s));
     }
   }
   return st.cityCache.get(id);
 }
+// Towns and villages drawn inside the hex map are built when first seen, one at a time.
+const M_PER_MI = 1609.34;
+const placeQueue = [];
+let pumping = false;
+function placeFor(hexId) {
+  return (it) => {
+    const id = it.kind === 'main' ? it.sid : `h${hexId}:${it.idx}`;
+    if (st.cityCache.has(id)) return st.cityCache.get(id);
+    if (!placeQueue.includes(id)) placeQueue.push(id);
+    if (!pumping) { pumping = true; setTimeout(pumpPlaces, 0); }
+    return null;
+  };
+}
+function pumpPlaces() {
+  const id = placeQueue.shift();
+  if (id != null && (st.view === 'hex' || st.view === 'city')) { getCity(id); requestDraw(); }
+  if (placeQueue.length) setTimeout(pumpPlaces, 0); else pumping = false;
+}
+// The land around a town is its hex map, drawn in the town's metres.
+function cityBackdrop(ctx) {
+  const s = st.city.settlement, { hm, img } = getHexMap(s.hex);
+  const it = s.synthetic ? s.hexItem : hm.main;
+  if (!it) return;
+  ctx.save(); ctx.scale(M_PER_MI, M_PER_MI); ctx.translate(-it.x, -it.y);
+  const cam = { x: it.x + st.cam.x / M_PER_MI, y: it.y + st.cam.y / M_PER_MI, s: st.cam.s * M_PER_MI };
+  drawHex(ctx, st.world, hm, img, cam, { backdrop: true, skip: it, view: { w: W, h: H }, place: placeFor(s.hex) });
+  ctx.restore();
+}
+
 function goHex(i, push = true) {
+  placeQueue.length = 0;
   if (st.view === 'world') st.savedCams.world = { ...st.cam };
   const { hm, img } = getHexMap(i);
   st.view = 'hex'; st.hexId = i; st.hexmap = hm; st.heximg = img; st.hexSel = null; st.selHex = i;

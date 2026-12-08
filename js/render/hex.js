@@ -3,6 +3,9 @@
 import { HEX_R, inHex } from '../places/hexmap.js';
 import { CULTURES } from '../gen/culture.js';
 import { label } from './common.js';
+import { drawFootprint } from './town.js';
+
+const M = 1609.34; // metres per mile
 
 const VEG = {
   plains: [176, 188, 128], grass: [150, 180, 110], forest: [96, 136, 84], swamp: [112, 132, 98],
@@ -46,24 +49,32 @@ function hexOutline(ctx) {
   ctx.closePath();
 }
 
-const ROAD = { 'imperial road': ['#8a8478', 0.09], 'long road': ['#9c7a52', 0.07], 'cart track': ['#a8875c', 0.05], 'overgrown imperial road': ['#8f957c', 0.05] };
+// Colour, true width (miles) and narrowest width on screen (pixels).
+const ROAD = { 'imperial road': ['#8a8478', 0.005, 3], 'long road': ['#9c7a52', 0.004, 2.5], 'cart track': ['#a8875c', 0.003, 2], 'overgrown imperial road': ['#8f957c', 0.003, 1.8] };
 
 export function drawHex(ctx, world, hm, img, cam, opts) {
   const px = 1 / cam.s;
   const { RAD } = hm;
+  const back = !!opts.backdrop, skip = opts.skip;
   ctx.fillStyle = '#e8dcc0';
   ctx.fillRect(-RAD * 3, -RAD * 3, RAD * 6, RAD * 6);
-  // Neighbouring land, faded; then this hex at full strength.
+  // Neighbouring land, faded; then this hex at full strength. Behind a town, all of it.
   ctx.imageSmoothingEnabled = true;
-  ctx.globalAlpha = 0.35;
+  ctx.globalAlpha = back ? 1 : 0.35;
   ctx.drawImage(img, -RAD, -RAD, RAD * 2, RAD * 2);
   ctx.globalAlpha = 1;
-  ctx.save(); hexOutline(ctx); ctx.clip();
+  ctx.save();
+  if (back) { ctx.beginPath(); ctx.rect(-RAD, -RAD, RAD * 2, RAD * 2); ctx.clip(); } else { hexOutline(ctx); ctx.clip(); }
   ctx.drawImage(img, -RAD, -RAD, RAD * 2, RAD * 2);
+  // What is in view, in miles, so only nearby places are drawn in detail.
+  const vw = opts.view ? opts.view.w / 2 / cam.s : RAD, vh = opts.view ? opts.view.h / 2 / cam.s : RAD;
+  const inView = (it, pad) => Math.abs(it.x - cam.x) < vw + pad && Math.abs(it.y - cam.y) < vh + pad;
+  const pxPerMetre = cam.s / M;
 
   // Fields around each place where people live
   for (const it of hm.items) {
-    if (!['village', 'hamlet', 'estate', 'main'].includes(it.kind)) continue;
+    if (!['village', 'hamlet', 'estate', 'main'].includes(it.kind) || it === skip) continue;
+    if (opts.place && pxPerMetre > 0.02 && it.kind !== 'main') continue; // the real village has its own fields
     const R = it.kind === 'main' ? 1.3 : it.kind === 'hamlet' ? 0.35 : 0.75;
     const n = it.kind === 'hamlet' ? 6 : 18;
     for (let k = 0; k < n; k++) {
@@ -79,18 +90,18 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   // Rivers
   ctx.strokeStyle = '#4c80b0'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const r of hm.rivers) {
-    ctx.lineWidth = r.w;
+    ctx.lineWidth = Math.max(r.w, (1.2 + r.w * 40) * px);
     ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
   }
   // Tracks and roads
-  ctx.strokeStyle = 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.025, 1.2 * px);
-  ctx.setLineDash([0.12, 0.08]);
+  ctx.strokeStyle = 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.0015, 1.2 * px);
+  ctx.setLineDash([Math.max(0.01, 6 * px), Math.max(0.007, 4 * px)]);
   for (const [a, b] of hm.tracks) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
   ctx.setLineDash([]);
   for (const r of hm.roads) {
-    const [col, w] = ROAD[r.kind];
-    ctx.strokeStyle = col; ctx.lineWidth = Math.max(w, 2 * px);
-    ctx.setLineDash(r.kind === 'overgrown imperial road' ? [0.15, 0.12] : []);
+    const [col, w, minPx] = ROAD[r.kind];
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(w, minPx * px);
+    ctx.setLineDash(r.kind === 'overgrown imperial road' ? [Math.max(0.01, 7 * px), Math.max(0.008, 5 * px)] : []);
     ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
   }
   ctx.setLineDash([]);
@@ -105,7 +116,28 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
     if (round) ctx.arc(x, y, s / 2, 0, 7); else ctx.rect(x - s / 2, y - s / 2, s, s * 0.7);
     ctx.fill(); ctx.stroke();
   };
+  const drawn = new Set();
+  // Close enough to see them: the real town and villages, and each farmstead.
+  if (opts.place && pxPerMetre > 0.02) {
+    for (const it of hm.items) {
+      if (it === skip || !(it.kind === 'main' || it.kind === 'village' || it.kind === 'hamlet' || it.kind === 'estate') || !inView(it, 1)) continue;
+      const city = opts.place(it);
+      if (!city) continue;
+      ctx.save(); ctx.translate(it.x, it.y); ctx.scale(1 / M, 1 / M);
+      drawFootprint(ctx, city, pxPerMetre);
+      ctx.restore();
+      drawn.add(it);
+    }
+  }
+  if (pxPerMetre > 0.12) {
+    for (const it of hm.items) {
+      if (it.kind !== 'farm' || !inView(it, 0.3)) continue;
+      farmstead(ctx, it, hm.culture);
+      drawn.add(it);
+    }
+  }
   for (const it of hm.items) {
+    if (drawn.has(it) || it === skip) continue;
     const scale = Math.max(1, 6 * px / 0.06);
     if (it.kind === 'farm') house(it.x, it.y, 0.05 * scale, roundFolk, K.palette.roof);
     else if (it.kind === 'hamlet') for (let k = 0; k < 3; k++) house(it.x + (k - 1) * 0.07 * scale, it.y + ((k % 2) * 0.06) * scale, 0.05 * scale, roundFolk, K.palette.roof);
@@ -145,11 +177,11 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   }
   ctx.restore();
   // Hex edge
-  ctx.strokeStyle = 'rgba(60,40,25,.85)'; ctx.lineWidth = 2.5 * px;
-  hexOutline(ctx); ctx.stroke();
+  if (!back) { ctx.strokeStyle = 'rgba(60,40,25,.85)'; ctx.lineWidth = 2.5 * px; hexOutline(ctx); ctx.stroke(); }
 
   // Labels: the hex's town, and anything already named by a click.
   for (const it of hm.items) {
+    if (it === skip) continue;
     let name = null;
     if (it.kind === 'main') name = world.settlements[it.sid].name;
     else if (it.kind === 'ruin') name = `ruins of ${world.ruins[it.ruin].name}`;
@@ -159,10 +191,29 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
     if (!name) continue;
     label(ctx, name, it.x, it.y - Math.max(0.22, 16 * px), (it.kind === 'main' ? 14 : 11) * px, { serif: true, bold: it.kind === 'main' });
   }
+  if (back) return;
   // Scale bar: one mile
   const sx = -HEX_R * 0.9, sy = HEX_R * 0.98;
   ctx.fillStyle = '#3b2f25'; ctx.fillRect(sx, sy, 1, 0.05);
   label(ctx, '1 mile', sx + 0.5, sy - 0.18, 10 * px, {});
+}
+
+// A single farmstead: house, barn and yard, laid out by the farm's own seed.
+function farmstead(ctx, it, culture) {
+  let h = 0;
+  for (const ch of it.seed) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  const r = (k) => (((h >>> (k * 3)) & 63) / 63);
+  const rot = r(1) * Math.PI;
+  const K = CULTURES[culture] || CULTURES.hearth, round = K.shapes.rural[0][0] === 'round';
+  ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(rot); ctx.scale(1 / M, 1 / M);
+  ctx.fillStyle = 'rgba(190,170,120,.6)'; ctx.fillRect(-18, -14, 36, 28); // yard
+  ctx.strokeStyle = 'rgba(40,30,20,.8)'; ctx.lineWidth = 0.8;
+  ctx.fillStyle = K.palette.roof;
+  ctx.beginPath();
+  if (round) ctx.arc(-6, -3, 6, 0, 7); else ctx.rect(-14, -9, 14, 9);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8a6f5a'; ctx.beginPath(); ctx.rect(3 + r(2) * 4, -8, 12, 16); ctx.fill(); ctx.stroke(); // barn
+  ctx.restore();
 }
 
 export function hexHit(hm, x, y, px) {

@@ -41,14 +41,19 @@ export function generateCity(s) {
   // ---- 1. Site: water from the world map, plus a gentle local relief.
   let water = null, river = null;
   const shoreDir = s.coastal && s.coastDir != null ? s.coastDir : s.lakeside && s.lakeDir != null ? s.lakeDir : null;
-  if (shoreDir != null && !fort) {
-    water = { nx: Math.cos(shoreDir), ny: Math.sin(shoreDir), c: R * rng.range(0.35, 0.7), amp: R * 0.25, lake: !s.coastal, ph: rng.range(0, 100) };
+  // When the hex map says exactly where the shore and river are, use that, so the two
+  // maps join; water too far off to touch the town is left to the hex map around it.
+  const near = (d) => d == null || Math.abs(d) < R * 2.5;
+  if (shoreDir != null && !fort && near(s.shoreDist)) {
+    const c = s.shoreDist != null ? Math.max(R * 0.25, s.shoreDist) : R * rng.range(0.35, 0.7);
+    water = { nx: Math.cos(shoreDir), ny: Math.sin(shoreDir), c, amp: R * 0.25, lake: !s.coastal, ph: rng.range(0, 100) };
   }
-  if (s.river && !fort) {
+  if (s.river && !fort && near(s.riverOff)) {
     const dir = s.riverDir != null ? s.riverDir : rng.range(0, Math.PI * 2);
     const side = s.riverSide || (rng.chance(0.5) ? 1 : -1);
-    river = { ux: Math.cos(dir), uy: Math.sin(dir), off: -side * R * rng.range(0.12, 0.35), amp: R * rng.range(0.08, 0.2), f: rng.range(0.8, 1.6) / R, ph: rng.range(0, 6.28),
-      hw: village ? 5 : s.tier === 'town' ? 8 : s.tier === 'city' ? 11 : 14 };
+    const off = s.riverOff != null ? Math.max(-R * 2.5, Math.min(R * 2.5, s.riverOff)) : -side * R * rng.range(0.12, 0.35);
+    river = { ux: Math.cos(dir), uy: Math.sin(dir), off, amp: R * (s.riverOff != null ? rng.range(0.04, 0.1) : rng.range(0.08, 0.2)), f: rng.range(0.8, 1.6) / R, ph: rng.range(0, 6.28),
+      hw: s.riverW ? Math.max(3, Math.min(60, s.riverW / 2)) : village ? 5 : s.tier === 'town' ? 8 : s.tier === 'city' ? 11 : 14 };
   }
   const shoreAt = (t) => water.c + water.amp * (nz.fbm(t / (R * 0.9) + water.ph, 3.7, 3) - 0.5) * 2;
   const inSea = (x, y, pad = 0) => {
@@ -56,7 +61,8 @@ export function generateCity(s) {
     const along = x * water.nx + y * water.ny, t = -x * water.ny + y * water.nx;
     return along > shoreAt(t) - pad;
   };
-  const riverLat = (t) => river.off + river.amp * Math.sin(t * river.f + river.ph) + R * 0.06 * (nz.noise(t / (R * 0.4), 9.1) - 0.5);
+  // The river's wiggle is zero at the town's centre line, so it crosses where the hex says.
+  const riverLat = (t) => river.off + river.amp * (Math.sin(t * river.f + river.ph) - Math.sin(river.ph)) + R * 0.06 * (nz.noise(t / (R * 0.4), 9.1) - nz.noise(0, 9.1));
   const inRiver = (x, y, pad = 0) => {
     if (!river) return false;
     const t = x * river.ux + y * river.uy, l = -x * river.uy + y * river.ux;
