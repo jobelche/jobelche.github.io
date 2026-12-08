@@ -34,7 +34,7 @@ export function prerenderHex(hm) {
       col = lc.c;
       const sh = 1 + (-gx - gy) * 9;
       col = col.map((v) => v * Math.max(0.6, Math.min(1.3, sh)));
-      if (lc.forest > 0.35) { const n = ((x * 73856093) ^ (y * 19349663)) & 7; if (n < 2) col = col.map((v) => v * (1 - 0.2 * lc.forest)); }
+      if (lc.forest > 0.35) { const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; if (n - Math.floor(n) < 0.22) col = col.map((v) => v * (1 - 0.2 * lc.forest)); }
     }
     img.data[k * 4] = col[0]; img.data[k * 4 + 1] = col[1]; img.data[k * 4 + 2] = col[2]; img.data[k * 4 + 3] = 255;
   }
@@ -74,10 +74,44 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   const inView = (it, pad) => Math.abs(it.x - cam.x) < vw + pad && Math.abs(it.y - cam.y) < vh + pad;
   const pxPerMetre = cam.s / M;
 
-  // Fields around each place where people live
+  // Fields: long strips laid out along the roads and tracks leading out of each place,
+  // where the land is good; blocks where no road runs.
+  const ways = hm.roads.map((r) => r.pts).concat(hm.tracks.map(([a, b]) => [a, b]));
+  const FIELD = ['rgba(214,198,120,.55)', 'rgba(180,200,110,.5)', 'rgba(200,180,110,.5)', 'rgba(170,186,104,.5)'];
   for (const it of hm.items) {
     if (!['village', 'hamlet', 'estate', 'main'].includes(it.kind) || it === skip) continue;
-    if (opts.place && pxPerMetre > 0.02 && it.kind !== 'main') continue; // the real village has its own fields
+    const reach = it.kind === 'main' ? 1.6 : it.kind === 'hamlet' ? 0.5 : 0.9;
+    let h = 0;
+    for (const ch of String(it.seed || it.sid)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    let drew = 0;
+    for (const w of ways) {
+      for (let k = 1; k < w.length; k++) {
+        const [ax, ay] = w[k - 1], [bx, by] = w[k];
+        const L = Math.hypot(bx - ax, by - ay);
+        if (L < 1e-6) continue;
+        const ux = (bx - ax) / L, uy = (by - ay) / L;
+        for (let t = 0; t < L; t += 0.09) {
+          const x = ax + ux * t, y = ay + uy * t, d = Math.hypot(x - it.x, y - it.y);
+          if (d > reach || d < (it.kind === 'main' ? 0.35 : 0.08)) continue;
+          for (const side of [-1, 1]) {
+            const len = 0.12 + (((h + Math.round(t * 50) + side) & 7) / 7) * 0.2;
+            const cx = x - uy * side * (len / 2 + 0.02), cy = y + ux * side * (len / 2 + 0.02);
+            if (hm.isWet(cx, cy)) continue;
+            ctx.fillStyle = FIELD[(h + Math.round(t * 11) + (side > 0 ? 1 : 0)) & 3];
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(uy, ux));
+            ctx.fillRect(-0.04, -len / 2, 0.08, len);
+            ctx.restore();
+            drew++;
+          }
+        }
+      }
+    }
+    if (drew > 4) it._strips = true; else it._strips = false;
+  }
+  for (const it of hm.items) {
+    if (it._strips) continue;
+    if (!['village', 'hamlet', 'estate', 'main'].includes(it.kind) || it === skip) continue;
+    if (opts.place && pxPerMetre > 0.06 && it.kind !== 'main') continue; // the real village has its own fields
     const R = it.kind === 'main' ? 1.3 : it.kind === 'hamlet' ? 0.35 : 0.75;
     const n = it.kind === 'hamlet' ? 6 : 18;
     for (let k = 0; k < n; k++) {
@@ -122,7 +156,7 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   };
   const drawn = new Set();
   // Close enough to see them: the real town and villages, and each farmstead.
-  if (opts.place && pxPerMetre > 0.02) {
+  if (opts.place && pxPerMetre > 0.06) {
     for (const it of hm.items) {
       if (it === skip || !(it.kind === 'main' || it.kind === 'village' || it.kind === 'hamlet' || it.kind === 'estate') || !inView(it, 1)) continue;
       const city = opts.place(it);

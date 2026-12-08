@@ -14,6 +14,21 @@ const HOMES = new Set(['house', 'hovel', 'farmhouse', 'fisherhut', 'woodcutter',
 const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor']);
 const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡' };
 
+// Roofs vary a little from house to house; some peoples use several roof materials.
+function roofOf(K, b) {
+  let h = 0;
+  for (const ch of String(b.seed || b.id)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  const list = K.palette.roofs || [K.palette.roof];
+  const base = list[Math.abs(h) % list.length];
+  const amt = (((h >>> 8) & 15) - 7.5) / 90; // about ±8%
+  return shadeHex(base, amt);
+}
+function shadeHex(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
 export function iconFor(b) {
   return b.type === 'shop' ? SHOPS[b.shop].icon : TYPE_ICON[b.type] || '';
 }
@@ -169,7 +184,7 @@ export function drawCity(ctx, city, cam, view, opts) {
   }
   for (const b of city.buildings) {
     const K = CULTURES[b.culture] || CULTURES.hearth;
-    const fill = HOMES.has(b.type) ? K.palette.roof : TYPES[b.type].color;
+    const fill = HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color;
     drawShape(ctx, b, fill, K, lw);
   }
 
@@ -210,9 +225,13 @@ export function drawCity(ctx, city, cam, view, opts) {
     const fs = 12 * px;
     for (const b of city.buildings) {
       if (!ICON_TYPES.has(b.type)) continue;
-      ctx.font = `${Math.min(14 * px, Math.max(b.w, b.h) * 0.9)}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(iconFor(b), b.cx, b.cy);
+      // A steady-sized icon on a pale badge, so it reads at any zoom.
+      const r = 9 * px;
+      ctx.fillStyle = 'rgba(250,244,228,0.92)'; ctx.strokeStyle = 'rgba(60,45,30,0.7)'; ctx.lineWidth = px;
+      ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.font = `${12 * px}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+      ctx.fillText(iconFor(b), b.cx, b.cy + px * 0.5);
       if (zoom > 3.2 && ['tavern', 'inn', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'manor'].includes(b.type)) {
         label(ctx, b.name, b.cx, b.cy + Math.max(b.w, b.h) / 2 + fs * 0.7, fs * 0.85, {});
       }
@@ -342,7 +361,7 @@ export function drawFootprint(ctx, city, pxPerMetre) {
   }
   for (const b of city.buildings) {
     const K = CULTURES[b.culture] || CULTURES.hearth;
-    drawShape(ctx, b, HOMES.has(b.type) ? K.palette.roof : TYPES[b.type].color, K, lw);
+    drawShape(ctx, b, HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color, K, lw);
   }
   if (city.wall) {
     const pts = city.wall.pts, n = pts.length;

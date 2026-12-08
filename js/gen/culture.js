@@ -86,7 +86,7 @@ export const CULTURES = {
       temple: [['pagoda', 100]],
     },
     pens: 0.15, planned: true,
-    palette: { roof: '#6c7277', wall: '#9b3b2e', accent: '#4e5357' },
+    palette: { roof: '#6c7277', wall: '#9b3b2e', accent: '#4e5357', roofs: ['#6c7277', '#5f676d', '#7b6a5c', '#8c5a43', '#727a70'] },
     labels: { tavern: 'Teahouse', inn: 'Post House', temple: 'Pagoda', shrine: 'Ancestral Hall', market: 'Market Square', keep: 'Yamen', barracks: 'Magistrate\'s Yamen', guildhall: 'Guild Hall' },
     faith: 'Heaven, the ancestors and the thousand spirits of place',
     names: {
