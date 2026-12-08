@@ -183,35 +183,90 @@ export function generateCity(s) {
     if (a.type === 'port' || a.type === 'quay') { const r = Math.max(10, R * 0.08); plazas.push({ x: a.x, y: a.y, r, kind: 'quay' }); markDisc(a.x, a.y, r, 3); }
   }
 
-  // ---- 4. Streets
-  const streets = [];
+  // ---- 4. Streets: a network grown the way towns grow. Roads come in from the world map
+  // and join the network as soon as they meet it; side streets branch off at near right
+  // angles and end where they meet another street, closing a block. A street that would
+  // run close alongside another is dropped, so streets never bundle.
+  const streets = [], segs = [];
+  const SH = 24, shash = new Map();
+  const addSeg = (ax, ay, bx, by, w, kind) => {
+    const id = segs.length;
+    segs.push({ ax, ay, bx, by, w, kind });
+    for (let cy = Math.floor(Math.min(ay, by) / SH); cy <= Math.floor(Math.max(ay, by) / SH); cy++)
+      for (let cx = Math.floor(Math.min(ax, bx) / SH); cx <= Math.floor(Math.max(ax, bx) / SH); cx++) {
+        const k = cx * 100003 + cy;
+        if (!shash.has(k)) shash.set(k, []);
+        shash.get(k).push(id);
+      }
+  };
+  const nearSegs = (x, y, r) => {
+    const out = new Set();
+    for (let cy = Math.floor((y - r) / SH); cy <= Math.floor((y + r) / SH); cy++)
+      for (let cx = Math.floor((x - r) / SH); cx <= Math.floor((x + r) / SH); cx++) for (const id of shash.get(cx * 100003 + cy) || []) out.add(id);
+    return out;
+  };
+  const toSeg = (sg, x, y) => {
+    const dx = sg.bx - sg.ax, dy = sg.by - sg.ay, L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - sg.ax) * dx + (y - sg.ay) * dy) / L2));
+    const px = sg.ax + t * dx, py = sg.ay + t * dy;
+    return { d: Math.hypot(x - px, y - py), px, py, ang: Math.atan2(dy, dx) };
+  };
+  const cross = (ax, ay, bx, by, sg) => {
+    const rx = bx - ax, ry = by - ay, sx = sg.bx - sg.ax, sy = sg.by - sg.ay, den = rx * sy - ry * sx;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((sg.ax - ax) * sy - (sg.ay - ay) * sx) / den, u = ((sg.ax - ax) * ry - (sg.ay - ay) * rx) / den;
+    return t > 0 && t <= 1 && u >= 0 && u <= 1 ? { x: ax + rx * t, y: ay + ry * t } : null;
+  };
   const addStreet = (pts, w, kind) => {
-    for (let i = 1; i < pts.length; i++) markLine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], w, 1);
+    for (let i = 1; i < pts.length; i++) {
+      markLine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], Math.max(w + 1, G * 1.5), 1);
+      addSeg(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], w, kind);
+    }
     const st = { pts, w, kind };
     streets.push(st);
     return st;
   };
-  // A wandering road from (x,y) toward a target, avoiding the sea.
-  const walkTo = (x, y, tx, ty, step = 10) => {
+  const angGap = (a, b) => { const d = Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))); return Math.min(d, Math.PI - d); };
+  // Grow a street from (x, y) heading h. It stops where it meets the network (a junction),
+  // at the water, where the town thins out, or at its length; it is dropped if it would
+  // run alongside another street.
+  const grow = (x, y, h, o) => {
     const pts = [[x, y]];
-    let heading = Math.atan2(ty - y, tx - x);
-    for (let i = 0; i < 400; i++) {
-      const want = Math.atan2(ty - y, tx - x);
-      let dh = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
-      heading += dh * 0.35 + (nz.noise(x / 60, y / 60) - 0.5) * 0.35;
-      let nx = x + Math.cos(heading) * step, ny = y + Math.sin(heading) * step;
-      if (inSea(nx, ny, 4)) {
-        // Bend along the shore.
-        for (const turn of [0.6, -0.6, 1.2, -1.2]) {
-          const hh = heading + turn, ax = x + Math.cos(hh) * step, ay = y + Math.sin(hh) * step;
-          if (!inSea(ax, ay, 4)) { heading = hh; nx = ax; ny = ay; break; }
-        }
-        if (inSea(nx, ny, 4)) break;
+    let len = 0;
+    for (let i = 0; i < 300; i++) {
+      if (o.target) {
+        const want = Math.atan2(o.target[1] - y, o.target[0] - x);
+        h += Math.atan2(Math.sin(want - h), Math.cos(want - h)) * 0.3;
       }
-      x = nx; y = ny; pts.push([x, y]);
-      if (Math.hypot(tx - x, ty - y) < step) { pts.push([tx, ty]); break; }
+      h += (nz.noise(x / 140 + 31, y / 140 + o.seed) - 0.5) * o.curve;
+      let nx = x + Math.cos(h) * o.step, ny = y + Math.sin(h) * o.step;
+      const wet = o.bridge ? (px, py) => inSea(px, py, 3) : (px, py) => inWater(px, py, 3); // main roads bridge rivers
+      if (wet(nx, ny)) {
+        let ok = false;
+        for (const turn of [0.5, -0.5, 1, -1]) {
+          const hh = h + turn, ax = x + Math.cos(hh) * o.step, ay = y + Math.sin(hh) * o.step;
+          if (!wet(ax, ay)) { h = hh; nx = ax; ny = ay; ok = true; break; }
+        }
+        if (!ok) break;
+      }
+      if (Math.abs(nx) > B * 0.99 || Math.abs(ny) > B * 0.99) break;
+      if (len >= o.free) {
+        let hit = null, hd = Infinity;
+        for (const id of nearSegs(nx, ny, o.snap + o.step)) {
+          const sg = segs[id];
+          const c = cross(x, y, nx, ny, sg);
+          if (c) { const d = Math.hypot(c.x - x, c.y - y); if (d < hd) { hd = d; hit = c; } continue; }
+          const q = toSeg(sg, nx, ny);
+          if (q.d < o.snap && q.d < hd) { hd = q.d; hit = { x: q.px, y: q.py }; }
+          if (o.noParallel && q.d < o.noParallel && angGap(h, q.ang) < 0.45) return null;
+        }
+        if (hit) { pts.push([hit.x, hit.y]); len += Math.hypot(hit.x - x, hit.y - y); return { pts, len, joined: true }; }
+      }
+      x = nx; y = ny; pts.push([x, y]); len += o.step;
+      if (o.target && Math.hypot(o.target[0] - x, o.target[1] - y) < o.step) { pts.push([o.target[0], o.target[1]]); return { pts, len, joined: true }; }
+      if (len >= o.max || (o.minD && density(x, y) < o.minD)) break;
     }
-    return pts;
+    return { pts, len, joined: false };
   };
   // Main roads: the roads that reach this place on the world map.
   const exitRoads = [];
@@ -235,7 +290,8 @@ export function generateCity(s) {
       const g = gates.sort((a, b) => Math.hypot(a[0] - ox, a[1] - oy) - Math.hypot(b[0] - ox, b[1] - oy))[0] || [0, 0];
       target = { x: g[0] * 1.05, y: g[1] * 1.05 };
     }
-    const pts = walkTo(ox, oy, target.x, target.y).reverse();
+    const g = grow(ox, oy, Math.atan2(target.y - oy, target.x - ox), { step: 10, curve: 0.12, snap: 12, free: 30, target: [target.x, target.y], max: B * 3, seed: exitRoads.length * 7, bridge: true });
+    const pts = g.pts.reverse();
     const st = addStreet(pts, ROADW[e.kind] || 5, 'main');
     st.road = e.kind;
     exitRoads.push({ street: st, kind: e.kind, names: e.toNames || [], end: pts[pts.length - 1] });
@@ -257,20 +313,23 @@ export function generateCity(s) {
       }
     }
   }
-  // Streets joining the anchors
+  // Streets joining the anchors (they too stop when they meet the network).
   for (let i = 1; i < anchors.length && !planned; i++) {
     const a = anchors[i];
     const b = anchors.slice(0, i).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
-    addStreet(walkTo(a.x, a.y, b.x, b.y, 8), 7, 'main');
+    const g = grow(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x), { step: 8, curve: 0.1, snap: 9, free: 16, target: [b.x, b.y], max: R * 3, seed: 50 + i, bridge: true });
+    if (g.pts.length > 1) addStreet(g.pts, 7, 'main');
   }
-  // Side streets and lanes grow off existing streets where the town is dense.
+  // Side streets and lanes branch off at near right angles where the town is dense.
+  const inPlaza = (x, y) => plazas.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + 6);
   const queue = planned ? [] : streets.map((st) => ({ st, level: 0 }));
-  const maxStreets = fort ? 10 : crossroads || estate ? 4 : 14 + target / 10;
-  while (queue.length && streets.length < maxStreets) {
+  const maxStreets = fort ? 10 : crossroads || estate ? 4 : 20 + target / 8;
+  let guard = 0;
+  while (queue.length && streets.length < maxStreets && guard++ < 4000) {
     const { st, level } = queue.shift();
     const pts = st.pts;
-    let next = rng.range(0, 20), along = 0;
-    for (let i = 1; i < pts.length; i++) {
+    let next = rng.range(10, 30), along = 0;
+    for (let i = 1; i < pts.length && streets.length < maxStreets; i++) {
       const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
       const L = Math.hypot(bx - ax, by - ay);
       const ang = Math.atan2(by - ay, bx - ax);
@@ -278,30 +337,23 @@ export function generateCity(s) {
         const d = next - along;
         const x = ax + Math.cos(ang) * d, y = ay + Math.sin(ang) * d;
         const D = density(x, y);
-        const spacing = lerp(90, 38, D) * (level ? 1.4 : 1);
-        if (D > (level ? 0.45 : 0.18) && level < 2) {
+        const spacing = lerp(80, 34, D) * (level ? 1.25 : 1);
+        if (D > (level ? 0.4 : 0.15) && level < 3 && !inPlaza(x, y)) {
           for (const side of [1, -1]) {
-            if (!rng.chance(Math.min(0.9, D))) continue;
-            let h = ang + side * Math.PI / 2 + rng.range(-0.25, 0.25);
-            const maxLen = lerp(30, level ? 70 : 150, D) * rng.range(0.7, 1.2);
-            const npts = [[x + Math.cos(h) * (st.w / 2 + 1), y + Math.sin(h) * (st.w / 2 + 1)]];
-            let px = npts[0][0], py = npts[0][1], len = 0;
-            while (len < maxLen) {
-              h += (nz.noise(px / 40 + 7, py / 40) - 0.5) * 0.3;
-              const qx = px + Math.cos(h) * 6, qy = py + Math.sin(h) * 6;
-              if (inWater(qx, qy, 3) || density(qx, qy) < 0.06) break;
-              const k = gi(qx + Math.cos(h) * 3, qy + Math.sin(h) * 3);
-              if (k < 0) break;
-              px = qx; py = qy; len += 6; npts.push([px, py]);
-              if (grid[k] === 1 && len > 10) break; // met another street
-            }
-            if (len >= 18) {
-              const ns = addStreet(npts, level ? 3.5 : 5, level ? 'lane' : 'street');
-              queue.push({ st: ns, level: level + 1 });
-            }
+            if (!rng.chance(Math.min(0.92, 0.35 + D))) continue;
+            const h = ang + side * Math.PI / 2 + rng.range(-0.15, 0.15);
+            const sx = x + Math.cos(h) * (st.w / 2 + 0.5), sy = y + Math.sin(h) * (st.w / 2 + 0.5);
+            // Don't start a street right next to another junction.
+            const crowd = [...nearSegs(sx, sy, 14)].some((id) => { const sg = segs[id], q = toSeg(sg, sx + Math.cos(h) * 10, sy + Math.sin(h) * 10); return q.d < 7; });
+            if (crowd) continue;
+            const w = level === 0 ? 5 : level === 1 ? 4 : 3.2;
+            const g = grow(sx, sy, h, { step: 7, curve: 0.08, snap: 7, free: 10, noParallel: 16, max: lerp(40, level ? 90 : 170, D) * rng.range(0.8, 1.2), minD: 0.07, seed: streets.length });
+            if (!g || (!g.joined && g.len < 30) || g.len < 12) continue;
+            const ns = addStreet(g.pts, w, level === 0 ? 'street' : 'lane');
+            queue.push({ st: ns, level: level + 1 });
           }
         }
-        next += spacing * rng.range(0.8, 1.2);
+        next += spacing * rng.range(0.85, 1.15);
       }
       along += L;
     }
