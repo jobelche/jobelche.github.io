@@ -1,0 +1,131 @@
+// Names for the land itself: the great rivers, mountain ranges, forests, seas, bays and
+// lakes. Each takes a name from the people living nearest to it, and a shape (a line or an
+// axis) so the map can letter it along its length.
+import { makeRng } from './rng.js';
+import { placeName } from './names.js';
+import { neighbors, hexDistance } from './hexgrid.js';
+
+// Connected groups of hexes that pass a test.
+function clusters(hexes, test) {
+  const seen = new Uint8Array(hexes.length), out = [];
+  for (const h of hexes) {
+    if (seen[h.i] || !test(h)) continue;
+    const group = [], stack = [h.i];
+    seen[h.i] = 1;
+    while (stack.length) {
+      const c = stack.pop();
+      group.push(hexes[c]);
+      for (const n of neighbors(c)) if (n >= 0 && !seen[n] && test(hexes[n])) { seen[n] = 1; stack.push(n); }
+    }
+    out.push(group);
+  }
+  return out;
+}
+// Centre, long axis and length of a group of hexes (principal axis).
+function shape(group) {
+  const n = group.length;
+  let cx = 0, cy = 0;
+  for (const h of group) { cx += h.x; cy += h.y; }
+  cx /= n; cy /= n;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const h of group) { const dx = h.x - cx, dy = h.y - cy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+  const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  let lo = Infinity, hi = -Infinity;
+  for (const h of group) { const t = (h.x - cx) * Math.cos(angle) + (h.y - cy) * Math.sin(angle); lo = Math.min(lo, t); hi = Math.max(hi, t); }
+  // Nudge the centre onto a member of the group (crescent shapes).
+  let best = group[0], bd = Infinity;
+  for (const h of group) { const d = Math.hypot(h.x - cx, h.y - cy); if (d < bd) { bd = d; best = h; } }
+  // A spread of member points, so a label can sit on whatever part is in view.
+  const step = Math.max(1, Math.floor(n / 24));
+  const pts = group.filter((_, k) => k % step === 0).map((h) => [Math.round(h.x), Math.round(h.y)]);
+  return { x: (cx + best.x) / 2, y: (cy + best.y) / 2, angle, length: hi - lo + 20, pts };
+}
+// The people of the nearest land.
+function cultureNear(hexes, x0) {
+  let best = null, bd = Infinity;
+  for (const h of hexes) {
+    if (h.water || !h.culture) continue;
+    const d = Math.hypot(h.x - x0.x, h.y - x0.y);
+    if (d < bd) { bd = d; best = h; }
+  }
+  return best ? best.culture : null;
+}
+
+export function nameFeatures(W) {
+  const { hexes, terrain: T, seed } = W;
+  const rng = makeRng(`${seed}:features`);
+  const used = new Set(W.settlements.map((s) => s.name));
+  const fresh = (ck) => { for (let k = 0; k < 20; k++) { const n = placeName(rng, ck); if (!used.has(n)) { used.add(n); return n; } } return placeName(rng, ck); };
+  const F = { rivers: [], ranges: [], forests: [], seas: [], lakes: [] };
+
+  // Rivers: join the terrain's river segments into whole rivers; name the biggest.
+  const segs = T.rivers.map(([x1, y1, x2, y2, a]) => ({ x1, y1, x2, y2, a }));
+  const key = (x, y) => `${Math.round(x * 4)},${Math.round(y * 4)}`;
+  const byStart = new Map(), into = new Map();
+  for (const s of segs) { byStart.set(key(s.x1, s.y1), s); const k = key(s.x2, s.y2); into.set(k, (into.get(k) || 0) + 1); }
+  const heads = segs.filter((s) => !into.has(key(s.x1, s.y1)));
+  const rivers = [];
+  for (const h of heads) {
+    const pts = [[h.x1, h.y1]];
+    let a = 0;
+    for (let s = h, guard = 0; s && guard < 5000; s = byStart.get(key(s.x2, s.y2)), guard++) { pts.push([s.x2, s.y2]); a = Math.max(a, s.a); }
+    rivers.push({ pts, a, len: pts.length });
+  }
+  // Rivers that share a lower course overlap; keep the longest per mouth.
+  const byMouth = new Map();
+  for (const r of rivers) { const k = key(...r.pts[r.pts.length - 1]); if (!byMouth.has(k) || byMouth.get(k).len < r.len) byMouth.set(k, r); }
+  const big = [...byMouth.values()].filter((r) => r.len > 18).sort((p, q) => q.a * q.len - p.a * p.len).slice(0, 18);
+  for (const r of big) {
+    const mouth = { x: r.pts[r.pts.length - 1][0], y: r.pts[r.pts.length - 1][1] };
+    const ck = cultureNear(hexes, mouth);
+    const base = fresh(ck);
+    F.rivers.push({ name: rng.chance(0.5) ? `${base} River` : `the ${base}`, pts: r.pts.filter((_, i) => i % 3 === 0), size: r.a });
+  }
+
+  // Mountain ranges and forests: big connected groups of mountain or forest hexes.
+  for (const g of clusters(hexes, (h) => !h.water && (h.biome === 'mountain' || h.biome === 'snow'))) {
+    if (g.length < 10) continue;
+    const sh = shape(g), ck = cultureNear(hexes, sh);
+    F.ranges.push({ name: rng.pick([`the ${fresh(ck)} Mountains`, `the ${fresh(ck)} Range`, `the ${fresh(ck)} Peaks`]), ...sh, size: g.length });
+  }
+  for (const g of clusters(hexes, (h) => !h.water && h.biome === 'forest')) {
+    if (g.length < 12) continue;
+    const sh = shape(g), ck = cultureNear(hexes, sh);
+    F.forests.push({ name: rng.pick([`${fresh(ck)} Wood`, `the ${fresh(ck)} Forest`, `${fresh(ck)} Weald`]), ...sh, size: g.length });
+  }
+  // Lakes.
+  for (const g of clusters(hexes, (h) => h.water && h.lakeHex)) {
+    if (g.length < 2) continue;
+    const sh = shape(g);
+    F.lakes.push({ name: `Lake ${fresh(cultureNear(hexes, sh))}`, ...sh, size: g.length });
+  }
+  // Bays: sea mostly ringed by land. Open seas: the coastal waters on each side.
+  const land = hexes.filter((h) => !h.water);
+  const lx = land.reduce((a, h) => a + h.x, 0) / land.length, ly = land.reduce((a, h) => a + h.y, 0) / land.length;
+  const enclosed = (h) => {
+    if (!h.water || h.lakeHex) return false;
+    let n = 0, l = 0;
+    for (const o of hexes) { if (Math.abs(o.x - h.x) > 60 || Math.abs(o.y - h.y) > 60) continue; const d = hexDistance(h.i, o.i); if (d > 0 && d <= 3) { n++; if (!o.water) l++; } }
+    return n && l / n > 0.45;
+  };
+  for (const g of clusters(hexes, enclosed)) {
+    if (g.length < 3) continue;
+    const sh = shape(g), ck = cultureNear(hexes, sh);
+    let town = null, td = Infinity;
+    for (const s of W.settlements) { if (s.tier === 'village') continue; const h = hexes[s.hex], d = Math.hypot(h.x - sh.x, h.y - sh.y); if (d < td) { td = d; town = s; } }
+    F.seas.push({ name: town && td < 120 && rng.chance(0.6) ? `Bay of ${town.name}` : rng.pick([`${fresh(ck)} Bay`, `the Gulf of ${fresh(ck)}`]), ...sh, size: g.length, bay: true });
+  }
+  const sides = [['Northern', -Math.PI / 2], ['Western', Math.PI], ['Southern', Math.PI / 2], ['Eastern', 0]];
+  for (const [word, ang] of sides) {
+    const g = hexes.filter((h) => h.water && !h.lakeHex && hexDistance(h.i, h.i) === 0 && (() => {
+      const a = Math.atan2(h.y - ly, h.x - lx), d = Math.abs(Math.atan2(Math.sin(a - ang), Math.cos(a - ang)));
+      return d < Math.PI / 4;
+    })());
+    // Only water within a few hexes of the coast, so the name sits where the sea is seen.
+    const coastal = g.filter((h) => neighbors(h.i).some((n) => n >= 0 && hexes[n].water) && land.some((o) => Math.abs(o.x - h.x) < 70 && Math.abs(o.y - h.y) < 70 && hexDistance(o.i, h.i) <= 4));
+    if (coastal.length < 15) continue;
+    const sh = shape(coastal), ck = cultureNear(hexes, sh);
+    F.seas.push({ name: rng.chance(0.5) ? `the ${word} Sea` : `the Sea of ${fresh(ck)}`, ...sh, size: coastal.length });
+  }
+  return F;
+}

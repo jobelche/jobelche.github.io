@@ -5,6 +5,7 @@ import { cellBiome } from '../gen/terrain.js';
 import { hexPath, label } from './common.js';
 import { seaDepthField } from './detailtile.js';
 import { landColor, riverColor } from './palette.js';
+import { drawLabels } from './labels.js';
 
 const RES = 2; // offscreen pixels per map unit for the relief image
 
@@ -267,7 +268,6 @@ export function drawWorld(ctx, world, cam, view, opts) {
     ctx.moveTo(h.x - z, h.y + z * 0.2); ctx.lineTo(h.x - z, h.y - z); ctx.lineTo(h.x + z * 0.2, h.y - z);
     ctx.moveTo(h.x + z * 0.5, h.y - z); ctx.lineTo(h.x + z, h.y - z); ctx.lineTo(h.x + z, h.y + z); ctx.lineTo(h.x - z * 0.4, h.y + z);
     ctx.stroke();
-    if (s > opts.fitS * 2.6 && h.know >= 0.15) label(ctx, `ruins of ${r.name}`, h.x, h.y + z + 9 * px, 10 * px, { serif: true, color: 'rgba(80,65,50,.85)' });
   }
 
   // Fog over the unknown
@@ -307,27 +307,18 @@ export function drawWorld(ctx, world, cam, view, opts) {
   // Settlements: hidden in unmapped country, marked uncertain where only rumored.
   const showVillages = s > opts.fitS * 2;
   const showTowns = s > opts.fitS * 1.1;
+  const symbols = [];
   for (const st of world.settlements) {
     const h = world.hexes[st.hex];
     if (h.know < 0.15) continue;
     if (st.tier === 'village' && !showVillages && s < opts.fitS * 1.4) continue;
     const r = settlementSymbol(ctx, st, h.x, h.y, px * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))));
     const show = st.tier === 'capital' || st.tier === 'city' || ((st.tier === 'town' || st.tier === 'fort') && showTowns) || showVillages;
-    if (show) {
-      const fs = { capital: 15, city: 13, town: 12, village: 11, fort: 11 }[st.tier] * px;
-      label(ctx, h.know < 0.4 ? `${st.name}?` : st.name, h.x, h.y - r - fs * 0.8, fs, { serif: true, bold: st.tier === 'capital', color: h.know < 0.4 ? 'rgba(46,36,25,.6)' : '#2e2419' });
-    }
+    if (show) symbols.push({ st, x: h.x, y: h.y, r, text: h.know < 0.4 ? `${st.name}?` : st.name, faded: h.know < 0.4 });
   }
 
-  // Realm names when zoomed out
-  if (s < opts.fitS * 2.2) {
-    for (const realm of world.realms) {
-      let sx = 0, sy = 0, n = 0;
-      for (const h of world.hexes) if (h.realm === realm.id && h.know > 0.3) { sx += h.x; sy += h.y; n++; }
-      if (!n) continue;
-      label(ctx, realm.name.toUpperCase(), sx / n, sy / n + 18 * px, 15 * px, { serif: true, color: 'rgba(110,30,25,0.8)', halo: 'rgba(244,236,216,0.55)' });
-    }
-  }
+  // All lettering, placed so nothing overlaps.
+  drawLabels(ctx, world, cam, view, opts, symbols);
 }
 
 // One symbol per kind of place, sized by population.

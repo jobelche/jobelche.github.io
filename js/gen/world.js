@@ -10,6 +10,7 @@
 //   People      knowledge of the land → how the countryside is organised → population
 //   Finishing   water around each town → road exits → descriptions
 import { validateWorld } from './validate.js';
+import { nameFeatures } from './features.js';
 import { makeRng } from './rng.js';
 import { worldName } from './names.js';
 import { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX } from './hexgrid.js';
@@ -95,6 +96,7 @@ export function generateWorld(seed, onProgress = () => {}) {
       computeExits(W);
       for (const s of W.settlements) s.site = describeSite(s, W.hexes);
     }],
+    ['Naming rivers, mountains, forests and seas', 1, () => { W.features = nameFeatures(W); }],
     ['Checking the world for problems', 1, () => { W.check = validateWorld(W); }],
   ];
   const total = stages.reduce((a, [, w]) => a + w, 0);
@@ -107,6 +109,6 @@ export function generateWorld(seed, onProgress = () => {}) {
   onProgress(1, 'Done');
   return {
     seed, name: worldName(rng), hexes: W.hexes, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
-    provinces: W.provinces, cultures: W.cultures, roads: W.roads, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check,
+    provinces: W.provinces, cultures: W.cultures, roads: W.roads, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
   };
 }
