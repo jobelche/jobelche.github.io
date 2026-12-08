@@ -239,6 +239,25 @@ function getCity(id) {
         if (m.coastDir != null) { if (s.coastal) s.coastDir = m.coastDir; else if (s.lakeside) s.lakeDir = m.coastDir; s.shoreDist = m.shoreDist; }
         if (m.riverDir != null) { s.riverDir = m.riverDir; s.riverSide = m.riverSide; s.riverOff = m.riverOff; s.riverW = m.riverW; }
         else if (s.river) s.riverOff = 1e9; // the hex shows the river too far off to pass through town
+        // Each road leaves town the way the hex's road does just outside it.
+        const dirs = [];
+        for (const r of hm.roads) {
+          let k0 = -1, bd = 0.6;
+          r.pts.forEach(([x, y], k) => { const d = Math.hypot(x - m.x, y - m.y); if (d < bd) { bd = d; k0 = k; } });
+          if (k0 < 0) continue;
+          for (const step of [-1, 1]) {
+            for (let k = k0; k >= 0 && k < r.pts.length; k += step) {
+              const [x, y] = r.pts[k];
+              if (Math.hypot(x - m.x, y - m.y) >= 0.45) { dirs.push(Math.atan2(y - m.y, x - m.x)); break; }
+            }
+          }
+        }
+        const used = new Set();
+        for (const e of s.exits) {
+          let best = -1, bd = 0.9; // only nudge exits by up to about 50 degrees
+          dirs.forEach((a, k) => { if (used.has(k)) return; const d = Math.abs(Math.atan2(Math.sin(a - e.angle), Math.cos(a - e.angle))); if (d < bd) { bd = d; best = k; } });
+          if (best >= 0) { used.add(best); e.angle = dirs[best]; }
+        }
       }
       st.cityCache.set(id, generateCity(s));
     }

@@ -21,7 +21,7 @@ import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages,
 import { buildEmpires, datesForTheRest } from './history.js';
 import { growRealms, formProvinces } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
-import { makePathfinder, buildRoads, computeExits } from './roads.js';
+import { makePathfinder, buildRoads, computeExits, roadGeometry } from './roads.js';
 import { addSatellites, computePopulation, assignPatterns, applyPatterns } from './population.js';
 import { computeKnowledge } from './knowledge.js';
 import { siteGeometry } from './sitegeo.js';
@@ -91,6 +91,7 @@ export function generateWorld(seed, onProgress = () => {}) {
       for (const s of W.settlements) { s.realm = W.hexes[s.hex].realm; s.province = W.hexes[s.hex].province; }
       blendCultures(W);
       siteGeometry(W);
+      roadGeometry(W);
       computeExits(W);
       for (const s of W.settlements) s.site = describeSite(s, W.hexes);
     }],

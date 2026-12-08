@@ -1,39 +1,47 @@
-// Road finding over the hex grid. Existing roads (even overgrown ancient ones) are
-// cheaper to follow, so new roads tend to reuse old alignments, as real roads do.
-import { neighbors, hexDistance } from './hexgrid.js';
+// Roads. Which places are joined, and how busy each link is, follows Galin et al.,
+// "Authoring Hierarchical Road Networks" (2011): a proximity graph on travel cost, so a
+// link is kept only if no other town lies "between" its two ends. Each road's line on the
+// land is then found on the fine terrain grid, as in Galin et al., "Procedural Generation
+// of Roads" (2010): it avoids steep slopes and open water, pays to cross rivers, and joins
+// roads already built.
+import { neighbors, hexDistance, HEX } from './hexgrid.js';
 import { BIOMES } from './land.js';
 
+// A* over the hex grid with a binary heap. Existing roads (even overgrown ancient ones)
+// are cheaper to follow. The path carries its cost.
 export function makePathfinder(hexes) {
   const stepCost = (hx) => (hx.road ? 0.5 : hx.oldRoad ? 0.7 : BIOMES[hx.biome].move || 1);
-  return function findPath(a, b, limit = 3500) {
-    const g = new Map([[a, 0]]), from = new Map(), open = [a];
-    while (open.length) {
-      let bi = 0, bf = Infinity;
-      for (let q = 0; q < open.length; q++) {
-        const f = g.get(open[q]) + hexDistance(open[q], b) * 0.5;
-        if (f < bf) { bf = f; bi = q; }
-      }
-      const cur = open.splice(bi, 1)[0];
+  return function findPath(a, b, limit = 6000) {
+    const g = new Map([[a, 0]]), from = new Map(), closed = new Set();
+    const heap = [[hexDistance(a, b) * 0.5, a]];
+    const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    while (heap.length) {
+      const [, cur] = pop();
+      if (closed.has(cur)) continue;
+      closed.add(cur);
       if (cur === b) {
         const path = [b];
         let k = b;
         while (from.has(k)) { k = from.get(k); path.push(k); }
-        return path.reverse();
+        path.reverse();
+        path.cost = g.get(b);
+        return path;
       }
       for (const n of neighbors(cur)) {
-        if (n < 0 || hexes[n].water) continue;
+        if (n < 0 || hexes[n].water || closed.has(n)) continue;
         const ng = g.get(cur) + stepCost(hexes[n]);
-        if (ng < (g.has(n) ? g.get(n) : Infinity)) { g.set(n, ng); from.set(n, cur); if (!open.includes(n)) open.push(n); }
+        if (ng < (g.has(n) ? g.get(n) : Infinity)) { g.set(n, ng); from.set(n, cur); push(ng + hexDistance(n, b) * 0.5, n); }
       }
-      if (g.size > limit) break;
+      if (closed.size > limit) break;
     }
     return null;
   };
 }
 
-// Present-day roads. Every village, mine and fort has a track to its market town. Long
-// roads between towns are few: one per town, to the nearest larger place in its realm.
-// New roads follow old ones where they can. Boom towns are too new for a long road.
+// Present-day roads. Every village, mine and fort has a track to its market town. Towns
+// are joined by a sparse proximity network; busy links are roads, quiet ones tracks.
+// Between two realms only the single cheapest link survives. Boom towns are too new.
 export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
   const roads = ancientRoads.slice();
   for (const st of settlements) {
@@ -41,24 +49,144 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
     const path = findPath(st.hex, settlements[st.parent].hex);
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: st.tier === 'fort' }); }
   }
-  const rank = { capital: 3, city: 2, town: 1 };
-  for (const st of settlements) {
-    if (st.tier === 'village' || st.tier === 'capital' || st.tier === 'fort' || st.boom) continue;
-    const target = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort' && rank[o.tier] >= rank[st.tier] && o !== st && o.realm === st.realm)
-      .sort((a, b) => hexDistance(st.hex, a.hex) - hexDistance(st.hex, b.hex))[0];
-    if (!target || hexDistance(st.hex, target.hex) > 22) continue;
-    if (ancientRoads.some((r) => r.kept && r.path.includes(st.hex) && r.path.includes(target.hex))) continue;
-    const path = findPath(st.hex, target.hex);
-    if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: true }); }
+  const nodes = settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort' && !s.boom);
+  const cache = new Map();
+  const pathOf = (a, b) => {
+    const k = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
+    if (!cache.has(k)) cache.set(k, findPath(a.hex, b.hex, 6000));
+    return cache.get(k);
+  };
+  const cost = (a, b) => { const p = pathOf(a, b); return p ? p.cost : Infinity; };
+  const G = 3; // sparseness: 2 is a Gabriel graph; higher keeps fewer links
+  const pairs = new Map();
+  for (const a of nodes) {
+    const near = nodes.filter((b) => b !== a && hexDistance(a.hex, b.hex) <= 26).sort((p, q) => hexDistance(a.hex, p.hex) - hexDistance(a.hex, q.hex)).slice(0, 6);
+    for (const b of near) pairs.set(a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`, [a, b]);
   }
-  // Every capital is joined to the others: realms trade and treat with one another, rarely.
-  const caps = settlements.filter((s) => s.tier === 'capital');
-  for (let i = 1; i < caps.length; i++) {
-    const a = caps[i], b = caps.slice(0, i).sort((p, q) => hexDistance(p.hex, a.hex) - hexDistance(q.hex, a.hex))[0];
-    const path = findPath(a.hex, b.hex, 6000);
-    if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: true }); }
+  const kept = [];
+  for (const [a, b] of pairs.values()) {
+    const cab = cost(a, b);
+    if (!isFinite(cab)) continue;
+    let blocked = false;
+    for (const p of nodes) {
+      if (p === a || p === b) continue;
+      if (hexDistance(a.hex, p.hex) + hexDistance(b.hex, p.hex) > hexDistance(a.hex, b.hex) * 1.7) continue;
+      if (cab ** G >= cost(a, p) ** G + cost(b, p) ** G) { blocked = true; break; }
+    }
+    if (!blocked) kept.push({ a, b, cab, path: pathOf(a, b) });
+  }
+  const links = [], bridge = new Map();
+  for (const e of kept) {
+    if (e.a.realm === e.b.realm) { links.push(e); continue; }
+    const k = [e.a.realm, e.b.realm].sort().join('-');
+    if (!bridge.has(k) || e.cab < bridge.get(k).cab) bridge.set(k, e);
+  }
+  links.push(...bridge.values());
+  // Traffic between the two ends: bigger places trade more, distance cuts it down.
+  for (const e of links) e.traffic = (e.a.pop * e.b.pop) / (e.cab * e.cab);
+  const sorted = links.map((e) => e.traffic).sort((x, y) => y - x);
+  const busy = sorted[Math.floor(sorted.length * 0.45)] || 0;
+  for (const e of links) {
+    if (ancientRoads.some((r) => r.kept && r.path.includes(e.a.hex) && r.path.includes(e.b.hex))) continue;
+    e.path.forEach((p) => (hexes[p].road = true));
+    roads.push({ path: e.path, long: e.traffic >= busy || e.a.realm !== e.b.realm, link: true });
   }
   return roads;
+}
+
+// The line of each road on the land: least-cost paths on the terrain grid inside a
+// corridor around the road's hexes, with 16 directions of travel so roads curve rather
+// than zig-zag. Main roads go first, so tracks join them.
+export function roadGeometry({ terrain: T, hexes, roads }) {
+  const { W, H, CS, elev, water, flow, riverThr } = T, N = W * H;
+  const used = new Uint8Array(N), inCorr = new Int32Array(N), g = new Float32Array(N), seen = new Int32Array(N), from = new Int32Array(N);
+  let stamp = 0;
+  const STEPS = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    if ((!dx && !dy) || Math.abs(dx) + Math.abs(dy) === 4 || ((Math.abs(dx) === 2 || Math.abs(dy) === 2) && (dx % 2 === 0 && dy % 2 === 0))) continue;
+    STEPS.push([dx, dy, Math.hypot(dx, dy)]);
+  }
+  const cellOf = (x, y) => Math.max(0, Math.min(H - 1, Math.floor(y / CS))) * W + Math.max(0, Math.min(W - 1, Math.floor(x / CS)));
+  const rank = (r) => (r.ancient && r.kept ? 0 : r.long ? 1 : r.ancient ? 2 : 3);
+  const order = roads.map((r, i) => i).sort((a, b) => rank(roads[a]) - rank(roads[b]));
+  for (const ri of order) {
+    const r = roads[ri];
+    if (!r.path || r.path.length < 2) continue;
+    stamp++;
+    // Corridor: cells within about a hex of the road's hex line.
+    const pts = r.path.map((i) => [hexes[i].x, hexes[i].y]);
+    const R = HEX * 1.05;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
+      const x0 = Math.floor((Math.min(ax, bx) - R) / CS), x1 = Math.ceil((Math.max(ax, bx) + R) / CS);
+      const y0 = Math.floor((Math.min(ay, by) - R) / CS), y1 = Math.ceil((Math.max(ay, by) + R) / CS);
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
+        const px = (x + 0.5) * CS, py = (y + 0.5) * CS;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+        if (Math.hypot(px - ax - t * dx, py - ay - t * dy) <= R) inCorr[y * W + x] = stamp;
+      }
+    }
+    const s = cellOf(...pts[0]), goal = cellOf(...pts[pts.length - 1]);
+    inCorr[s] = stamp; inCorr[goal] = stamp;
+    const gx = goal % W, gy = (goal / W) | 0;
+    const heap = [];
+    const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, rr = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    g[s] = 0; seen[s] = stamp; from[s] = -1;
+    push(0, s);
+    let found = false;
+    while (heap.length) {
+      const [f, c] = pop();
+      if (c === goal) { found = true; break; }
+      const cx = c % W, cy = (c / W) | 0, gc = g[c];
+      if (f - Math.hypot(cx - gx, cy - gy) * 0.55 > gc + 1e-6) continue; // stale entry
+      for (const [dx, dy, d] of STEPS) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const n = y * W + x;
+        if (inCorr[n] !== stamp) continue;
+        if (water[n] && n !== goal) continue;
+        const slope = Math.abs(Math.max(0, elev[n]) - Math.max(0, elev[c])) / d;
+        let k = 1 + (slope / 0.012) ** 2;
+        if (slope > 0.07) k *= 6;
+        if (flow[n] >= riverThr && flow[c] < riverThr) k += 3 / d; // a ford or a bridge
+        if (used[n]) k *= 0.55;
+        const ng = gc + d * k;
+        if (seen[n] !== stamp || ng < g[n]) { seen[n] = stamp; g[n] = ng; from[n] = c; push(ng + Math.hypot(x - gx, y - gy) * 0.55, n); }
+      }
+    }
+    if (!found) continue;
+    const line = [];
+    for (let c = goal; c !== -1; c = from[c]) { line.push([((c % W) + 0.5) * CS, (((c / W) | 0) + 0.5) * CS]); used[c] = 1; }
+    line.reverse();
+    line[0] = pts[0]; line[line.length - 1] = pts[pts.length - 1];
+    // Round the corners.
+    let p = line;
+    for (let it = 0; it < 2; it++) {
+      const q = [p[0]];
+      for (let i = 0; i < p.length - 1; i++) q.push([p[i][0] * 0.75 + p[i + 1][0] * 0.25, p[i][1] * 0.75 + p[i + 1][1] * 0.25], [p[i][0] * 0.25 + p[i + 1][0] * 0.75, p[i][1] * 0.25 + p[i + 1][1] * 0.75]);
+      q.push(p[p.length - 1]); p = q;
+    }
+    r.pts = p.filter((v, i) => i % 2 === 0 || i === p.length - 1).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  }
+}
+
+// The direction a road leaves a place, from its line on the land a few miles out.
+function leaveAngle(r, k, dir, hexes) {
+  const h = hexes[r.path[k]];
+  if (!r.pts) { const nb = hexes[r.path[k + dir]]; return Math.atan2(nb.y - h.y, nb.x - h.x); }
+  let best = 0, bd = Infinity;
+  r.pts.forEach(([x, y], i) => { const d = Math.hypot(x - h.x, y - h.y); if (d < bd) { bd = d; best = i; } });
+  // Walk the line in the direction of the neighbouring hex.
+  const nb = hexes[r.path[k + dir]];
+  const fwd = r.pts[Math.min(r.pts.length - 1, best + 3)], back = r.pts[Math.max(0, best - 3)];
+  const step = Math.hypot(fwd[0] - nb.x, fwd[1] - nb.y) < Math.hypot(back[0] - nb.x, back[1] - nb.y) ? 1 : -1;
+  for (let i = best; i >= 0 && i < r.pts.length; i += step) {
+    const [x, y] = r.pts[i];
+    if (Math.hypot(x - h.x, y - h.y) >= 5) return Math.atan2(y - h.y, x - h.x);
+  }
+  return Math.atan2(nb.y - h.y, nb.x - h.x);
 }
 
 // Where each road leaves each settlement, so town maps show the same roads.
@@ -79,7 +207,7 @@ export function computeExits({ hexes, settlements, roads, ruins }) {
         const dest = placeAt(end);
         const ruin = dest < 0 && hexes[end].ruin != null ? ruins[hexes[end].ruin].name : null;
         const kind = r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track';
-        const angle = Math.atan2(hexes[nb].y - hexes[p[k]].y, hexes[nb].x - hexes[p[k]].x);
+        const angle = leaveAngle(r, k, dir, hexes);
         const ex = st.exits.find((e) => e.via === nb);
         if (ex) {
           if (dest >= 0 && dest !== sid && !ex.to.includes(dest)) ex.to.push(dest);

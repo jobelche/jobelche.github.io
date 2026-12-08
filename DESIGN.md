@@ -350,7 +350,7 @@ often killed, because nobody else can save a mortally wounded medic.
 
 ## 10a. Research: roads and rivers *(planned)*
 
-**Roads.** Today: A* over the 12-mile hex grid, with biome move costs and existing roads
+**Roads.** *(Built December 2026: proximity graph with g = 3, one link between any two realms, classes by traffic, terrain-following lines with 16 directions; hex maps and town exits use the same lines.)* Before that: A* over the 12-mile hex grid, with biome move costs and existing roads
 at half cost; each village to its market town, each town to the nearest bigger town in
 its realm, and capitals chained to each other. No slope, no river-crossing cost, and
 the capital chain is why long roads are too common.

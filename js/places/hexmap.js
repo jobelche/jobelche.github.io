@@ -180,32 +180,37 @@ export function generateHexMap(world, i) {
     }
   }
 
-  // ---- Roads: the world's roads cross this hex from edge to edge, through its settlement.
+  // ---- Roads: the world's roads, along the same lines on the land as on the world map.
+  // Near the settlement they bend to meet it where the hex map has put it.
   const roads = [];
-  const edgePoint = (nb) => {
-    const o = world.hexes[nb];
-    const a = Math.atan2(o.y - hx.y, o.x - hx.x);
-    return [Math.cos(a) * 6.3, Math.sin(a) * 6.3];
-  };
-  const seenRoad = new Set();
+  const kindOf = (r) => (r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track');
+  const reach = (RAD + 1) / MI;
   for (const r of world.roads) {
-    const k = r.path.indexOf(i);
-    if (k < 0) continue;
-    const ends = [r.path[k - 1], r.path[k + 1]].filter((x) => x != null).map(edgePoint);
-    const hub = main ? [main.x, main.y] : [rng.range(-1, 1), rng.range(-1, 1)];
-    for (const e of ends) {
-      const key = `${Math.round(e[0] * 10)},${Math.round(e[1] * 10)}`;
-      if (seenRoad.has(key)) continue;
-      seenRoad.add(key);
-      const pts = [];
-      for (let s = 0; s <= 10; s++) {
-        const t = s / 10, x = e[0] + (hub[0] - e[0]) * t, y = e[1] + (hub[1] - e[1]) * t;
-        const wob = Math.sin(t * Math.PI) * (nz.noise(x / 1.2 + 3, y / 1.2) - 0.5) * 1.2;
-        const L = Math.hypot(hub[0] - e[0], hub[1] - e[1]) || 1;
-        pts.push([x - ((hub[1] - e[1]) / L) * wob, y + ((hub[0] - e[0]) / L) * wob]);
-      }
-      roads.push({ pts: smooth(pts), kind: r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track' });
+    if (!r.path.includes(i)) {
+      // A road that only clips the hex still shows if its line passes through.
+      if (!r.pts || !r.pts.some(([x, y]) => Math.hypot(x - hx.x, y - hx.y) < reach)) continue;
     }
+    const src = r.pts || r.path.map((k) => [world.hexes[k].x, world.hexes[k].y]);
+    const local = src.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]);
+    // Keep the part near this hex (one point either side so it runs off the edge).
+    let pts = [];
+    local.forEach((p, k) => {
+      const near = Math.hypot(p[0], p[1]) < RAD + 1;
+      const nextNear = k + 1 < local.length && Math.hypot(local[k + 1][0], local[k + 1][1]) < RAD + 1;
+      const prevNear = k > 0 && Math.hypot(local[k - 1][0], local[k - 1][1]) < RAD + 1;
+      if (near || nextNear || prevNear) pts.push(p.slice());
+    });
+    if (pts.length < 2) continue;
+    // Through the settlement: pull the line near the hex centre over to where it stands.
+    if (main && r.path.includes(i)) {
+      for (const p of pts) {
+        const d = Math.hypot(p[0], p[1]), w = Math.max(0, 1 - d / 3.5);
+        p[0] += main.x * w; p[1] += main.y * w;
+      }
+    }
+    // A touch of wander at the scale the world map can't show.
+    pts = pts.map(([x, y]) => [x + (nz.noise(x / 0.9 + 3, y / 0.9) - 0.5) * 0.18, y + (nz.noise(x / 0.9, y / 0.9 + 7) - 0.5) * 0.18]);
+    roads.push({ pts: smooth(pts, 2), kind: kindOf(r) });
   }
 
   // ---- Countryside: as many places as the land's people need, of the local kind.

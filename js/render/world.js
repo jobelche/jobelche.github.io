@@ -230,23 +230,33 @@ export function drawWorld(ctx, world, cam, view, opts) {
   }
   ctx.stroke();
 
-  // Roads: ancient paved roads (grey, dotted where overgrown), cart tracks solid brown,
-  // long roads between towns faint and dashed.
-  for (const r of world.roads) {
-    if (r.ancient) {
-      ctx.strokeStyle = r.kept ? 'rgba(70,64,58,0.85)' : 'rgba(90,80,70,0.5)';
-      ctx.lineWidth = Math.max(0.9, (r.kept ? 2 : 1.4) * px);
-      ctx.setLineDash(r.kept ? [] : [1.5 * px, 3 * px]);
-    } else {
-      ctx.strokeStyle = r.long ? 'rgba(110,70,40,0.55)' : 'rgba(110,70,40,0.85)';
-      ctx.lineWidth = Math.max(0.7, (r.long ? 1.1 : 1.4) * px);
-      ctx.setLineDash(r.long ? [5 * px, 4 * px] : []);
-    }
+  // Roads, along their lines on the land. Main roads are cased (a dark edge with a pale
+  // middle), imperial roads grey and paved, overgrown ones dotted, tracks thin and brown.
+  const line = (r) => {
     ctx.beginPath();
-    r.path.forEach((i, k) => { const h = world.hexes[i]; k ? ctx.lineTo(h.x, h.y) : ctx.moveTo(h.x, h.y); });
-    ctx.stroke();
+    if (r.pts) r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    else r.path.forEach((i, k) => { const h = world.hexes[i]; k ? ctx.lineTo(h.x, h.y) : ctx.moveTo(h.x, h.y); });
+  };
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const z = Math.min(1.8, Math.max(1, Math.pow(s / opts.fitS, 0.35)));
+  for (const r of world.roads) { // tracks and overgrown roads underneath
+    if (r.ancient && r.kept) continue;
+    if (!r.ancient && r.long) continue;
+    if (r.ancient) { ctx.strokeStyle = 'rgba(95,88,78,0.55)'; ctx.lineWidth = 1.1 * px * z; ctx.setLineDash([1.2 * px * z, 2.6 * px * z]); }
+    else { ctx.strokeStyle = r.link ? 'rgba(120,82,48,0.75)' : 'rgba(120,82,48,0.6)'; ctx.lineWidth = (r.link ? 1.1 : 0.8) * px * z; ctx.setLineDash(r.link ? [3 * px * z, 2 * px * z] : []); }
+    line(r); ctx.stroke();
   }
   ctx.setLineDash([]);
+  for (const pass of [0, 1]) { // main roads: casing, then the road itself
+    for (const r of world.roads) {
+      const imperial = r.ancient && r.kept, main = !r.ancient && r.long;
+      if (!imperial && !main) continue;
+      const w = (imperial ? 2.2 : 1.8) * px * z;
+      ctx.strokeStyle = pass === 0 ? (imperial ? 'rgba(60,56,52,0.85)' : 'rgba(92,58,32,0.85)') : imperial ? '#d8d2c4' : '#e6cf9c';
+      ctx.lineWidth = pass === 0 ? w + 1.4 * px * z : w * 0.55;
+      line(r); ctx.stroke();
+    }
+  }
 
   // Ruins: broken walls, drawn under the fog so remote ones fade with everything else.
   for (const r of world.ruins) {
