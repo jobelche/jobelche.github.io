@@ -84,11 +84,14 @@ function draw() {
   ctx.translate(W / 2, H / 2);
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
+  if (st.view === 'world' && (st.terrain._lost || st.fog._lost)) checkWorldImages();
+  try {
   if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
   if (st.view === 'world') drawOverlays(ctx, st.world, st.cam, overlayOpts());
   else if (st.view === 'hex') drawHex(ctx, st.world, st.hexmap, st.heximg, st.cam, { sel: st.hexSel, view: { w: W, h: H }, place: placeFor(st.hexId) });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
+  } catch (err) { console.error('draw failed', err); }
   ctx.restore();
   if (st.view === 'world') drawFurniture(ctx, { w: W, h: H }, st.cam, DPR, 1 / MI);
   updateHint();
@@ -179,8 +182,7 @@ async function loadWorld(seed) {
   showProgress(1, 'Drawing the map');
   await new Promise((r) => setTimeout(r, 20));
   st.world = world;
-  st.terrain = prerenderWorld(st.world);
-  st.fog = prerenderFog(st.world);
+  makeWorldImages();
   if (st.detail) st.detail.dispose();
   st.detail = makeDetail(st.world, requestDraw);
   st.cityCache.clear();
@@ -194,13 +196,52 @@ async function loadWorld(seed) {
   return true;
 }
 
-// Hex detail is built the first time a hex is opened, then kept.
+// The world's relief and fog images. A phone browser can throw away a canvas's pixels
+// when it runs short of memory, which left the map blank after visiting a town; so each
+// image remembers one solid pixel, and is drawn again if that pixel has gone.
+function solidPixel(c) {
+  try {
+    const g = c.getContext('2d');
+    for (const [x, y] of [[c.width >> 1, c.height >> 1], [1, 1], [c.width - 2, 1], [1, c.height - 2], [c.width - 2, c.height - 2]]) {
+      if (g.getImageData(x, y, 1, 1).data[3] > 200) return [x, y];
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+function imageLost(c) {
+  if (!c || !c.width || c._lost) return true;
+  if (!c._px) return false;
+  try { return c.getContext('2d').getImageData(c._px[0], c._px[1], 1, 1).data[3] < 200; } catch (e) { return true; }
+}
+function watch(c) {
+  c._px = solidPixel(c);
+  c.addEventListener?.('contextlost', () => { c._lost = true; requestDraw(); });
+  return c;
+}
+function makeWorldImages() {
+  st.terrain = watch(prerenderWorld(st.world));
+  st.fog = watch(prerenderFog(st.world));
+}
+function checkWorldImages() {
+  if (!st.world) return;
+  if (imageLost(st.terrain)) st.terrain = watch(prerenderWorld(st.world));
+  if (imageLost(st.fog)) st.fog = watch(prerenderFog(st.world));
+}
+// A phone may also drop canvas pixels while the app is in the background.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && st.view === 'world') { checkWorldImages(); requestDraw(); } });
+// Keep only a few hexes and towns in memory, newest last; release the pictures of the rest.
+function keepRecent(map, n, free) {
+  while (map.size > n) { const k = map.keys().next().value; free(map.get(k)); map.delete(k); }
+}
+
+// Hex detail is built the first time a hex is opened, then kept for a while.
 function getHexMap(i) {
-  if (!st.hexCache.has(i)) {
-    const hm = generateHexMap(st.world, i);
-    st.hexCache.set(i, { hm, img: prerenderHex(hm) });
-  }
-  return st.hexCache.get(i);
+  let e = st.hexCache.get(i);
+  if (!e) { const hm = generateHexMap(st.world, i); e = { hm, img: watch(prerenderHex(hm)) }; }
+  else if (imageLost(e.img)) e.img = watch(prerenderHex(e.hm));
+  st.hexCache.delete(i); st.hexCache.set(i, e);
+  keepRecent(st.hexCache, 6, (x) => { if (x.img !== st.heximg) x.img.width = x.img.height = 0; });
+  return e;
 }
 // Places inside a hex get their names only when someone looks at them.
 function hexPlaceName(i, it) {
@@ -288,7 +329,10 @@ function getCity(id) {
       st.cityCache.set(id, generateCity(s));
     }
   }
-  return st.cityCache.get(id);
+  const c = st.cityCache.get(id);
+  st.cityCache.delete(id); st.cityCache.set(id, c);
+  keepRecent(st.cityCache, 5, (x) => { if (x._relief) x._relief.width = x._relief.height = 0; });
+  return c;
 }
 // Towns and villages drawn inside the hex map are built when first seen, one at a time.
 const M_PER_MI = 1609.34;
@@ -323,6 +367,7 @@ function goHex(i, push = true) {
   placeQueue.length = 0;
   if (st.view === 'world') st.savedCams.world = { ...st.cam };
   const { hm, img } = getHexMap(i);
+  if (st.detail) st.detail.trim(2e6); // close-up world tiles aren't needed down here
   st.view = 'hex'; st.hexId = i; st.hexmap = hm; st.heximg = img; st.hexSel = null; st.selHex = i;
   st.city = null; st.building = null; st.selBuilding = null;
   fit();
@@ -331,6 +376,7 @@ function goHex(i, push = true) {
 }
 
 function goWorld(push = true) {
+  checkWorldImages();
   st.view = 'world'; st.city = null; st.building = null; st.selBuilding = null;
   fit();
   if (st.savedCams.world) st.cam = { ...st.savedCams.world };
@@ -339,6 +385,7 @@ function goWorld(push = true) {
 function goCity(id, push = true) {
   if (st.view === 'world') st.savedCams.world = { ...st.cam };
   if (st.view === 'hex') { st.savedCams.hex = { ...st.cam }; st.savedCams.hexId = st.hexId; }
+  if (st.detail) st.detail.trim(2e6);
   st.view = 'city'; st.cityId = id; st.city = getCity(id); st.building = null; st.selBuilding = null; st.selRoom = null;
   st.selHex = st.city.settlement.hex;
   fit();

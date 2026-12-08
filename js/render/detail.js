@@ -4,7 +4,10 @@
 import { TILE, makeTiler } from './detailtile.js';
 import { riverColor } from './palette.js';
 
-const MAX_PIXELS = 24e6; // tile cache budget (about 96 MB of pixels)
+// Tile cache budget. Phones get far less: Safari on iPhone blanks canvases once the page
+// uses more canvas memory than it allows.
+const PHONE = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
+const MAX_PIXELS = PHONE ? 6e6 : 24e6;
 
 export function makeDetail(world, onReady) {
   const T = world.terrain;
@@ -23,16 +26,24 @@ export function makeDetail(world, onReady) {
 
   function store(key, n, data) {
     pending.delete(key);
+    trim(MAX_PIXELS - n * n);
     const c = document.createElement('canvas');
     c.width = n; c.height = n;
-    c.getContext('2d').putImageData(new ImageData(data, n, n), 0, 0);
+    const g = c.getContext('2d');
+    if (!g) { c.width = c.height = 0; trim(MAX_PIXELS / 2); return; } // out of canvas memory
+    g.putImageData(new ImageData(data, n, n), 0, 0);
     cache.set(key, c);
     pixels += n * n;
-    while (pixels > MAX_PIXELS && cache.size > 1) {
+    onReady();
+  }
+  // Drop least recently used tiles until the cache fits in max pixels. Shrinking each
+  // canvas to nothing hands its memory back at once.
+  function trim(max) {
+    while (pixels > Math.max(0, max) && cache.size) {
       const k = cache.keys().next().value, old = cache.get(k);
       pixels -= old.width * old.height; cache.delete(k);
+      old.width = old.height = 0;
     }
-    onReady();
   }
   // Without a worker, make tiles on the page one at a time between frames.
   function pumpLocal() {
@@ -110,7 +121,8 @@ export function makeDetail(world, onReady) {
           if (!cache.has(key)) request(ix, iy, res, key);
         }
     },
-    dispose() { if (worker) worker.terminate(); },
+    trim,
+    dispose() { if (worker) worker.terminate(); trim(0); },
   };
 }
 
