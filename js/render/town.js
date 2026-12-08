@@ -4,6 +4,7 @@ import { TYPES } from '../places/types.js';
 import { SHOPS } from '../rules/economy.js';
 import { label } from './common.js';
 import { CULTURES } from '../gen/culture.js';
+import { riverColor, FIELD_TINTS } from './palette.js';
 
 const GROUND = { desert: '#dcc896', tundra: '#cfd5c6', swamp: '#8fa06f', forest: '#93b06e', snow: '#e8ecee', mountain: '#b9b39f', hills: '#b9bb88' };
 const FIELD_COLORS = ['#c9c27a', '#b4c57a', '#d6c58b', '#a8bf6e', '#8f887c'];
@@ -195,6 +196,35 @@ function drawWorks(ctx, b, px) {
     ctx.beginPath(); ctx.arc(b.cx, b.cy, r * 0.65, 0, 7); ctx.stroke(); ctx.setLineDash([]);
   }
 }
+// The sea or lake as a shape: the part of each grid square that is under water, with the
+// waterline placed between the grid's points, so the shore is smooth. Made once per town.
+function seaPath(city) {
+  if (city._sea !== undefined) return city._sea;
+  const g = city.sea;
+  if (!g || typeof Path2D === 'undefined') return (city._sea = null);
+  const P = new Path2D(), { d, n, half, step } = g, X = (i) => -half + (i + 0.5) * step;
+  for (let j = 0; j < n - 1; j++) {
+    let run = -1;
+    for (let i = 0; i < n - 1; i++) {
+      const k = j * n + i, v = [d[k], d[k + 1], d[k + n + 1], d[k + n]];
+      const under = (v[0] < 0) + (v[1] < 0) + (v[2] < 0) + (v[3] < 0);
+      // Squares wholly under water are joined into one strip per row.
+      if (under === 4) { if (run < 0) run = i; if (i < n - 2) continue; }
+      if (run >= 0) { const end = under === 4 ? i + 1 : i; P.rect(X(run), X(j), (end - run) * step, step); run = -1; }
+      if (under === 0 || under === 4) continue;
+      const C = [[X(i), X(j)], [X(i + 1), X(j)], [X(i + 1), X(j + 1)], [X(i), X(j + 1)]];
+      let first = true;
+      const pt = (x, y) => { first ? P.moveTo(x, y) : P.lineTo(x, y); first = false; };
+      for (let q = 0; q < 4; q++) {
+        const a = v[q], b = v[(q + 1) & 3], p0 = C[q], p1 = C[(q + 1) & 3];
+        if (a < 0) pt(p0[0], p0[1]);
+        if ((a < 0) !== (b < 0)) { const t = a / (a - b); pt(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t); }
+      }
+      P.closePath();
+    }
+  }
+  return (city._sea = P);
+}
 function rotRect(ctx, cx, cy, w, h, rot) {
   const c = Math.cos(rot), s = Math.sin(rot);
   const p = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([u, v]) => [cx + u * c - v * s, cy + u * s + v * c]);
@@ -211,22 +241,32 @@ function polyline(ctx, pts) {
 export function drawCity(ctx, city, cam, view, opts) {
   const s = city.settlement, B = city.B, px = 1 / cam.s;
   if (opts.backdrop) {
-    // The land around the town comes from its hex; the town's own ground fades into it.
+    // The town stands on the land of its hex: the same ground, fields and roads as the
+    // map of the country, with no patch of its own.
     opts.backdrop(ctx);
-    const g = ctx.createRadialGradient(0, 0, B * 0.55, 0, 0, B * 0.95);
-    const base = GROUND[s.biome] || '#a9bf7d';
-    g.addColorStop(0, base); g.addColorStop(1, base + '00');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.fill();
   } else {
     ctx.fillStyle = GROUND[s.biome] || '#a9bf7d';
     ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4);
   }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const pat = 1 / px > 1.2 && grain(ctx);
-  if (pat) { ctx.save(); ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.clip(); ctx.scale(0.5, 0.5); ctx.fillStyle = pat; ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4); ctx.restore(); }
+  if (pat) { ctx.save(); ctx.scale(0.5, 0.5); ctx.fillStyle = pat; ctx.fillRect(-B * 6, -B * 6, B * 12, B * 12); ctx.restore(); }
 
-  // Fields
+  // Fields: first the hex's own fields around the town (the same ones the map of the
+  // country shows), with their furrows; then the closes the town keeps for itself.
+  for (const f of opts.backdrop ? [] : city.outerFields || []) { // (with the hex drawn behind, they are already there)
+    if (Math.abs(f.cx) > B * 1.05 + f.h || Math.abs(f.cy) > B * 1.05 + f.h) continue;
+    ctx.save(); ctx.translate(f.cx, f.cy); ctx.rotate(f.rot);
+    ctx.fillStyle = FIELD_TINTS[f.c & 3];
+    ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
+    ctx.strokeStyle = 'rgba(90,80,40,.16)'; ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (let k = -f.w / 2 + 4; k < f.w / 2; k += 6) { ctx.moveTo(k, -f.h / 2); ctx.lineTo(k, f.h / 2); }
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(86,96,52,.45)'; ctx.lineWidth = Math.max(1.2, px);
+    ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
+    ctx.restore();
+  }
   for (const f of city.fields) {
     ctx.fillStyle = FIELD_COLORS[f.c];
     ctx.beginPath(); rotRect(ctx, f.cx, f.cy, f.w, f.h, f.rot); ctx.fill();
@@ -311,28 +351,20 @@ export function drawCity(ctx, city, cam, view, opts) {
   // around the town, its water stops at the town's edge and the hex's carries on.
   ctx.save();
   if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B * 0.98, 0, 7); ctx.clip(); }
-  if (city.water) {
-    const { nx, ny } = city.water, ex = -ny, ey = nx;
-    ctx.fillStyle = city.water.lake ? '#6c9fc8' : '#5b8fbd';
-    ctx.beginPath();
-    const N = 80;
-    for (let i = 0; i <= N; i++) {
-      const t = -B * 1.5 + (3 * B * i) / N, c = city.shoreAt(t);
-      ctx.lineTo(nx * c + ex * t, ny * c + ey * t);
-    }
-    ctx.lineTo(nx * B * 3 + ex * B * 1.5, ny * B * 3 + ey * B * 1.5);
-    ctx.lineTo(nx * B * 3 - ex * B * 1.5, ny * B * 3 - ey * B * 1.5);
-    ctx.closePath(); ctx.fill();
+  const sea = seaPath(city);
+  if (sea) {
+    ctx.fillStyle = ctx.strokeStyle = city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
+    ctx.lineWidth = 1; // seals the hairlines between the pieces of the shape
+    ctx.fill(sea); ctx.stroke(sea);
   }
   if (city.river) {
-    const r = city.river, vx = -r.uy, vy = r.ux;
-    ctx.fillStyle = '#5b8fbd';
-    ctx.beginPath();
-    const N = 120, pts = [];
-    for (let i = 0; i <= N; i++) { const t = -B * 1.5 + (3 * B * i) / N; pts.push([t, city.riverLat(t)]); }
-    pts.forEach(([t, l]) => ctx.lineTo(r.ux * t + vx * (l - r.hw), r.uy * t + vy * (l - r.hw)));
-    for (let i = pts.length - 1; i >= 0; i--) { const [t, l] = pts[i]; ctx.lineTo(r.ux * t + vx * (l + r.hw), r.uy * t + vy * (l + r.hw)); }
-    ctx.closePath(); ctx.fill();
+    // The continent's own river lines, at their true width.
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const ln of city.river.lines) {
+      ctx.strokeStyle = riverColor((ln.hw * 2) / 1609.34 / 0.06);
+      ctx.lineWidth = ln.hw * 2;
+      polyline(ctx, ln.pts); ctx.stroke();
+    }
     // Bridges
     ctx.strokeStyle = '#8a6a45';
     ctx.lineCap = 'butt';
@@ -349,16 +381,8 @@ export function drawCity(ctx, city, cam, view, opts) {
   ctx.restore();
   ctx.lineCap = 'round';
   // Piers at the harbour
-  for (const a of city.anchors) {
-    if (a.type !== 'port' || !city.water) continue;
-    const { nx, ny } = city.water, ex = -ny, ey = nx;
-    ctx.fillStyle = '#8a6a45';
-    for (let k = -3; k <= 3; k++) {
-      const t = (a.x * ex + a.y * ey) + k * 22, c = city.shoreAt(t);
-      const x = nx * (c - 2) + ex * t, y = ny * (c - 2) + ey * t;
-      ctx.beginPath(); rotRect(ctx, x + nx * 16, y + ny * 16, 34, 4, Math.atan2(ny, nx)); ctx.fill();
-    }
-  }
+  ctx.fillStyle = '#8a6a45';
+  for (const p of city.piers || []) { ctx.beginPath(); rotRect(ctx, p.x, p.y, 34, 4, p.a); ctx.fill(); }
 
   // Qanats (a line of shafts over a buried channel) and aqueducts (a raised stone channel).
   for (const q of city.qanats || []) {
@@ -448,8 +472,8 @@ export function drawCity(ctx, city, cam, view, opts) {
   for (const e of city.exitRoads) {
     if (!e.names.length) continue;
     const P = e.street.pts, n = P.length;
-    const [x, y] = P[Math.max(0, n - 8)];
-    const [x2, y2] = P[Math.max(0, n - 12)];
+    const [x, y] = e.labelAt || P[Math.max(0, n - 8)];
+    const [x2, y2] = e.labelAt || P[Math.max(0, n - 12)];
     label(ctx, `to ${e.names.join(' & ')}`, x + (x2 - x) * 0.5, y + (y2 - y) * 0.5 - 10 * px, 12 * px, { serif: true, color: 'rgba(60,45,30,.95)' });
   }
   if (city.ruins) label(ctx, `Ruins of ${city.ruins.name}`, city.ruins.x, city.ruins.y, 13 * px, { serif: true, color: 'rgba(80,65,50,.95)' });

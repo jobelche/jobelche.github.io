@@ -48,6 +48,9 @@ export function landColor(e, rain, t, slope = 0) {
 }
 
 // River colour by size: pale and light where it rises, deeper blue downstream.
+// Field colours, laid thinly over the land; the hex view and the town maps share them.
+export const FIELD_TINTS = ['rgba(214,198,120,.55)', 'rgba(180,200,110,.5)', 'rgba(200,180,110,.5)', 'rgba(170,186,104,.5)'];
+
 export function riverColor(size) {
   const k = Math.max(0, Math.min(1, size));
   const c = mix([122, 170, 208], [62, 112, 170], k);

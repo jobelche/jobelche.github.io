@@ -15,11 +15,10 @@ import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
 import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
+import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown } from '../places/townsite.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
 import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, LEGEND, TRUST_COL } from './maptools.js';
-import { placeName, familyName } from '../gen/names.js';
-import { produceFor } from '../gen/land.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
@@ -299,89 +298,19 @@ const hexLayer = {
   },
 };
 // Places inside a hex get their names only when someone looks at them.
-function hexPlaceName(i, it) {
-  if (it.name) return it.name;
-  const r = makeRng(it.seed), c = st.world.hexes[i].culture;
-  return it.kind === 'farm' ? `${familyName(r, c)} farm` : it.kind === 'estate' ? `${placeName(r, c)} estate` : placeName(r, c);
-}
+const hexPlaceName = (i, it) => placeNameInHex(st.world, i, it);
 function nameHexPlace(i, it) { return (it.name = hexPlaceName(i, it)); }
 // A village, hamlet, estate or farm inside a hex, as a settlement a town map can be built for.
-function hexPlace(i, idx) {
-  const { hm } = getHexMap(i);
-  const it = hm.items.find((x) => x.idx === idx && x.seed);
-  if (!it) return null;
-  const hx = st.world.hexes[i], r = makeRng(`${it.seed}:place`);
-  const parentId = hm.main ? hm.main.sid : hx.servedBy >= 0 ? hx.servedBy : -1;
-  const parent = parentId >= 0 ? st.world.settlements[parentId] : null;
-  const produce = produceFor(hx, r);
-  return {
-    id: `h${i}:${idx}`, synthetic: true, hexItem: it, tier: 'village',
-    kind: it.kind === 'estate' ? 'estate' : it.kind === 'farm' ? 'farmstead' : it.kind === 'hamlet' ? 'hamlet' : undefined,
-    name: hexPlaceName(i, it), hex: i,
-    pop: { village: r.int(120, 450), hamlet: r.int(15, 60), estate: r.int(40, 160), farm: r.int(4, 12) }[it.kind],
-    culture: hx.culture || (parent && parent.culture), cultureMix: hx.cultureMix, produce, supply: parent ? parent.supply : [],
-    parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern,
-    river: it.riverDir != null, riverDir: it.riverDir, riverSide: it.riverSide, riverOff: it.riverOff, riverW: it.riverW, coastal: it.coastDir != null, coastDir: it.coastDir, shoreDist: it.shoreDist,
-    seed: it.seed, villages: [], founded: parent && parent.founded != null ? Math.min(-5, parent.founded + r.int(20, 300)) : -r.int(50, 400),
-    exits: it.trackDir != null ? [{ angle: it.trackDir, kind: 'cart track', to: parent ? [parentId] : [], toNames: parent ? [parent.name] : [] }] : [],
-  };
-}
-// The lie of the land around a place, from its hex map: heights in metres relative to the
-// place itself, on a grid 4 km across. Water counts as the water's level.
-const RELIEF_M = 2400; // metres for one unit of world height
-function reliefFor(hm, cx, cy) {
-  const n = 41, half = 2000, mi = 1609.34, out = new Float32Array(n * n);
-  const at = (u, v) => {
-    const fx = Math.max(0, Math.min(hm.N - 1.001, (u + hm.RAD) / hm.RES - 0.5)), fy = Math.max(0, Math.min(hm.N - 1.001, (v + hm.RAD) / hm.RES - 0.5));
-    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * hm.N + x0;
-    const e = (j) => Math.max(0, hm.elev[j]);
-    return (e(k) * (1 - tx) + e(k + 1) * tx) * (1 - ty) + (e(k + hm.N) * (1 - tx) + e(k + hm.N + 1) * tx) * ty;
-  };
-  const e0 = at(cx, cy);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const u = cx + ((x / (n - 1)) * 2 - 1) * half / mi, v = cy + ((y / (n - 1)) * 2 - 1) * half / mi;
-    out[y * n + x] = (at(u, v) - e0) * RELIEF_M;
-  }
-  return { n, half, data: out };
-}
+const hexPlace = (i, idx) => makeHexPlace(st.world, hexData(i).hm, i, idx, (j) => hexData(j).hm);
+// Town maps take their rivers, shore, fields, slopes and roads from their hex (townsite.js).
 function getCity(id) {
   if (!st.cityCache.has(id)) {
     if (typeof id === 'string') {
       const [h, k] = id.slice(1).split(':').map(Number);
-      const p = hexPlace(h, k);
-      p.relief = reliefFor(getHexMap(h).hm, p.hexItem.x, p.hexItem.y);
-      st.cityCache.set(id, generateCity(p));
+      st.cityCache.set(id, generateCity(hexPlace(h, k)));
     } else {
-      // A town's land comes from its hex: water on the same side, the river the same way.
       const s = st.world.settlements[id];
-      const { hm } = getHexMap(s.hex);
-      if (hm.main && hm.main.sid === id) {
-        const m = hm.main;
-        if (m.coastDir != null) { if (s.coastal) s.coastDir = m.coastDir; else if (s.lakeside) s.lakeDir = m.coastDir; s.shoreDist = m.shoreDist; }
-        if (m.riverDir != null) { s.riverDir = m.riverDir; s.riverSide = m.riverSide; s.riverOff = m.riverOff; s.riverW = m.riverW; }
-        else if (s.river) s.riverOff = 1e9; // the hex shows the river too far off to pass through town
-        // Each road leaves town the way the hex's road does just outside it.
-        const dirs = [];
-        for (const r of hm.roads) {
-          let k0 = -1, bd = 0.6;
-          r.pts.forEach(([x, y], k) => { const d = Math.hypot(x - m.x, y - m.y); if (d < bd) { bd = d; k0 = k; } });
-          if (k0 < 0) continue;
-          for (const step of [-1, 1]) {
-            for (let k = k0; k >= 0 && k < r.pts.length; k += step) {
-              const [x, y] = r.pts[k];
-              if (Math.hypot(x - m.x, y - m.y) >= 0.45) { dirs.push(Math.atan2(y - m.y, x - m.x)); break; }
-            }
-          }
-        }
-        const used = new Set();
-        for (const e of s.exits) {
-          let best = -1, bd = 0.9; // only nudge exits by up to about 50 degrees
-          dirs.forEach((a, k) => { if (used.has(k)) return; const d = Math.abs(Math.atan2(Math.sin(a - e.angle), Math.cos(a - e.angle))); if (d < bd) { bd = d; best = k; } });
-          if (best >= 0) { used.add(best); e.angle = dirs[best]; }
-        }
-        s.relief = reliefFor(hm, m.x, m.y);
-      }
-      st.cityCache.set(id, generateCity(s));
+      st.cityCache.set(id, generateCity(siteTown(s, hexData(s.hex).hm, st.world, (j) => hexData(j).hm)));
     }
   }
   const c = st.cityCache.get(id);

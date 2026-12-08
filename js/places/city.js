@@ -20,6 +20,7 @@ import { WARD_SHOPS, shopAllowed } from '../rules/economy.js';
 import { settlementProfile } from './profile.js';
 import { personName, familyName, tavernName, deity } from '../gen/names.js';
 import { CULTURES } from '../gen/culture.js';
+import { townSize } from './size.js';
 
 const G = 2; // occupancy grid cell, metres
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -31,11 +32,8 @@ export function generateCity(s) {
   const village = s.tier === 'village', fort = s.tier === 'fort';
   const camp = s.kind === 'mining camp', crossroads = s.kind === 'crossroads hamlet', estate = s.kind === 'estate';
 
-  // Size of the dense core from population; buildings at roughly one per household.
-  const pop = Math.max(30, s.pop || 200);
-  const target = s.kind === 'guard post' ? 3 : crossroads ? 7 : estate ? 12 : Math.round(Math.max(8, Math.min(4000, pop / (village ? 5 : 6))));
-  // Core radius from the ground the buildings need: about 150 m² each with yards and lanes.
-  const R = Math.max(30, Math.min(420, Math.sqrt((target * 150) / Math.PI) * 1.15)) * (fort ? 0.9 : 1);
+  // Size of the dense core from population (size.js).
+  const { pop, target, R } = townSize(s);
   const B = R * 3.2; // extent of the town map
 
   // ---- 1. Site: water from the world map, plus a gentle local relief.
@@ -43,31 +41,120 @@ export function generateCity(s) {
   const shoreDir = s.coastal && s.coastDir != null ? s.coastDir : s.lakeside && s.lakeDir != null ? s.lakeDir : null;
   // When the hex map says exactly where the shore and river are, use that, so the two
   // maps join; water too far off to touch the town is left to the hex map around it.
-  const near = (d) => d == null || Math.abs(d) < R * 2.5;
-  if (shoreDir != null && !fort && near(s.shoreDist)) {
-    const c = s.shoreDist != null ? Math.max(R * 0.25, s.shoreDist) : R * rng.range(0.35, 0.7);
-    water = { nx: Math.cos(shoreDir), ny: Math.sin(shoreDir), c, amp: R * 0.25, lake: !s.coastal, ph: rng.range(0, 100) };
-  }
-  if (s.river && !fort && near(s.riverOff)) {
+  const near = (d) => d == null || Math.abs(d) < R * 3.2;
+  // Rivers: the continent's own river lines through the town's ground (s.rivers, in
+  // metres from the town's middle), so the town, its hex and the continent show one
+  // river. Without them (a town built on its own, with no hex), a river is made up.
+  let riverLines = s.rivers ? s.rivers.filter((r) => r.pts.length > 1) : null;
+  if (!riverLines && s.river && !fort && near(s.riverOff)) {
     const dir = s.riverDir != null ? s.riverDir : rng.range(0, Math.PI * 2);
     const side = s.riverSide || (rng.chance(0.5) ? 1 : -1);
     const off = s.riverOff != null ? Math.max(-R * 2.5, Math.min(R * 2.5, s.riverOff)) : -side * R * rng.range(0.12, 0.35);
-    river = { ux: Math.cos(dir), uy: Math.sin(dir), off, amp: R * (s.riverOff != null ? rng.range(0.04, 0.1) : rng.range(0.08, 0.2)), f: rng.range(0.8, 1.6) / R, ph: rng.range(0, 6.28),
-      hw: s.riverW ? Math.max(3, Math.min(175, s.riverW / 2)) : village ? 5 : s.tier === 'town' ? 8 : s.tier === 'city' ? 11 : 14 };
+    const ux = Math.cos(dir), uy = Math.sin(dir), amp = R * rng.range(0.08, 0.2), f = rng.range(0.8, 1.6) / R, ph = rng.range(0, 6.28);
+    const pts = [];
+    for (let t = -B * 1.6; t <= B * 1.6; t += 10) {
+      const l = off + amp * (Math.sin(t * f + ph) - Math.sin(ph)) + R * 0.06 * (nz.noise(t / (R * 0.4), 9.1) - nz.noise(0, 9.1));
+      pts.push([t * ux - l * uy, t * uy + l * ux]);
+    }
+    riverLines = [{ pts, hw: s.riverW ? Math.max(3, Math.min(175, s.riverW / 2)) : village ? 5 : s.tier === 'town' ? 8 : s.tier === 'city' ? 11 : 14 }];
   }
-  const shoreAt = (t) => water.c + water.amp * (nz.fbm(t / (R * 0.9) + water.ph, 3.7, 3) - 0.5) * 2;
-  const inSea = (x, y, pad = 0) => {
-    if (!water) return false;
-    const along = x * water.nx + y * water.ny, t = -x * water.ny + y * water.nx;
-    return along > shoreAt(t) - pad;
+  // Every stretch of river in or near the map, and for each patch of ground which stretch
+  // is nearest, so "how far is the water from here" is quick to answer.
+  const rsegs = [];
+  (riverLines || []).forEach((ln, li) => {
+    for (let k = 1; k < ln.pts.length; k++) {
+      const [ax, ay] = ln.pts[k - 1], [bx, by] = ln.pts[k], lim = B + ln.hw + 300;
+      if (Math.min(Math.abs(ax), Math.abs(bx)) > lim || Math.min(Math.abs(ay), Math.abs(by)) > lim) continue;
+      const len = Math.hypot(bx - ax, by - ay);
+      if (len > 0.01) rsegs.push({ ax, ay, bx, by, hw: ln.hw, li, k, len, ux: (bx - ax) / len, uy: (by - ay) / len });
+    }
+  });
+  if (rsegs.length) river = { lines: riverLines, hw: rsegs[0].hw };
+  const RG = 8, RB = B + 24, RN = Math.ceil((2 * RB) / RG), RREACH = 270;
+  const rnear = river ? new Int32Array(RN * RN).fill(-1) : null;
+  const toRiverSeg = (sg, x, y) => {
+    const t = Math.max(0, Math.min(sg.len, (x - sg.ax) * sg.ux + (y - sg.ay) * sg.uy));
+    return Math.hypot(x - sg.ax - sg.ux * t, y - sg.ay - sg.uy * t) - sg.hw; // metres from the bank; negative in the water
   };
-  // The river's wiggle is zero at the town's centre line, so it crosses where the hex says.
-  const riverLat = (t) => river.off + river.amp * (Math.sin(t * river.f + river.ph) - Math.sin(river.ph)) + R * 0.06 * (nz.noise(t / (R * 0.4), 9.1) - nz.noise(0, 9.1));
-  const inRiver = (x, y, pad = 0) => {
-    if (!river) return false;
-    const t = x * river.ux + y * river.uy, l = -x * river.uy + y * river.ux;
-    return Math.abs(l - riverLat(t)) < river.hw + pad;
+  if (river) {
+    const best = new Float32Array(RN * RN).fill(1e9);
+    rsegs.forEach((sg, i) => {
+      const reach = sg.hw + RREACH;
+      const x0 = Math.max(0, Math.floor((Math.min(sg.ax, sg.bx) - reach + RB) / RG)), x1 = Math.min(RN - 1, Math.floor((Math.max(sg.ax, sg.bx) + reach + RB) / RG));
+      const y0 = Math.max(0, Math.floor((Math.min(sg.ay, sg.by) - reach + RB) / RG)), y1 = Math.min(RN - 1, Math.floor((Math.max(sg.ay, sg.by) + reach + RB) / RG));
+      for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+        const d = toRiverSeg(sg, -RB + (cx + 0.5) * RG, -RB + (cy + 0.5) * RG), c = cy * RN + cx;
+        if (d < best[c] && d < RREACH) { best[c] = d; rnear[c] = i; }
+      }
+    });
+  }
+  // The river at a spot: RQ.d is metres from the nearest bank (negative in the water, huge
+  // when no river is near), RQ.sg that stretch, RQ.px/py the point on its middle line.
+  const RQ = { d: 1e9, sg: null, px: 0, py: 0 };
+  const riverAt = (x, y) => {
+    RQ.d = 1e9; RQ.sg = null;
+    if (!river) return RQ;
+    const cx = Math.floor((x + RB) / RG), cy = Math.floor((y + RB) / RG);
+    if (cx < 0 || cy < 0 || cx >= RN || cy >= RN) return RQ;
+    const i = rnear[cy * RN + cx];
+    if (i < 0) return RQ;
+    for (let j = i - 1; j <= i + 1; j++) {
+      const sg = rsegs[j];
+      if (!sg || sg.li !== rsegs[i].li) continue;
+      const d = toRiverSeg(sg, x, y);
+      if (d < RQ.d) { RQ.d = d; RQ.sg = sg; }
+    }
+    const sg = RQ.sg, t = Math.max(0, Math.min(sg.len, (x - sg.ax) * sg.ux + (y - sg.ay) * sg.uy));
+    RQ.px = sg.ax + sg.ux * t; RQ.py = sg.ay + sg.uy * t;
+    return RQ;
   };
+  // Sea or lake: the continent's own waterline (s.wet: how wet the land is on a grid
+  // around the place, over 0.5 being water). Without it (a town built on its own), a
+  // shore is made up.
+  let wetVal = null;
+  if (s.wet) {
+    const g = s.wet, n = g.n;
+    wetVal = (x, y) => {
+      const fx = Math.max(0, Math.min(n - 1.001, (x + g.half) / g.step)), fy = Math.max(0, Math.min(n - 1.001, (y + g.half) / g.step));
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * n + x0;
+      return (g.data[k] * (1 - tx) + g.data[k + 1] * tx) * (1 - ty) + (g.data[k + n] * (1 - tx) + g.data[k + n + 1] * tx) * ty;
+    };
+  } else if (!s.rivers && shoreDir != null && !fort && near(s.shoreDist)) {
+    const c = s.shoreDist != null ? Math.max(R * 0.25, s.shoreDist) : R * rng.range(0.35, 0.7), nx = Math.cos(shoreDir), ny = Math.sin(shoreDir), ph = rng.range(0, 100);
+    wetVal = (x, y) => 0.5 + (x * nx + y * ny - c - R * 0.25 * (nz.fbm((-x * ny + y * nx) / (R * 0.9) + ph, 3.7, 3) - 0.5) * 2) * 0.0005;
+  }
+  // Metres from the waterline (negative in the water), on the same grid as the river's,
+  // judged from how fast the wetness changes.
+  let seaD = null;
+  if (wetVal) {
+    seaD = new Float32Array(RN * RN);
+    let any = false;
+    for (let cy = 0; cy < RN; cy++) for (let cx = 0; cx < RN; cx++) {
+      const x = -RB + (cx + 0.5) * RG, y = -RB + (cy + 0.5) * RG, w = wetVal(x, y);
+      const g = Math.hypot(wetVal(x + 15, y) - wetVal(x - 15, y), wetVal(x, y + 15) - wetVal(x, y - 15)) / 30;
+      const d = g < 2e-5 ? (w > 0.5 ? -400 : 400) : Math.max(-400, Math.min(400, (0.5 - w) / g));
+      seaD[cy * RN + cx] = d;
+      if (d < 0) any = true;
+    }
+    if (!any) seaD = null;
+  }
+  const seaAt = (x, y) => {
+    if (!seaD) return 400;
+    const fx = Math.max(0, Math.min(RN - 1.001, (x + RB) / RG - 0.5)), fy = Math.max(0, Math.min(RN - 1.001, (y + RB) / RG - 0.5));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * RN + x0;
+    return (seaD[k] * (1 - tx) + seaD[k + 1] * tx) * (1 - ty) + (seaD[k + RN] * (1 - tx) + seaD[k + RN + 1] * tx) * ty;
+  };
+  const inSea = (x, y, pad = 0) => seaD !== null && seaAt(x, y) < pad;
+  if (seaD) {
+    // Which way the water lies from the middle of the place, and how far off.
+    find: for (let r = 0; r < B * 1.3; r += 6) for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * Math.PI * 2;
+      if (seaAt(Math.cos(a) * r, Math.sin(a) * r) < 0) { water = { nx: Math.cos(a), ny: Math.sin(a), c: r, lake: !s.coastal }; break find; }
+    }
+  }
+  // How far along that line you can go and still be this many metres short of the water.
+  const shoreBack = (back) => { let r = water.c; while (r > 0 && seaAt(water.nx * r, water.ny * r) < back) r -= 2; return r; };
+  const inRiver = (x, y, pad = 0) => river !== null && riverAt(x, y).d < pad;
   const inWater = (x, y, pad = 0) => inSea(x, y, pad) || inRiver(x, y, pad);
   // Height of the ground in metres, relative to the middle of town: from the hex map when
   // it is known (s.relief, a grid of heights around the place), otherwise gentle hills by
@@ -82,30 +169,29 @@ export function generateCity(s) {
   // A river runs in its own valley: a steep bank a couple of metres high, then a flat
   // floodplain (meadow that floods in spring), then the valley sides rising to the
   // land around. The floodplain is wider for bigger rivers.
-  const floodW = river ? Math.max(village ? 12 : 25, Math.min(160, river.hw * (village ? 2.5 : 4))) : 0;
-  const riverD = (x, y) => {
-    const t = x * river.ux + y * river.uy, l = -x * river.uy + y * river.ux, lat = riverLat(t);
-    return [Math.max(0, Math.abs(l - lat) - river.hw), t, lat];
-  };
+  const floodOf = (hw) => Math.max(village ? 12 : 25, Math.min(160, hw * (village ? 2.5 : 4)));
   const elevM = (x, y) => {
     let e = reliefAt(x, y) + (nz.noise(x / 45 + 90, y / 45) - 0.5) * 3;
     if (river) {
-      const [d, t, lat] = riverD(x, y);
-      if (d < floodW + 90) {
-        // The water's level here: the land on the river's line, a little lower.
-        const level = reliefAt(t * river.ux - lat * river.uy, t * river.uy + lat * river.ux) - 2;
-        const bank = Math.min(2.5, d * 1.2); // the bank rises steeply from the water
-        const plain = level + bank + Math.max(0, d - 3) * 0.015;
-        const w = d < floodW ? 1 : 1 - (d - floodW) / 90, k = w * w * (3 - 2 * w);
-        e = Math.min(e, e * (1 - k) + plain * k);
+      const q = riverAt(x, y);
+      if (q.d < 250) {
+        const d = Math.max(0, q.d), floodW = floodOf(q.sg.hw);
+        if (d < floodW + 90) {
+          // The water's level here: the land on the river's line, a little lower.
+          const level = reliefAt(q.px, q.py) - 2;
+          const bank = Math.min(2.5, d * 1.2); // the bank rises steeply from the water
+          const plain = level + bank + Math.max(0, d - 3) * 0.015;
+          const w = d < floodW ? 1 : 1 - (d - floodW) / 90, k = w * w * (3 - 2 * w);
+          e = Math.min(e, e * (1 - k) + plain * k);
+        }
       }
     }
-    if (water) { const along = x * water.nx + y * water.ny; e -= Math.max(0, along - (water.c - 90)) * 0.05; }
+    if (water) { const d = seaAt(x, y); if (d < 90) e -= (90 - Math.max(-60, d)) * 0.05; } // the land falls to the shore
     return e;
   };
   const height = (x, y) => elevM(x, y) / 30;
   // On the floodplain: meadow that floods in spring, not houses.
-  const onFloodplain = (x, y) => river && riverD(x, y)[0] < floodW * 0.85;
+  const onFloodplain = (x, y) => { if (!river) return false; const q = riverAt(x, y); return q.sg !== null && q.d < floodOf(q.sg.hw) * 0.85; };
   // How far a spot stands above the land around it (m): hilltops high, valleys low.
   const prominence = (x, y, r = 60) => { let m = 0; for (let k = 0; k < 8; k++) { const a = k * 0.785; m += elevM(x + Math.cos(a) * r, y + Math.sin(a) * r); } return elevM(x, y) - m / 8; };
   // Mountain folk build on terraces; elsewhere nobody builds on a slope steeper than 1 in 3.
@@ -124,14 +210,36 @@ export function generateCity(s) {
   };
   let first;
   if (water && !water.lake && !village) {
-    const c = shoreAt(0) - 14;
+    const c = shoreBack(14);
     first = { type: 'port', x: water.nx * c, y: water.ny * c };
   } else if (water && water.lake && !village) {
-    const c = shoreAt(0) - 12;
+    const c = shoreBack(12);
     first = { type: 'quay', x: water.nx * c, y: water.ny * c };
-  } else if (river) {
-    const l = riverLat(0) + (river.hw + 10) * (rng.chance(0.5) ? 1 : -1);
-    first = { type: 'bridge', x: -river.uy * l, y: river.ux * l };
+  } else if (river && rsegs.some((sg) => toRiverSeg(sg, 0, 0) < R * 1.3)) {
+    // The old heart of a river town is at the crossing: where a road crosses the river
+    // near the middle of town, or else on the bank nearest the middle.
+    let sg = null, px = 0, py = 0, bd = R * 1.5;
+    for (const rd of s.roads || []) for (let k = 1; k < rd.pts.length; k++) {
+      const [ax, ay] = rd.pts[k - 1], [bx, by] = rd.pts[k];
+      if (Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)) > R * 1.5 + 200) continue;
+      for (const g of rsegs) {
+        const rx = bx - ax, ry = by - ay, den = rx * g.uy - ry * g.ux;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((g.ax - ax) * g.uy - (g.ay - ay) * g.ux) / den, u = ((g.ax - ax) * ry - (g.ay - ay) * rx) / den;
+        if (t < 0 || t > 1 || u < 0 || u > g.len) continue;
+        const x = ax + rx * t, y = ay + ry * t, d = Math.hypot(x, y);
+        if (d < bd) { bd = d; sg = g; px = x; py = y; }
+      }
+    }
+    if (!sg) {
+      bd = Infinity;
+      for (const g of rsegs) { const d = toRiverSeg(g, 0, 0); if (d < bd) { bd = d; sg = g; } }
+      const t = Math.max(0, Math.min(sg.len, -sg.ax * sg.ux - sg.ay * sg.uy));
+      px = sg.ax + sg.ux * t; py = sg.ay + sg.uy * t;
+    }
+    // On the bank on the town's side of the water.
+    const side = (-px) * -sg.uy + (-py) * sg.ux >= 0 ? 1 : -1;
+    first = { type: 'bridge', x: px - sg.uy * side * (sg.hw + 10), y: py + sg.ux * side * (sg.hw + 10) };
   } else first = { type: estate ? 'manor' : fort ? 'keep' : 'market', x: 0, y: 0 };
   // A fort, or a manor, takes the high ground near its site.
   if (first.type === 'keep' || first.type === 'manor') {
@@ -193,7 +301,7 @@ export function generateCity(s) {
     return d;
   };
 
-  // ---- Occupancy grid: 1 street, 2 building, 3 open space (plaza, quay, keep yard)
+  // ---- Occupancy grid: 1 street, 2 building, 3 open space (plaza, quay, keep yard, own field), 4 a field of the hex
   const GW = Math.ceil((2 * B) / G);
   const grid = new Uint8Array(GW * GW);
   const gi = (x, y) => { const gx = Math.floor((x + B) / G), gy = Math.floor((y + B) / G); return gx < 0 || gy < 0 || gx >= GW || gy >= GW ? -1 : gy * GW + gx; };
@@ -223,6 +331,17 @@ export function generateCity(s) {
       if (k >= 0) grid[k] = v;
     }
   };
+
+  // The hex's own fields around the place (s.outerFields) are already someone's land:
+  // nothing is built on them, and the place's own closes fit in around them.
+  const outerFields = (s.outerFields || []).filter((f) => Math.abs(f.cx) < B + 300 && Math.abs(f.cy) < B + 300);
+  for (const f of outerFields) {
+    const c = Math.cos(f.rot), sn = Math.sin(f.rot);
+    for (let v = -f.h / 2; v <= f.h / 2; v += G * 0.9) for (let u = -f.w / 2; u <= f.w / 2; u += G * 0.9) {
+      const k = gi(f.cx + u * c - v * sn, f.cy + u * sn + v * c);
+      if (k >= 0) grid[k] = 4;
+    }
+  }
 
   // Open spaces at anchors
   const plazas = [];
@@ -284,24 +403,52 @@ export function generateCity(s) {
   // Grow a street from (x, y) heading h. It stops where it meets the network (a junction),
   // at the water, where the town thins out, or at its length; it is dropped if it would
   // run alongside another street.
+  // How many times the straight line between two spots crosses a river.
+  const riverCrossings = (ax, ay, bx, by) => {
+    let n = 0;
+    for (const sg of rsegs) {
+      const rx = bx - ax, ry = by - ay, sx = sg.bx - sg.ax, sy = sg.by - sg.ay, den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-9) continue;
+      const t = ((sg.ax - ax) * sy - (sg.ay - ay) * sx) / den, u = ((sg.ax - ax) * ry - (sg.ay - ay) * rx) / den;
+      if (t >= 0 && t < 1 && u >= 0 && u < 1) n++;
+    }
+    return n;
+  };
   const grow = (x, y, h, o) => {
     const pts = [[x, y]];
-    let len = 0;
+    let len = 0, bridging = false;
     for (let i = 0; i < 300; i++) {
-      if (o.target) {
-        const want = Math.atan2(o.target[1] - y, o.target[0] - x);
-        h += Math.atan2(Math.sin(want - h), Math.cos(want - h)) * 0.3;
-      }
-      h += (nz.noise(x / 140 + 31, y / 140 + o.seed) - 0.5) * o.curve;
-      // On a slope, bend along it rather than straight up it.
-      const climb = (hh) => Math.abs(elevM(x + Math.cos(hh) * o.step, y + Math.sin(hh) * o.step) - elevM(x, y)) / o.step;
-      if (climb(h) > (o.target ? 0.14 : 0.09)) {
-        let bh = h, bs = climb(h);
-        for (const turn of o.target ? [0.25, -0.25, 0.5, -0.5] : [0.35, -0.35, 0.7, -0.7]) { const sc = climb(h + turn) + Math.abs(turn) * 0.12; if (sc < bs) { bs = sc; bh = h + turn; } }
-        h = bh;
+      if (!bridging) {
+        if (o.target) {
+          const want = Math.atan2(o.target[1] - y, o.target[0] - x);
+          h += Math.atan2(Math.sin(want - h), Math.cos(want - h)) * 0.3;
+        }
+        h += (nz.noise(x / 140 + 31, y / 140 + o.seed) - 0.5) * o.curve;
+        // On a slope, bend along it rather than straight up it.
+        const climb = (hh) => Math.abs(elevM(x + Math.cos(hh) * o.step, y + Math.sin(hh) * o.step) - elevM(x, y)) / o.step;
+        if (climb(h) > (o.target ? 0.14 : 0.09)) {
+          let bh = h, bs = climb(h);
+          for (const turn of o.target ? [0.25, -0.25, 0.5, -0.5] : [0.35, -0.35, 0.7, -0.7]) { const sc = climb(h + turn) + Math.abs(turn) * 0.12; if (sc < bs) { bs = sc; bh = h + turn; } }
+          h = bh;
+        }
       }
       let nx = x + Math.cos(h) * o.step, ny = y + Math.sin(h) * o.step;
-      const wet = o.bridge ? (px, py) => inSea(px, py, 3) : (px, py) => inWater(px, py, 3); // main roads bridge rivers
+      // Main roads bridge rivers, but only to get to the other side: the bridge goes
+      // straight across, and a road whose goal is on this bank goes round the bend.
+      let goRound = false;
+      if (o.bridge && river) {
+        const next = inRiver(nx, ny, 3);
+        if (bridging && !next) bridging = false;
+        else if (!bridging && next) {
+          if (!o.target || riverCrossings(x, y, o.target[0], o.target[1]) % 2 === 1) {
+            const sg = riverAt(nx, ny).sg, perp = Math.atan2(sg.ux, -sg.uy);
+            h = Math.cos(h - perp) >= 0 ? perp : perp + Math.PI;
+            nx = x + Math.cos(h) * o.step; ny = y + Math.sin(h) * o.step;
+            bridging = true;
+          } else goRound = true;
+        }
+      }
+      const wet = o.bridge && !goRound ? (px, py) => inSea(px, py, 3) : (px, py) => inWater(px, py, 3);
       if (wet(nx, ny)) {
         let ok = false;
         for (const turn of [0.5, -0.5, 1, -1]) {
@@ -311,6 +458,7 @@ export function generateCity(s) {
         if (!ok) break;
       }
       if (Math.abs(nx) > B * 0.99 || Math.abs(ny) > B * 0.99) break;
+      if (!o.bridge) { const k = gi(nx, ny); if (k >= 0 && grid[k] === 4) break; } // side streets end at the fields
       if (len >= o.free) {
         let hit = null, hd = Infinity;
         for (const id of nearSegs(nx, ny, o.snap + o.step)) {
@@ -329,33 +477,113 @@ export function generateCity(s) {
     }
     return { pts, len, joined: false };
   };
-  // Main roads: the roads that reach this place on the world map.
+  // Main roads: the hex's own roads and tracks through the place (s.roads, in metres from
+  // its middle), so the town's roads are the continent's roads and its bridges stand where
+  // those roads cross the river. In a planned city they run to the gates instead.
   const exitRoads = [];
   const exits = (s.exits || []).slice();
-  if (!exits.length) exits.push({ angle: rng.range(0, Math.PI * 2), kind: 'cart track', toNames: [] });
   const ROADW = { 'imperial road': 9, 'long road': 7, 'cart track': 5, 'overgrown imperial road': 5 };
-  for (const e of exits) {
-    let ox = Math.cos(e.angle) * B * 0.98, oy = Math.sin(e.angle) * B * 0.98;
-    if (inSea(ox, oy, 0)) {
-      // A road that leaves along the coast: start where the land meets the map edge.
-      for (let k = 1; k < 30; k++) {
-        const a2 = e.angle + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.08;
-        const x2 = Math.cos(a2) * B * 0.98, y2 = Math.sin(a2) * B * 0.98;
-        if (!inSea(x2, y2, 0)) { ox = x2; oy = y2; break; }
+  const RANK = { 'imperial road': 0, 'long road': 1, 'overgrown imperial road': 2, 'cart track': 3 };
+  const adopted = [], gateStubs = [];
+  {
+    const lim = B * 0.985;
+    const onMain = (x, y) => { for (const id of nearSegs(x, y, 5)) if (toSeg(segs[id], x, y).d < 3) return true; return false; };
+    const inCore = (x, y) => planned && Math.max(Math.abs(x), Math.abs(y)) < R * 1.9;
+    for (const rd of (s.roads || []).slice().sort((a, b) => RANK[a.kind] - RANK[b.kind])) {
+      let run = [], lastShared = null, wasCore = false;
+      const flush = () => {
+        let L = 0;
+        for (let k = 1; k < run.length; k++) L += Math.hypot(run[k][0] - run[k - 1][0], run[k][1] - run[k - 1][1]);
+        if (run.length > 1 && L > 12) { const st = addStreet(run, ROADW[rd.kind] || 5, 'main'); st.road = rd.kind; adopted.push(st); }
+        run = [];
+      };
+      for (let k = 1; k < rd.pts.length; k++) {
+        const [ax, ay] = rd.pts[k - 1], [bx, by] = rd.pts[k], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 10));
+        for (let q = k === 1 ? 0 : 1; q <= n; q++) {
+          const x = ax + ((bx - ax) * q) / n, y = ay + ((by - ay) * q) / n;
+          const core = inCore(x, y);
+          if (Math.abs(x) > lim || Math.abs(y) > lim || inSea(x, y, 0) || core) {
+            if (core && run.length) gateStubs.push({ at: run[run.length - 1], kind: rd.kind });
+            flush(); lastShared = null; wasCore = core;
+            continue;
+          }
+          if (wasCore) { gateStubs.push({ at: [x, y], kind: rd.kind }); wasCore = false; }
+          // Where this road runs along one already laid, they are one road.
+          if (onMain(x, y)) { if (run.length) { run.push([x, y]); flush(); } lastShared = [x, y]; continue; }
+          if (!run.length && lastShared) run.push(lastShared);
+          lastShared = null;
+          run.push([x, y]);
+        }
+      }
+      flush();
+    }
+  }
+  if (adopted.length) {
+    // In a planned city each road runs on to the gate in the middle of the nearest wall.
+    const gates = [[R, 0], [-R, 0], [0, R], [0, -R]].filter(([x, y]) => !inWater(x, y, 8));
+    for (const g of gateStubs) {
+      if (gateStubs.indexOf(g) !== gateStubs.findIndex((o) => Math.hypot(o.at[0] - g.at[0], o.at[1] - g.at[1]) < 20)) continue;
+      const t = gates.slice().sort((a, b) => Math.hypot(a[0] - g.at[0], a[1] - g.at[1]) - Math.hypot(b[0] - g.at[0], b[1] - g.at[1]))[0] || [0, 0];
+      const gr = grow(g.at[0], g.at[1], Math.atan2(t[1] - g.at[1], t[0] - g.at[0]), { step: 10, curve: 0.08, snap: 12, free: 30, target: [t[0] * 1.05, t[1] * 1.05], max: B * 2, seed: 3 + gateStubs.indexOf(g), bridge: true });
+      if (gr.pts.length > 1) { const st = addStreet(gr.pts, ROADW[g.kind] || 5, 'main'); st.road = g.kind; }
+    }
+    // The old heart of the place joins the road if the road does not pass through it.
+    if (!planned) {
+      const a = anchors[0];
+      let best = null, bd = Infinity;
+      for (const sg of segs) { const q = toSeg(sg, a.x, a.y); if (q.d < bd) { bd = q.d; best = q; } }
+      if (best && bd > 10) {
+        const gr = grow(a.x, a.y, Math.atan2(best.py - a.y, best.px - a.x), { step: 8, curve: 0.06, snap: 9, free: 0, target: [best.px, best.py], max: B * 2, seed: 41, bridge: true });
+        if (gr.pts.length > 1) addStreet(gr.pts, 7, 'main');
       }
     }
-    let target = anchors.slice().sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
-    if (planned) {
-      // Roads come in at the gate in the middle of the nearest wall.
-      const gates = [[R, 0], [-R, 0], [0, R], [0, -R]].filter(([x, y]) => !inWater(x, y, 8));
-      const g = gates.sort((a, b) => Math.hypot(a[0] - ox, a[1] - oy) - Math.hypot(b[0] - ox, b[1] - oy))[0] || [0, 0];
-      target = { x: g[0] * 1.05, y: g[1] * 1.05 };
+    // Name the roads where they leave the map, by the way each of the world's roads goes.
+    const ends = [];
+    for (const st of adopted) for (const k of [0, st.pts.length - 1]) {
+      const [x, y] = st.pts[k];
+      if (Math.max(Math.abs(x), Math.abs(y)) > B * 0.9) {
+        // The name goes where the road is about to leave the built-up ground.
+        let at = st.pts[k], bd = Infinity;
+        for (const p of st.pts) { const d = Math.abs(Math.hypot(p[0], p[1]) - R * 1.9); if (d < bd) { bd = d; at = p; } }
+        ends.push({ st, x, y, at, a: Math.atan2(y, x) });
+      }
     }
-    const g = grow(ox, oy, Math.atan2(target.y - oy, target.x - ox), { step: 10, curve: 0.12, snap: 12, free: 30, target: [target.x, target.y], max: B * 3, seed: exitRoads.length * 7, bridge: true });
-    const pts = g.pts.reverse();
-    const st = addStreet(pts, ROADW[e.kind] || 5, 'main');
-    st.road = e.kind;
-    exitRoads.push({ street: st, kind: e.kind, names: e.toNames || [], end: pts[pts.length - 1] });
+    for (const e of exits) {
+      let best = null, bd = 0.8;
+      for (const q of ends) { if (q.used) continue; const d = Math.abs(Math.atan2(Math.sin(q.a - e.angle), Math.cos(q.a - e.angle))); if (d < bd) { bd = d; best = q; } }
+      if (!best) continue;
+      best.used = true;
+      // Two of the world's roads leaving by the same way share one name board.
+      const same = exitRoads.find((o) => Math.hypot(o.labelAt[0] - best.at[0], o.labelAt[1] - best.at[1]) < 80);
+      if (same) { for (const n of e.toNames || []) if (!same.names.includes(n)) same.names.push(n); }
+      else exitRoads.push({ street: best.st, kind: e.kind, names: (e.toNames || []).slice(), end: [best.x, best.y], labelAt: best.at });
+    }
+  } else {
+    // A place with no road on the map (or built on its own): roads made up from its exits.
+    if (!exits.length) exits.push({ angle: rng.range(0, Math.PI * 2), kind: 'cart track', toNames: [] });
+    for (const e of exits) {
+      let ox = Math.cos(e.angle) * B * 0.98, oy = Math.sin(e.angle) * B * 0.98;
+      if (inSea(ox, oy, 0)) {
+        // A road that leaves along the coast: start where the land meets the map edge.
+        for (let k = 1; k < 30; k++) {
+          const a2 = e.angle + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.08;
+          const x2 = Math.cos(a2) * B * 0.98, y2 = Math.sin(a2) * B * 0.98;
+          if (!inSea(x2, y2, 0)) { ox = x2; oy = y2; break; }
+        }
+      }
+      let target = anchors.slice().sort((a, b) => Math.hypot(a.x - ox, a.y - oy) - Math.hypot(b.x - ox, b.y - oy))[0];
+      if (planned) {
+        // Roads come in at the gate in the middle of the nearest wall.
+        const gates = [[R, 0], [-R, 0], [0, R], [0, -R]].filter(([x, y]) => !inWater(x, y, 8));
+        const g = gates.sort((a, b) => Math.hypot(a[0] - ox, a[1] - oy) - Math.hypot(b[0] - ox, b[1] - oy))[0] || [0, 0];
+        target = { x: g[0] * 1.05, y: g[1] * 1.05 };
+      }
+      const g = grow(ox, oy, Math.atan2(target.y - oy, target.x - ox), { step: 10, curve: 0.12, snap: 12, free: 30, target: [target.x, target.y], max: B * 3, seed: exitRoads.length * 7, bridge: true });
+      const pts = g.pts.reverse();
+      const st = addStreet(pts, ROADW[e.kind] || 5, 'main');
+      st.road = e.kind;
+      exitRoads.push({ street: st, kind: e.kind, names: e.toNames || [], end: pts[pts.length - 1] });
+    }
   }
   // Planned grid
   if (planned) {
@@ -367,7 +595,8 @@ export function generateCity(s) {
         let seg = [];
         for (let t = -R; t <= R + 0.1; t += 8) {
           const x = vertical ? p : t, y = vertical ? t : p;
-          if (inWater(x, y, 2)) { if (seg.length > 2) addStreet(seg, main ? 10 : 5, main ? 'main' : 'street'); seg = []; continue; }
+          // The two great avenues, and every third street, bridge a river; the rest stop at it.
+          if ((main || i % 3 === 0) && seg.length ? inSea(x, y, 2) : inWater(x, y, 2)) { if (seg.length > 2) addStreet(seg, main ? 10 : 5, main ? 'main' : 'street'); seg = []; continue; }
           seg.push([x, y]);
         }
         if (seg.length > 2) addStreet(seg, main ? 10 : 5, main ? 'main' : 'street');
@@ -546,7 +775,8 @@ export function generateCity(s) {
         const n = r ? Math.max(8, Math.round(r / 4)) : 1;
         for (let k = 0; k < n; k++) {
           const t = (k / n) * Math.PI * 2, x = a.x + Math.cos(t) * r, y = a.y + Math.sin(t) * r;
-          if (!inWater(x, y, Math.max(w0, h0) / 2) && rectFree(x, y, w0, h0, rot, 0)) { spot = { x, y, w: w0, h: h0 }; break; }
+          // (Clear of the water by the building's full reach, whatever shape it takes.)
+          if (!inWater(x, y, Math.max(w0, h0) * 0.9) && rectFree(x, y, w0, h0, rot, 0)) { spot = { x, y, w: w0, h: h0 }; break; }
         }
       }
     }
@@ -600,6 +830,8 @@ export function generateCity(s) {
       // The street's own cells on the grid spill a little past its edge, so the front
       // of the lot is tested further in than the sides and back.
       if (!rectFree(c.cx + c0.fx * 0.9, c.cy + c0.fy * 0.9, c.w, c.h - 1.8, c.rot, -0.5)) continue;
+      const cr = Math.cos(c.rot), sr = Math.sin(c.rot);
+      if ([[-1, -1], [1, -1], [1, 1], [-1, 1]].some(([i, j]) => inWater(c.cx + (i * c.w / 2) * cr - (j * c.h / 2) * sr, c.cy + (i * c.w / 2) * sr + (j * c.h / 2) * cr, 1.5))) continue;
       markRect(c.cx, c.cy, Math.max(0.5, c.w - 3.2), Math.max(0.5, c.h - 3.2), c.rot);
       c.terrace = true;
     } else {
@@ -745,13 +977,13 @@ export function generateCity(s) {
     const free = (x, y, w, h, rot, wet = 1) => Math.abs(x) < B * 0.95 && Math.abs(y) < B * 0.95 && rectFree(x, y, w, h, rot, wet ? 1 : 0.3, wet) && !inWater(x, y, 1);
     const riverSpot = (w, h) => {
       if (!river) return null;
-      for (let k = 0; k < 120; k++) {
-        const t = rng.range(-R * 1.2, R * 1.2), side = rng.chance(0.5) ? 1 : -1;
-        const l = riverLat(t) + side * (river.hw + h / 2 + 0.8);
-        const x = t * river.ux - l * river.uy, y = t * river.uy + l * river.ux, D = density(x, y);
+      for (let k = 0; k < 160; k++) {
+        const sg = rsegs[rng.int(0, rsegs.length - 1)], t = rng.range(0, sg.len), side = rng.chance(0.5) ? 1 : -1;
+        const nx = -sg.uy * side, ny = sg.ux * side, off = sg.hw + h / 2 + 0.8;
+        const x = sg.ax + sg.ux * t + nx * off, y = sg.ay + sg.uy * t + ny * off, D = density(x, y);
         if (D < 0.05 || D > 0.85) continue;
-        const rot = Math.atan2(river.uy, river.ux);
-        if (free(x, y, w, h, rot, 0)) return { x, y, rot, side };
+        const rot = Math.atan2(sg.uy, sg.ux);
+        if (free(x, y, w, h, rot, 0)) return { x, y, rot, side, nx, ny };
       }
       return null;
     };
@@ -767,11 +999,17 @@ export function generateCity(s) {
     };
     const coastSpot = (w, h) => {
       if (!water || water.lake) return null;
-      for (let k = 0; k < 120; k++) {
-        const t = rng.range(-R * 1.2, R * 1.2), along = shoreAt(t) - h / 2 - 1;
-        const x = along * water.nx - t * water.ny, y = along * water.ny + t * water.nx;
+      for (let k = 0; k < 200; k++) {
+        // A spot near the shore, slid along the fall of the land to the water's edge.
+        let x = first.x + rng.range(-R * 1.3, R * 1.3), y = first.y + rng.range(-R * 1.3, R * 1.3);
+        const d = seaAt(x, y);
+        if (d < 0 || d > 150) continue;
+        const gx = seaAt(x + 6, y) - seaAt(x - 6, y), gy = seaAt(x, y + 6) - seaAt(x, y - 6), L = Math.hypot(gx, gy);
+        if (L < 1e-6) continue;
+        const wx = -gx / L, wy = -gy / L, move = d - (h / 2 + 1.2);
+        x += wx * move; y += wy * move;
         if (density(x, y) < 0.05) continue;
-        const rot = Math.atan2(water.nx, -water.ny);
+        const rot = Math.atan2(wx, -wy); // long side along the shore, wheel side to the water
         if (free(x, y, w, h, rot, 0)) return { x, y, rot };
       }
       return null;
@@ -812,7 +1050,7 @@ export function generateCity(s) {
     }
     // Lifting and keeping water.
     if (river && dry && has('noria')) {
-      for (let k = 0; k < (village ? 1 : rng.int(1, 3)); k++) { const p = riverSpot(9, 9); if (p) { const d = -p.side * 4.5; put('noria', p.x - river.uy * d, p.y + river.ux * d, 9, 9, p.rot, 'round', 'Water Wheel'); } } // the wheel dips into the stream
+      for (let k = 0; k < (village ? 1 : rng.int(1, 3)); k++) { const p = riverSpot(9, 9); if (p) put('noria', p.x - p.nx * 4.5, p.y - p.ny * 4.5, 9, 9, p.rot, 'round', 'Water Wheel'); } // the wheel dips into the stream
     }
     const towardHills = () => {
       let best = 0, bh = -Infinity;
@@ -849,8 +1087,17 @@ export function generateCity(s) {
     for (let n = 0; n < 40 && fields.length < 16; n++) {
       const a = rng.range(0, Math.PI * 2), r = R * rng.range(1.6, 2.9);
       const cx = first.x + Math.cos(a) * r, cy = first.y + Math.sin(a) * r, rot = rng.range(-0.5, 0.5);
-      if (!placeField(cx, cy, rng.range(40, 70), rng.range(30, 50), rot, rng.int(0, 3))) continue;
-      const fc = fitShape({ cx: cx - 12, cy: cy - 8, w: rng.range(7, 11), h: rng.range(5, 8), rot }, shapeFor('farmhouse', ck, true));
+      const fw = rng.range(40, 70), fh = rng.range(30, 50);
+      if (!placeField(cx, cy, fw, fh, rot, rng.int(0, 3))) continue;
+      // The farmhouse stands at the end of its field, not on it.
+      let fc = null;
+      for (const side of rng.chance(0.5) ? [1, -1] : [-1, 1]) {
+        const hw = rng.range(7, 11), hh = rng.range(5, 8), d = side * (fw / 2 + hw / 2 + 4);
+        const t = fitShape({ cx: cx + Math.cos(rot) * d, cy: cy + Math.sin(rot) * d, w: hw, h: hh, rot }, shapeFor('farmhouse', ck, true));
+        if (rectFree(t.cx, t.cy, t.w, t.h, t.rot, 1.5)) { fc = t; break; }
+      }
+      if (!fc) continue;
+      markRect(fc.cx, fc.cy, fc.w, fc.h, fc.rot);
       const bd = addBuilding({ ...fc, culture: ck }, 'farmhouse', 'village', { district: 0 });
       bd.name = `${bd.owner.split(' ').slice(-1)[0]} Farm`;
       bd.homestead = true;
@@ -893,10 +1140,12 @@ export function generateCity(s) {
       }
     }
     // Along the river bank.
-    if (river) for (let t = -B; t < B; t += rng.range(6, 16)) {
-      if (!rng.chance(Math.min(0.85, TD * 0.6))) continue;
-      const side = rng.chance(0.5) ? 1 : -1, l = riverLat(t) + side * (river.hw + rng.range(3, 8));
-      tryTree(t * river.ux - l * river.uy, t * river.uy + l * river.ux, rng.range(2.5, 4.5));
+    for (const sg of rsegs) {
+      for (let t = rng.range(0, 12); t < sg.len; t += rng.range(6, 16)) {
+        if (!rng.chance(Math.min(0.85, TD * 0.6))) continue;
+        const side = rng.chance(0.5) ? 1 : -1, off = sg.hw + rng.range(3, 8);
+        tryTree(sg.ax + sg.ux * t - sg.uy * side * off, sg.ay + sg.uy * t + sg.ux * side * off, rng.range(2.5, 4.5));
+      }
     }
     // Clumps and hedgerow trees in the open country.
     const clumps = Math.round(TD * (12 + R / 12));
@@ -976,6 +1225,21 @@ export function generateCity(s) {
   }
 
   // Bounds for framing the view.
+  // Piers at the harbour, each run out from the waterline.
+  const piers = [];
+  if (water) for (const a of anchors) {
+    if (a.type !== 'port') continue;
+    for (let k = -3; k <= 3; k++) {
+      let x = a.x - water.ny * k * 22, y = a.y + water.nx * k * 22, ok = false;
+      for (let n = 0; n < 60 && !ok; n++) {
+        const d = seaAt(x, y);
+        if (Math.abs(d) < 1.5) ok = true;
+        else { const st = Math.max(-8, Math.min(8, d)); x += water.nx * st; y += water.ny * st; }
+      }
+      if (ok && !inRiver(x, y, 6)) piers.push({ x: x + water.nx * 15, y: y + water.ny * 15, a: Math.atan2(water.ny, water.nx) });
+    }
+  }
+
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const b of buildings) { x0 = Math.min(x0, b.cx); y0 = Math.min(y0, b.cy); x1 = Math.max(x1, b.cx); y1 = Math.max(y1, b.cy); }
   if (!buildings.length) { x0 = y0 = -R; x1 = y1 = R; }
@@ -983,8 +1247,8 @@ export function generateCity(s) {
   const m = Math.max(40, R * 0.3);
 
   return {
-    settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, walled: !!wall, elevM, qanats, aqueducts, trees, underworld,
-    water, river, shoreAt, riverLat, inWater, inSea, inRiver, districts, god, ruins,
+    settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, walled: !!wall, elevM, qanats, aqueducts, trees, underworld, outerFields,
+    water, river, inWater, inSea, inRiver, piers, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };
 }

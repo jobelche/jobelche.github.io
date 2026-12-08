@@ -100,7 +100,7 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
 export function roadGeometry({ terrain: T, hexes, roads, settlements = [] }) {
   const { W, H, CS, elev, water, flow, riverThr } = T, N = W * H;
   const used = new Uint8Array(N), near = new Uint8Array(N), inCorr = new Int32Array(N), g = new Float32Array(N), seen = new Int32Array(N), from = new Int32Array(N);
-  let stamp = 0;
+  let stamp = 0, seenStamp = 0;
   const STEPS = [];
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     if ((!dx && !dy) || Math.abs(dx) + Math.abs(dy) === 4 || ((Math.abs(dx) === 2 || Math.abs(dy) === 2) && (dx % 2 === 0 && dy % 2 === 0))) continue;
@@ -131,74 +131,91 @@ export function roadGeometry({ terrain: T, hexes, roads, settlements = [] }) {
         if (d <= R || (d <= R * 1.8 && used[n])) inCorr[n] = stamp; // reach an existing road nearby
       }
     }
-    const s = cellOf(...pts[0]), goal = cellOf(...pts[pts.length - 1]);
-    inCorr[s] = stamp; inCorr[goal] = stamp;
-    const gx = goal % W, gy = (goal / W) | 0;
-    const heap = [];
-    const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, rr = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-    g[s] = 0; seen[s] = stamp; from[s] = -1;
-    push(0, s);
-    let found = false;
-    while (heap.length) {
-      const [f, c] = pop();
-      if (c === goal) { found = true; break; }
-      const cx = c % W, cy = (c / W) | 0, gc = g[c];
-      if (f - Math.hypot(cx - gx, cy - gy) * HW > gc + 1e-6) continue; // stale entry
-      for (const [dx, dy, d] of STEPS) {
-        const x = cx + dx, y = cy + dy;
-        if (x < 0 || y < 0 || x >= W || y >= H) continue;
-        const n = y * W + x;
-        if (inCorr[n] !== stamp) continue;
-        if (water[n] && n !== goal) continue;
-        const slope = Math.abs(Math.max(0, elev[n]) - Math.max(0, elev[c])) / d;
-        let k = 1 + (slope / 0.012) ** 2;
-        if (slope > 0.07) k *= 6;
-        if (flow[n] >= riverThr && flow[c] < riverThr) k += 3 / d; // a ford or a bridge
-        // Join a road already built rather than run beside it: travelling on one is cheap,
-        // and the strip just beside one is dear, so two roads never run side by side.
-        if (used[n]) k = 0.35; // the road is already there, hills and fords and all
-        else if (near[n]) k *= 4;
-        const ng = gc + d * k;
-        if (seen[n] !== stamp || ng < g[n]) { seen[n] = stamp; g[n] = ng; from[n] = c; push(ng + Math.hypot(x - gx, y - gy) * HW, n); }
-      }
-    }
-    if (!found) continue;
-    const line = [], cells = [];
-    // Where this road runs within a cell of a road already built, put it exactly on that
-    // road, so the two are drawn as one line rather than a braid.
-    const raw = [];
-    for (let c = goal; c !== -1; c = from[c]) raw.push(c);
-    for (const c0 of raw) {
-      let c = c0;
-      if (!used[c0]) {
-        const cx = c0 % W, cy = (c0 / W) | 0;
-        let bd = 9;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const x = cx + dx, y = cy + dy, n = y * W + x;
-          if (x >= 0 && y >= 0 && x < W && y < H && used[n] === 2 && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; c = n; }
+    // The road is found leg by leg between the places on its way, so it passes through
+    // each of them (a road through a village's country goes through the village).
+    const leg = (a, b) => {
+      const s = cellOf(...a), goal = cellOf(...b);
+      if (s === goal) return [a, b];
+      inCorr[s] = stamp; inCorr[goal] = stamp;
+      const mark = ++seenStamp;
+      const gx = goal % W, gy = (goal / W) | 0;
+      const heap = [];
+      const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+      const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, rr = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+      g[s] = 0; seen[s] = mark; from[s] = -1;
+      push(0, s);
+      let found = false;
+      while (heap.length) {
+        const [f, c] = pop();
+        if (c === goal) { found = true; break; }
+        const cx = c % W, cy = (c / W) | 0, gc = g[c];
+        if (f - Math.hypot(cx - gx, cy - gy) * HW > gc + 1e-6) continue; // stale entry
+        for (const [dx, dy, d] of STEPS) {
+          const x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const n = y * W + x;
+          if (inCorr[n] !== stamp) continue;
+          if (water[n] && n !== goal) continue;
+          const slope = Math.abs(Math.max(0, elev[n]) - Math.max(0, elev[c])) / d;
+          let k = 1 + (slope / 0.012) ** 2;
+          if (slope > 0.07) k *= 6;
+          if (flow[n] >= riverThr && flow[c] < riverThr) k += 3 / d; // a ford or a bridge
+          // Join a road already built rather than run beside it: travelling on one is cheap,
+          // and the strip just beside one is dear, so two roads never run side by side.
+          if (used[n]) k = 0.35; // the road is already there, hills and fords and all
+          else if (near[n]) k *= 4;
+          const ng = gc + d * k;
+          if (seen[n] !== mark || ng < g[n]) { seen[n] = mark; g[n] = ng; from[n] = c; push(ng + Math.hypot(x - gx, y - gy) * HW, n); }
         }
       }
-      if (cells.length && cells[cells.length - 1] === c) continue;
-      if (cells.length > 1 && cells[cells.length - 2] === c) { cells.pop(); continue; } // no doubling back
-      cells.push(c);
+      if (!found) return null;
+      const line = [], cells = [];
+      // Where this road runs within a cell of a road already built, put it exactly on that
+      // road, so the two are drawn as one line rather than a braid.
+      const raw = [];
+      for (let c = goal; c !== -1; c = from[c]) raw.push(c);
+      for (const c0 of raw) {
+        let c = c0;
+        if (!used[c0]) {
+          const cx = c0 % W, cy = (c0 / W) | 0;
+          let bd = 9;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const x = cx + dx, y = cy + dy, n = y * W + x;
+            if (x >= 0 && y >= 0 && x < W && y < H && used[n] === 2 && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; c = n; }
+          }
+        }
+        if (cells.length && cells[cells.length - 1] === c) continue;
+        if (cells.length > 1 && cells[cells.length - 2] === c) { cells.pop(); continue; } // no doubling back
+        cells.push(c);
+      }
+      for (const c of cells) {
+        line.push([((c % W) + 0.5) * CS, (((c / W) | 0) + 0.5) * CS]); if (!used[c]) used[c] = 1;
+        const cx = c % W, cy = (c / W) | 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) near[y * W + x] = 1; }
+      }
+      for (const c of cells) used[c] = 2; // built: later roads snap onto it
+      line.reverse();
+      if (line.length < 2) return [a, b];
+      line[0] = a; line[line.length - 1] = b;
+      // Round the corners; the ends stay where the places are.
+      let p = line;
+      for (let it = 0; it < 2; it++) {
+        const q = [p[0]];
+        for (let i = 0; i < p.length - 1; i++) q.push([p[i][0] * 0.75 + p[i + 1][0] * 0.25, p[i][1] * 0.75 + p[i + 1][1] * 0.25], [p[i][0] * 0.25 + p[i + 1][0] * 0.75, p[i][1] * 0.25 + p[i + 1][1] * 0.75]);
+        q.push(p[p.length - 1]); p = q;
+      }
+      return p.map(([x, y], k) => (k === 0 || k === p.length - 1 ? [x, y] : [Math.round(x * 100) / 100, Math.round(y * 100) / 100]));
+    };
+    const stops = [];
+    r.path.forEach((i, k) => { if (k === 0 || k === r.path.length - 1 || (hexes[i].settlement >= 0 && settlements[hexes[i].settlement] && settlements[hexes[i].settlement].x != null)) stops.push(k); });
+    let out = [];
+    for (let q = 1; q < stops.length && out; q++) {
+      const part = leg(pts[stops[q - 1]], pts[stops[q]]);
+      out = part ? out.concat(out.length ? part.slice(1) : part) : null;
     }
-    for (const c of cells) {
-      line.push([((c % W) + 0.5) * CS, (((c / W) | 0) + 0.5) * CS]); if (!used[c]) used[c] = 1;
-      const cx = c % W, cy = (c / W) | 0;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) near[y * W + x] = 1; }
-    }
-    for (const c of cells) used[c] = 2; // built: later roads snap onto it
-    line.reverse();
-    line[0] = pts[0]; line[line.length - 1] = pts[pts.length - 1];
-    // Round the corners.
-    let p = line;
-    for (let it = 0; it < 2; it++) {
-      const q = [p[0]];
-      for (let i = 0; i < p.length - 1; i++) q.push([p[i][0] * 0.75 + p[i + 1][0] * 0.25, p[i][1] * 0.75 + p[i + 1][1] * 0.25], [p[i][0] * 0.25 + p[i + 1][0] * 0.75, p[i][1] * 0.25 + p[i + 1][1] * 0.75]);
-      q.push(p[p.length - 1]); p = q;
-    }
-    r.pts = p.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+    if (!out) out = leg(pts[0], pts[pts.length - 1]); // some stop could not be reached: go straight for the end
+    if (!out) continue;
+    r.pts = out;
   }
 }
 

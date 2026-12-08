@@ -1,0 +1,24 @@
+// How big a place is on the ground, from its people. The town maps and the hex detail both
+// use this, so the hex knows how much room to leave each town and village.
+import { makeRng } from '../gen/rng.js';
+
+export function townSize(s) {
+  const village = s.tier === 'village', fort = s.tier === 'fort';
+  const pop = Math.max(30, s.pop || 200);
+  // Buildings at roughly one per household.
+  const target = s.kind === 'guard post' ? 3 : s.kind === 'crossroads hamlet' ? 7 : s.kind === 'estate' ? 12 : Math.round(Math.max(8, Math.min(4000, pop / (village ? 5 : 6))));
+  // Core radius from the ground the buildings need: about 150 m² each with yards and lanes.
+  const R = Math.max(30, Math.min(420, Math.sqrt((target * 150) / Math.PI) * 1.15)) * (fort ? 0.9 : 1);
+  return { pop, target, R };
+}
+
+// How many people live in a village, hamlet, estate or farm of a hex: fixed by its seed.
+export function hexPlacePop(it) {
+  const r = makeRng(`${it.seed}:pop`);
+  return { village: r.int(120, 450), hamlet: r.int(15, 60), estate: r.int(40, 160), farm: r.int(4, 12) }[it.kind];
+}
+export const hexPlaceKind = (it) => (it.kind === 'estate' ? 'estate' : it.kind === 'farm' ? 'farmstead' : it.kind === 'hamlet' ? 'hamlet' : undefined);
+
+// Fields start this far (metres) from the middle of a place: inside is the place's own
+// ground, for its houses, yards and closes.
+export function clearRadius(s) { return s.kind === 'farmstead' ? 45 : townSize(s).R * (s.tier === 'village' ? 2.2 : 2); }

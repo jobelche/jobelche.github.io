@@ -13,7 +13,8 @@ import { cellBiome } from '../gen/terrain.js';
 import { exploreHex } from '../gen/hexcrawl.js';
 import { makeSampler } from '../gen/sample.js';
 import { makeWater } from '../render/detailtile.js';
-import { riverLines, riverWidthM } from '../gen/riverlines.js';
+import { riverLines } from '../gen/riverlines.js';
+import { layoutFields } from './hexfields.js';
 
 export const MI = 12 / (HEX * Math.sqrt(3)); // miles per world map unit
 export const HEX_R = 12 / Math.sqrt(3); // corner radius of a 12-mile hex, in miles
@@ -203,6 +204,7 @@ export function generateHexMap(world, i) {
       if (rel > 0.004 && rng.next() < Math.min(0.85, rel * 120)) continue;
     }
     if (placed.some((p) => Math.hypot(p.x - u, p.y - v) < plan.gap)) continue;
+    if (wetness(hx.x + u / MI, hx.y + v / MI) > 0.46) continue; // clear of the true waterline
     if (items.some((p) => p.kind !== 'main' && Math.hypot(p.x - u, p.y - v) < 0.4)) continue;
     const it = { kind: plan.kind, x: u, y: v, seed: `${world.seed}:hex${i}:${placed.length}`, idx: placed.length };
     placed.push(it);
@@ -227,5 +229,11 @@ export function generateHexMap(world, i) {
   }
   for (const p of placed) siteWater(p, 0.5);
 
-  return { i, RAD, RES, N, elev, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, items, main, pattern, culture: hx.culture, isWet };
+  // The waterline exactly (the same test the continent's close-up map draws from); the
+  // grid above is only as fine as its cells.
+  const wetVal = (u, v) => wetness(hx.x + u / MI, hx.y + v / MI);
+  const hm = { i, RAD, RES, N, elev, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5 };
+  // ---- Fields: one layout for the whole hex, shared by every level (hexfields.js).
+  hm.fields = layoutFields(world, hm, i);
+  return hm;
 }

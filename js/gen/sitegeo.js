@@ -6,23 +6,21 @@ import { makeRng } from './rng.js';
 import { makeWater } from '../render/detailtile.js';
 import { riverLines, nearestRiver } from './riverlines.js';
 import { makeSampler } from './sample.js';
+import { CULTURES } from './culture.js';
+import { townSize } from '../places/size.js';
 
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 
 // Where in its hex each settlement stands (s.x, s.y in map units): the one spot used on
-// every level, from the continent down to the town. A river town stands on its river,
-// a port at the water's edge, the rest near the middle of their hex on dry land.
+// every level, from the continent down to the town. A river town stands on the bank of
+// its river, a port just back from the water's edge, the rest near the middle of their
+// hex on dry land.
+const M_PER_UNIT = MI * 1609.34; // metres in one map unit
+const inHexMi = (u, v) => { const ax = Math.abs(u), ay = Math.abs(v); return ax <= 5.5 && ay <= 6.35 - ax / Math.sqrt(3); }; // inside the hex, clear of its edge
+const inHexShore = (u, v) => { const ax = Math.abs(u), ay = Math.abs(v); return ax <= 5.75 && ay <= 6.65 - ax / Math.sqrt(3); }; // a port may stand nearer the edge: the sea is beyond it
 export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
   const wet = makeWater(T, seed);
   const lines = riverLines(T, seed);
-  const riverDist = (x, y) => nearestRiver(lines, x, y, HEX).d * MI;
-  const shoreDist = (x, y) => { // miles to the nearest water, by rings
-    for (let r = 0.25; r <= 2; r += 0.25) for (let k = 0; k < 12; k++) {
-      const a = (k / 12) * Math.PI * 2;
-      if (wet(x + (Math.cos(a) * r) / MI, y + (Math.sin(a) * r) / MI) > 0.5) return r;
-    }
-    return 9;
-  };
   const at = makeSampler(T);
   const elev = (x, y) => Math.max(0, at(x, y)(T.elev));
   // The lie of the land at a spot: how far it stands above the land within two miles
@@ -37,22 +35,72 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
   for (const s of settlements) {
     const hx = hexes[s.hex], rng = makeRng(`${seed}:site:${s.id}`);
     const fort = s.tier === 'fort' || s.kind === 'guard post', camp = s.kind === 'mining camp';
+    // How far back from the water the middle of the place stands (metres): room for its
+    // houses between it and the bank, more for a bigger place.
+    // A city laid out as a walled square stands wholly on one bank, the river by its wall.
+    const square = (s.tier === 'city' || s.tier === 'capital') && CULTURES[s.culture] && CULTURES[s.culture].planned;
+    const back = square ? townSize(s).R * 1.15 + 60 : { village: 45, town: 80, city: 120, capital: 140 }[s.tier] || 60;
+    const shoreBack = back + 60;
+    const cands = [[0, 0, 0]];
+    for (let k = 0; k < 70; k++) cands.push([rng.range(-4.5, 4.5), rng.range(-4.5, 4.5), 0]);
+    // Spots on the banks of the rivers through this hex; of two picks, the bigger river.
+    if (s.river && !fort) {
+      const pool = [];
+      for (const r of lines) {
+        if (r.x1 < hx.x - 6 / MI || r.x0 > hx.x + 6 / MI || r.y1 < hx.y - 7 / MI || r.y0 > hx.y + 7 / MI) continue;
+        for (let i = 1; i < r.pts.length; i++) if (inHexMi((r.pts[i][0] - hx.x) * MI, (r.pts[i][1] - hx.y) * MI)) pool.push([r, i]);
+      }
+      for (let k = 0; k < 70 && pool.length; k++) {
+        let pick = pool[rng.int(0, pool.length - 1)];
+        const other = pool[rng.int(0, pool.length - 1)];
+        if (other[0].w > pick[0].w) pick = other;
+        const [r, i] = pick, [ax, ay] = r.pts[i - 1], [bx, by] = r.pts[i], L = Math.hypot(bx - ax, by - ay) || 1;
+        const side = rng.chance(0.5) ? 1 : -1, off = (r.w / 2 + back) / M_PER_UNIT;
+        cands.push([(bx - ((by - ay) / L) * side * off - hx.x) * MI, (by + ((bx - ax) / L) * side * off - hx.y) * MI, 0]);
+      }
+    }
+    // Spots just back from the shore: a coarse look for where land meets water, then a
+    // fine walk to the waterline itself.
+    const shore = [];
+    if ((s.coastal || s.lakeside) && !fort) {
+      const g = 0.15, n = Math.ceil(13.8 / g), w = new Uint8Array(n * n);
+      const U = (k) => -6.9 + k * g;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) w[j * n + i] = wet(hx.x + U(i) / MI, hx.y + U(j) / MI) > 0.5 ? 1 : 0;
+      for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+        if (w[j * n + i]) continue;
+        const sx = w[j * n + i + 1] - w[j * n + i - 1], sy = w[(j + 1) * n + i] - w[(j - 1) * n + i], L = Math.hypot(sx, sy);
+        if (L && inHexShore(U(i), U(j))) shore.push([U(i), U(j), sx / L, sy / L]);
+      }
+      for (let k = 0; k < 70 && shore.length; k++) {
+        const [u, v, sx, sy] = shore[rng.int(0, shore.length - 1)];
+        let t = 0;
+        while (t < 0.4 && wet(hx.x + (u + sx * t) / MI, hx.y + (v + sy * t) / MI) <= 0.5) t += 0.006;
+        if (t >= 0.4) continue;
+        const d = t - shoreBack / 1609.34;
+        cands.push([u + sx * d, v + sy * d, 1]);
+      }
+    }
+    const shoreMi = (u, v) => { let b = 9; for (const q of shore) b = Math.min(b, Math.hypot(q[0] - u, q[1] - v)); return b + 0.07; };
     let best = [hx.x, hx.y], bs = -Infinity;
-    for (let k = 0; k < 160; k++) {
-      const u = k ? rng.range(-4.5, 4.5) : 0, v = k ? rng.range(-4.5, 4.5) : 0;
+    for (const [u, v, onShore] of cands) {
+      if (!(onShore ? inHexShore(u, v) : inHexMi(u, v))) continue;
       const x = hx.x + u / MI, y = hx.y + v / MI;
-      if (wet(x, y) > 0.42) continue; // dry, with a little margin
+      if (wet(x, y) > (onShore ? 0.47 : 0.42)) continue; // dry, with a little margin
       let sc = -Math.hypot(u, v) * 0.15;
       // Forts take the high ground; towns and villages sit low, in the valley or on its
       // edge, on gentle ground, and in hill country on the slope that faces the sun.
       const L = lie(x, y);
       if (fort) sc += L.rel * 2400 * 0.08; // metres above the land around
       else if (!camp) sc += -Math.max(0, L.rel) * 70 + Math.min(0, L.rel) * 10 - L.slope * 45 + Math.max(0, L.sunny) * 25;
-      if (s.river && !fort) { const d = riverDist(x, y); sc -= Math.abs(d - 0.25) * 4; }
-      if ((s.coastal || s.lakeside) && !fort) { const d = shoreDist(x, y); sc -= Math.abs(d - 0.3) * 2.5; }
+      if (s.river && !fort) {
+        const q = nearestRiver(lines, x, y, HEX);
+        const bank = q.r ? (q.d * M_PER_UNIT - q.r.w / 2) / 1609.34 : 9; // miles from the water's edge
+        sc -= Math.abs(bank - back / 1609.34) * 6 + (bank < 0.012 ? 50 : 0);
+      }
+      if (shore.length) sc -= Math.abs((onShore ? shoreBack / 1609.34 : shoreMi(u, v)) - shoreBack / 1609.34) * 3.5;
       if (sc > bs) { bs = sc; best = [x, y]; }
     }
-    s.x = Math.round(best[0] * 100) / 100; s.y = Math.round(best[1] * 100) / 100;
+    s.x = Math.round(best[0] * 1000) / 1000; s.y = Math.round(best[1] * 1000) / 1000;
   }
 }
 

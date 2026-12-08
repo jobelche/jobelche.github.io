@@ -4,7 +4,7 @@ import { HEX_R, inHex } from '../places/hexmap.js';
 import { CULTURES } from '../gen/culture.js';
 import { label } from './common.js';
 import { drawFootprint } from './town.js';
-import { landColor, riverColor } from './palette.js';
+import { landColor, riverColor, FIELD_TINTS } from './palette.js';
 
 const M = 1609.34; // metres per mile
 
@@ -83,10 +83,13 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   // where the land is good; blocks where no road runs. Worked out once per hex, then kept
   // as one shape per colour, since they don't change.
   if (phase !== 'places') {
-    const key = (opts.place && pxPerMetre > 0.06 ? 'near' : 'far') + (skip ? ':skip' : '');
-    hm._fields = hm._fields || {};
-    if (!hm._fields[key]) hm._fields[key] = fieldShapes(hm, skip, key.startsWith('near'));
-    for (const [fill, path] of hm._fields[key]) { ctx.fillStyle = fill; ctx.fill(path); }
+    if (!hm._fields) hm._fields = fieldShapes(hm);
+    for (const [fill, path] of hm._fields) { ctx.fillStyle = fill; ctx.fill(path); }
+    // Close up, a hedge line round each field.
+    if (pxPerMetre > 0.04) {
+      ctx.strokeStyle = 'rgba(86,96,52,.35)'; ctx.lineWidth = Math.max(0.002, 0.8 * px);
+      for (const [, path] of hm._fields) ctx.stroke(path);
+    }
   }
   if (phase === 'fields') { ctx.restore(); return; }
   // Rivers
@@ -202,56 +205,17 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   label(ctx, '1 mile', sx + 0.5, sy - 0.18, 10 * px, {});
 }
 
-const FIELD = ['rgba(214,198,120,.55)', 'rgba(180,200,110,.5)', 'rgba(200,180,110,.5)', 'rgba(170,186,104,.5)'];
-function fieldShapes(hm, skip, near) {
+// The hex's fields (hexfields.js) as one shape per colour, made once per hex.
+const FIELD = FIELD_TINTS;
+function fieldShapes(hm) {
   const paths = FIELD.map(() => new Path2D());
-  const quad = (k, cx, cy, a, w, h) => {
-    const c = Math.cos(a), s = Math.sin(a), P = paths[k];
-    const pts = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => [cx + x * c - y * s, cy + x * s + y * c]);
-    P.moveTo(pts[0][0], pts[0][1]); for (let n = 1; n < 4; n++) P.lineTo(pts[n][0], pts[n][1]); P.closePath();
-  };
-  const ways = hm.roads.map((r) => r.pts).concat(hm.tracks.map(([a, b]) => [a, b]));
-  const strips = new Set();
-  for (const it of hm.items) {
-    if (!['village', 'hamlet', 'estate', 'main'].includes(it.kind) || it === skip) continue;
-    const reach = it.kind === 'main' ? 1.6 : it.kind === 'hamlet' ? 0.5 : 0.9;
-    let h = 0;
-    for (const ch of String(it.seed || it.sid)) h = (h * 31 + ch.charCodeAt(0)) | 0;
-    let drew = 0;
-    for (const w of ways) {
-      for (let k = 1; k < w.length; k++) {
-        const [ax, ay] = w[k - 1], [bx, by] = w[k];
-        if (Math.min(Math.hypot(ax - it.x, ay - it.y), Math.hypot(bx - it.x, by - it.y)) > reach + Math.hypot(bx - ax, by - ay)) continue;
-        const L = Math.hypot(bx - ax, by - ay);
-        if (L < 1e-6) continue;
-        const ux = (bx - ax) / L, uy = (by - ay) / L;
-        for (let t = 0; t < L; t += 0.09) {
-          const x = ax + ux * t, y = ay + uy * t, d = Math.hypot(x - it.x, y - it.y);
-          if (d > reach || d < (it.kind === 'main' ? 0.35 : 0.08)) continue;
-          for (const side of [-1, 1]) {
-            const len = 0.12 + (((h + Math.round(t * 50) + side) & 7) / 7) * 0.2;
-            const cx = x - uy * side * (len / 2 + 0.02), cy = y + ux * side * (len / 2 + 0.02);
-            if (hm.isWet(cx, cy)) continue;
-            quad((h + Math.round(t * 11) + (side > 0 ? 1 : 0)) & 3, cx, cy, Math.atan2(uy, ux), 0.08, len);
-            drew++;
-          }
-        }
-      }
-    }
-    if (drew > 4) strips.add(it);
-  }
-  for (const it of hm.items) {
-    if (strips.has(it)) continue;
-    if (!['village', 'hamlet', 'estate', 'main'].includes(it.kind) || it === skip) continue;
-    if (near && it.kind !== 'main') continue; // the real village has its own fields
-    const R = it.kind === 'main' ? 1.3 : it.kind === 'hamlet' ? 0.35 : 0.75;
-    const n = it.kind === 'hamlet' ? 6 : 18;
-    for (let k = 0; k < n; k++) {
-      const a = (k * 2.399) % (Math.PI * 2), r = R * (0.35 + ((k * 37) % 10) / 15);
-      const x = it.x + Math.cos(a) * r, y = it.y + Math.sin(a) * r;
-      if (hm.isWet(x, y)) continue;
-      quad(k % 3, x, y, a, 0.24, 0.16);
-    }
+  for (const f of hm.fields) {
+    const c = Math.cos(f.rot), s = Math.sin(f.rot), a = f.w / 2, b = f.h / 2, P = paths[f.c & 3];
+    P.moveTo(f.x - a * c + b * s, f.y - a * s - b * c);
+    P.lineTo(f.x + a * c + b * s, f.y + a * s - b * c);
+    P.lineTo(f.x + a * c - b * s, f.y + a * s + b * c);
+    P.lineTo(f.x - a * c - b * s, f.y - a * s + b * c);
+    P.closePath();
   }
   return FIELD.map((f, k) => [f, paths[k]]);
 }

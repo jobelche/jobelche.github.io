@@ -151,6 +151,40 @@ Each deity should say what it values and what vows impress it.
   colour deepens with size. Town maps take the same width. *(built)*
 - Detail is generated lazily: names, people and encounters only when opened. *(built)*
 
+### One land at every level *(built, December 2026)*
+
+A town map used to make up its own river, shore, roads and fields, so it disagreed with
+the map of the country around it: houses stood on the continent's river, fields lay on
+top of other fields. Now each town or village map is built from its hex
+(`js/places/townsite.js`), and the tests build towns the same way the app does.
+
+- **Rivers:** the town draws the continent's own river lines at their true width. In one
+  test world this took buildings standing on the river from 132 to none, and every river
+  town now shows its river. River towns stand on the bank (45 to 140 m back, by size);
+  a city laid out as a walled square stands wholly on one bank.
+- **Shore:** the town takes the continent's waterline (how wet the land is, sampled every
+  25 m). Ports stand 105 to 200 m back from it, with piers run out from the waterline.
+  A port may stand nearer its hex's edge than other towns, since the sea is beyond it.
+- **Roads:** the hex's roads and tracks are the town's main roads, so its bridges stand
+  where those roads cross the river. In a planned city they run to the gates. The
+  world's roads now pass through every settlement on their way, not just near it.
+- **Fields:** one layout per hex (`js/places/hexfields.js`): strips side by side along
+  roads and tracks within reach of a place, closes filling in around it, a few small
+  fields by each lone farm. No field overlaps another, lies on water, or is crossed by
+  a road, track or river. Each place keeps the ground within about twice its core
+  radius for itself (`js/places/size.js`); its own closes go there and nothing is built
+  on the hex's fields. Near a hex edge a town also sees the next hex's fields.
+- **Crossings on the continent map:** a bridge where a kept road crosses a river; on a
+  track or overgrown road, a ford over a brook (up to 30 m), a plank bridge over a
+  middling river, a ferry over a great one (over 120 m).
+- **Checks (`tests/run.mjs`):** no building in water or on a field, no field on water or
+  overlapping another, no hex field crossed by a road or river, every river in view on
+  the town's map, every place on its own road. Four worlds, about 500 towns and 240
+  hex villages and farms.
+- **Known limits:** a "coastal" town whose hex has its coast beyond the hex edge stays
+  inland. Villages of one hex do not know the next hex's villages. Road lines are only
+  as fine as the terrain grid (about a mile).
+
 ## 4a. Towns: what makes them feel real
 
 - Every settlement starts from a practical reason to exist (water, food, trade,
