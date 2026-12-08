@@ -23,6 +23,94 @@ function roofOf(K, b) {
   const amt = (((h >>> 8) & 15) - 7.5) / 90; // about ±8%
   return shadeHex(base, amt);
 }
+// Any CSS colour we use ('#rrggbb' or 'rgb(r,g,b)') lightened (amt > 0) or darkened.
+function shade(col, amt) {
+  let r, g, b;
+  if (col[0] === '#') { const n = parseInt(col.slice(1, 7), 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
+  else { const m = col.match(/[\d.]+/g) || [128, 128, 128]; [r, g, b] = m.map(Number); }
+  const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+const LIGHT = [-0.62, -0.62, 0.48]; // sun from the north-west, fairly high
+// A pitched roof seen from above: a ridge along the long side (gable), or hips all round
+// when the building is nearly square; each slope shaded by how it faces the sun.
+function pitchedRoof(ctx, b, fill, hip) {
+  const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+  const long = b.w >= b.h, L = (long ? b.w : b.h) / 2, S = (long ? b.h : b.w) / 2;
+  const ridge = hip ? Math.max(0, L - S) : L;
+  // Local axes: a along the ridge, n across it.
+  const ax = long ? c : -sn, ay = long ? sn : c, nx = -ay, ny = ax;
+  const P = (u, v) => [b.cx + ax * u + nx * v, b.cy + ay * u + ny * v];
+  const faces = [
+    { pts: [P(-L, -S), P(L, -S), P(ridge, 0), P(-ridge, 0)], n: [-nx, -ny] },
+    { pts: [P(-L, S), P(L, S), P(ridge, 0), P(-ridge, 0)], n: [nx, ny] },
+  ];
+  if (hip) faces.push({ pts: [P(L, -S), P(L, S), P(ridge, 0)], n: [ax, ay] }, { pts: [P(-L, -S), P(-L, S), P(-ridge, 0)], n: [-ax, -ay] });
+  for (const f of faces) {
+    const lit = (f.n[0] * LIGHT[0] + f.n[1] * LIGHT[1]) * 0.7 + LIGHT[2] * 0.5 - 0.24;
+    ctx.fillStyle = shade(fill, lit > 0 ? lit * 0.5 : lit * 0.7);
+    ctx.beginPath(); f.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(40,28,18,.35)'; ctx.lineWidth *= 0.7;
+  ctx.beginPath();
+  const [r0, r1] = [P(-ridge, 0), P(ridge, 0)];
+  ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r1[0], r1[1]);
+  if (hip) for (const [u, v] of [[L, -S], [L, S]]) { const q = P(u, v); ctx.moveTo(q[0], q[1]); ctx.lineTo(r1[0], r1[1]); }
+  if (hip) for (const [u, v] of [[-L, -S], [-L, S]]) { const q = P(u, v); ctx.moveTo(q[0], q[1]); ctx.lineTo(r0[0], r0[1]); }
+  ctx.stroke();
+}
+// A soft shadow cast to the south-east by each building.
+function buildingShadow(ctx, b, off) {
+  if (b.shape === 'ring') return;
+  ctx.beginPath();
+  if (b.shape === 'round') ctx.arc(b.cx + off, b.cy + off, Math.min(b.w, b.h) / 2, 0, 7);
+  else rotRect(ctx, b.cx + off, b.cy + off, b.w, b.h, b.rot);
+  ctx.fill();
+}
+// Trees: a shadow, a dark crown and a sunlit side.
+const TREE_COL = { leaf: ['#4f7a3a', '#6f9a4c', '#8db55e'], pine: ['#3f5f3f', '#557a50', '#6c9160'], palm: ['#5e8a3e', '#7ea852', '#a4c46a'] };
+function drawTrees(ctx, trees, px) {
+  if (!trees || !trees.length) return;
+  ctx.fillStyle = 'rgba(30,40,20,.22)';
+  ctx.beginPath();
+  for (const [x, y, r] of trees) { ctx.moveTo(x + r * 0.45 + r, y + r * 0.45); ctx.arc(x + r * 0.45, y + r * 0.45, r, 0, 7); }
+  ctx.fill();
+  for (const layer of [0, 1, 2]) {
+    for (const kind of ['leaf', 'pine', 'palm']) {
+      ctx.fillStyle = TREE_COL[kind][layer];
+      ctx.beginPath();
+      for (const [x, y, r, k] of trees) {
+        if (k !== kind) continue;
+        if (kind === 'palm' && layer > 0) { // fronds
+          const rr = r * (layer === 1 ? 0.95 : 0.5);
+          for (let i = 0; i < 6; i++) { const a = i * 1.047 + x; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); ctx.lineTo(x + Math.cos(a + 0.35) * rr * 0.6, y + Math.sin(a + 0.35) * rr * 0.6); }
+          continue;
+        }
+        const rr = r * [1, 0.72, 0.38][layer], o = r * [0, -0.16, -0.32][layer];
+        ctx.moveTo(x + o + rr, y + o); ctx.arc(x + o, y + o, rr, 0, 7);
+      }
+      ctx.fill();
+    }
+  }
+}
+// A faint grain over open ground, so it reads as grass and earth rather than flat paint.
+let grainPat = null;
+function grain(ctx) {
+  if (grainPat === null) {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), img = g.createImageData(64, 64);
+    let h = 12345;
+    for (let k = 0; k < 64 * 64; k++) {
+      h = (h * 1103515245 + 12345) & 0x7fffffff;
+      const v = (h >> 8) & 255, o = k * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = v > 128 ? 255 : 0; img.data[o + 3] = Math.abs(v - 128) / 8;
+    }
+    g.putImageData(img, 0, 0);
+    grainPat = ctx.createPattern(c, 'repeat');
+  }
+  return grainPat;
+}
 function shadeHex(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
@@ -135,6 +223,8 @@ export function drawCity(ctx, city, cam, view, opts) {
     ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4);
   }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const pat = 1 / px > 1.2 && grain(ctx);
+  if (pat) { ctx.save(); ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.clip(); ctx.scale(0.5, 0.5); ctx.fillStyle = pat; ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4); ctx.restore(); }
 
   // Fields
   for (const f of city.fields) {
@@ -199,6 +289,13 @@ export function drawCity(ctx, city, cam, view, opts) {
   }
 
   // Streets: roads in from outside, then streets and lanes.
+  // A darker edge under every street first, so they read as worn ways with verges.
+  ctx.strokeStyle = 'rgba(95,75,50,.35)';
+  for (const st of city.streets) {
+    if (st.road === 'overgrown imperial road') continue;
+    ctx.lineWidth = st.w + Math.max(1.2, 1.5 * px);
+    polyline(ctx, st.pts); ctx.stroke();
+  }
   for (const kind of ['main', 'street', 'lane']) {
     for (const st of city.streets) {
       if (st.kind !== kind) continue;
@@ -289,12 +386,15 @@ export function drawCity(ctx, city, cam, view, opts) {
     ctx.beginPath(); ctx.arc(b.pen.x, b.pen.y, b.pen.r, 0, 7); ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
   }
+  ctx.fillStyle = 'rgba(35,28,18,.28)';
+  for (const b of city.buildings) buildingShadow(ctx, b, Math.min(2.2, 0.8 + Math.min(b.w, b.h) * 0.08));
   for (const b of city.buildings) {
     const K = CULTURES[b.culture] || CULTURES.hearth;
     const fill = HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color;
     drawShape(ctx, b, fill, K, lw);
     if (WORKS_DRAWN.has(b.type)) drawWorks(ctx, b, px);
   }
+  drawTrees(ctx, city.trees, px);
 
   // Walls and gates
   if (city.wall) {
@@ -364,6 +464,9 @@ function drawShape(ctx, b, fill, K, lw) {
   ctx.fillStyle = fill;
   switch (b.shape) {
     case 'round': {
+      const g = ctx.createLinearGradient(b.cx - r * 0.7, b.cy - r * 0.7, b.cx + r * 0.7, b.cy + r * 0.7);
+      g.addColorStop(0, shade(fill, 0.22)); g.addColorStop(1, shade(fill, -0.28));
+      ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
       // Conical roof: lines to the peak.
       ctx.strokeStyle = 'rgba(0,0,0,.22)';
@@ -398,7 +501,9 @@ function drawShape(ctx, b, fill, K, lw) {
       return;
     }
     case 'courtyard': {
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
+      pitchedRoof(ctx, b, fill, true);
+      ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(40,30,20,.85)';
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.stroke();
       ctx.fillStyle = '#d9cba8';
       ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.45, b.h * 0.45, b.rot); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
@@ -416,12 +521,11 @@ function drawShape(ctx, b, fill, K, lw) {
       return;
     }
     default: {
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(0,0,0,.2)';
-      ctx.beginPath();
-      if (b.w > b.h) { const l = (b.w - b.h) / 2; ctx.moveTo(b.cx - c * l, b.cy - s * l); ctx.lineTo(b.cx + c * l, b.cy + s * l); }
-      else { const l = (b.h - b.w) / 2; ctx.moveTo(b.cx + s * l, b.cy - c * l); ctx.lineTo(b.cx - s * l, b.cy + c * l); }
-      ctx.stroke();
+      // Long buildings get a gable roof, squarish ones a hipped roof.
+      const asp = Math.max(b.w, b.h) / Math.min(b.w, b.h);
+      pitchedRoof(ctx, b, fill, asp < 1.45 || (b.seed && String(b.seed).length % 3 === 0));
+      ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(40,30,20,.85)';
+      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.stroke();
       if (b.type === 'temple' || b.type === 'keep') {
         ctx.fillStyle = b.type === 'temple' ? '#b9ad94' : '#5f5c57';
         ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.35, b.h * 0.35, b.rot); ctx.fill();
@@ -468,11 +572,13 @@ export function drawFootprint(ctx, city, pxPerMetre) {
     ctx.fillStyle = 'rgba(170,150,105,.55)';
     ctx.beginPath(); ctx.arc(b.pen.x, b.pen.y, b.pen.r, 0, 7); ctx.fill();
   }
+  if (pxPerMetre > 0.2) { ctx.fillStyle = 'rgba(35,28,18,.25)'; for (const b of city.buildings) buildingShadow(ctx, b, 1.4); }
   for (const b of city.buildings) {
     const K = CULTURES[b.culture] || CULTURES.hearth;
     drawShape(ctx, b, HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color, K, lw);
     if (WORKS_DRAWN.has(b.type) && pxPerMetre > 0.25) drawWorks(ctx, b, 1 / pxPerMetre);
   }
+  if (pxPerMetre > 0.15) drawTrees(ctx, city.trees, 1 / pxPerMetre);
   if (city.wall) {
     const pts = city.wall.pts, n = pts.length;
     ctx.strokeStyle = '#5d554b'; ctx.lineWidth = Math.max(3, 1.5 / pxPerMetre);

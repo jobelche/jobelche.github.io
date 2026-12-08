@@ -138,6 +138,30 @@ Each deity should say what it values and what vows impress it.
   line up at every zoom. Roads that share a route are drawn as one road. *(built)*
 - Detail is generated lazily: names, people and encounters only when opened. *(built)*
 
+## 4a. Towns: what makes them feel real
+
+- Every settlement starts from a practical reason to exist (water, food, trade,
+  defense, a resource); the town panel says why. *(built)*
+- **Trades and taverns scale with people:** about one shop or workshop per 150
+  people and one tavern or inn per 200. Surplus trades become homes, commonest kinds
+  first, so variety survives. *(built)*
+- **At a glance (G.U.A.R.D.S.):** each town panel lists Government, Underworld,
+  Altars, Resources, Defenses and Social hubs. *(built)*
+- **Underworld:** every town over about 800 people has someone working outside the
+  law: a smuggling ring in ports, a thieves' guild in big cities, otherwise a gang,
+  a fence and his crew, a protection racket or a gambling ring. Forts get a
+  deserters' racket. Each has a front building, which the GM sees in that
+  building's panel. *(built)*
+- Planned grids point to a deliberate founding; winding streets point to slow growth.
+  Ruins and old walls of earlier eras stand beside new towns. *(built)*
+- **Look:** pitched roofs shaded by how each slope faces the sun (gables on long
+  buildings, hips on square ones), soft shadows, trees in gardens, along rivers and
+  in clumps, street edges and a faint ground grain. Houses front their streets with
+  narrow plots. Big cities have up to 4,000 buildings. *(built)*
+- **Next, to match watabou's generators:** fill each city block by subdividing it
+  into plots, so buildings share walls and line every side of the block, with yards
+  and alleys inside. *(planned)*
+
 ## 5. History
 
 - Ancient realms can hold new towns and new realms ancient ones. Ruins stand near new

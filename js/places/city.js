@@ -33,7 +33,7 @@ export function generateCity(s) {
 
   // Size of the dense core from population; buildings at roughly one per household.
   const pop = Math.max(30, s.pop || 200);
-  const target = s.kind === 'guard post' ? 3 : crossroads ? 7 : estate ? 12 : Math.round(Math.max(8, Math.min(1500, pop / (village ? 5 : 6))));
+  const target = s.kind === 'guard post' ? 3 : crossroads ? 7 : estate ? 12 : Math.round(Math.max(8, Math.min(4000, pop / (village ? 5 : 6))));
   // Core radius from the ground the buildings need: about 150 m² each with yards and lanes.
   const R = Math.max(30, Math.min(420, Math.sqrt((target * 150) / Math.PI) * 1.15)) * (fort ? 0.9 : 1);
   const B = R * 3.2; // extent of the town map
@@ -401,11 +401,11 @@ export function generateCity(s) {
         while (d < L) {
           const mx = ax + Math.cos(ang) * d, my = ay + Math.sin(ang) * d;
           const D = density(mx, my);
-          const lotW = lerp(15, 6.5, D) * rng.range(0.85, 1.2);
+          const lotW = lerp(12, 5.5, D) * rng.range(0.85, 1.25); // narrow fronts on the street, deep behind
           if (D > 0.04 && slopeAt(mx, my) < steepMax) {
-            const depth = lerp(8, 14, D) * rng.range(0.8, 1.2);
-            const set = (1 - D) * rng.range(0, 7);
-            const gap = lerp(4, 0.3, D);
+            const depth = lerp(9, 14, D) * rng.range(0.85, 1.2);
+            const set = (1 - D) * (1 - D) * rng.range(0, 5); // houses front the street, more so in town
+            const gap = lerp(2.5, 0.15, D);
             const off = st.w / 2 + 0.6 + set + depth / 2;
             cands.push({ cx: mx + Math.cos(ang) * (lotW / 2) + vx * side * off, cy: my + Math.sin(ang) * (lotW / 2) + vy * side * off,
               w: Math.max(4, lotW - gap), h: depth, rot: ang, D, score: D + rng.next() * 0.15 });
@@ -636,6 +636,45 @@ export function generateCity(s) {
     }
   }
 
+  // ---- Trades and gathering places in proportion to the people: about one shop or
+  // workshop per 150 people and one tavern per 200 or so. Surplus trades become homes,
+  // the commonest kinds first, so the town keeps its variety.
+  if (!village && !fort && !crossroads && !estate && pop > 300) {
+    const isTrade = (b) => ['shop', 'workshop', 'smithy'].includes(b.type) && !b.estateHouse;
+    const trades = buildings.filter(isTrade);
+    const want = Math.max(4, Math.round((pop / 150) * rng.range(0.8, 1.25)));
+    if (trades.length > want) {
+      const groups = new Map();
+      for (const b of trades) { const k = b.type === 'shop' ? b.shop : b.type; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); }
+      let surplus = trades.length - want;
+      while (surplus > 0) {
+        const big = [...groups.values()].sort((a, b) => b.length - a.length)[0];
+        if (!big || big.length <= 1) break;
+        // Drop the one furthest out of the centre of trade.
+        big.sort((a, b) => density(a.cx, a.cy) - density(b.cx, b.cy));
+        const b = big.shift();
+        b.type = 'house'; delete b.shop; b.name = `${CULTURES[b.culture].labels.house || TYPES.house.label} of ${b.owner}`; delete b.label;
+        surplus--;
+      }
+    }
+    const social = buildings.filter((b) => b.type === 'tavern' || b.type === 'inn').length;
+    const wantSocial = Math.max(1, Math.round((pop / 200) * rng.range(0.8, 1.2)));
+    if (social < wantSocial) ensure('tavern', buildings.filter((b) => b.type === 'tavern').length + (wantSocial - social), ['house'], 45);
+  }
+
+  // ---- The underworld: every town of any size has someone working outside the law, and
+  // a front they work from. (Names and details are filled in when someone asks.)
+  let underworld = null;
+  if (!village && !crossroads && !estate && pop >= 800) {
+    const port = !!(water && !water.lake) || anchors.some((a) => a.type === 'port');
+    const kind = fort ? 'deserters\' racket' : port && rng.chance(0.6) ? 'smuggling ring' : pop > 8000 && rng.chance(0.7) ? 'thieves\' guild' : rng.pick(['street gang', 'fence and his crew', 'protection racket', 'gambling ring']);
+    const fronts = buildings.filter((b) => ['tavern', 'warehouse', 'shop', 'inn'].includes(b.type) && density(b.cx, b.cy) < 0.75);
+    const front = fronts.length ? fronts[rng.int(0, fronts.length - 1)] : null;
+    const reach = pop > 12000 ? 'runs much of the town\'s crime' : pop > 4000 ? 'holds a few streets' : 'is small and careful';
+    underworld = { kind, front: front ? front.id : -1, reach, strength: Math.round(pop / (kind === 'thieves\' guild' ? 120 : 300)) };
+    if (front) front.secret = `The ${kind} works out of here.`;
+  }
+
   // ---- Works: mills and waterworks, by the people's own ways and what the site allows.
   // Not every town has a watermill and not every city a windmill; each people has its own
   // chances, higher in bigger places. Where no mill is built, flour is ground by hand.
@@ -778,6 +817,48 @@ export function generateCity(s) {
     }
   }
 
+  // ---- Trees: in back gardens, by the water, and in clumps out among the fields; more
+  // in wooded country, few in dry. Each is [x, y, crown radius, kind].
+  const trees = [];
+  {
+    const TD = { forest: 1.8, swamp: 1.3, hills: 1, grass: 0.8, plains: 0.7, tundra: 0.35, mountain: 0.5, snow: 0.1, desert: 0.12, beach: 0.4 }[s.biome] ?? 0.7;
+    const kind = s.biome === 'desert' || (ck === 'qasr' && rng.chance(0.6)) ? 'palm' : ['tundra', 'mountain', 'snow'].includes(s.biome) ? 'pine' : 'leaf';
+    const tryTree = (x, y, r) => {
+      const k = gi(x, y);
+      if (k < 0 || grid[k] !== 0 || inWater(x, y, r * 0.6)) return false;
+      if (Math.abs(x) > B * 0.98 || Math.abs(y) > B * 0.98) return false;
+      trees.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(r * 10) / 10, kind]);
+      return true;
+    };
+    // Gardens behind houses outside the dense core.
+    for (const b of buildings) {
+      const D = density(b.cx, b.cy);
+      if (D > 0.8 || !rng.chance(Math.min(0.95, TD * (1.1 - D)))) continue;
+      const n = rng.int(1, 4);
+      for (let k = 0; k < n; k++) {
+        for (let t = 0; t < 5; t++) {
+          const a = b.rot + (rng.chance(0.5) ? Math.PI / 2 : -Math.PI / 2) + rng.range(-0.9, 0.9), d = Math.max(b.w, b.h) / 2 + rng.range(2.5, 10);
+          if (tryTree(b.cx + Math.cos(a) * d, b.cy + Math.sin(a) * d, rng.range(2, 4))) break;
+        }
+      }
+    }
+    // Along the river bank.
+    if (river) for (let t = -B; t < B; t += rng.range(6, 16)) {
+      if (!rng.chance(Math.min(0.85, TD * 0.6))) continue;
+      const side = rng.chance(0.5) ? 1 : -1, l = riverLat(t) + side * (river.hw + rng.range(3, 8));
+      tryTree(t * river.ux - l * river.uy, t * river.uy + l * river.ux, rng.range(2.5, 4.5));
+    }
+    // Clumps and hedgerow trees in the open country.
+    const clumps = Math.round(TD * (12 + R / 12));
+    for (let c = 0; c < clumps; c++) {
+      const a = rng.range(0, Math.PI * 2), d = R * rng.range(0.9, 2.6);
+      const cx = first.x + Math.cos(a) * d, cy = first.y + Math.sin(a) * d;
+      if (density(cx, cy) > 0.25) continue;
+      const n = rng.int(3, Math.round(6 + TD * 10));
+      for (let k = 0; k < n; k++) tryTree(cx + (rng.next() + rng.next() - 1) * 14, cy + (rng.next() + rng.next() - 1) * 14, rng.range(2.5, 5));
+    }
+  }
+
   // ---- 6. Walls around the dense core.
   const walled = !s.boom && !village && (planned || fort || (s.tier === 'town' ? rng.chance(0.6) : true) || (s.founded < -600 && rng.chance(0.8)));
   let wall = null;
@@ -852,7 +933,7 @@ export function generateCity(s) {
   const m = Math.max(40, R * 0.3);
 
   return {
-    settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, walled: !!wall, elevM, qanats, aqueducts,
+    settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, walled: !!wall, elevM, qanats, aqueducts, trees, underworld,
     water, river, shoreAt, riverLat, inWater, inSea, inRiver, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };

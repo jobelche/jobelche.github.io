@@ -738,6 +738,24 @@ function placePanel() {
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
 }
 
+// The town at a glance, by the G.U.A.R.D.S. checklist: Government, Underworld, Altars,
+// Resources, Defenses and Social hubs.
+function guardsHtml(c) {
+  const s = c.settlement, p = c.profile, n = (t) => c.buildings.filter((b) => t.includes(b.type)).length;
+  const link = (id, text) => (id >= 0 ? `<a data-b="${id}">${esc(text)}</a>` : esc(text));
+  const u = c.underworld, front = u && u.front >= 0 ? c.buildings[u.front] : null;
+  const temples = n(['temple']), shrines = n(['shrine']);
+  const markets = c.plazas.filter((x) => ['market', 'bazaar', 'green'].includes(x.kind)).length;
+  const rows = [
+    ['Government', `${cap(p.government.key)}`],
+    ['Underworld', u ? `A ${esc(u.kind)} (about ${u.strength} hands) that ${esc(u.reach)}${front ? `; its front is ${link(front.id, front.name)}` : ''}` : 'Nothing to speak of; everyone knows everyone'],
+    ['Altars', `${temples ? `${temples} temple${temples > 1 ? 's' : ''}` : 'no temple'}${shrines ? `, ${shrines} shrine${shrines > 1 ? 's' : ''}` : ''}; chiefly ${esc(c.god.name)}`],
+    ['Resources', `${produceList(s)}; flour ${esc(flourText(c))}`],
+    ['Defenses', `${c.walled ? `walls with ${s.exits.length} gate${s.exits.length === 1 ? '' : 's'}` : 'no walls'}${n(['keep']) ? ', a keep' : ''}${n(['barracks']) ? `, ${n(['barracks'])} watch house${n(['barracks']) > 1 ? 's' : ''}` : ''}`],
+    ['Social hubs', `${n(['tavern'])} tavern${n(['tavern']) === 1 ? '' : 's'}, ${n(['inn'])} inn${n(['inn']) === 1 ? '' : 's'}${markets ? `, ${markets} market square${markets > 1 ? 's' : ''}` : ''}; ${n(['shop', 'workshop', 'smithy'])} shops and trades`],
+  ];
+  return `<h3>At a glance</h3><dl class="stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+}
 function cityPanel() {
   const c = st.city, s = c.settlement, p = c.profile;
   const count = (t) => c.buildings.filter((b) => b.type === t);
@@ -769,6 +787,7 @@ function cityPanel() {
     <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
     <dt>Races</dt><dd>${p.races.map((r) => `${cap(r.race)} ${r.pct}%`).join(', ')}</dd></dl>
+  ${guardsHtml(c)}
   ${cultureHtml(s)}
   ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? 'mining camp: ' : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
   ${companyHtml(s)}
@@ -780,6 +799,7 @@ function buildingPreview(b) {
   const c = st.city;
   return `${collapseBtn}<h2>${iconFor(b)} ${esc(b.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : esc(b.label || TYPES[b.type].label)} · ${WARDS[b.ward].label} ward · ${esc(c.districts[b.district].name)}</div>
   <p>Run by ${esc(b.owner)}.</p>
+  ${b.secret ? `<p class="sub"><strong>For the GM:</strong> ${esc(b.secret)}</p>` : ''}
   <button class="btn" data-b="${b.id}">Go inside →</button> <button class="btn secondary" data-act="deselect">Back to ${esc(c.settlement.name)}</button>`;
 }
 
