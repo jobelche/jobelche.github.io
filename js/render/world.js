@@ -3,6 +3,7 @@
 import { CORNERS, EDGE_CORNERS, HEX, MAP_W, MAP_H, neighbors, hexAt } from '../gen/hexgrid.js';
 import { cellBiome } from '../gen/terrain.js';
 import { hexPath, label } from './common.js';
+import { seaDepthField } from './detailtile.js';
 
 const RES = 2; // offscreen pixels per map unit for the relief image
 
@@ -26,28 +27,7 @@ export function prerenderWorld(world) {
   // The sea is painted from a smoothed depth, so the eroded ridges left below sea level
   // don't show through the water. Only carved canyons (deeper than their surroundings)
   // are kept, as faint darker lines.
-  const N = W * H, depth = new Float32Array(N), smooth = new Float32Array(N), tmpd = new Float32Array(N);
-  for (let k = 0; k < N; k++) depth[k] = T.water[k] && !T.lake[k] ? Math.max(0, -T.elev[k]) : 0;
-  smooth.set(depth);
-  const BR = Math.max(2, Math.round(8 / CS));
-  for (let pass = 0; pass < 3; pass++) {
-    for (let y = 0; y < H; y++) {
-      let acc = 0;
-      for (let x = -BR; x <= BR; x++) acc += smooth[y * W + Math.max(0, Math.min(W - 1, x))];
-      for (let x = 0; x < W; x++) {
-        tmpd[y * W + x] = acc / (2 * BR + 1);
-        acc += smooth[y * W + Math.min(W - 1, x + BR + 1)] - smooth[y * W + Math.max(0, x - BR)];
-      }
-    }
-    for (let x = 0; x < W; x++) {
-      let acc = 0;
-      for (let y = -BR; y <= BR; y++) acc += tmpd[Math.max(0, Math.min(H - 1, y)) * W + x];
-      for (let y = 0; y < H; y++) {
-        smooth[y * W + x] = acc / (2 * BR + 1);
-        acc += tmpd[Math.min(H - 1, y + BR + 1) * W + x] - tmpd[Math.max(0, y - BR) * W + x];
-      }
-    }
-  }
+  const { depth, smooth } = seaDepthField(T);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const k = y * W + x;
     let c;
@@ -166,6 +146,8 @@ export function drawWorld(ctx, world, cam, view, opts) {
   ctx.fillRect(-MAP_W, -MAP_H, MAP_W * 3, MAP_H * 3);
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(opts.terrain, 0, 0, MAP_W, MAP_H);
+  // Close up, redraw what is in view at screen resolution.
+  if (opts.detail) opts.detail.draw(ctx, cam, view, opts.dpr || 1);
 
   // Political layer
   if (opts.layer === 'political') {

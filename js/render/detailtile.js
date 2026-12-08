@@ -1,0 +1,115 @@
+// Close-up detail for the world map. When you zoom in past what the base relief image
+// can show, the visible area is redrawn in tiles at screen resolution: the same land,
+// sampled smoothly from the terrain, with fine relief, crisp coastlines and biome edges
+// added by noise. Pure computation (no DOM), so it runs in a worker or on the page.
+import { cellBiome } from '../gen/terrain.js';
+import { makeNoise } from '../gen/noise.js';
+import { makeRng } from '../gen/rng.js';
+import { makeSampler } from '../gen/sample.js';
+
+export const TILE = 32; // map units per tile side
+
+export const VEG = {
+  plains: [176, 188, 128], grass: [150, 180, 110], forest: [96, 136, 84], swamp: [112, 132, 98],
+  desert: [222, 202, 150], tundra: [188, 192, 176], hills: [176, 166, 128], mountain: [150, 138, 122],
+  snow: [244, 244, 242], beach: [226, 212, 168],
+};
+
+// Sea depth smoothed, so ridges drowned below sea level don't show through the water.
+export function seaDepthField(T) {
+  const { W, H } = T, N = W * H;
+  const depth = new Float32Array(N), smooth = new Float32Array(N), tmp = new Float32Array(N);
+  for (let k = 0; k < N; k++) depth[k] = T.water[k] && !T.lake[k] ? Math.max(0, -T.elev[k]) : 0;
+  smooth.set(depth);
+  const BR = Math.max(2, Math.round(8 / T.CS));
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < H; y++) {
+      let acc = 0;
+      for (let x = -BR; x <= BR; x++) acc += smooth[y * W + Math.max(0, Math.min(W - 1, x))];
+      for (let x = 0; x < W; x++) {
+        tmp[y * W + x] = acc / (2 * BR + 1);
+        acc += smooth[y * W + Math.min(W - 1, x + BR + 1)] - smooth[y * W + Math.max(0, x - BR)];
+      }
+    }
+    for (let x = 0; x < W; x++) {
+      let acc = 0;
+      for (let y = -BR; y <= BR; y++) acc += tmp[Math.max(0, Math.min(H - 1, y)) * W + x];
+      for (let y = 0; y < H; y++) {
+        smooth[y * W + x] = acc / (2 * BR + 1);
+        acc += tmp[Math.min(H - 1, y + BR + 1) * W + x] - tmp[Math.max(0, y - BR) * W + x];
+      }
+    }
+  }
+  return { depth, smooth };
+}
+
+export function makeTiler(T, seed) {
+  const { W, H, CS } = T;
+  const sea = seaDepthField(T);
+  const nz = makeNoise(makeRng(`${seed}:detail`)), nz2 = makeNoise(makeRng(`${seed}:detail2`));
+  const sampler = makeSampler(T);
+
+  // Render one tile: ix, iy are tile indices; res is pixels per map unit.
+  return function renderTile(ix, iy, res) {
+    const n = TILE * res, n2 = n + 2;
+    const u0 = ix * TILE, v0 = iy * TILE;
+    // First pass on a grid one pixel wider all round, for shading and coast edges.
+    const elev = new Float32Array(n2 * n2), wet = new Uint8Array(n2 * n2), info = new Array(n2 * n2);
+    for (let y = 0; y < n2; y++) for (let x = 0; x < n2; x++) {
+      const u = u0 + (x - 0.5) / res, v = v0 + (y - 0.5) / res;
+      const S = sampler(u, v);
+      const e = S(T.elev);
+      // The coastline wanders a little around the terrain grid's own coast.
+      const wf = S(T.water) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
+      const k = y * n2 + x;
+      if (wf > 0.5) {
+        wet[k] = 1;
+        const lake = S(T.lake) > 0.3;
+        info[k] = lake ? -1 : S(sea.smooth) * 1.6;
+        elev[k] = 0;
+      } else {
+        // Fine relief: ridges and spurs in high country, gentle swells in the lowlands.
+        const he = Math.max(0, e);
+        const ridge = 1 - Math.abs(2 * nz.fbm(u / 7, v / 7, 3) - 1);
+        const relief = (ridge - 0.6) * he * 0.07 + (nz.fbm(u / 2.4, v / 2.4, 4) - 0.5) * (0.006 + he * 0.03) + (nz2.noise(u / 0.6, v / 0.6) - 0.5) * 0.002;
+        const el = Math.max(0.001, e + relief);
+        elev[k] = el;
+        const rain = S(T.rain) + (nz2.fbm(u / 4, v / 4, 3) - 0.5) * 0.14;
+        const temp = S(T.temp) + (nz2.noise(u / 5 + 9, v / 5) - 0.5) * 0.05;
+        info[k] = cellBiome(el, rain, temp);
+      }
+    }
+    const out = new Uint8ClampedArray(n * n * 4);
+    const shadeK = 5.5 * CS * res * 0.5;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const k = (y + 1) * n2 + (x + 1), o = (y * n + x) * 4;
+      let c;
+      if (wet[k]) {
+        if (info[k] === -1) c = [110, 160, 196];
+        else {
+          const d = Math.min(1, info[k]);
+          c = [168 - d * 118, 205 - d * 118, 222 - d * 92];
+        }
+      } else {
+        const b = info[k];
+        c = VEG[b].slice();
+        if (b !== 'snow') {
+          const hh = Math.min(1, elev[k] * 1.3);
+          c = [c[0] + (200 - c[0]) * hh * 0.45, c[1] + (185 - c[1]) * hh * 0.45, c[2] + (150 - c[2]) * hh * 0.45];
+        }
+        const sx = elev[k + 1] - elev[k - 1], sy = elev[k + n2] - elev[k - n2];
+        const s = Math.max(0.55, Math.min(1.3, 1 + (-sx - sy) * shadeK));
+        let m = s;
+        // Woods get a speckle of tree crowns once there is room to see them.
+        if (b === 'forest' && res >= 6) { const t = nz2.noise((u0 + x / res) * 3.1, (v0 + y / res) * 3.1); if (t > 0.62) m *= 0.82; else if (t < 0.25) m *= 1.06; }
+        c = [c[0] * m, c[1] * m, c[2] * m];
+      }
+      // Coastline: a thin dark line where land meets water.
+      if (wet[k] !== wet[k + 1] || wet[k] !== wet[k - 1] || wet[k] !== wet[k + n2] || wet[k] !== wet[k - n2]) {
+        c = [c[0] * 0.35 + 52 * 0.65, c[1] * 0.35 + 62 * 0.65, c[2] * 0.35 + 58 * 0.65];
+      }
+      out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+    }
+    return { n, data: out };
+  };
+}

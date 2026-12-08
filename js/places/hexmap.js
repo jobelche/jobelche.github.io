@@ -11,6 +11,7 @@ import { makeNoise } from '../gen/noise.js';
 import { HEX, neighbors } from '../gen/hexgrid.js';
 import { cellBiome } from '../gen/terrain.js';
 import { exploreHex } from '../gen/hexcrawl.js';
+import { makeSampler } from '../gen/sample.js';
 
 export const MI = 12 / (HEX * Math.sqrt(3)); // miles per world map unit
 export const HEX_R = 12 / Math.sqrt(3); // corner radius of a 12-mile hex, in miles
@@ -43,14 +44,8 @@ export function generateHexMap(world, i) {
   const RAD = HEX_R + 2.2; // include a margin of the neighbouring land
   const N = Math.ceil((2 * RAD) / RES);
   const toWorld = (u, v) => [hx.x + u / MI, hx.y + v / MI];
-  const sample = (arr, wx, wy) => {
-    const fx = wx / T.CS - 0.5, fy = wy / T.CS - 0.5;
-    const x0 = Math.max(0, Math.min(T.W - 2, Math.floor(fx))), y0 = Math.max(0, Math.min(T.H - 2, Math.floor(fy)));
-    let tx = Math.max(0, Math.min(1, fx - x0)), ty = Math.max(0, Math.min(1, fy - y0));
-    tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); // smooth, so cell edges don't show in the shading
-    const k = y0 * T.W + x0;
-    return (arr[k] * (1 - tx) + arr[k + 1] * tx) * (1 - ty) + (arr[k + T.W] * (1 - tx) + arr[k + T.W + 1] * tx) * ty;
-  };
+  const at = makeSampler(T);
+  const sample = (arr, wx, wy) => at(wx, wy)(arr);
 
   // ---- Land
   const elev = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N);

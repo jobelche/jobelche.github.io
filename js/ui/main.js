@@ -14,6 +14,7 @@ import { drawCity, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
 import { generateHexMap, HEX_R } from '../places/hexmap.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
+import { makeDetail } from '../render/detail.js';
 import { placeName, familyName } from '../gen/names.js';
 import { produceFor } from '../gen/land.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
@@ -81,7 +82,7 @@ function draw() {
   ctx.translate(W / 2, H / 2);
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, layer: st.layer, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layer: st.layer, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
   else if (st.view === 'hex') drawHex(ctx, st.world, st.hexmap, st.heximg, st.cam, { sel: st.hexSel });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
@@ -167,6 +168,8 @@ async function loadWorld(seed) {
   st.world = world;
   st.terrain = prerenderWorld(st.world);
   st.fog = prerenderFog(st.world);
+  if (st.detail) st.detail.dispose();
+  st.detail = makeDetail(st.world, requestDraw);
   st.cityCache.clear();
   st.hexCache.clear();
   st.selHex = -1;
