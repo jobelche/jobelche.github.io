@@ -401,19 +401,24 @@ export function generateCity(s) {
         while (d < L) {
           const mx = ax + Math.cos(ang) * d, my = ay + Math.sin(ang) * d;
           const D = density(mx, my);
-          const lotW = lerp(12, 5.5, D) * rng.range(0.85, 1.25); // narrow fronts on the street, deep behind
+          // Crowded streets are lined with terraces: buildings wall to wall along the
+          // street, an alley now and then, yards behind. Thinner places keep detached
+          // houses with gaps and gardens between them.
+          const tight = D > 0.45 && !village;
+          const lotW = (tight ? lerp(9, 5, D) * rng.range(0.8, 1.35) : lerp(12, 5.5, D) * rng.range(0.85, 1.25));
+          if (tight && rng.chance(0.1)) { d += rng.range(1.6, 2.6); continue; } // an alley through to the yards
           if (D > 0.04 && slopeAt(mx, my) < steepMax) {
             const depth = lerp(9, 14, D) * rng.range(0.85, 1.2);
-            const set = (1 - D) * (1 - D) * rng.range(0, 5); // houses front the street, more so in town
-            const gap = lerp(2.5, 0.15, D);
+            const set = tight ? 0 : (1 - D) * (1 - D) * rng.range(0, 5); // houses front the street, more so in town
+            const gap = tight ? 0 : lerp(2.5, 0.4, D);
             const off = st.w / 2 + 0.6 + set + depth / 2;
             cands.push({ cx: mx + Math.cos(ang) * (lotW / 2) + vx * side * off, cy: my + Math.sin(ang) * (lotW / 2) + vy * side * off,
-              w: Math.max(4, lotW - gap), h: depth, rot: ang, D, score: D + rng.next() * 0.15 });
-            // In crowded cores, buildings fill the backs of the lots too (courtyard blocks).
-            for (let row = 1; row <= (D > 0.6 ? 2 : D > 0.35 ? 1 : 0); row++) {
-              const off2 = off + row * (depth + 1.2);
+              w: Math.max(4, lotW - gap), h: depth, rot: ang, D, tight, fx: vx * side, fy: vy * side, score: D + rng.next() * 0.15 });
+            // Behind a terrace: a yard, and sometimes a workshop, stable or shed at its back.
+            if (tight && rng.chance(D > 0.65 ? 0.45 : 0.25)) {
+              const bd = depth * rng.range(0.4, 0.6), off2 = off + depth / 2 + rng.range(3, 6) + bd / 2;
               cands.push({ cx: mx + Math.cos(ang) * (lotW / 2) + vx * side * off2, cy: my + Math.sin(ang) * (lotW / 2) + vy * side * off2,
-                w: Math.max(4, lotW - gap), h: depth * 0.9, rot: ang, D: D * 0.95, score: D - 0.05 * row + rng.next() * 0.15 });
+                w: Math.max(3.5, lotW * rng.range(0.6, 0.9)), h: bd, rot: ang, D: D * 0.9, back: true, score: D - 0.1 + rng.next() * 0.15 });
             }
           }
           d += lotW;
@@ -450,6 +455,7 @@ export function generateCity(s) {
     if (CULTURES[bc].labels[type]) bd.label = CULTURES[bc].labels[type];
     bd.shape = r.shape || 'rect';
     if (r.pen) bd.pen = r.pen;
+    if (r.terrace) bd.terrace = true;
     buildings.push(bd);
     return bd;
   };
@@ -556,10 +562,20 @@ export function generateCity(s) {
     const ward = wardFor(c0);
     const type = rng.weighted(ward === 'village' ? villageWeights : WARD_TYPES[ward]);
     const bc = cultureAt(c0.cx, c0.cy), rural = village || c0.D < 0.25;
-    const c = { ...fitShape(c0, shapeFor(type, bc, rural)), culture: bc };
-    if (!rectFree(c.cx, c.cy, c.w, c.h, c.rot)) continue;
-    markRect(c.cx, c.cy, c.w, c.h, c.rot);
-    if (['house', 'farmhouse', 'hovel'].includes(type)) c.pen = tryPen(c, bc, rural);
+    // Terraced lots keep their street shape and may touch their neighbours: they are
+    // tested a little inside their edges and claim only their middle on the grid.
+    const c = { ...(c0.tight ? { ...c0, shape: 'rect' } : fitShape(c0, shapeFor(type, bc, rural))), culture: bc };
+    if (c0.tight) {
+      // The street's own cells on the grid spill a little past its edge, so the front
+      // of the lot is tested further in than the sides and back.
+      if (!rectFree(c.cx + c0.fx * 0.9, c.cy + c0.fy * 0.9, c.w, c.h - 1.8, c.rot, -0.5)) continue;
+      markRect(c.cx, c.cy, Math.max(0.5, c.w - 3.2), Math.max(0.5, c.h - 3.2), c.rot);
+      c.terrace = true;
+    } else {
+      if (!rectFree(c.cx, c.cy, c.w, c.h, c.rot)) continue;
+      markRect(c.cx, c.cy, c.w, c.h, c.rot);
+    }
+    if (['house', 'farmhouse', 'hovel'].includes(type) && !c0.tight) c.pen = tryPen(c, bc, rural);
     addBuilding(c, type, ward, { district: districtOf(c.cx, c.cy) });
   }
 
@@ -571,7 +587,7 @@ export function generateCity(s) {
       const gx = (rng.next() + rng.next() + rng.next() - 1.5) * a.sigma * 1.6, gy = (rng.next() + rng.next() + rng.next() - 1.5) * a.sigma * 1.6;
       const x = a.x + gx, y = a.y + gy;
       const D = density(x, y);
-      if (D < 0.2 || rng.next() > D * 1.3) continue;
+      if (D < 0.2 || D > 0.45 || rng.next() > D * 1.3) continue; // terraced cores keep their yards
       const rot = Math.atan2(gy, gx) + (rng.chance(0.5) ? Math.PI / 2 : 0) + rng.range(-0.15, 0.15);
       const w = lerp(11, 7, D) * rng.range(0.85, 1.2), h = lerp(8, 11, D) * rng.range(0.85, 1.15);
       const c0 = { cx: x, cy: y, w, h, rot, D };
@@ -635,6 +651,9 @@ export function generateCity(s) {
       if (m) { m.type = 'manor'; m.name = `The Manor of ${s.name}`; }
     }
   }
+
+  // Terraces claimed only their middles while the rows were laid; now claim them whole.
+  for (const b of buildings) if (b.terrace) markRect(b.cx, b.cy, b.w, b.h, b.rot);
 
   // ---- Trades and gathering places in proportion to the people: about one shop or
   // workshop per 150 people and one tavern per 200 or so. Surplus trades become homes,

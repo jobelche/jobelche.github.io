@@ -158,9 +158,14 @@ Each deity should say what it values and what vows impress it.
   buildings, hips on square ones), soft shadows, trees in gardens, along rivers and
   in clumps, street edges and a faint ground grain. Houses front their streets with
   narrow plots. Big cities have up to 4,000 buildings. *(built)*
-- **Next, to match watabou's generators:** fill each city block by subdividing it
-  into plots, so buildings share walls and line every side of the block, with yards
-  and alleys inside. *(planned)*
+- **Shared walls by density:** where a town is crowded, streets are lined with
+  terraces: narrow houses wall to wall along the street, no setback, an alley through
+  to the yards every ten houses or so, and yards behind with the odd workshop, stable
+  or shed at the back. Thinner places, and every village, keep detached houses with
+  gaps and gardens. Crowded cores are no longer infilled at random, so their yards
+  stay open. *(built)*
+- Next: subdivide whole blocks as polygons, so corners turn neatly and both sides of a
+  block meet. *(planned)*
 
 ## 5. History
 
