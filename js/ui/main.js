@@ -13,7 +13,7 @@ import { formatPrice } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
-import { generateHexMap, HEX_R } from '../places/hexmap.js';
+import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
 import { placeName, familyName } from '../gen/names.js';
@@ -763,8 +763,64 @@ canvas.addEventListener('pointercancel', up);
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
 canvas.addEventListener('dblclick', (e) => zoomAt(e.offsetX, e.offsetY, 2));
 
-document.getElementById('zoomIn').onclick = () => zoomAt(W / 2, H / 2, 1.6);
-document.getElementById('zoomOut').onclick = () => zoomAt(W / 2, H / 2, 1 / 1.6);
+document.getElementById('zoomIn').onclick = () => stepZoom(1);
+document.getElementById('zoomOut').onclick = () => stepZoom(-1);
+
+// The + and - buttons run on through the levels: past a level's closest zoom you go into
+// whatever is at the middle of the screen; past its farthest you come out onto the same
+// spot one level up.
+function flash(text) { hint.textContent = text; hint.classList.add('flash'); setTimeout(() => { hint.classList.remove('flash'); updateHint(); }, 1800); }
+function stepZoom(dir) {
+  const [lo, hi] = limits();
+  const f = dir > 0 ? 1.6 : 1 / 1.6;
+  const atEnd = dir > 0 ? st.cam.s >= hi * 0.999 : st.cam.s <= lo * 1.001;
+  if (!atEnd) { zoomAt(W / 2, H / 2, f); return; }
+  if (dir > 0) zoomInto(); else zoomOutOf();
+}
+function zoomInto() {
+  const c = { x: st.cam.x, y: st.cam.y };
+  if (st.view === 'world') {
+    const i = hexAt(c.x, c.y);
+    if (i < 0 || st.world.hexes[i].water) { flash('Centre the map on land to go into a hex'); return; }
+    const hx = st.world.hexes[i];
+    goHex(i);
+    // Keep the same spot under the middle of the screen, at the hex map's widest view.
+    st.cam = { x: (c.x - hx.x) * MI, y: (c.y - hx.y) * MI, s: limits()[0] * 1.05 };
+    requestDraw();
+  } else if (st.view === 'hex') {
+    const hm = st.hexmap;
+    let best = null, bd = 1.6;
+    for (const it of hm.items) {
+      if (it.kind !== 'main' && it.idx == null) continue;
+      const d = Math.hypot(it.x - c.x, it.y - c.y) - (it.kind === 'main' ? 0.6 : 0);
+      if (d < bd) { bd = d; best = it; }
+    }
+    if (!best) { flash('Centre a town, village or farm to go in'); return; }
+    goCity(best.kind === 'main' ? best.sid : `h${st.hexId}:${best.idx}`);
+    st.cam.s = limits()[0] * 1.05; requestDraw();
+  } else if (st.view === 'city') {
+    let best = null, bd = 40;
+    for (const b of st.city.buildings) { const d = Math.hypot(b.cx - c.x, b.cy - c.y); if (d < bd) { bd = d; best = b; } }
+    if (!best) { flash('Centre a building to go inside'); return; }
+    goBuilding(best.id);
+  } else flash('This is as close as it gets');
+}
+function zoomOutOf() {
+  if (st.view === 'building') {
+    const b = st.building;
+    goCity(st.cityId);
+    st.cam = { x: b.cx, y: b.cy, s: limits()[1] * 0.95 }; st.selBuilding = b; renderPanel(); requestDraw();
+  } else if (st.view === 'city') {
+    const s = st.city.settlement;
+    goHex(s.hex);
+    const it = s.synthetic ? s.hexItem : st.hexmap.main;
+    st.cam = { x: it ? it.x : 0, y: it ? it.y : 0, s: limits()[1] * 0.95 }; requestDraw();
+  } else if (st.view === 'hex') {
+    const hx = st.world.hexes[st.hexId], c = { x: st.cam.x, y: st.cam.y };
+    goWorld();
+    st.cam = { x: hx.x + c.x / MI, y: hx.y + c.y / MI, s: limits()[1] * 0.95 }; requestDraw();
+  } else flash('This is the whole known world');
+}
 document.getElementById('zoomFit').onclick = () => { fit(); requestDraw(); };
 document.getElementById('layer').onclick = () => { st.layer = { terrain: 'political', political: 'culture', culture: 'terrain' }[st.layer]; hint.textContent = `Map layer: ${st.layer}`; requestDraw(); };
 document.getElementById('seedForm').onsubmit = (e) => {

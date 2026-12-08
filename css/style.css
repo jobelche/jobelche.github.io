@@ -117,3 +117,4 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .loadlabel { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.4em; }
 .selbox { background: #fff8e6; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px 10px; margin: 8px 0; }
 .selbox h3 { margin-top: 6px; }
+.hint.flash { background: #7a3b2a; color: #fff; }
