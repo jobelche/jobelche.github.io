@@ -148,7 +148,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
 
   // Political layer
   if (opts.layer === 'political') {
-    ctx.globalAlpha = 0.32;
+    ctx.globalAlpha = 0.14;
     for (const h of world.hexes) {
       if (h.realm < 0 || h.water) continue;
       ctx.fillStyle = world.realms[h.realm].color;
@@ -171,9 +171,9 @@ export function drawWorld(ctx, world, cam, view, opts) {
   }
   // Province borders, faint and dotted, when the political layer is on or when zoomed in
   if (opts.layer === 'political' || s > opts.fitS * 1.8) {
-    ctx.strokeStyle = 'rgba(120,30,30,0.4)';
-    ctx.lineWidth = Math.max(0.6, px);
-    ctx.setLineDash([1.5 * px + 1, 3 * px + 1.5]);
+    ctx.strokeStyle = 'rgba(95,70,50,0.35)';
+    ctx.lineWidth = Math.max(0.5, 0.8 * px);
+    ctx.setLineDash([1 * px + 0.6, 2.5 * px + 1]);
     ctx.beginPath();
     for (const h of world.hexes) {
       if (h.water || h.province < 0) continue;
@@ -189,10 +189,33 @@ export function drawWorld(ctx, world, cam, view, opts) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  // Realm borders
-  ctx.strokeStyle = 'rgba(120,30,30,0.7)';
-  ctx.lineWidth = Math.max(1, 1.8 * px);
-  ctx.setLineDash([4 * px + 2, 3 * px + 1.5]);
+  // Realm borders: a ribbon of each realm's colour along the inside of its border, and a
+  // thin line on the border itself.
+  const rib = Math.min(HEX * 0.42, 7 * px);
+  ctx.lineCap = 'butt';
+  ctx.globalAlpha = opts.layer === 'political' ? 0.6 : 0.42;
+  ctx.lineWidth = rib;
+  for (const realm of world.realms) {
+    ctx.strokeStyle = realm.color;
+    ctx.beginPath();
+    for (const h of world.hexes) {
+      if (h.water || h.realm !== realm.id) continue;
+      neighbors(h.i).forEach((n, d) => {
+        const o = n >= 0 ? world.hexes[n] : null;
+        if (!o || o.water || o.realm === h.realm) return;
+        const [a, b] = EDGE_CORNERS[d];
+        const ax = h.x + CORNERS[a][0] * HEX, ay = h.y + CORNERS[a][1] * HEX, bx = h.x + CORNERS[b][0] * HEX, by = h.y + CORNERS[b][1] * HEX;
+        const mx = (ax + bx) / 2, my = (ay + by) / 2, L = Math.hypot(h.x - mx, h.y - my) || 1;
+        const nx = ((h.x - mx) / L) * rib / 2, ny = ((h.y - my) / L) * rib / 2;
+        ctx.moveTo(ax + nx, ay + ny); ctx.lineTo(bx + nx, by + ny);
+      });
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(80,40,30,0.75)';
+  ctx.lineWidth = Math.max(0.7, 1.1 * px);
   ctx.beginPath();
   for (const h of world.hexes) {
     if (h.water || h.realm < 0) continue;
@@ -206,7 +229,6 @@ export function drawWorld(ctx, world, cam, view, opts) {
     });
   }
   ctx.stroke();
-  ctx.setLineDash([]);
 
   // Roads: ancient paved roads (grey, dotted where overgrown), cart tracks solid brown,
   // long roads between towns faint and dashed.
@@ -247,14 +269,14 @@ export function drawWorld(ctx, world, cam, view, opts) {
     const vx0 = cam.x - view.w / 2 / s - HEX * 2, vx1 = cam.x + view.w / 2 / s + HEX * 2;
     const vy0 = cam.y - view.h / 2 / s - HEX * 2, vy1 = cam.y + view.h / 2 / s + HEX * 2;
     const vis = (h) => h.x >= vx0 && h.x <= vx1 && h.y >= vy0 && h.y <= vy1;
-    ctx.strokeStyle = `rgba(40,30,20,${Math.min(0.4, (hexPx - 13) / 30)})`;
-    ctx.lineWidth = px;
+    ctx.strokeStyle = `rgba(40,30,20,${Math.min(0.16, (hexPx - 13) / 60)})`;
+    ctx.lineWidth = 0.8 * px;
     ctx.beginPath();
     for (const h of world.hexes) if (vis(h)) hexPath(ctx, h.x, h.y, HEX);
     ctx.stroke();
-    if (hexPx > 30) {
+    if (hexPx > 90) {
       for (const h of world.hexes) {
-        if (!vis(h) || (h.water && h.know < 0.15)) continue;
+        if (!vis(h) || (h.water && h.know < 0.15) || h.i === opts.selHex) continue;
         label(ctx, `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.x, h.y - HEX * 0.62, 9 * px, { color: 'rgba(46,36,25,.7)', halo: 'rgba(255,255,255,.35)' });
       }
     }
@@ -269,6 +291,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     const h = world.hexes[opts.selHex];
     ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
     ctx.beginPath(); hexPath(ctx, h.x, h.y, HEX - px); ctx.stroke();
+    if (hexPx > 30) label(ctx, `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.x, h.y - HEX * 0.62, 10 * px, { color: '#2e2419', halo: 'rgba(255,255,255,.6)' });
   }
 
   // Settlements: hidden in unmapped country, marked uncertain where only rumored.
@@ -278,17 +301,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     const h = world.hexes[st.hex];
     if (h.know < 0.15) continue;
     if (st.tier === 'village' && !showVillages && s < opts.fitS * 1.4) continue;
-    const r = { capital: 5, city: 4, town: 3, village: 2, fort: 3 }[st.tier] * Math.max(px * 1.6, 0.9);
-    ctx.fillStyle = st.tier === 'capital' ? '#c0392b' : st.tier === 'city' ? '#2e2419' : '#fff';
-    ctx.strokeStyle = '#2e2419'; ctx.lineWidth = Math.max(px, 0.6);
-    ctx.beginPath();
-    if (st.tier === 'capital') {
-      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.5 : r * 1.2; ctx.lineTo(h.x + Math.cos(a) * rr, h.y + Math.sin(a) * rr); }
-      ctx.closePath();
-    } else if (st.tier === 'city') ctx.rect(h.x - r, h.y - r, r * 2, r * 2);
-    else if (st.tier === 'fort') { ctx.moveTo(h.x, h.y - r * 1.2); ctx.lineTo(h.x + r, h.y + r * 0.8); ctx.lineTo(h.x - r, h.y + r * 0.8); ctx.closePath(); ctx.fillStyle = '#8a3b1f'; }
-    else ctx.arc(h.x, h.y, r, 0, 7);
-    ctx.fill(); ctx.stroke();
+    const r = settlementSymbol(ctx, st, h.x, h.y, px * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))));
     const show = st.tier === 'capital' || st.tier === 'city' || ((st.tier === 'town' || st.tier === 'fort') && showTowns) || showVillages;
     if (show) {
       const fs = { capital: 15, city: 13, town: 12, village: 11, fort: 11 }[st.tier] * px;
@@ -305,4 +318,47 @@ export function drawWorld(ctx, world, cam, view, opts) {
       label(ctx, realm.name.toUpperCase(), sx / n, sy / n + 18 * px, 15 * px, { serif: true, color: 'rgba(110,30,25,0.8)', halo: 'rgba(244,236,216,0.55)' });
     }
   }
+}
+
+// One symbol per kind of place, sized by population.
+function settlementSymbol(ctx, st, x, y, px) {
+  const unit = px * 1.6;
+  const grow = Math.max(0.8, Math.min(1.6, 0.6 + Math.log10(Math.max(50, st.pop)) * 0.22));
+  const kind = st.kind || '';
+  ctx.lineWidth = Math.max(px, 0.6); ctx.strokeStyle = '#2e2419';
+  ctx.beginPath();
+  let r;
+  if (st.tier === 'capital') {
+    r = 5 * unit * grow;
+    ctx.fillStyle = '#fff'; ctx.arc(x, y, r * 1.15, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.fillStyle = '#b03a2e';
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.42 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fill();
+  } else if (st.tier === 'city') {
+    r = 4 * unit * grow;
+    ctx.fillStyle = '#2e2419'; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill();
+    ctx.beginPath(); ctx.fillStyle = '#fff'; ctx.rect(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9); ctx.fill();
+  } else if (st.tier === 'town') {
+    r = 3.2 * unit * grow;
+    ctx.fillStyle = '#fff'; ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.fillStyle = '#2e2419'; ctx.arc(x, y, r * 0.38, 0, 7); ctx.fill();
+  } else if (st.tier === 'fort') {
+    r = (kind === 'guard post' ? 2.2 : 3) * unit;
+    ctx.fillStyle = '#7a4a2a';
+    if (kind === 'guard post') { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); }
+    else { // a small tower with battlements
+      ctx.moveTo(x - r, y + r); ctx.lineTo(x - r, y - r); ctx.lineTo(x - r * 0.5, y - r); ctx.lineTo(x - r * 0.5, y - r * 0.6); ctx.lineTo(x, y - r * 0.6); ctx.lineTo(x, y - r);
+      ctx.lineTo(x + r * 0.5, y - r); ctx.lineTo(x + r * 0.5, y - r * 0.6); ctx.lineTo(x + r, y - r * 0.6); ctx.lineTo(x + r, y + r); ctx.closePath();
+    }
+    ctx.fill(); ctx.stroke();
+  } else if (kind === 'mining camp') {
+    r = 2.2 * unit; ctx.fillStyle = '#3d3a36';
+    ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill();
+  } else if (kind === 'estate') {
+    r = 1.9 * unit; ctx.fillStyle = '#e9dcc0'; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
+  } else {
+    r = (kind === 'crossroads hamlet' ? 1.5 : 2) * unit * grow;
+    ctx.fillStyle = '#2e2419'; ctx.arc(x, y, r, 0, 7); ctx.fill();
+  }
+  return r;
 }
