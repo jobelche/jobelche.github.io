@@ -7,6 +7,7 @@ import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
 import { PATTERNS } from '../gen/population.js';
 import { CULTURES } from '../gen/culture.js';
 import { randomSeed } from '../gen/rng.js';
+import { loadSavedWorld, saveWorld, lastSeed, rememberSeed } from './store.js';
 import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
@@ -158,11 +159,20 @@ function buildWorld(seed) {
   });
 }
 
+// A world is built once and kept in the browser; after that it opens from there.
 async function loadWorld(seed) {
   st.seed = seed;
   seedInput.value = seed;
-  const world = await buildWorld(seed);
-  if (st.seed !== seed) return false; // a newer request replaced this one
+  showProgress(0, 'Opening the saved world');
+  let world = await loadSavedWorld(seed);
+  if (st.seed !== seed) return false;
+  if (!world) {
+    world = await buildWorld(seed);
+    if (st.seed !== seed) return false; // a newer request replaced this one
+    showProgress(1, 'Saving the world in this browser');
+    saveWorld(seed, world); // in the background
+  }
+  rememberSeed(seed);
   showProgress(1, 'Drawing the map');
   await new Promise((r) => setTimeout(r, 20));
   st.world = world;
@@ -271,7 +281,7 @@ function goBuilding(bid, push = true) {
 
 async function applyHash() {
   const p = new URLSearchParams(location.hash.slice(1));
-  const seed = p.get('seed') || randomSeed();
+  const seed = p.get('seed') || lastSeed() || randomSeed();
   if (seed !== st.seed || !st.world) { if (!(await loadWorld(seed))) return; }
   let home = p.get('home');
   if (home === null) { try { home = localStorage.getItem(`home:${seed}`); } catch (e) { home = null; } }

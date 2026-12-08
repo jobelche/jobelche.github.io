@@ -8,6 +8,8 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 The full design, including planned features, is in [DESIGN.md](DESIGN.md).
 
+Worlds are saved in the browser (IndexedDB) the first time they are built, and open from there afterwards; the six most recent are kept. The dice builds a new world. When the generator changes, raise `GEN_VERSION` in `js/ui/store.js` so saved worlds are rebuilt.
+
 Rules are based on [Mini Six: Bare Knuckle Edition](https://www.antipaladingames.com/) by Ray Nolan (AntiPaladin Games), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with house rules described in DESIGN.md.
 
 This is a hard, low-magic world:
