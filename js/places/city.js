@@ -517,6 +517,11 @@ export function generateCity(s) {
   }
   if (!village && !fort) { ensure('inn', 1, ['house', 'shop'], 50); ensure('barracks', 1, ['house', 'shop', 'workshop'], 60); }
   if (fort) ensure('barracks', 2, ['house', 'warehouse', 'granary'], 20);
+  // A small post that is nothing but barracks turns one of them into the canteen.
+  if (fort && !buildings.some((x) => x.type === 'tavern')) {
+    const bs = buildings.filter((x) => x.type === 'barracks').sort((x, y) => x.w * x.h - y.w * y.h);
+    if (bs.length > 1) { bs[0].type = 'tavern'; bs[0].name = nextTavernName(); }
+  }
   const sheriff = buildings.slice().sort((x, y) => y.w * y.h - x.w * x.h).find((x) => x.type === 'barracks');
   if (sheriff && !village) { sheriff.name = fort ? "Commander's Hall" : s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; sheriff.chief = true; }
   const prod = s.produce || [];

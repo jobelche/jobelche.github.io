@@ -113,7 +113,9 @@ Each deity should say what it values and what vows impress it.
 
 ## 4. Map and knowledge
 
-- A realistic physical top map of one large continent with the rest in fog. Terrain is
+- A realistic physical top map of one large continent with the rest in fog. The terrain
+  grid is 2 map units per cell (doubled in December 2026; seeds made before that now give
+  different worlds). Terrain is
   built land first, then oceans, giving fjords, rias, submarine canyons, deltas and
   barrier islands. *(built)*
 - Information becomes less reliable away from major towns: hearsay hexes can be

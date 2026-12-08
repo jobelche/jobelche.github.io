@@ -10,10 +10,12 @@
 // Flow routing uses priority-flood, which also fills closed basins into lakes.
 import { makeNoise } from './noise.js';
 
-export const CS = 4; // raster cell size in map units (a hex is 12 units in radius)
+export const CS = 2; // raster cell size in map units (a hex is 12 units in radius)
 
 // Many distances below were tuned in cells at CS = 6; KS rescales them for other CS.
 const KS = 6 / CS;
+// The rain and hillslope steps below were tuned per cell at CS = 4; F4 keeps them the same per mile.
+const F4 = CS / 4;
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const ND = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
 
@@ -148,12 +150,12 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}) {
     let q = 1, prev = -1;
     for (let s = 0; s < W; s++) {
       const x = fromWest ? s : W - 1 - s, i = y * W + x;
-      if (mask[i] < 0.45) { q = Math.min(1, q + 0.06); rain[i] = q * 0.06; prev = h[i]; continue; }
+      if (mask[i] < 0.45) { q = Math.min(1, q + 0.06 * F4); rain[i] = q * 0.06; prev = h[i]; continue; }
       const rise = prev < 0 ? 0 : Math.max(0, h[i] - prev);
-      let r = q * (0.03 + rise * 7);
-      r = Math.min(r, q * 0.4);
+      let r = q * (0.03 * F4 + rise * 7);
+      r = Math.min(r, q * 0.4 * F4);
       rain[i] = r;
-      q = Math.max(0.22, q - r * 0.4 + 0.008);
+      q = Math.max(0.22, q - r * 0.4 + 0.008 * F4);
       prev = h[i];
     }
   }
@@ -207,7 +209,7 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}) {
     hn.set(h);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       const i = y * W + x;
-      hn[i] = h[i] + 0.03 * (h[i - 1] + h[i + 1] + h[i - W] + h[i + W] - 4 * h[i]);
+      hn[i] = h[i] + (0.03 / (F4 * F4)) * (h[i - 1] + h[i + 1] + h[i - W] + h[i + W] - 4 * h[i]);
     }
     h.set(hn);
   }
