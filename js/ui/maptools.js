@@ -147,7 +147,7 @@ export function drawFurniture(ctx, view, cam, dpr, unitsPerMile) {
   const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500];
   let miles = nice[0];
   for (const m of nice) if (m * pxPerMile <= 140) miles = m;
-  const w = miles * pxPerMile, x = 16, y = view.h - 46;
+  const w = miles * pxPerMile, x = view.w - w - 18, y = view.h - 52; // bottom right, above the hint
   ctx.fillStyle = 'rgba(244,236,216,0.85)'; ctx.fillRect(x - 8, y - 18, w + 16, 30);
   ctx.fillStyle = '#2e2419';
   ctx.fillRect(x, y, w, 4);

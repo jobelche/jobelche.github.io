@@ -4,6 +4,14 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 **Live site:** https://jobelche.github.io
 
+## Map features
+
+- Atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
+- Roads joined by a proximity network on travel cost (after Galin et al. 2011) and laid along the land (after Galin et al. 2010); main roads, tracks, imperial and overgrown roads.
+- Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
+- Fog of war like the edge of an old map, with a dotted line where maps give way to hearsay.
+- Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
+
 ## The setting
 
 The full design, including planned features, is in [DESIGN.md](DESIGN.md).
