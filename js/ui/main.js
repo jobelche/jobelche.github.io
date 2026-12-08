@@ -666,7 +666,7 @@ function buildingPanel() {
       return (credit ? '<p class="sub">Your patron\'s shop: credit given, 15% off.</p>' : '') + priceTable(d.shop.items, true, trust && credit ? { ...trust, mult: trust.mult * 0.85 } : trust);
     })()}`;
   }
-  html += `<h3>People</h3><ul>${d.people.map((p) => `<li><strong>${esc(p.name)}</strong>, ${esc(p.role)}, ${p.age} — ${esc(p.trait)}</li>`).join('')}</ul>`;
+  html += `<h3>People</h3><ul>${d.people.map((p) => `<li><strong>${esc(p.name)}</strong>, ${esc(p.role)}, ${esc(p.stage || '')} — ${esc(p.trait)}</li>`).join('')}</ul>`;
   if (d.garrison) html += `<p>Garrison: ${d.garrison} soldiers.</p>`;
   html += patronHtml(b);
   if (d.trouble) html += `<h3>Trouble in the house</h3><p>${esc(d.trouble)}</p>`;

@@ -137,18 +137,38 @@ export function generateBuilding(b, city, world) {
   }
   if (T.cellar && rng.chance(0.7)) makeFloor('Cellar', ['Cellar', 'Storage', 'Cistern', 'Wine Racks']);
 
-  // People
-  const owner = { name: b.owner, role: b.type === 'shop' ? `owner (${b.shop.toLowerCase()})` : rng.pick(T.occ), age: rng.int(22, 68), trait: rng.pick(TRAITS) };
+  // People. Ages follow from how each person is related to the owner, and are shown as a
+  // stage of life rather than a number.
+  const ownerAge = rng.int(22, 68);
+  const ageFor = (role) => {
+    const o = ownerAge, r = (a, b2) => rng.int(a, b2);
+    switch (role) {
+      case 'spouse': return Math.max(18, o + r(-8, 8));
+      case 'child': return Math.max(0, o - r(17, 42));
+      case 'parent': return Math.min(92, o + r(18, 34));
+      case 'sibling': return Math.max(10, o + r(-10, 10));
+      case 'cousin': return Math.max(6, o + r(-15, 15));
+      default: return /apprentice|stable|pot ?boy|serving|scullery|errand|page/i.test(role) ? r(12, 20) : r(18, 60);
+    }
+  };
+  const YOUNG_TRAITS = ['sleeps through anything', 'cries at strangers', 'into everything', 'shy behind a doorframe', 'loud', 'curious about your boots', 'sticky-fingered with sweets', 'follows the cat everywhere'];
+  const traitFor = (age) => (age < 12 ? rng.pick(YOUNG_TRAITS) : rng.pick(TRAITS));
+  const owner = { name: b.owner, role: b.type === 'shop' ? `owner (${b.shop.toLowerCase()})` : rng.pick(T.occ), age: ownerAge, trait: rng.pick(TRAITS) };
   const people = [owner];
   const family = { manor: [2, 5], house: [1, 5], hovel: [0, 4], farmhouse: [2, 6], shop: [0, 3], keep: [2, 4] }[b.type] || [0, 2];
   const last = b.owner.split(' ').slice(-1)[0];
   for (let k = rng.int(family[0], family[1]); k > 0; k--) {
     const fam = b.culture && b.culture !== 'hearth' && b.culture !== 'thalassa';
-    people.push({ name: fam ? personName(rng, b.culture) : `${rng.chance(0.4) ? npcFirstName(rng) : firstName(rng)} ${last}`, role: rng.pick(['spouse', 'child', 'child', 'parent', 'sibling', 'cousin']), age: rng.int(4, 75), trait: rng.pick(TRAITS) });
+    let role = rng.pick(['spouse', 'child', 'child', 'parent', 'sibling', 'cousin']);
+    if (role === 'spouse' && people.some((q) => q.role === 'spouse')) role = 'child';
+    if (role === 'parent' && people.filter((q) => q.role === 'parent').length >= 2) role = 'child';
+    const age = ageFor(role);
+    people.push({ name: fam ? personName(rng, b.culture) : `${rng.chance(0.4) ? npcFirstName(rng) : firstName(rng)} ${last}`, role, age, trait: traitFor(age) });
   }
   const staffPool = STAFF[b.type] || [];
   const staffN = staffPool.length ? rng.int(1, Math.min(6, staffPool.length + 2)) : 0;
-  for (let k = 0; k < staffN; k++) people.push({ name: personName(rng, b.culture), role: rng.pick(staffPool), age: rng.int(14, 60), trait: rng.pick(TRAITS) });
+  for (let k = 0; k < staffN; k++) { const role = rng.pick(staffPool), age = ageFor(role); people.push({ name: personName(rng, b.culture), role, age, trait: traitFor(age) }); }
+  for (const q of people) q.stage = lifeStage(q.age);
   const garrison = b.type === 'keep' ? rng.int(20, 80) : b.type === 'barracks' ? rng.int(6, 20) : 0;
 
   const w = Math.min(5, Math.max(0, T.wealth + (5 - profile.wealth.level - 2) + (b.ward === 'noble' ? 1 : b.ward === 'slums' ? -1 : 0)));
@@ -179,4 +199,10 @@ export function generateBuilding(b, city, world) {
   if (b.type === 'woodcutter') out.shop = shopInventory(rng, 'Woodyard', profile, s.tier, s.supply);
   if (b.type === 'fisherhut' && rng.chance(0.7)) out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier, s.supply);
   return out;
+}
+
+// A stage of life instead of an exact age.
+export function lifeStage(age) {
+  return age < 1 ? 'infant' : age < 4 ? 'toddler' : age < 12 ? 'child' : age < 18 ? 'youth' : age < 30 ? 'young adult'
+    : age < 45 ? 'adult' : age < 60 ? 'middle-aged' : age < 75 ? 'elder' : 'very old';
 }
