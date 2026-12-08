@@ -23,6 +23,31 @@ export function prerenderWorld(world) {
   const sctx = small.getContext('2d');
   const img = sctx.createImageData(W, H);
   const e = (k) => (T.water[k] && !T.lake[k] ? 0 : T.elev[k]);
+  // The sea is painted from a smoothed depth, so the eroded ridges left below sea level
+  // don't show through the water. Only carved canyons (deeper than their surroundings)
+  // are kept, as faint darker lines.
+  const N = W * H, depth = new Float32Array(N), smooth = new Float32Array(N), tmpd = new Float32Array(N);
+  for (let k = 0; k < N; k++) depth[k] = T.water[k] && !T.lake[k] ? Math.max(0, -T.elev[k]) : 0;
+  smooth.set(depth);
+  const BR = Math.max(2, Math.round(8 / CS));
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < H; y++) {
+      let acc = 0;
+      for (let x = -BR; x <= BR; x++) acc += smooth[y * W + Math.max(0, Math.min(W - 1, x))];
+      for (let x = 0; x < W; x++) {
+        tmpd[y * W + x] = acc / (2 * BR + 1);
+        acc += smooth[y * W + Math.min(W - 1, x + BR + 1)] - smooth[y * W + Math.max(0, x - BR)];
+      }
+    }
+    for (let x = 0; x < W; x++) {
+      let acc = 0;
+      for (let y = -BR; y <= BR; y++) acc += tmpd[Math.max(0, Math.min(H - 1, y)) * W + x];
+      for (let y = 0; y < H; y++) {
+        smooth[y * W + x] = acc / (2 * BR + 1);
+        acc += tmpd[Math.min(H - 1, y + BR + 1) * W + x] - tmpd[Math.max(0, y - BR) * W + x];
+      }
+    }
+  }
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const k = y * W + x;
     let c;
@@ -30,11 +55,10 @@ export function prerenderWorld(world) {
     const xl = Math.max(0, x - 1), xr = Math.min(W - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(H - 1, y + 1);
     if (T.lake[k]) c = [110, 160, 196];
     else if (T.water[k]) {
-      const d = Math.min(1, -T.elev[k] * 1.6);
+      const d = Math.min(1, smooth[k] * 1.6);
       c = [Math.round(168 - d * 118), Math.round(205 - d * 118), Math.round(222 - d * 92)];
-      const sx = T.elev[y * W + xr] - T.elev[y * W + xl], sy = T.elev[yd * W + x] - T.elev[yu * W + x];
-      const s = 1 + (-sx - sy) * 1.4;
-      c = c.map((v) => v * Math.max(0.85, Math.min(1.12, s)));
+      const canyon = Math.max(0, depth[k] - smooth[k]); // only what is deeper than around it
+      c = c.map((v) => v * (1 - Math.min(0.18, canyon * 0.9)));
     } else {
       const el = T.elev[k];
       const b = cellBiome(el, T.rain[k], T.temp[k]);
