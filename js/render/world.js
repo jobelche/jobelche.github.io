@@ -93,21 +93,24 @@ export function prerenderWorld(world) {
   return big;
 }
 
-// Fog of war: parchment where knowledge is thin. Drawn small and scaled up so it is soft.
+// Fog of war: parchment where knowledge is thin, like the blank edge of an old map. Land
+// fades to parchment with a little pen hatching near the frontier; sea fades to a pale
+// wash. Drawn small and scaled up so it is soft.
 export function prerenderFog(world) {
-  const FS = 4; // map units per fog pixel
+  const FS = 2; // map units per fog pixel
+  const T = world.terrain;
   const fw = Math.ceil(MAP_W / FS), fh = Math.ceil(MAP_H / FS);
-  const alpha = new Float32Array(fw * fh);
+  const alpha = new Float32Array(fw * fh), sea = new Uint8Array(fw * fh);
   for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
     const i = hexAt((x + 0.5) * FS, (y + 0.5) * FS);
     const k = i >= 0 ? world.hexes[i].know : 0;
-    // Smoothstep: clear above ~0.5 knowledge, solid parchment below ~0.05.
     const t = Math.max(0, Math.min(1, (k - 0.05) / 0.45));
     alpha[y * fw + x] = 1 - t * t * (3 - 2 * t);
+    const cx = Math.min(T.W - 1, Math.floor(((x + 0.5) * FS) / T.CS)), cy = Math.min(T.H - 1, Math.floor(((y + 0.5) * FS) / T.CS));
+    sea[y * fw + x] = T.water[cy * T.W + cx] && !T.lake[cy * T.W + cx] ? 1 : 0;
   }
-  // Two box-blur passes so the edge of the known world feathers out.
   const tmp = new Float32Array(fw * fh);
-  const R = 5;
+  const R = 10;
   for (let pass = 0; pass < 2; pass++) {
     for (let y = 0; y < fh; y++) {
       let acc = 0;
@@ -130,9 +133,17 @@ export function prerenderFog(world) {
   c.width = fw; c.height = fh;
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(fw, fh);
-  for (let i = 0; i < fw * fh; i++) {
-    img.data[i * 4] = PARCHMENT[0]; img.data[i * 4 + 1] = PARCHMENT[1]; img.data[i * 4 + 2] = PARCHMENT[2];
-    img.data[i * 4 + 3] = Math.round(Math.min(1, alpha[i] * 1.08) * 255);
+  const WASH = [214, 222, 218];
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const i = y * fw + x, a = Math.min(1, alpha[i] * 1.08);
+    // The sea shows as a pale wash only near the known world; deep in the unknown it is
+    // plain parchment like the land, so the fog gives no coastline away.
+    const far = Math.max(0, Math.min(1, (a - 0.5) / 0.35));
+    let col = sea[i] ? WASH.map((v, j) => v + (PARCHMENT[j] - v) * far) : PARCHMENT, aa = a;
+    // Faint pen hatching in the band where the known world gives out.
+    if (a > 0.35 && a < 0.85 && (x + y) % 9 === 0) { col = col.map((v) => v * 0.86); aa = Math.min(1, a + 0.08); }
+    img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2];
+    img.data[i * 4 + 3] = Math.round(aa * 255);
   }
   ctx.putImageData(img, 0, 0);
   return c;
@@ -272,6 +283,23 @@ export function drawWorld(ctx, world, cam, view, opts) {
 
   // Fog over the unknown
   ctx.drawImage(opts.fog, 0, 0, MAP_W, MAP_H);
+  // Where trustworthy maps end and hearsay begins: a fine dotted line.
+  ctx.strokeStyle = 'rgba(110,80,50,0.45)';
+  ctx.lineWidth = Math.max(0.5, 0.9 * px);
+  ctx.setLineDash([0.6 * px + 0.3, 2.4 * px + 0.8]);
+  ctx.beginPath();
+  for (const h of world.hexes) {
+    if (h.water || h.know < 0.4) continue;
+    neighbors(h.i).forEach((n, d) => {
+      const o = n >= 0 ? world.hexes[n] : null;
+      if (!o || o.water || o.know >= 0.4 || o.know < 0.08) return;
+      const [a, b] = EDGE_CORNERS[d];
+      ctx.moveTo(h.x + CORNERS[a][0] * HEX, h.y + CORNERS[a][1] * HEX);
+      ctx.lineTo(h.x + CORNERS[b][0] * HEX, h.y + CORNERS[b][1] * HEX);
+    });
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
 
   // Hex grid, only when zoomed in
   const hexPx = HEX * s;
