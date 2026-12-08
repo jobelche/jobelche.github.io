@@ -1,0 +1,76 @@
+// The rivers as they are drawn at every level: the terrain's river segments joined into
+// whole rivers, given a gentle meander, and smoothed. Built once per world, in map
+// units, and shared by the close-up map, the hex detail and the siting of towns, so a
+// river is in the same place whichever level you look from.
+import { makeNoise } from './noise.js';
+import { makeRng } from './rng.js';
+import { HEX } from './hexgrid.js';
+
+const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
+const cache = new WeakMap();
+
+function chaikin(p, n) {
+  for (let it = 0; it < n; it++) {
+    const q = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) q.push([p[i][0] * 0.75 + p[i + 1][0] * 0.25, p[i][1] * 0.75 + p[i + 1][1] * 0.25], [p[i][0] * 0.25 + p[i + 1][0] * 0.75, p[i][1] * 0.25 + p[i + 1][1] * 0.75]);
+    q.push(p[p.length - 1]); p = q;
+  }
+  return p;
+}
+
+// Each line: { pts, w (drawing weight), a (largest flow), x0, y0, x1, y1 }.
+export function riverLines(T, seed) {
+  if (cache.has(T)) return cache.get(T);
+  const nz = makeNoise(makeRng(`${seed}:meander`));
+  const segs = T.rivers.map(([x1, y1, x2, y2, a]) => ({ x1, y1, x2, y2, a }));
+  const key = (x, y) => `${Math.round(x * 4)},${Math.round(y * 4)}`;
+  const byStart = new Map(), ends = new Set();
+  for (const s of segs) { byStart.set(key(s.x1, s.y1), s); ends.add(key(s.x2, s.y2)); }
+  const used = new Set(), out = [];
+  const heads = segs.filter((s) => !ends.has(key(s.x1, s.y1))).concat(segs);
+  // A bend between segment ends: offset across the flow, by noise over the land in miles.
+  const bend = (s, t) => {
+    const mx = s.x1 + (s.x2 - s.x1) * t, my = s.y1 + (s.y2 - s.y1) * t, L = Math.hypot(s.x2 - s.x1, s.y2 - s.y1) || 1;
+    const off = ((nz.fbm((mx * MI) / 1.1 + 11, (my * MI) / 1.1, 3) - 0.5) * 1.4) / MI;
+    return [mx - ((s.y2 - s.y1) / L) * off, my + ((s.x2 - s.x1) / L) * off];
+  };
+  for (const h of heads) {
+    if (used.has(h)) continue;
+    const chain = [];
+    for (let s = h; s && !used.has(s); s = byStart.get(key(s.x2, s.y2))) { used.add(s); chain.push(s); }
+    // Split long chains where the width changes a lot, so lines widen downstream.
+    let pts = [[chain[0].x1, chain[0].y1]], w = 0, a = 0;
+    const flush = () => {
+      if (pts.length < 2) return;
+      const p = chaikin(pts, 3);
+      const xs = p.map((v) => v[0]), ys = p.map((v) => v[1]);
+      out.push({ pts: p.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]), w, a, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });
+    };
+    for (const s of chain) {
+      const sw = Math.min(3.2, 0.5 + Math.sqrt(s.a) * 0.35);
+      if (pts.length > 1 && sw > w * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; a = 0; }
+      w = Math.max(w, sw); a = Math.max(a, s.a);
+      for (let k = 1; k < 4; k++) pts.push(bend(s, k / 4));
+      pts.push([s.x2, s.y2]);
+    }
+    flush();
+  }
+  cache.set(T, out);
+  return out;
+}
+
+// Distance (map units) from a point to the nearest river line, with where and which way.
+export function nearestRiver(lines, x, y, reach = Infinity) {
+  let best = { d: Infinity };
+  for (const r of lines) {
+    if (x < r.x0 - reach || x > r.x1 + reach || y < r.y0 - reach || y > r.y1 + reach) continue;
+    for (let k = 1; k < r.pts.length; k++) {
+      const [ax, ay] = r.pts[k - 1], [bx, by] = r.pts[k];
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      const d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+      if (d < best.d) best = { d, r, px: ax + t * dx, py: ay + t * dy, dir: Math.atan2(dy, dx), side: Math.sign(-(x - ax) * dy + (y - ay) * dx) || 1 };
+    }
+  }
+  return best;
+}

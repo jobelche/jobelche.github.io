@@ -25,7 +25,7 @@ import { placeForts, placeGuardPosts } from './defense.js';
 import { makePathfinder, buildRoads, computeExits, roadGeometry } from './roads.js';
 import { addSatellites, computePopulation, assignPatterns, applyPatterns } from './population.js';
 import { computeKnowledge } from './knowledge.js';
-import { siteGeometry } from './sitegeo.js';
+import { siteGeometry, siteSettlements } from './sitegeo.js';
 import { describeSite } from './describe.js';
 import { assignCultures, blendCultures } from './culture.js';
 import { placeName, realmName } from './names.js';
@@ -91,6 +91,7 @@ export function generateWorld(seed, onProgress = () => {}) {
     ['Finishing towns and roads', 2, () => {
       for (const s of W.settlements) { s.realm = W.hexes[s.hex].realm; s.province = W.hexes[s.hex].province; }
       blendCultures(W);
+      siteSettlements(W);
       siteGeometry(W);
       roadGeometry(W);
       computeExits(W);

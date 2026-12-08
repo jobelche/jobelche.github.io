@@ -12,6 +12,8 @@ import { HEX, neighbors } from '../gen/hexgrid.js';
 import { cellBiome } from '../gen/terrain.js';
 import { exploreHex } from '../gen/hexcrawl.js';
 import { makeSampler } from '../gen/sample.js';
+import { makeWater } from '../render/detailtile.js';
+import { riverLines } from '../gen/riverlines.js';
 
 export const MI = 12 / (HEX * Math.sqrt(3)); // miles per world map unit
 export const HEX_R = 12 / Math.sqrt(3); // corner radius of a 12-mile hex, in miles
@@ -45,6 +47,7 @@ export function generateHexMap(world, i) {
   const N = Math.ceil((2 * RAD) / RES);
   const toWorld = (u, v) => [hx.x + u / MI, hx.y + v / MI];
   const at = makeSampler(T);
+  const wetness = makeWater(T, world.seed);
   const sample = (arr, wx, wy) => at(wx, wy)(arr);
 
   // ---- Land
@@ -53,7 +56,7 @@ export function generateHexMap(world, i) {
     const u = -RAD + (x + 0.5) * RES, v = -RAD + (y + 0.5) * RES;
     const [wx, wy] = toWorld(u, v);
     const e = sample(T.elev, wx, wy);
-    const wf = sample(T.water, wx, wy) + (nz.fbm(u / 0.9 + 50, v / 0.9 + 50, 4) - 0.5) * 0.55;
+    const wf = wetness(wx, wy); // the same coastline as the continent's close-up map
     const k = y * N + x;
     const isWater = wf > 0.5;
     water[k] = isWater ? 1 : 0;
@@ -68,36 +71,12 @@ export function generateHexMap(world, i) {
   };
   const isWet = (u, v) => { const k = cellAt(u, v); return k < 0 || water[k] === 1; };
 
-  // ---- Rivers: the world's river segments near the hex, given a meander.
-  // Segments are joined into whole rivers first, so the bends run on through the joins.
+  // ---- Rivers: the world's own river lines (the same ones the continent map draws).
   const rivers = [];
-  const segs = [];
-  for (const [x1, y1, x2, y2, a] of T.rivers) {
-    const u1 = (x1 - hx.x) * MI, v1 = (y1 - hx.y) * MI, u2 = (x2 - hx.x) * MI, v2 = (y2 - hx.y) * MI;
-    if (Math.min(Math.hypot(u1, v1), Math.hypot(u2, v2)) > RAD + 3) continue;
-    segs.push({ u1, v1, u2, v2, a });
-  }
-  const key = (u, v) => `${Math.round(u * 20)},${Math.round(v * 20)}`;
-  const byStart = new Map(), ends = new Set();
-  for (const g of segs) { byStart.set(key(g.u1, g.v1), g); ends.add(key(g.u2, g.v2)); }
-  const used = new Set();
-  const heads = segs.filter((g) => !ends.has(key(g.u1, g.v1))).concat(segs);
-  for (const h of heads) {
-    if (used.has(h)) continue;
-    const chain = [];
-    for (let g = h; g && !used.has(g); g = byStart.get(key(g.u2, g.v2))) { used.add(g); chain.push(g); }
-    const raw = [[chain[0].u1, chain[0].v1]];
-    let w = 0;
-    for (const g of chain) {
-      for (let k = 1; k <= 4; k++) {
-        const t = k / 4, mu = g.u1 + (g.u2 - g.u1) * t, mv = g.v1 + (g.v2 - g.v1) * t;
-        const L = Math.hypot(g.u2 - g.u1, g.v2 - g.v1) || 1;
-        const off = k === 4 ? 0 : (nz.fbm(mu / 1.1 + 11, mv / 1.1, 3) - 0.5) * 1.4;
-        raw.push([mu - ((g.v2 - g.v1) / L) * off, mv + ((g.u2 - g.u1) / L) * off]);
-      }
-      w = Math.max(w, Math.min(0.08, 0.008 + Math.sqrt(g.a) * 0.006)); // miles: a brook ~15 m, a great river ~130 m
-    }
-    rivers.push({ pts: smooth(raw, 3), w });
+  for (const r of riverLines(T, world.seed)) {
+    const reach = (RAD + 1) / MI;
+    if (r.x1 < hx.x - reach || r.x0 > hx.x + reach || r.y1 < hx.y - reach || r.y0 > hx.y + reach) continue;
+    rivers.push({ pts: r.pts.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]), w: Math.min(0.08, 0.008 + Math.sqrt(r.a) * 0.006) }); // miles: a brook ~15 m, a great river ~130 m
   }
   const distToRiver = (u, v) => {
     let best = Infinity, dir = 0, side = 1, px = 0, py = 0, w = 0;
@@ -144,16 +123,9 @@ export function generateHexMap(world, i) {
   const S = hx.settlement >= 0 ? world.settlements[hx.settlement] : null;
   let main = null;
   if (S) {
-    let best = null, bs = -Infinity;
-    for (let k = 0; k < 400; k++) {
-      const u = rng.range(-4.5, 4.5), v = rng.range(-4.5, 4.5);
-      if (!inHex(u, v) || isWet(u, v)) continue;
-      let sc = -Math.hypot(u, v) * 0.15;
-      if (S.river) { const r = distToRiver(u, v); sc -= Math.abs(r.d - 0.1) * 4; }
-      if (S.coastal || S.lakeside) { const wd = waterDir(u, v, 0.35); sc += wd != null ? 1.5 : waterDir(u, v, 0.8) != null ? 0.5 : -1; }
-      if (sc > bs) { bs = sc; best = [u, v]; }
-    }
-    if (best) {
+    // Where the world put it, so it is in the same place on the continent map.
+    const best = S.x != null ? [(S.x - hx.x) * MI, (S.y - hx.y) * MI] : [0, 0];
+    {
       main = { kind: 'main', sid: S.id, x: best[0], y: best[1] };
       // Town maps take their water from here, so the two always agree.
       siteWater(main, 1.5);
@@ -201,16 +173,7 @@ export function generateHexMap(world, i) {
       if (near || nextNear || prevNear) pts.push(p.slice());
     });
     if (pts.length < 2) continue;
-    // Through the settlement: pull the line near the hex centre over to where it stands.
-    if (main && r.path.includes(i)) {
-      for (const p of pts) {
-        const d = Math.hypot(p[0], p[1]), w = Math.max(0, 1 - d / 3.5);
-        p[0] += main.x * w; p[1] += main.y * w;
-      }
-    }
-    // A touch of wander at the scale the world map can't show.
-    pts = pts.map(([x, y]) => [x + (nz.noise(x / 0.9 + 3, y / 0.9) - 0.5) * 0.18, y + (nz.noise(x / 0.9, y / 0.9 + 7) - 0.5) * 0.18]);
-    roads.push({ pts: smooth(pts, 2), kind: kindOf(r) });
+    roads.push({ pts, kind: kindOf(r) }); // exactly the continent map's line
   }
 
   // ---- Countryside: as many places as the land's people need, of the local kind.

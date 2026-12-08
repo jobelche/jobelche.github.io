@@ -44,11 +44,21 @@ export function seaDepthField(T) {
   return { depth, smooth };
 }
 
+// The fine coastline: the terrain's water, wandering a little. Shared by the map tiles,
+// the siting of towns and the hex detail, so all of them agree on where water is.
+// Returns (u, v) => how wet, over 0.5 meaning water; u, v in map units.
+export function makeWater(T, seed) {
+  const nz = makeNoise(makeRng(`${seed}:detail`)), nz2 = makeNoise(makeRng(`${seed}:detail2`));
+  const sampler = makeSampler(T);
+  return (u, v, S = sampler(u, v)) => S(T.water) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
+}
+
 export function makeTiler(T, seed) {
   const { W, H, CS } = T;
   const sea = seaDepthField(T);
   const nz = makeNoise(makeRng(`${seed}:detail`)), nz2 = makeNoise(makeRng(`${seed}:detail2`));
   const sampler = makeSampler(T);
+  const wetness = makeWater(T, seed);
 
   // Render one tile: ix, iy are tile indices; res is pixels per map unit.
   return function renderTile(ix, iy, res) {
@@ -61,7 +71,7 @@ export function makeTiler(T, seed) {
       const S = sampler(u, v);
       const e = S(T.elev);
       // The coastline wanders a little around the terrain grid's own coast.
-      const wf = S(T.water) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
+      const wf = wetness(u, v, S);
       const k = y * n2 + x;
       if (wf > 0.5) {
         wet[k] = 1;

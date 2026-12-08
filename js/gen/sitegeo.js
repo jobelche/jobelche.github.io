@@ -2,11 +2,46 @@
 // town maps put the sea, lake or river on the same side as the world map does.
 // Angles are in map coordinates (x east, y south), like everything else.
 import { HEX } from './hexgrid.js';
+import { makeRng } from './rng.js';
+import { makeWater } from '../render/detailtile.js';
+import { riverLines, nearestRiver } from './riverlines.js';
+
+const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
+
+// Where in its hex each settlement stands (s.x, s.y in map units): the one spot used on
+// every level, from the continent down to the town. A river town stands on its river,
+// a port at the water's edge, the rest near the middle of their hex on dry land.
+export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
+  const wet = makeWater(T, seed);
+  const lines = riverLines(T, seed);
+  const riverDist = (x, y) => nearestRiver(lines, x, y, HEX).d * MI;
+  const shoreDist = (x, y) => { // miles to the nearest water, by rings
+    for (let r = 0.25; r <= 2; r += 0.25) for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      if (wet(x + (Math.cos(a) * r) / MI, y + (Math.sin(a) * r) / MI) > 0.5) return r;
+    }
+    return 9;
+  };
+  for (const s of settlements) {
+    const hx = hexes[s.hex], rng = makeRng(`${seed}:site:${s.id}`);
+    let best = [hx.x, hx.y], bs = -Infinity;
+    for (let k = 0; k < 160; k++) {
+      const u = k ? rng.range(-4.5, 4.5) : 0, v = k ? rng.range(-4.5, 4.5) : 0;
+      const x = hx.x + u / MI, y = hx.y + v / MI;
+      if (wet(x, y) > 0.42) continue; // dry, with a little margin
+      let sc = -Math.hypot(u, v) * 0.15;
+      if (s.river) { const d = riverDist(x, y); sc -= Math.abs(d - 0.25) * 4; }
+      if (s.coastal || s.lakeside) { const d = shoreDist(x, y); sc -= Math.abs(d - 0.3) * 2.5; }
+      if (sc > bs) { bs = sc; best = [x, y]; }
+    }
+    s.x = Math.round(best[0] * 100) / 100; s.y = Math.round(best[1] * 100) / 100;
+  }
+}
 
 export function siteGeometry({ hexes, settlements, terrain }) {
   const { W, H, CS, water, ocean, lake, rivers } = terrain;
   for (const s of settlements) {
-    const hx = hexes[s.hex];
+    const hx = s.x != null ? { x: s.x, y: s.y } : hexes[s.hex];
     const R = HEX * 1.6;
     let sx = 0, sy = 0, lx = 0, ly = 0;
     const x0 = Math.max(0, Math.floor((hx.x - R) / CS)), x1 = Math.min(W - 1, Math.floor((hx.x + R) / CS));

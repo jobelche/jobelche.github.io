@@ -97,7 +97,7 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
 // The line of each road on the land: least-cost paths on the terrain grid inside a
 // corridor around the road's hexes, with 16 directions of travel so roads curve rather
 // than zig-zag. Main roads go first, so tracks join them.
-export function roadGeometry({ terrain: T, hexes, roads }) {
+export function roadGeometry({ terrain: T, hexes, roads, settlements = [] }) {
   const { W, H, CS, elev, water, flow, riverThr } = T, N = W * H;
   const used = new Uint8Array(N), near = new Uint8Array(N), inCorr = new Int32Array(N), g = new Float32Array(N), seen = new Int32Array(N), from = new Int32Array(N);
   let stamp = 0;
@@ -116,7 +116,8 @@ export function roadGeometry({ terrain: T, hexes, roads }) {
     if (!r.path || r.path.length < 2) continue;
     stamp++;
     // Corridor: cells within about a hex of the road's hex line.
-    const pts = r.path.map((i) => [hexes[i].x, hexes[i].y]);
+    // Through each hex's middle, or through its town where it has one.
+    const pts = r.path.map((i) => { const st = settlements[hexes[i].settlement]; return st && st.x != null ? [st.x, st.y] : [hexes[i].x, hexes[i].y]; });
     const R = HEX * 1.05;
     for (let k = 0; k < pts.length - 1; k++) {
       const [ax, ay] = pts[k], [bx, by] = pts[k + 1];

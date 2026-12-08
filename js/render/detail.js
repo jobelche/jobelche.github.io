@@ -3,6 +3,7 @@
 // are drawn as smoothed vector lines on top so they stay sharp.
 import { TILE, makeTiler } from './detailtile.js';
 import { riverColor } from './palette.js';
+import { riverLines } from '../gen/riverlines.js';
 
 // Tile cache budget. Phones get far less: Safari on iPhone blanks canvases once the page
 // uses more canvas memory than it allows.
@@ -62,7 +63,7 @@ export function makeDetail(world, onReady) {
   }
 
   // Rivers as continuous smoothed lines, built once.
-  const rivers = buildRivers(T);
+  const rivers = buildRivers(world);
 
   return {
     // Pixels per map unit at which the base image stops being enough.
@@ -126,38 +127,17 @@ export function makeDetail(world, onReady) {
   };
 }
 
-// Join the terrain's river segments into whole rivers, then round off the corners.
-function buildRivers(T) {
-  const segs = T.rivers.map(([x1, y1, x2, y2, a]) => ({ x1, y1, x2, y2, a }));
-  const key = (x, y) => `${Math.round(x * 4)},${Math.round(y * 4)}`;
-  const byStart = new Map(), ends = new Set();
-  for (const s of segs) { byStart.set(key(s.x1, s.y1), s); ends.add(key(s.x2, s.y2)); }
-  const used = new Set(), out = [];
-  const heads = segs.filter((s) => !ends.has(key(s.x1, s.y1))).concat(segs);
-  for (const h of heads) {
-    if (used.has(h)) continue;
-    const chain = [];
-    for (let s = h; s && !used.has(s); s = byStart.get(key(s.x2, s.y2))) { used.add(s); chain.push(s); }
-    // Split long chains where the width changes a lot, so lines widen downstream.
-    let pts = [[chain[0].x1, chain[0].y1]], w = 0, start = 0;
-    const flush = (end) => {
-      if (pts.length < 2) return;
-      let p = pts;
-      for (let it = 0; it < 2; it++) {
-        const q = [p[0]];
-        for (let i = 0; i < p.length - 1; i++) q.push([p[i][0] * 0.75 + p[i + 1][0] * 0.25, p[i][1] * 0.75 + p[i + 1][1] * 0.25], [p[i][0] * 0.25 + p[i + 1][0] * 0.75, p[i][1] * 0.25 + p[i + 1][1] * 0.75]);
-        q.push(p[p.length - 1]); p = q;
-      }
-      const xs = p.map((v) => v[0]), ys = p.map((v) => v[1]);
-      out.push({ pts: p, w, real: Math.min(0.4, 0.04 + (w - 0.5) * 0.12), minPx: Math.min(3, 0.8 + (w - 0.5) * 0.8), x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });
-    };
-    for (let i = 0; i < chain.length; i++) {
-      const s = chain[i], sw = Math.min(3.2, 0.5 + Math.sqrt(s.a) * 0.35);
-      if (pts.length > 1 && sw > w * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; }
-      w = Math.max(w, sw);
-      pts.push([s.x2, s.y2]);
+// The shared river lines, with how wide each is drawn: true width (a great river is a few
+// hundred yards across), but never thinner on screen than its importance deserves.
+function buildRivers(world) {
+  // Cut into short pieces, so only the pieces in view are drawn.
+  const out = [];
+  for (const r of riverLines(world.terrain, world.seed)) {
+    const real = Math.min(0.4, 0.04 + (r.w - 0.5) * 0.12), minPx = Math.min(3, 0.8 + (r.w - 0.5) * 0.8);
+    for (let k = 0; k < r.pts.length - 1; k += 48) {
+      const pts = r.pts.slice(k, k + 49), xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
+      out.push({ pts, w: r.w, real, minPx, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });
     }
-    flush();
   }
   return out;
 }

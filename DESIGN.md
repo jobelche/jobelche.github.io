@@ -128,6 +128,14 @@ Each deity should say what it values and what vows impress it.
   wrong. *(built)*
 - Levels: world → 12-mile hex → town or village → building. Each level takes its land
   from the one above, and water and roads line up across levels. *(built)*
+- The continent and the hexes are one continuous map (December 2026). Zooming in on the
+  continent keeps going until each hex's villages, farms, tracks and fields appear on
+  it, made a hex at a time as they come into view. There is no separate hex map to
+  load. Every settlement has one site (s.x, s.y) chosen at world generation: on its
+  river, at the water's edge for a port, otherwise near the middle of its hex. Roads
+  start and end there, and the hex detail, town map and continent all use it. Rivers
+  and coastlines come from one shared source (riverlines.js, makeWater), so they
+  line up at every zoom. Roads that share a route are drawn as one road. *(built)*
 - Detail is generated lazily: names, people and encounters only when opened. *(built)*
 
 ## 5. History

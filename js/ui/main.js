@@ -1,5 +1,6 @@
 // App state, navigation between map levels, input handling and the info panel.
 import { generateWorld, BIOMES, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE, placeKind } from '../gen/world.js';
+import { HEX } from '../gen/hexgrid.js';
 import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } from '../rules/jobs.js';
 import { generateCity } from '../places/city.js';
 import { generateBuilding } from '../places/building.js';
@@ -53,7 +54,6 @@ function bounds() {
     return x0 < x1 ? { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP_W, x1 + m), y1: Math.min(MAP_H, y1 + m) } : { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
   }
   if (st.view === 'city') return st.city.bounds;
-  if (st.view === 'hex') { const r = HEX_R + 0.6; return { x0: -r, y0: -r, x1: r, y1: r }; }
   const b = st.building; return { x0: -b.w / 2 - 2, y0: -b.h / 2 - 2.5, x1: b.w / 2 + 2, y1: b.h / 2 + 2 };
 }
 function fit() {
@@ -61,7 +61,12 @@ function fit() {
   st.fitS = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0));
   st.cam = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s: st.fitS };
 }
-const limits = () => (st.view === 'world' ? [st.fitS * 0.7, st.fitS * 14] : st.view === 'hex' ? [st.fitS * 0.6, st.fitS * 25] : st.view === 'city' ? [st.fitS * 0.5, st.fitS * 12] : [st.fitS * 0.6, st.fitS * 5]);
+// The continent map zooms all the way down to farms: about 0.8 pixels to the metre.
+const WORLD_MAX = 0.8 * 1609.34 * MI;
+// Pixels per mile from which each hex's villages, farms and fields are drawn.
+const HEX_DETAIL = 22;
+const deep = () => st.view === 'world' && st.cam.s / MI >= HEX_DETAIL;
+const limits = () => (st.view === 'world' ? [st.fitS * 0.7, Math.max(st.fitS * 14, WORLD_MAX)] : st.view === 'city' ? [st.fitS * 0.5, st.fitS * 12] : [st.fitS * 0.6, st.fitS * 5]);
 const toWorld = (sx, sy) => ({ x: (sx - W / 2) / st.cam.s + st.cam.x, y: (sy - H / 2) / st.cam.s + st.cam.y });
 function zoomAt(sx, sy, f) {
   const before = toWorld(sx, sy);
@@ -86,20 +91,21 @@ function draw() {
   ctx.translate(-st.cam.x, -st.cam.y);
   if (st.view === 'world' && (st.terrain._lost || st.fog._lost)) checkWorldImages();
   try {
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null });
   if (st.view === 'world') drawOverlays(ctx, st.world, st.cam, overlayOpts());
-  else if (st.view === 'hex') drawHex(ctx, st.world, st.hexmap, st.heximg, st.cam, { sel: st.hexSel, view: { w: W, h: H }, place: placeFor(st.hexId) });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
   } catch (err) { console.error('draw failed', err); }
   ctx.restore();
   if (st.view === 'world') drawFurniture(ctx, { w: W, h: H }, st.cam, DPR, 1 / MI);
   updateHint();
+  // Crossing into or out of the close-up range changes what the panel says about a hex.
+  const d = deep();
+  if (d !== st._deep) { st._deep = d; if (st.selHex >= 0 && !st.route) renderPanel(); else renderCrumbs(); }
 }
 function updateHint() {
   const z = st.cam.s / st.fitS;
-  if (st.view === 'world') hint.textContent = z < 2.5 ? 'Zoom in for the hex grid · tap a town to visit' : 'Tap a hex to explore it · 1 hex = 12 miles';
-  else if (st.view === 'hex') hint.textContent = 'Tap any place in this hex · zoom in for the farms';
+  if (st.view === 'world') hint.textContent = deep() ? 'Tap any village or farm · zoom in further to walk into a town' : z < 2.5 ? 'Zoom in for the hex grid · tap a town to visit' : 'Tap a hex · keep zooming for its villages and farms';
   else if (st.view === 'city') hint.textContent = z < 1.6 ? 'Zoom in to see shops and inns · tap any building' : 'Tap a building for details';
   else hint.textContent = 'Tap a room · switch floors in the panel';
 }
@@ -124,7 +130,7 @@ function writeHash(push) {
   const p = new URLSearchParams({ seed: st.seed });
   if (st.home >= 0) p.set('home', st.home);
   if (st.company.length) p.set('co', st.company.map((m) => `${m.name}~${m.bg}`).join('|'));
-  if (st.view === 'hex') p.set('hex', st.hexId);
+  if (st.view === 'world' && st.selHex >= 0) p.set('hex', st.selHex);
   if (st.view === 'city' || st.view === 'building') {
     if (typeof st.cityId === 'string') { const [h, k] = st.cityId.slice(1).split(':'); p.set('hex', h); p.set('place', k); } else p.set('town', st.cityId);
   }
@@ -240,14 +246,58 @@ function keepRecent(map, n, free) {
 }
 
 // Hex detail is built the first time a hex is opened, then kept for a while.
-function getHexMap(i) {
+// Its picture is only made when a town needs the land around it as a backdrop.
+function hexData(i) {
   let e = st.hexCache.get(i);
-  if (!e) { const hm = generateHexMap(st.world, i); e = { hm, img: watch(prerenderHex(hm)) }; }
-  else if (imageLost(e.img)) e.img = watch(prerenderHex(e.hm));
+  if (!e) e = { hm: generateHexMap(st.world, i), img: null };
   st.hexCache.delete(i); st.hexCache.set(i, e);
-  keepRecent(st.hexCache, 6, (x) => { if (x.img !== st.heximg) x.img.width = x.img.height = 0; });
+  keepRecent(st.hexCache, 18, (x) => { if (x.img) x.img.width = x.img.height = 0; });
   return e;
 }
+function getHexMap(i) {
+  const e = hexData(i);
+  if (!e.img || imageLost(e.img)) e.img = watch(prerenderHex(e.hm));
+  return e;
+}
+// The continent map's close-up layer: each hex in view adds its villages, farms, tracks
+// and fields, made one hex at a time between frames so zooming never stalls.
+const hexQueue = [];
+let hexPumping = false;
+function pumpHexes() {
+  const i = hexQueue.shift();
+  if (i != null && st.world && !st.hexCache.has(i)) { hexData(i); requestDraw(); }
+  if (hexQueue.length) setTimeout(pumpHexes, 0); else hexPumping = false;
+}
+const hexLayer = {
+  hexes: new Set(), footprints: new Set(), list: [],
+  draw(ctx, phase) {
+    const cam = st.cam, w = st.world;
+    if (phase === 'fields') {
+      this.hexes.clear(); this.footprints.clear(); this.list = [];
+      const rx = W / 2 / cam.s + HEX, ry = H / 2 / cam.s + HEX;
+      for (const h of w.hexes) {
+        if (h.water || h.know < 0.08 || Math.abs(h.x - cam.x) > rx || Math.abs(h.y - cam.y) > ry) continue;
+        const e = st.hexCache.get(h.i);
+        if (e) { this.hexes.add(h.i); this.list.push([h, e.hm]); }
+        else if (!hexQueue.includes(h.i)) hexQueue.push(h.i);
+      }
+      // Nearest first.
+      hexQueue.sort((a, b) => Math.hypot(w.hexes[a].x - cam.x, w.hexes[a].y - cam.y) - Math.hypot(w.hexes[b].x - cam.x, w.hexes[b].y - cam.y));
+      if (hexQueue.length > 40) hexQueue.length = 40;
+      if (hexQueue.length && !hexPumping) { hexPumping = true; setTimeout(pumpHexes, 0); }
+    }
+    // Fade in over the first stretch of zoom.
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (cam.s / MI - HEX_DETAIL) / (HEX_DETAIL * 0.4));
+    for (const [h, hm] of this.list) {
+      ctx.save(); ctx.translate(h.x, h.y); ctx.scale(1 / MI, 1 / MI);
+      const c = { x: (cam.x - h.x) * MI, y: (cam.y - h.y) * MI, s: cam.s / MI };
+      drawHex(ctx, w, hm, null, c, { phase, view: { w: W, h: H }, sel: st.selHex === h.i ? st.hexSel : null, place: placeFor(h.i), onFootprint: (sid) => this.footprints.add(sid) });
+      ctx.restore();
+    }
+    ctx.restore();
+  },
+};
 // Places inside a hex get their names only when someone looks at them.
 function hexPlaceName(i, it) {
   if (it.name) return it.name;
@@ -354,7 +404,7 @@ function placeFor(hexId) {
 }
 function pumpPlaces() {
   const id = placeQueue.shift();
-  if (id != null && (st.view === 'hex' || st.view === 'city')) { getCity(id); requestDraw(); }
+  if (id != null && st.world) { getCity(id); requestDraw(); }
   if (placeQueue.length) setTimeout(pumpPlaces, 0); else pumping = false;
 }
 // The land around a town is its hex map, drawn in the town's metres.
@@ -368,17 +418,19 @@ function cityBackdrop(ctx) {
   ctx.restore();
 }
 
+// A hex is just the continent map, zoomed until the hex fills the screen.
 function goHex(i, push = true) {
+  checkWorldImages();
   placeQueue.length = 0;
-  if (st.view === 'world') st.savedCams.world = { ...st.cam };
-  const { hm, img } = getHexMap(i);
-  if (st.detail) st.detail.trim(2e6); // close-up world tiles aren't needed down here
-  st.view = 'hex'; st.hexId = i; st.hexmap = hm; st.heximg = img; st.hexSel = null; st.selHex = i;
-  st.city = null; st.building = null; st.selBuilding = null;
+  st.view = 'world'; st.city = null; st.building = null; st.selBuilding = null;
   fit();
-  if (st.savedCams.hexId === i && st.savedCams.hex) st.cam = { ...st.savedCams.hex };
+  const h = st.world.hexes[i];
+  st.cam = { x: h.x, y: h.y, s: Math.min(W, H) / (2 * (HEX_R + 0.6)) * MI };
+  st.selHex = i; st.hexSel = null;
   writeHash(push); renderPanel(); requestDraw();
 }
+// The hex the panel describes up close, and its detail.
+function closeHex() { return st.selHex >= 0 ? { i: st.selHex, hm: hexData(st.selHex).hm } : null; }
 
 function goWorld(push = true) {
   checkWorldImages();
@@ -389,7 +441,6 @@ function goWorld(push = true) {
 }
 function goCity(id, push = true) {
   if (st.view === 'world') st.savedCams.world = { ...st.cam };
-  if (st.view === 'hex') { st.savedCams.hex = { ...st.cam }; st.savedCams.hexId = st.hexId; }
   if (st.detail) st.detail.trim(2e6);
   st.view = 'city'; st.cityId = id; st.city = getCity(id); st.building = null; st.selBuilding = null; st.selRoom = null;
   st.selHex = st.city.settlement.hex;
@@ -434,7 +485,7 @@ window.addEventListener('popstate', applyHash);
 // ---------- crumbs ----------
 function renderCrumbs() {
   const parts = [`<a data-nav="world">${esc(st.world.name)}</a>`];
-  const hi = st.view === 'hex' ? st.hexId : st.city ? st.city.settlement.hex : -1;
+  const hi = st.city ? st.city.settlement.hex : deep() ? st.selHex : -1;
   if (hi >= 0) { const h = st.world.hexes[hi]; parts.push(`<a data-nav="hex" data-hex="${hi}">Hex ${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}</a>`); }
   if (st.view === 'city' || st.view === 'building') parts.push(`<a data-nav="city">${esc(st.city.settlement.name)}</a>`);
   if (st.view === 'building') parts.push(`<span>${esc(st.building.name)}</span>`);
@@ -444,7 +495,7 @@ crumbs.addEventListener('click', (e) => {
   const n = e.target.dataset.nav;
   if (n === 'world' && st.view !== 'world') goWorld();
   if (n === 'city' && st.view === 'building') goCity(st.cityId);
-  if (n === 'hex' && st.view !== 'hex') goHex(+e.target.dataset.hex);
+  if (n === 'hex') goHex(+e.target.dataset.hex);
 });
 
 // ---------- panel ----------
@@ -593,7 +644,7 @@ function hexPanel(i) {
   const realm = h.realm >= 0 ? w.realms[h.realm] : null;
   let html = `${collapseBtn}<h2>Hex ${code}</h2><div class="sub">${lvl >= 3 ? 'Unknown' : reported.name}${realm && lvl < 2 ? ` · ${esc(realm.name)}` : ''}</div>
   <p class="know k${lvl}"><strong>${K.label}.</strong> ${K.note}</p>`;
-  if (st.view === 'world' && !h.water) html += `<button class="btn" data-act="openhex">Open this hex →</button>`;
+  if (st.view === 'world' && !h.water && !deep()) html += `<button class="btn" data-act="openhex">Zoom into this hex →</button>`;
   if (lvl === 3) return `${html}<p>Beyond the edge of any map you could buy. Whatever is here, you will be the first from your country to see it and come back.</p>`;
   const b = BIOMES[h.biome];
   if (h.settlement >= 0) {
@@ -636,7 +687,7 @@ function hexPanel(i) {
 // The hex in detail: what is in it, and whatever has been tapped.
 const PLACE_WORDS = { village: 'village', hamlet: 'hamlet', estate: 'estate', farm: 'farmstead' };
 function hexDetailPanel() {
-  const w = st.world, i = st.hexId, h = w.hexes[i], hm = st.hexmap;
+  const w = st.world, i = st.selHex, h = w.hexes[i], hm = hexData(i).hm;
   const counts = {};
   for (const it of hm.items) if (PLACE_WORDS[it.kind]) counts[it.kind] = (counts[it.kind] || 0) + 1;
   const list = Object.entries(counts).map(([k, n]) => `${n} ${PLACE_WORDS[k]}${n === 1 ? '' : 's'}`).join(', ');
@@ -766,8 +817,7 @@ function buildingPanel() {
 function renderPanel() {
   renderCrumbs();
   let html;
-  if (st.view === 'world') html = st.route ? routePanel() : st.selHex >= 0 ? hexPanel(st.selHex) + notesHtml(st.selHex) : worldPanel();
-  else if (st.view === 'hex') html = hexDetailPanel() + notesHtml(st.hexId);
+  if (st.view === 'world') html = st.route ? routePanel() : st.selHex >= 0 ? (deep() ? hexDetailPanel() : hexPanel(st.selHex)) + notesHtml(st.selHex) : worldPanel();
   else if (st.view === 'city') html = st.selBuilding ? buildingPreview(st.selBuilding) : st.city.settlement.synthetic ? placePanel() : cityPanel();
   else html = buildingPanel();
   panel.innerHTML = html;
@@ -807,7 +857,7 @@ panel.addEventListener('click', (e) => {
   if (act === 'openhex') { goHex(st.selHex); return; }
   if (act === 'clearroute') { st.route = null; renderPanel(); requestDraw(); return; }
   if (act === 'tohex') { goHex(st.city.settlement.hex); return; }
-  if (act === 'enterplace') { goCity(`h${st.hexId}:${+t.dataset.idx}`); return; }
+  if (act === 'enterplace') { goCity(`h${st.selHex}:${+t.dataset.idx}`); return; }
   if (act === 'remove') {
     st.company.splice(+t.dataset.k, 1);
     saveCompany(); renderPanel();
@@ -854,19 +904,23 @@ function tap(sx, sy) {
     renderPanel(); requestDraw();
     return;
   }
-  if (st.view === 'world') {
+  if (st.view === 'world' && deep()) {
+    // Close up: the place under the finger, in whichever hex it lies.
     const i = hexAt(p.x, p.y);
-    st.selHex = i === st.selHex ? -1 : i;
+    if (i < 0) return;
+    const h = st.world.hexes[i], hm = hexData(i).hm;
+    const it = hexHit(hm, (p.x - h.x) * MI, (p.y - h.y) * MI, MI / st.cam.s);
+    if (it && it === st.hexSel && st.selHex === i && it.kind === 'main') { goCity(it.sid); return; }
+    if (it && it === st.hexSel && st.selHex === i && it.idx != null) { goCity(`h${i}:${it.idx}`); return; }
+    st.selHex = i; st.hexSel = it;
+    if (it && it.idx != null) nameHexPlace(i, it);
     panel.classList.remove('min');
-    renderPanel();
-  } else if (st.view === 'hex') {
-    const it = hexHit(st.hexmap, p.x, p.y, 1 / st.cam.s);
-    if (it && it === st.hexSel && it.kind === 'main') { goCity(it.sid); return; }
-    if (it && it === st.hexSel && it.idx != null) { goCity(`h${st.hexId}:${it.idx}`); return; }
-    st.hexSel = it;
-    if (it && it.idx != null) nameHexPlace(st.hexId, it);
+    writeHash(false); renderPanel();
+  } else if (st.view === 'world') {
+    const i = hexAt(p.x, p.y);
+    st.selHex = i === st.selHex ? -1 : i; st.hexSel = null;
     panel.classList.remove('min');
-    renderPanel();
+    writeHash(false); renderPanel();
   } else if (st.view === 'city') {
     const b = cityHit(st.city, p.x, p.y);
     if (b && b === st.selBuilding) { goBuilding(b.id); return; }
@@ -936,23 +990,18 @@ function stepZoom(dir) {
 function zoomInto() {
   const c = { x: st.cam.x, y: st.cam.y };
   if (st.view === 'world') {
+    // As close as the map goes: walk into the town or village nearest the middle.
     const i = hexAt(c.x, c.y);
-    if (i < 0 || st.world.hexes[i].water) { flash('Centre the map on land to go into a hex'); return; }
-    const hx = st.world.hexes[i];
-    goHex(i);
-    // Keep the same spot under the middle of the screen, at the hex map's widest view.
-    st.cam = { x: (c.x - hx.x) * MI, y: (c.y - hx.y) * MI, s: limits()[0] * 1.05 };
-    requestDraw();
-  } else if (st.view === 'hex') {
-    const hm = st.hexmap;
+    if (i < 0 || st.world.hexes[i].water) { flash('Centre the map on a town or village to go in'); return; }
+    const h = st.world.hexes[i], hm = hexData(i).hm, u = (c.x - h.x) * MI, v = (c.y - h.y) * MI;
     let best = null, bd = 1.6;
     for (const it of hm.items) {
       if (it.kind !== 'main' && it.idx == null) continue;
-      const d = Math.hypot(it.x - c.x, it.y - c.y) - (it.kind === 'main' ? 0.6 : 0);
+      const d = Math.hypot(it.x - u, it.y - v) - (it.kind === 'main' ? 0.6 : 0);
       if (d < bd) { bd = d; best = it; }
     }
     if (!best) { flash('Centre a town, village or farm to go in'); return; }
-    goCity(best.kind === 'main' ? best.sid : `h${st.hexId}:${best.idx}`);
+    goCity(best.kind === 'main' ? best.sid : `h${i}:${best.idx}`);
     st.cam.s = limits()[0] * 1.05; requestDraw();
   } else if (st.view === 'city') {
     let best = null, bd = 40;
@@ -967,14 +1016,14 @@ function zoomOutOf() {
     goCity(st.cityId);
     st.cam = { x: b.cx, y: b.cy, s: limits()[1] * 0.95 }; st.selBuilding = b; renderPanel(); requestDraw();
   } else if (st.view === 'city') {
-    const s = st.city.settlement;
-    goHex(s.hex);
-    const it = s.synthetic ? s.hexItem : st.hexmap.main;
-    st.cam = { x: it ? it.x : 0, y: it ? it.y : 0, s: limits()[1] * 0.95 }; requestDraw();
-  } else if (st.view === 'hex') {
-    const hx = st.world.hexes[st.hexId], c = { x: st.cam.x, y: st.cam.y };
+    // Back onto the continent map, over the same spot, as close as it goes.
+    const s = st.city.settlement, c = { x: st.cam.x, y: st.cam.y };
+    const h = st.world.hexes[s.hex], it = s.synthetic ? s.hexItem : hexData(s.hex).hm.main;
+    const u = (it ? it.x : 0) + c.x / M_PER_MI, v = (it ? it.y : 0) + c.y / M_PER_MI;
     goWorld();
-    st.cam = { x: hx.x + c.x / MI, y: hx.y + c.y / MI, s: limits()[1] * 0.95 }; requestDraw();
+    st.selHex = s.hex; st.hexSel = it || null;
+    st.cam = { x: h.x + u / MI, y: h.y + v / MI, s: limits()[1] * 0.95 };
+    writeHash(false); renderPanel(); requestDraw();
   } else flash('This is the whole known world');
 }
 document.getElementById('zoomFit').onclick = () => { fit(); requestDraw(); };
@@ -1127,4 +1176,4 @@ document.getElementById('random').onclick = () => { st.savedCams = {}; loadWorld
 
 // ---------- start ----------
 resize();
-applyHash().then(() => { fit(); requestDraw(); });
+applyHash().then(() => requestDraw());

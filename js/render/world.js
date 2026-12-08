@@ -246,6 +246,10 @@ export function drawWorld(ctx, world, cam, view, opts) {
   ctx.stroke();
   }
 
+  // Close enough to see the countryside: each hex's fields under the roads...
+  const layer = opts.hexLayer || null;
+  if (layer) layer.draw(ctx, 'fields');
+
   // Roads, along their lines on the land. Main roads are cased (a dark edge with a pale
   // middle), imperial roads grey and paved, overgrown ones dotted, tracks thin and brown.
   const line = (r) => {
@@ -274,8 +278,12 @@ export function drawWorld(ctx, world, cam, view, opts) {
     }
   }
 
+  // ...and its villages, farms and tracks over them.
+  if (layer) layer.draw(ctx, 'places');
+
   // Ruins: broken walls, drawn under the fog so remote ones fade with everything else.
   for (const r of world.ruins) {
+    if (layer && layer.hexes.has(r.hex)) continue; // the hex detail has them where they stand
     const h = world.hexes[r.hex];
     const z = Math.max(px * 4, 2.2);
     ctx.strokeStyle = 'rgba(70,60,50,0.9)'; ctx.lineWidth = Math.max(px * 1.2, 0.5);
@@ -341,12 +349,13 @@ export function drawWorld(ctx, world, cam, view, opts) {
   const showTowns = s > opts.fitS * 1.1;
   const symbols = [];
   for (const st of world.settlements) {
-    const h = world.hexes[st.hex];
+    const h = world.hexes[st.hex], x = st.x ?? h.x, y = st.y ?? h.y;
     if (h.know < 0.15) continue;
     if (st.tier === 'village' && !showVillages && s < opts.fitS * 1.4) continue;
-    const r = settlementSymbol(ctx, st, h.x, h.y, px * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))));
+    // Where its streets are drawn, the town needs no symbol, only its name.
+    const r = layer && layer.footprints.has(st.id) ? 6 * px : settlementSymbol(ctx, st, x, y, px * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))));
     const show = st.tier === 'capital' || st.tier === 'city' || ((st.tier === 'town' || st.tier === 'fort') && showTowns) || showVillages;
-    if (show) symbols.push({ st, x: h.x, y: h.y, r, text: h.know < 0.4 ? `${st.name}?` : st.name, faded: h.know < 0.4 });
+    if (show) symbols.push({ st, x, y, r, text: h.know < 0.4 ? `${st.name}?` : st.name, faded: h.know < 0.4 });
   }
 
   // All lettering, placed so nothing overlaps.
