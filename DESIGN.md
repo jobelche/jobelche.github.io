@@ -296,8 +296,14 @@ changes the rolls, and the quality of the result follows them all the way:
   or taken from the stores at night, or bought as cast-offs and re-badged.
 - *Donkey and supplies* (the spearman): Animals to judge the beast. In a festival week
   with a donkey race, every sound animal has been raced half to death.
-- *Healing pack* (the medic): rare, so it takes days of asking around; the others help
-  once their own errands are done. A fever in town strips the apothecaries.
+- *Trade coin* (the medic, who is good with sums): changing home silver for the old
+  empire's crowns, which are taken almost at face value abroad (90 to 97%) while home
+  silver is worth 55 to 70%. The money-changers take about a third (60 to 75%, better
+  with good haggling or a caravan in town, worse when pay is late), and each has only a
+  little stock, so it takes several of them. On paper it pays. But casually taking a
+  30% loss now to save more later is what people with a lot of money do, and it is this
+  trade the gang's informant notices. *(Replaces the healing-pack errand; the medic
+  carries an ordinary army field kit.)*
 - Town events: donkey-race festival, sick scribe, fever, the quartermaster's stock
   count, a caravan arriving, late pay (prices up), or an ordinary week.
 - Quality runs Poor, Fair, Good, Excellent. Papers plus uniforms set a cover number
@@ -308,6 +314,10 @@ changes the rolls, and the quality of the result follows them all the way:
 by an informant for a road gang. A shadow follows them out (the scout may spot him), a
 man watches the handover at the temple (she may spot him), and on the way back a
 messenger overtakes them and can't be caught.
+
+**How hard the gang comes depends on how rich the party looked.** Changing less than
+1.5 gp of silver is worth a few knives (two waves of cutthroats); up to 4 gp is worth
+the whole gang; more than that and they hire swords as well.
 
 **The gang** then comes in growing waves, every few days, until the party is deep in
 home country: a few cutthroats; a bigger crew; the whole gang with its boss and
@@ -325,7 +335,13 @@ one speciality). They are professionals against rabble.
 it that is down reaches its break point: rabble 0.3, ordinary fighters 0.5,
 professionals 0.6. A surprised side loses the first round.
 
-Results over 20 runs: 14 brought the relic home (3 of those with a soldier dead), 6
+Trade coin against keeping home silver, same 20 dice seeds: with the exchange, 15 of 20
+brought the relic home and round trips took 34 to 42 days, because the money lasted.
+Without it, all 20 got home (the gang thought them worth only a few cutthroats), but
+money ran out abroad and foraging stretched trips to 34 to 56 days. The exchange is the
+right call on paper and the wrong one in practice: the blunder is in how it looks.
+
+Earlier results, with the healing-pack errand: over 20 runs, 14 brought the relic home (3 of those with a soldier dead), 6
 lost it, nearly always to the whole gang in the third wave. Poor papers mean bribes at
 every border and patrol and days held for checks. The medic is still the soldier most
 often killed, because nobody else can save a mortally wounded medic.

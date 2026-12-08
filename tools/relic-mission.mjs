@@ -61,7 +61,13 @@ const fmt = (r, tn) => `${r.total ?? r} vs ${tn}`;
 const QUALITY = ['Poor', 'Fair', 'Good', 'Excellent'];
 const qualityOf = (total) => (total >= 20 ? 3 : total >= 15 ? 2 : total >= 10 ? 1 : 0);
 
-const P = { food: 0, water: 8, purse: 0, relic: false, forcedRun: 0, hungerDays: 0, prisoner: false, donkey: null, papers: 0, uniforms: 0, pack: -1, packUses: 0 };
+const G0 = { signal: 0 };
+const COIN = (() => { // the old empire's coin: "old Gartholyn crowns"
+  const n = (w.empires && w.empires[0] && w.empires[0].name) || 'Imperial Realm';
+  const words = n.split(' ').filter((x) => !['Old', 'Elder', 'First', 'Drowned', 'Iron', 'Golden'].includes(x));
+  return `old ${words.slice(0, -1).join(' ') || words[0]} crowns`;
+})();
+const P = { trade: 0, food: 0, water: 8, purse: 0, relic: false, forcedRun: 0, hungerDays: 0, prisoner: false, donkey: null, papers: 0, uniforms: 0, pack: -1, packUses: 0 };
 P.purse = 4 * 3 * Math.ceil(path.length * 6.5 / 8) * 2 + 150;
 const cp = (n) => (n >= 100 ? `${(n / 100).toFixed(1)} gp` : `${n} cp`);
 const status = () => party.map((c) => `${c.name} ${c.wound ? M.WOUNDS[c.wound].toLowerCase() : 'unhurt'}${c.fatigue ? `, ${M.FATIGUE[c.fatigue].toLowerCase()}` : ''}`).join('; ');
@@ -162,26 +168,29 @@ let prepDays = 1;
 }
 // Shirin: a healing pack. Rare: it takes asking all over town.
 {
-  const L = [`\n${SHI.name.toUpperCase()}: HEALING PACK`];
-  const tn = week.has('fever') ? 15 : 10;
-  let found = 0, day = 0, finds = [];
-  while (day < 6 && found < 2) {
+  // Shirin: trade coin. Home silver loses value abroad (55 to 70%); the old imperial coin
+  // is taken almost at face everywhere. Changing it costs about a third up front, which
+  // makes sense on paper and tells anyone watching that she has silver to burn.
+  const L = [`\n${SHI.name.toUpperCase()}: TRADE COIN`];
+  const foreignHexes = path.filter((i) => H[i].realm !== home.realm).length;
+  const want = process.env.NOEXCHANGE ? 0 : Math.round(Math.min(P.purse * 0.6, foreignHexes * 2 * 3 * 4 * 1.1)); // silver to change: the foreign days, there and back
+  L.push(`  ${SHI.name} does the sums: ${foreignHexes * 2} foreign hexes there and back, where home silver is worth 55 to 70%. Trading ${cp(want)} of silver for ${COIN} now loses about a third, but saves more than that on the road.`);
+  let handed = 0, got = 0, day = 0;
+  while (handed < want && day < 3) {
     day++;
-    const helper = day >= 3 ? 3 : 0; // the others help ask around once their own errands are done
-    if (day === 3) L.push(`  The others finish their errands and help her ask around.`);
-    const r = T(SHI, 'persuasion', tn, helper);
-    spent.set(SHI, spent.get(SHI) + 15); // asking every apothecary in town for rare kit, purse in hand
-    if (r.ok) { found++; finds.push(day); }
-    L.push(`  Day ${day}: asks apothecaries, midwives and the temple infirmary (persuasion ${fmt(r, tn)})${r.ok ? `: ${found === 1 ? 'finds proper bandages and a bone-saw' : 'finds salves, needles and gut thread'}.` : ': nothing to be had.'}`);
+    const stock = rng.int(100, 300);
+    const r = T(SHI, 'persuasion', 15);
+    let rate = 0.65 + (r.ok ? 0.05 : 0) + (r.by >= 5 ? 0.05 : 0) + (week.has('caravan') ? 0.05 : 0) - (week.has('pay') ? 0.05 : 0);
+    const give = Math.min(want - handed, Math.round(stock / rate));
+    handed += give; got += Math.round(give * rate);
+    L.push(`  Day ${day}: a money-changer ${['by the grain market', 'in the street of the goldsmiths', 'at the caravan inn', 'behind the temple of the old faith'][day - 1] || ''} has ${cp(stock)} of ${COIN} (haggling ${fmt(r, 15)}): ${cp(give)} of silver for ${cp(Math.round(give * rate))} at ${Math.round(rate * 100)}%.`);
   }
-  if (found === 0) { P.pack = -1; L.push('  She leaves with her own few rags and a bottle of spirits. No healing pack.'); }
-  else {
-    const j = T(SHI, 'medicine', 10);
-    P.pack = found === 1 ? 0 : Math.min(3, qualityOf(j.total + (week.has('fever') ? -3 : 0)));
-    P.packUses = [3, 5, 7, 9][P.pack];
-    spend(SHI, 40 + P.pack * 20);
-    L.push(`  She sorts the good from the rubbish (medicine ${fmt(j, 10)}): ${P.pack === 3 ? 'an' : 'a'} ${QUALITY[P.pack].toLowerCase()} healing pack, enough for ${P.packUses} serious treatments.`);
-  }
+  P.purse -= handed; P.trade = got;
+  spent.set(SHI, spent.get(SHI) + Math.round(handed * 1.5)); // nobody ordinary changes silver like that
+  G0.signal = handed;
+  L.push(`  She leaves with ${cp(got)} in ${COIN}, paid for with ${cp(handed)} of silver: ${cp(handed - got)} gone before the first step. Logical. Also exactly what someone with a lot of money does.`);
+  P.pack = 1; P.packUses = 5;
+  L.push(`  For wounds she has the ordinary army field kit (fair; 5 serious treatments).`);
   prepDays = Math.max(prepDays, day);
   say(L.join('\n'));
 }
@@ -190,11 +199,14 @@ P.purse += Math.max(0, errandPurse);
 const gr = makeRng(`${seed}:${dseed}:gang`);
 const GANG = `the ${gr.pick(['Ditch', 'Mill', 'Tanner', 'Ford', 'Gallows', 'Crow', 'Salt'])} ${gr.pick(['Knives', 'Boys', 'Lot', 'Brothers', 'Crew', 'Hands'])}`;
 const loudest = [...spent.entries()].sort((a, b) => b[1] - a[1])[0][0];
-say(`\nNOTED: ${loudest.name} has been spending hard and asking around (${spent.get(loudest)} cp worth of noise this week). An informant for ${GANG}, a gang that works the roads, takes an interest. Someone will follow them out of town.`);
+const why = loudest === SHI ? `just changed ${cp(G0.signal)} of silver into ${COIN} at a third's loss without blinking` : `has been spending hard (${spent.get(loudest)} cp worth of noise)`;
+// How hard the gang comes depends on how rich the party looked.
+const reach = G0.signal >= 400 ? 4 : G0.signal >= 150 ? 3 : 2;
+say(`\nNOTED: ${loudest.name} ${why}. An informant for ${GANG}, a gang that works the roads, marks them as people with money. ${['', '', 'Worth a few knives.', 'Worth the whole gang.', 'Worth the whole gang, and worth hiring help.'][reach]} Someone will follow them out of town.`);
 const G = { wary: false, waves: 0, nextWave: Infinity, messenger: false, safe: false, lost: false };
 const PACK_BONUS = [0, 0, 3, 6], PAPERS_TN = [8, 12, 16, 20], UNIFORM_MOD = [-3, 0, 2, 4];
 const coverTN = () => PAPERS_TN[P.papers] + UNIFORM_MOD[P.uniforms];
-say(`\nREADY after ${prepDays} day${prepDays > 1 ? 's' : ''}: ${QUALITY[P.papers].toLowerCase()} papers, ${QUALITY[P.uniforms].toLowerCase()} uniforms, a${P.donkey.name.startsWith('o') ? 'n' : ''} ${P.donkey.name} donkey, ${P.pack < 0 ? 'no healing pack' : `${P.pack === 3 ? 'an' : 'a'} ${QUALITY[P.pack].toLowerCase()} healing pack`}. Cover holds against inspection at ${coverTN()}. Purse ${cp(P.purse)}.\n`);
+say(`\nREADY after ${prepDays} day${prepDays > 1 ? 's' : ''}: ${QUALITY[P.papers].toLowerCase()} papers, ${QUALITY[P.uniforms].toLowerCase()} uniforms, a${P.donkey.name.startsWith('o') ? 'n' : ''} ${P.donkey.name} donkey, ${cp(P.trade)} in ${COIN}. Cover holds against inspection at ${coverTN()}. Purse ${cp(P.purse)} in home silver.\n`);
 
 // ---------- cover checks ----------
 // An official looks the papers over: their Perception against the cover number.
@@ -207,8 +219,8 @@ function inspect(lines, who, skillPips, why, hx = null) {
   if (r < tn) { lines.push(`    ${who} reads the papers (${r} vs cover ${tn}) and waves them on.`); return true; }
   const talk = T(SOR, 'command', 15);
   if (talk.ok) { lines.push(`    ${who} is suspicious (${r} vs cover ${tn})${why ? `: ${why}` : ''}. ${SOR.name} stares him down (command ${fmt(talk, 15)}), and they pass.`); return true; }
-  const bribe = Math.min(P.purse, 60);
-  if (bribe >= 40) { P.purse -= bribe; lines.push(`    ${who} doesn't believe a word (${r} vs cover ${tn}). ${SOR.name}'s bluster fails (command ${fmt(talk, 15)}). It costs ${cp(bribe)} to make the problem go away.`); return true; }
+  const bribe = Math.min(P.purse + P.trade, 60);
+  if (bribe >= 40) { const t = Math.min(P.trade, bribe); P.trade -= t; P.purse -= bribe - t; lines.push(`    ${who} doesn't believe a word (${r} vs cover ${tn}). ${SOR.name}'s bluster fails (command ${fmt(talk, 15)}). It costs ${cp(bribe)} to make the problem go away.`); return true; }
   lines.push(`    ${who} doesn't believe a word (${r} vs cover ${tn}), and they can't pay. Held a day while a rider checks with the nearest garrison, then released when no answer comes.`);
   return false;
 }
@@ -286,7 +298,7 @@ function gangDay(lines, hx, k, route) {
     G.nextWave = backDay + 2;
     return;
   }
-  if (backDay < G.nextWave || G.waves >= WAVES.length) return;
+  if (backDay < G.nextWave || G.waves >= reach) return;
   const wave = WAVES[G.waves];
   const n = rng.int(...wave.n);
   const foes = Array.from({ length: n }, (_, j) => wave.make(j));
@@ -316,8 +328,8 @@ function gangDay(lines, hx, k, route) {
   if (r.winner === 'B') { G.lost = true; lines.push(`    ${GANG.charAt(0).toUpperCase() + GANG.slice(1)} take the dripping bundle and leave the soldiers in the road. MISSION FAILED.`); return; }
   G.waves++;
   G.nextWave = backDay + rng.int(3, 4);
-  if (G.waves < WAVES.length) lines.push('    The survivors run. Word will reach the rest of the gang.');
-  else lines.push(`    That was the last of what ${GANG} could put together.`);
+  if (G.waves < reach) lines.push('    The survivors run. Word will reach the rest of the gang.');
+  else lines.push(`    That was all ${GANG} thought the job was worth.`);
 }
 
 // ---------- healing: Mini Six natural healing, plus the medic with whatever pack she has ----------
@@ -421,15 +433,22 @@ function leg(route, back) {
       if (rng.next() < p) { P.food = foodCap; rested = true; lines.push(`  Night: billeted in ${set.name} (${att} of the army): fed and housed free.`); }
       else {
         const worth = own ? Math.max(0.8, 1 - hexDistance(home.hex, set.hex) * 0.01) : set.tier === 'village' ? 0.55 : 0.7;
-        const need = Math.max(0, foodCap - P.food), unit = 3 * TRUST[t].mult / worth;
+        let need = Math.max(0, foodCap - P.food), bought = 0, paid = [];
+        if (!own && P.trade > 0) { // the trade coin goes almost at face
+          const tw = set.tier === 'village' ? 0.9 : 0.97, u = 3 * TRUST[t].mult / tw;
+          const c = Math.min(need, Math.floor(P.trade / u)), sp = Math.round(c * u);
+          P.trade -= sp; need -= c; bought += c; if (sp) paid.push(`${cp(sp)} in crowns`);
+        }
+        const unit = 3 * TRUST[t].mult / worth;
         const can = Math.min(need, Math.floor(P.purse / unit)), spent = Math.round(can * unit);
-        P.food += can; P.purse -= spent;
-        lines.push(`  Night: tents by ${set.name}${own ? ` (${att}; no billet)` : ` (foreign; silver at ${Math.round(worth * 100)}%)`}.${can ? ` Bought ${Math.floor(can / 4)} days' food for ${cp(spent)}.` : ''}`);
+        P.purse -= spent; bought += can; if (spent) paid.push(`${cp(spent)} in silver at ${Math.round(worth * 100)}%`);
+        P.food += bought;
+        lines.push(`  Night: tents by ${set.name}${own ? ` (${att}; no billet)` : ' (foreign)'}.${bought ? ` Bought ${Math.max(1, Math.floor(bought / 4))} day${Math.floor(bought / 4) > 1 ? 's' : ''}' food for ${paid.join(' and ')}.`.replace("1 day' food", "a day's food") : ''}`);
       }
     } else if (!roof) lines.push('  Night: tents.');
     if (rested) for (const c of party) c.fatigue = Math.max(0, c.fatigue - 1);
     heal(lines);
-    lines.push(`  [food ${Math.floor(P.food / 4)} days · water ${(P.water / 4).toFixed(1)} days${P.relic ? ' + the crystal' : ''} · purse ${cp(P.purse)} · ${P.donkey ? `donkey ${P.donkey.lameNow ? 'lame' : P.donkey.name}` : 'no donkey'}${P.pack >= 0 ? ` · healing pack ${P.packUses} left` : ''}${P.prisoner ? ' · one prisoner' : ''} · ${status()}]`);
+    lines.push(`  [food ${Math.floor(P.food / 4)} days · water ${(P.water / 4).toFixed(1)} days${P.relic ? ' + the crystal' : ''} · purse ${cp(P.purse)}${P.trade ? ` + ${cp(P.trade)} crowns` : ''} · ${P.donkey ? `donkey ${P.donkey.lameNow ? 'lame' : P.donkey.name}` : 'no donkey'}${` · field kit ${P.packUses} left`}${P.prisoner ? ' · one prisoner' : ''} · ${status()}]`);
     say(lines.join('\n'));
     if (party.every((c) => c.wound >= 4)) { say('The whole party is down. MISSION FAILED.'); return false; }
   }
@@ -457,5 +476,5 @@ if (ok) {
   P.relic = true;
   ok = leg([...path].reverse(), true);
 }
-if (ok) say(`\nHOME, day ${day} (plus ${prepDays} day${prepDays > 1 ? 's' : ''} of preparation). The relic reaches ${keep ? keep.name : 'the commander'}${P.prisoner ? ', along with a bewildered prisoner nobody asked for' : ''}. Purse left: ${cp(P.purse)}. ${status()}.`);
+if (ok) say(`\nHOME, day ${day} (plus ${prepDays} day${prepDays > 1 ? 's' : ''} of preparation). The relic reaches ${keep ? keep.name : 'the commander'}${P.prisoner ? ', along with a bewildered prisoner nobody asked for' : ''}. Purse left: ${cp(P.purse)} in silver, ${cp(P.trade)} in crowns. ${status()}.`);
 console.log(out.join('\n'));
