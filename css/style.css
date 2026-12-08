@@ -117,4 +117,24 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .loadlabel { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.4em; }
 .selbox { background: #fff8e6; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px 10px; margin: 8px 0; }
 .selbox h3 { margin-top: 6px; }
+.pop { position: absolute; top: 10px; left: 58px; width: 260px; max-height: 70%; overflow-y: auto; background: var(--paper); border: 2px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 5; }
+.pop h3 { margin: 2px 0 6px; font-size: 15px; }
+.pop label { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+.pop label.off { opacity: .5; }
+.pop input[type=search] { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; box-sizing: border-box; }
+.pop .res { padding: 5px 4px; border-bottom: 1px solid rgba(120,100,70,.2); cursor: pointer; }
+.pop .res:hover { background: #efe3c6; }
+.pop .res small { color: #7a6a52; }
+.tip { position: absolute; pointer-events: none; background: rgba(43,34,25,.88); color: var(--paper); padding: 4px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; z-index: 4; }
+.legend div { padding: 2px 0; }
+.legend .sym { display: inline-block; width: 18px; text-align: center; }
+.legend .cap { color: #b03a2e; } .legend .fort { color: #7a4a2a; } .legend .post { color: #7a4a2a; font-size: 10px; }
+.legend .ln { display: inline-block; width: 26px; height: 0; vertical-align: middle; margin-right: 4px; }
+.legend .imp { border-top: 4px solid #3c3834; box-shadow: inset 0 0 0 1px #d8d2c4; }
+.legend .main { border-top: 4px solid #5c3a20; }
+.legend .track { border-top: 2px dashed #78522f; } .legend .old { border-top: 2px dotted #5f584e; }
+.legend .border { border-top: 3px solid rgba(176,58,46,.6); } .legend .prov { border-top: 1px dashed #5f4632; }
+.legend .hear { border-top: 1.5px dotted #6e5032; }
+.trustkey span { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+textarea.note { width: 100%; min-height: 70px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; background: #fffaf0; }
 .hint.flash { background: #7a3b2a; color: #fff; }

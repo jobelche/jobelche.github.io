@@ -151,6 +151,7 @@ export function prerenderFog(world) {
 
 export function drawWorld(ctx, world, cam, view, opts) {
   const s = cam.s, px = 1 / s;
+  const L = { roads: true, borders: true, grid: true, labels: true, political: false, culture: false, ...(opts.layers || {}) };
   ctx.fillStyle = `rgb(${PARCHMENT.join(',')})`;
   ctx.fillRect(-MAP_W, -MAP_H, MAP_W * 3, MAP_H * 3);
   ctx.imageSmoothingEnabled = true;
@@ -159,7 +160,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   if (opts.detail) opts.detail.draw(ctx, cam, view, opts.dpr || 1);
 
   // Political layer
-  if (opts.layer === 'political') {
+  if (L.political) {
     ctx.globalAlpha = 0.14;
     for (const h of world.hexes) {
       if (h.realm < 0 || h.water) continue;
@@ -169,7 +170,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     ctx.globalAlpha = 1;
   }
   // Peoples: each hex tinted by its blend of cultures
-  if (opts.layer === 'culture') {
+  if (L.culture) {
     const hexRGB = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
     ctx.globalAlpha = 0.5;
     for (const h of world.hexes) {
@@ -182,7 +183,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     ctx.globalAlpha = 1;
   }
   // Province borders, faint and dotted, when the political layer is on or when zoomed in
-  if (opts.layer === 'political' || s > opts.fitS * 1.8) {
+  if (L.borders && (L.political || s > opts.fitS * 1.8)) {
     ctx.strokeStyle = 'rgba(95,70,50,0.35)';
     ctx.lineWidth = Math.max(0.5, 0.8 * px);
     ctx.setLineDash([1 * px + 0.6, 2.5 * px + 1]);
@@ -204,8 +205,9 @@ export function drawWorld(ctx, world, cam, view, opts) {
   // Realm borders: a ribbon of each realm's colour along the inside of its border, and a
   // thin line on the border itself.
   const rib = Math.min(HEX * 0.42, 7 * px);
+  if (L.borders) {
   ctx.lineCap = 'butt';
-  ctx.globalAlpha = opts.layer === 'political' ? 0.6 : 0.42;
+  ctx.globalAlpha = L.political ? 0.6 : 0.42;
   ctx.lineWidth = rib;
   for (const realm of world.realms) {
     ctx.strokeStyle = realm.color;
@@ -241,6 +243,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     });
   }
   ctx.stroke();
+  }
 
   // Roads, along their lines on the land. Main roads are cased (a dark edge with a pale
   // middle), imperial roads grey and paved, overgrown ones dotted, tracks thin and brown.
@@ -251,7 +254,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const z = Math.min(1.8, Math.max(1, Math.pow(s / opts.fitS, 0.35)));
-  for (const r of world.roads) { // tracks and overgrown roads underneath
+  for (const r of L.roads ? world.roads : []) { // tracks and overgrown roads underneath
     if (r.ancient && r.kept) continue;
     if (!r.ancient && r.long) continue;
     if (r.ancient) { ctx.strokeStyle = 'rgba(95,88,78,0.55)'; ctx.lineWidth = 1.1 * px * z; ctx.setLineDash([1.2 * px * z, 2.6 * px * z]); }
@@ -260,7 +263,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   }
   ctx.setLineDash([]);
   for (const pass of [0, 1]) { // main roads: casing, then the road itself
-    for (const r of world.roads) {
+    for (const r of L.roads ? world.roads : []) {
       const imperial = r.ancient && r.kept, main = !r.ancient && r.long;
       if (!imperial && !main) continue;
       const w = (imperial ? 2.2 : 1.8) * px * z;
@@ -303,7 +306,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
 
   // Hex grid, only when zoomed in
   const hexPx = HEX * s;
-  if (hexPx > 13) {
+  if (L.grid && hexPx > 13) {
     const vx0 = cam.x - view.w / 2 / s - HEX * 2, vx1 = cam.x + view.w / 2 / s + HEX * 2;
     const vy0 = cam.y - view.h / 2 / s - HEX * 2, vy1 = cam.y + view.h / 2 / s + HEX * 2;
     const vis = (h) => h.x >= vx0 && h.x <= vx1 && h.y >= vy0 && h.y <= vy1;
@@ -346,7 +349,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   }
 
   // All lettering, placed so nothing overlaps.
-  drawLabels(ctx, world, cam, view, opts, symbols);
+  if (L.labels) drawLabels(ctx, world, cam, view, opts, symbols);
 }
 
 // One symbol per kind of place, sized by population.

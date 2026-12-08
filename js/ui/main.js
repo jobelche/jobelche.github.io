@@ -16,6 +16,7 @@ import { drawBuilding, roomHit } from '../render/building.js';
 import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
+import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, LEGEND, TRUST_COL } from './maptools.js';
 import { placeName, familyName } from '../gen/names.js';
 import { produceFor } from '../gen/land.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
@@ -30,7 +31,7 @@ const hint = document.getElementById('hint');
 const seedInput = document.getElementById('seed');
 
 const st = {
-  seed: null, world: null, terrain: null, fog: null, layer: 'terrain',
+  seed: null, world: null, terrain: null, fog: null, layers: loadLayers(), route: null, routeMode: false, routeStart: -1, notes: new Set(),
   view: 'world', city: null, cityId: -1, cityCache: new Map(),
   building: null, detail: null, floor: 0, selHex: -1, selBuilding: null, selRoom: null,
   cam: { x: 0, y: 0, s: 1 }, fitS: 1, savedCams: {}, home: -1, company: [],
@@ -83,11 +84,13 @@ function draw() {
   ctx.translate(W / 2, H / 2);
   ctx.scale(st.cam.s, st.cam.s);
   ctx.translate(-st.cam.x, -st.cam.y);
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layer: st.layer, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home });
+  if (st.view === 'world') drawOverlays(ctx, st.world, st.cam, overlayOpts());
   else if (st.view === 'hex') drawHex(ctx, st.world, st.hexmap, st.heximg, st.cam, { sel: st.hexSel, view: { w: W, h: H }, place: placeFor(st.hexId) });
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
   ctx.restore();
+  if (st.view === 'world') drawFurniture(ctx, { w: W, h: H }, st.cam, DPR, 1 / MI);
   updateHint();
 }
 function updateHint() {
@@ -182,6 +185,8 @@ async function loadWorld(seed) {
   st.detail = makeDetail(st.world, requestDraw);
   st.cityCache.clear();
   st.hexCache.clear();
+  st.route = null; st.routeStart = -1; st.routeMode = false; st._trustFor = st._daysFor = null;
+  st.notes = loadNotes(seed);
   st.selHex = -1;
   st.home = -1;
   st.company = [];
@@ -491,7 +496,7 @@ function worldPanel() {
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
   <p class="sub">Grey roads on the map are imperial roads: solid where still kept up, dotted where grassed over. Brown roads are newer cart tracks.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
-  <p class="sub">The map layer button (🗺️) switches between terrain, kingdoms with their provinces, and peoples. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
+  <p class="sub">The tools on the left: 🗺️ map layers (kingdoms, peoples, roads, names, and with a home town set, how well you are known and days' walk from home), 🔍 find a place, 📏 plan a route, 🔑 the map key, ⬇️ save a picture. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
 
 let lastRoll = null;
@@ -673,8 +678,8 @@ function buildingPanel() {
 function renderPanel() {
   renderCrumbs();
   let html;
-  if (st.view === 'world') html = st.selHex >= 0 ? hexPanel(st.selHex) : worldPanel();
-  else if (st.view === 'hex') html = hexDetailPanel();
+  if (st.view === 'world') html = st.route ? routePanel() : st.selHex >= 0 ? hexPanel(st.selHex) + notesHtml(st.selHex) : worldPanel();
+  else if (st.view === 'hex') html = hexDetailPanel() + notesHtml(st.hexId);
   else if (st.view === 'city') html = st.selBuilding ? buildingPreview(st.selBuilding) : st.city.settlement.synthetic ? placePanel() : cityPanel();
   else html = buildingPanel();
   panel.innerHTML = html;
@@ -712,6 +717,7 @@ panel.addEventListener('click', (e) => {
     return;
   }
   if (act === 'openhex') { goHex(st.selHex); return; }
+  if (act === 'clearroute') { st.route = null; renderPanel(); requestDraw(); return; }
   if (act === 'tohex') { goHex(st.city.settlement.hex); return; }
   if (act === 'enterplace') { goCity(`h${st.hexId}:${+t.dataset.idx}`); return; }
   if (act === 'remove') {
@@ -749,6 +755,17 @@ function centerOnBuilding(b) {
 // ---------- input ----------
 function tap(sx, sy) {
   const p = toWorld(sx, sy);
+  if (st.view === 'world' && st.routeMode) {
+    const i = hexAt(p.x, p.y);
+    if (i < 0 || st.world.hexes[i].water) { flash('Pick a hex on land'); return; }
+    if (st.routeStart < 0) { st.routeStart = i; flash('Now tap where you are going'); requestDraw(); return; }
+    st.route = findRoute(st.world, st.routeStart, i);
+    st.routeMode = false; st.routeEnd = i;
+    if (!st.route) flash('No way there on foot');
+    panel.classList.remove('min');
+    renderPanel(); requestDraw();
+    return;
+  }
   if (st.view === 'world') {
     const i = hexAt(p.x, p.y);
     st.selHex = i === st.selHex ? -1 : i;
@@ -873,7 +890,146 @@ function zoomOutOf() {
   } else flash('This is the whole known world');
 }
 document.getElementById('zoomFit').onclick = () => { fit(); requestDraw(); };
-document.getElementById('layer').onclick = () => { st.layer = { terrain: 'political', political: 'culture', culture: 'terrain' }[st.layer]; hint.textContent = `Map layer: ${st.layer}`; requestDraw(); };
+// ---------- map tools ----------
+function loadLayers() {
+  const def = { political: false, culture: false, roads: true, borders: true, grid: true, labels: true, trust: false, rings: false };
+  try { return { ...def, ...JSON.parse(localStorage.getItem('layers') || '{}') }; } catch (e) { return def; }
+}
+function loadNotes(seed) {
+  const set = new Set();
+  try { for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (key.startsWith(`note:${seed}:`) && localStorage.getItem(key)) set.add(+key.split(':')[2]); } } catch (e) { /* ignore */ }
+  return set;
+}
+function overlayOpts() {
+  const L = st.layers, home = st.home >= 0 ? st.world.settlements[st.home] : null;
+  if (home && L.trust && st._trustFor !== st.home) { st._trust = trustMap(st.world, st.home); st._trustFor = st.home; }
+  if (home && L.rings && st._daysFor !== st.home) { st._days = travelDays(st.world, home.hex); st._daysFor = st.home; }
+  return { fitS: st.fitS, trust: home && L.trust ? st._trust : null, days: home && L.rings ? st._days : null, route: st.route, routeStart: st.routeMode ? st.routeStart : -1, notes: st.notes };
+}
+const pop = document.getElementById('pop'), tip = document.getElementById('tip');
+let popKind = null;
+function openPop(kind, html) {
+  if (popKind === kind && !pop.hidden) { pop.hidden = true; popKind = null; return; }
+  popKind = kind; pop.innerHTML = html; pop.hidden = false;
+}
+const LAYER_NAMES = [['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
+function layersHtml() {
+  const noHome = st.home < 0;
+  return `<h3>Map layers</h3>${LAYER_NAMES.map(([k, n]) => {
+    const needsHome = (k === 'trust' || k === 'rings') && noHome;
+    return `<label class="${needsHome ? 'off' : ''}"><input type="checkbox" data-layer="${k}" ${st.layers[k] ? 'checked' : ''} ${needsHome ? 'disabled' : ''}> ${n}${needsHome ? ' <small>(set a home town first)</small>' : ''}</label>`;
+  }).join('')}`;
+}
+document.getElementById('layers').onclick = () => { if (st.view !== 'world') goWorld(); openPop('layers', layersHtml()); };
+pop.addEventListener('change', (e) => {
+  const k = e.target.dataset.layer;
+  if (!k) return;
+  st.layers[k] = e.target.checked;
+  if (k === 'political' && e.target.checked) st.layers.culture = false;
+  if (k === 'culture' && e.target.checked) st.layers.political = false;
+  try { localStorage.setItem('layers', JSON.stringify(st.layers)); } catch (err) { /* ignore */ }
+  pop.innerHTML = layersHtml();
+  requestDraw();
+});
+// Search: places, realms and the named land.
+function searchItems() {
+  const w = st.world, out = [];
+  for (const s of w.settlements) out.push({ name: s.name, sub: placeKind(s), x: w.hexes[s.hex].x, y: w.hexes[s.hex].y, hex: s.hex, known: w.hexes[s.hex].know >= 0.15 });
+  w.realms.forEach((r, k) => { const c = w.settlements[r.capital]; if (c) out.push({ name: r.name, sub: 'realm', x: w.hexes[c.hex].x, y: w.hexes[c.hex].y, hex: c.hex, known: true }); });
+  const F = w.features || {};
+  for (const [kind, list] of Object.entries(F)) for (const f of list) {
+    const pt = f.pts ? f.pts[Math.floor(f.pts.length / 2)] : [f.x, f.y];
+    out.push({ name: f.name.replace(/^the /, ''), sub: { rivers: 'river', ranges: 'mountains', forests: 'forest', seas: 'sea', lakes: 'lake' }[kind], x: pt[0], y: pt[1], hex: hexAt(pt[0], pt[1]), known: true });
+  }
+  return out.filter((o) => o.known);
+}
+document.getElementById('search').onclick = () => {
+  openPop('search', `<h3>Find a place</h3><input type="search" id="q" placeholder="Town, realm, river…" autocomplete="off"><div id="results"></div>`);
+  const q = document.getElementById('q');
+  if (!q) return;
+  q.focus();
+  const items = searchItems();
+  const show = () => {
+    const v = q.value.trim().toLowerCase();
+    const hits = v ? items.filter((o) => o.name.toLowerCase().includes(v)).sort((a, b) => a.name.toLowerCase().indexOf(v) - b.name.toLowerCase().indexOf(v)).slice(0, 30) : [];
+    document.getElementById('results').innerHTML = hits.map((o, k) => `<div class="res" data-k="${items.indexOf(o)}">${esc(o.name)} <small>${esc(o.sub)}</small></div>`).join('') || (v ? '<p class="sub">Nothing by that name on the known map.</p>' : '');
+  };
+  q.oninput = show;
+  document.getElementById('results').onclick = (e) => {
+    const r = e.target.closest('.res');
+    if (!r) return;
+    const o = items[+r.dataset.k];
+    if (st.view !== 'world') goWorld();
+    st.cam.x = o.x; st.cam.y = o.y; st.cam.s = Math.max(st.cam.s, st.fitS * 3);
+    st.selHex = o.hex; st.route = null;
+    pop.hidden = true; popKind = null;
+    renderPanel(); requestDraw();
+  };
+};
+document.getElementById('routeBtn').onclick = () => {
+  if (st.view !== 'world') goWorld();
+  st.routeMode = true; st.routeStart = -1; st.route = null;
+  flash('Tap where the journey starts');
+  renderPanel(); requestDraw();
+};
+document.getElementById('legendBtn').onclick = () => openPop('legend', `<h3>Map key</h3>${LEGEND}
+  <h3 style="margin-top:10px">How well you are known</h3><div class="trustkey">${TRUST.map((t, k) => `<div><span style="background:${TRUST_COL[k]}"></span>${t.label}</div>`).join('')}</div>
+  <p class="sub">Green contour lines mark each day's walk from home, every fifth stronger. The dashed red line is a planned route, with a dot at each day's end.</p>`);
+document.getElementById('exportBtn').onclick = () => {
+  canvas.toBlob((b) => {
+    if (!b) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = `${(st.world.name || 'world').replace(/[^\w -]/g, '')} ${st.view}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }, 'image/png');
+};
+// The route, in the panel.
+function routePanel() {
+  const r = st.route, w = st.world;
+  const a = w.hexes[r.path[0]], b = w.hexes[r.path[r.path.length - 1]];
+  const nm = (h) => (h.settlement >= 0 ? w.settlements[h.settlement].name : `hex ${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`);
+  return `${collapseBtn}<h2>${esc(nm(a))} to ${esc(nm(b))}</h2>
+  <div class="sub">${r.miles} miles · about ${r.days < 1.5 ? `${Math.round(r.hours)} hours` : `${Math.round(r.days * 2) / 2} days`} on foot</div>
+  <dl class="stats"><dt>On roads</dt><dd>${r.onRoad} of ${r.path.length} hexes</dd>
+  <dt>Realms</dt><dd>${r.realms.map((k) => esc(w.realms[k].name)).join(' → ') || 'unclaimed land'}</dd>
+  <dt>Wild country</dt><dd>${r.risky} hex${r.risky === 1 ? '' : 'es'} where meetings tend to go badly</dd>
+  ${r.unknown ? `<dt>Unmapped</dt><dd>${r.unknown} hex${r.unknown === 1 ? '' : 'es'} beyond any map</dd>` : ''}
+  <dt>Places on the way</dt><dd>${r.places.map((s) => esc(s.name)).join(', ') || 'none'}</dd></dl>
+  <p class="sub">The quickest way on foot, at about 18 miles a day on roads and less in rough country. The dots on the map mark each day's end.</p>
+  <button class="btn secondary" data-act="clearroute">Clear the route</button>`;
+}
+// Notes on a hex, kept in this browser.
+function notesHtml(i) {
+  let v = '';
+  try { v = localStorage.getItem(`note:${st.seed}:${i}`) || ''; } catch (e) { /* ignore */ }
+  return `<h3>Your notes</h3><textarea class="note" data-note="${i}" placeholder="Anything to remember about this hex…">${esc(v)}</textarea>`;
+}
+panel.addEventListener('input', (e) => {
+  const i = e.target.dataset.note;
+  if (i === undefined) return;
+  try { localStorage.setItem(`note:${st.seed}:${i}`, e.target.value); } catch (err) { /* ignore */ }
+  if (e.target.value.trim()) st.notes.add(+i); else st.notes.delete(+i);
+  requestDraw();
+});
+// Hover: what is under the pointer, on the world map.
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || e.buttons || st.view !== 'world' || !st.world) { tip.hidden = true; return; }
+  const p = toWorld(e.offsetX, e.offsetY), i = hexAt(p.x, p.y);
+  if (i < 0) { tip.hidden = true; return; }
+  const h = st.world.hexes[i];
+  if (h.know < 0.15) { tip.textContent = 'Unknown'; }
+  else {
+    const parts = [`${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.water ? (h.lakeHex ? 'Lake' : 'Sea') : BIOMES[h.biome].name];
+    if (h.realm >= 0) parts.push(st.world.realms[h.realm].name);
+    if (h.settlement >= 0) parts.push(`${st.world.settlements[h.settlement].name} (${placeKind(st.world.settlements[h.settlement]).toLowerCase()})`);
+    tip.textContent = parts.join(' · ');
+  }
+  tip.style.left = `${e.offsetX + 14}px`; tip.style.top = `${e.offsetY + 12}px`;
+  tip.hidden = false;
+});
+canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
 document.getElementById('seedForm').onsubmit = (e) => {
   e.preventDefault();
   const v = seedInput.value.trim() || randomSeed();
