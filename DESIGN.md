@@ -110,6 +110,12 @@ Each deity should say what it values and what vows impress it.
   land, and hamlets in rough country. *(built)*
 - A village's buildings follow its produce. *(built)*
 - Towns are self-supporting. Imports are expensive and scarce. *(built)*
+- Towns are not flat. Each town takes the lie of its land from the hex map around it
+  (heights over a 4 km window), plus small bumps, a valley along its river and a fall
+  toward the shore. Side streets bend along the slope rather than straight up it, and
+  nobody builds on ground steeper than about 1 in 3, except mountain folk, who
+  terrace. Town maps show hill shading and contours every 5 m, heavier every 25 m. The
+  town panel says how steep the place is. *(built)*
 
 ## 4. Map and knowledge
 
@@ -135,6 +141,24 @@ Each deity should say what it values and what vows impress it.
 - Six cultures, including eastern and near-eastern ones, each with its own buildings
   (often not rectangular), town plans, food, names and faith. *(built)*
 - Cultures fade and mix toward borders. *(built)*
+- **Technology follows culture, and it is a chance, not a rule.** Each people has its own
+  odds of building each kind of mill or waterworks. Odds are lower in villages (×0.6)
+  and forts (×0.3) and higher in cities (×1.3) and capitals (×1.45). The site must
+  allow it too: a watermill needs a river, a tide mill a sea coast, a windmill open
+  ground (it stands on the highest open spot at the edge of town), and a water wheel
+  for irrigation (noria) a river in dry country. A qanat needs dry land with no river:
+  a line of shafts runs from the hills to a cistern. Only cities and capitals get
+  aqueducts. A village builds at most one mill, and only if it grows grain. Where there
+  is no mill, flour is ground by hand at home, and the town panel says so. *(built)*
+
+  | People | Watermill | Windmill | Animal mill | Tide mill | Water wheel | Qanat | Aqueduct | Cistern | Stepwell |
+  |---|---|---|---|---|---|---|---|---|---|
+  | Hearth | 60% | 12% | 20% | 30% | | | | | |
+  | Qasr | 25% | 45% | 40% | | 55% | 60% | | 55% | |
+  | Liang | 75% | 5% | 30% | | 45% | | | | |
+  | Tengri | 6% | 4% | 15% | | | | | | |
+  | Thalassa | 45% | 25% | 55% | 10% | | | 50% | 40% | |
+  | Varuni | 20% | 6% | 40% | | 35% | | | | 60% |
 
 ## 7. Politics *(planned)*
 

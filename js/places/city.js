@@ -69,7 +69,30 @@ export function generateCity(s) {
     return Math.abs(l - riverLat(t)) < river.hw + pad;
   };
   const inWater = (x, y, pad = 0) => inSea(x, y, pad) || inRiver(x, y, pad);
-  const height = (x, y) => nz.fbm(x / (R * 1.5) + 40, y / (R * 1.5) + 40, 3) - (water ? ((x * water.nx + y * water.ny) / R) * 0.15 : 0);
+  // Height of the ground in metres, relative to the middle of town: from the hex map when
+  // it is known (s.relief, a grid of heights around the place), otherwise gentle hills by
+  // terrain; plus small local bumps, and falling toward the river and the shore.
+  const RH = { mountain: 55, snow: 55, hills: 32, forest: 12, tundra: 10, desert: 12 }[s.biome] || 7;
+  const reliefAt = s.relief ? (x, y) => {
+    const g = s.relief, n = g.n, f = (v) => ((v + g.half) / (2 * g.half)) * (n - 1);
+    const fx = Math.max(0, Math.min(n - 1.001, f(x))), fy = Math.max(0, Math.min(n - 1.001, f(y)));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * n + x0;
+    return (g.data[k] * (1 - tx) + g.data[k + 1] * tx) * (1 - ty) + (g.data[k + n] * (1 - tx) + g.data[k + n + 1] * tx) * ty;
+  } : (x, y) => (nz.fbm(x / 650 + 40, y / 650 + 40, 3) - 0.5) * RH * 2;
+  const elevM = (x, y) => {
+    let e = reliefAt(x, y) + (nz.noise(x / 45 + 90, y / 45) - 0.5) * 3;
+    if (river) {
+      const t = x * river.ux + y * river.uy, l = -x * river.uy + y * river.ux;
+      const d = Math.max(0, Math.abs(l - riverLat(t)) - river.hw);
+      if (d < 70) e -= (70 - d) * 0.07; // the river's own valley
+    }
+    if (water) { const along = x * water.nx + y * water.ny; e -= Math.max(0, along - (water.c - 90)) * 0.05; }
+    return e;
+  };
+  const height = (x, y) => elevM(x, y) / 30;
+  // Mountain folk build on terraces; elsewhere nobody builds on a slope steeper than 1 in 3.
+  const steepMax = RH > 40 ? 0.55 : 0.33;
+  const slopeAt = (x, y) => Math.hypot(elevM(x + 4, y) - elevM(x - 4, y), elevM(x, y + 4) - elevM(x, y - 4)) / 8;
 
   // ---- 2. Anchors
   const anchors = [];
@@ -153,12 +176,12 @@ export function generateCity(s) {
     const L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(L / (G * 0.7)));
     for (let i = 0; i <= n; i++) markDisc(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n, w / 2, v);
   };
-  const rectFree = (cx, cy, w, h, rot, pad = 0.8) => {
+  const rectFree = (cx, cy, w, h, rot, pad = 0.8, wet = 1) => {
     const c = Math.cos(rot), sn = Math.sin(rot);
     for (let v = -h / 2 - pad; v <= h / 2 + pad; v += G * 0.8) for (let u = -w / 2 - pad; u <= w / 2 + pad; u += G * 0.8) {
       const x = cx + u * c - v * sn, y = cy + u * sn + v * c;
       const k = gi(x, y);
-      if (k < 0 || grid[k] !== 0 || inWater(x, y, 1)) return false;
+      if (k < 0 || grid[k] !== 0 || inWater(x, y, wet)) return false;
     }
     return true;
   };
@@ -239,6 +262,13 @@ export function generateCity(s) {
         h += Math.atan2(Math.sin(want - h), Math.cos(want - h)) * 0.3;
       }
       h += (nz.noise(x / 140 + 31, y / 140 + o.seed) - 0.5) * o.curve;
+      // On a slope, bend along it rather than straight up it.
+      const climb = (hh) => Math.abs(elevM(x + Math.cos(hh) * o.step, y + Math.sin(hh) * o.step) - elevM(x, y)) / o.step;
+      if (climb(h) > (o.target ? 0.14 : 0.09)) {
+        let bh = h, bs = climb(h);
+        for (const turn of o.target ? [0.25, -0.25, 0.5, -0.5] : [0.35, -0.35, 0.7, -0.7]) { const sc = climb(h + turn) + Math.abs(turn) * 0.12; if (sc < bs) { bs = sc; bh = h + turn; } }
+        h = bh;
+      }
       let nx = x + Math.cos(h) * o.step, ny = y + Math.sin(h) * o.step;
       const wet = o.bridge ? (px, py) => inSea(px, py, 3) : (px, py) => inWater(px, py, 3); // main roads bridge rivers
       if (wet(nx, ny)) {
@@ -372,7 +402,7 @@ export function generateCity(s) {
           const mx = ax + Math.cos(ang) * d, my = ay + Math.sin(ang) * d;
           const D = density(mx, my);
           const lotW = lerp(15, 6.5, D) * rng.range(0.85, 1.2);
-          if (D > 0.04) {
+          if (D > 0.04 && slopeAt(mx, my) < steepMax) {
             const depth = lerp(8, 14, D) * rng.range(0.8, 1.2);
             const set = (1 - D) * rng.range(0, 7);
             const gap = lerp(4, 0.3, D);
@@ -584,11 +614,6 @@ export function generateCity(s) {
   if (sheriff && !village) { sheriff.name = fort ? "Commander's Hall" : s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; sheriff.chief = true; }
   const prod = s.produce || [];
   if (village) {
-    if ((prod.includes('grain') || s.river) && !crossroads) {
-      // The mill stands by the river if there is one.
-      const byRiver = river ? buildings.filter((x) => inRiver(x.cx, x.cy, 25) && x.type !== 'tavern').sort((a, b) => b.w * b.h - a.w * a.h)[0] : null;
-      if (byRiver) { byRiver.type = 'mill'; byRiver.name = `${s.name} Mill`; } else ensure('mill', 1, ['house', 'farmhouse', 'granary'], 30);
-    }
     if (prod.some((p) => ['iron', 'copper', 'stone'].includes(p))) ensure('minehead', 1, ['house', 'farmhouse'], 25);
     if (rng.chance(0.6) && !estate) ensure('shrine', 1, ['house'], 25);
     if (crossroads) {
@@ -609,6 +634,118 @@ export function generateCity(s) {
       const m = buildings.filter((x) => x.type === 'house' || x.type === 'farmhouse').sort((x, y) => y.w * y.h - x.w * x.h)[0];
       if (m) { m.type = 'manor'; m.name = `The Manor of ${s.name}`; }
     }
+  }
+
+  // ---- Works: mills and waterworks, by the people's own ways and what the site allows.
+  // Not every town has a watermill and not every city a windmill; each people has its own
+  // chances, higher in bigger places. Where no mill is built, flour is ground by hand.
+  const qanats = [], aqueducts = [];
+  if (!crossroads && s.kind !== 'guard post') {
+    const T = C.tech || {};
+    const tierK = { village: 0.6, town: 1, city: 1.3, capital: 1.45, fort: 0.3 }[s.tier] || 1;
+    const has = (k) => rng.chance(Math.min(0.95, (T[k] || 0) * tierK));
+    const dry = ['desert', 'plains', 'grass', 'hills'].includes(s.biome);
+    const open = !['forest', 'swamp'].includes(s.biome);
+    const grain = prod.includes('grain') || !village;
+    const put = (type, x, y, w, h, rot, shape, name) => {
+      const bd = addBuilding({ cx: x, cy: y, w, h, rot, shape }, type, 'craft', { district: null });
+      bd.name = name;
+      markRect(x, y, w + 2, h + 2, rot, 2);
+      return bd;
+    };
+    const free = (x, y, w, h, rot, wet = 1) => Math.abs(x) < B * 0.95 && Math.abs(y) < B * 0.95 && rectFree(x, y, w, h, rot, wet ? 1 : 0.3, wet) && !inWater(x, y, 1);
+    const riverSpot = (w, h) => {
+      if (!river) return null;
+      for (let k = 0; k < 120; k++) {
+        const t = rng.range(-R * 1.2, R * 1.2), side = rng.chance(0.5) ? 1 : -1;
+        const l = riverLat(t) + side * (river.hw + h / 2 + 0.8);
+        const x = t * river.ux - l * river.uy, y = t * river.uy + l * river.ux, D = density(x, y);
+        if (D < 0.05 || D > 0.85) continue;
+        const rot = Math.atan2(river.uy, river.ux);
+        if (free(x, y, w, h, rot, 0)) return { x, y, rot, side };
+      }
+      return null;
+    };
+    const highSpot = (w, h) => {
+      let best = null, bs = -Infinity;
+      for (let k = 0; k < 160; k++) {
+        const a = rng.range(0, Math.PI * 2), d = R * rng.range(0.7, 1.5), x = Math.cos(a) * d, y = Math.sin(a) * d;
+        if (density(x, y) > 0.3 || !free(x, y, w, h, 0)) continue;
+        const sc = elevM(x, y) - Math.abs(d - R) / R * 4 + rng.next() * 2;
+        if (sc > bs) { bs = sc; best = { x, y }; }
+      }
+      return best;
+    };
+    const coastSpot = (w, h) => {
+      if (!water || water.lake) return null;
+      for (let k = 0; k < 120; k++) {
+        const t = rng.range(-R * 1.2, R * 1.2), along = shoreAt(t) - h / 2 - 1;
+        const x = along * water.nx - t * water.ny, y = along * water.ny + t * water.nx;
+        if (density(x, y) < 0.05) continue;
+        const rot = Math.atan2(water.nx, -water.ny);
+        if (free(x, y, w, h, rot, 0)) return { x, y, rot };
+      }
+      return null;
+    };
+    const convert = (type, name, shape, near = null) => {
+      const pool = buildings.filter((x) => ['house', 'farmhouse', 'hovel'].includes(x.type) && x.w * x.h > 50)
+        .sort((a, b) => (near ? Math.hypot(a.cx - near[0], a.cy - near[1]) - Math.hypot(b.cx - near[0], b.cy - near[1]) : Math.abs(density(a.cx, a.cy) - 0.5) - Math.abs(density(b.cx, b.cy) - 0.5)));
+      const bd = pool[near ? 0 : rng.int(0, Math.min(6, pool.length - 1))];
+      if (!bd) return null;
+      bd.type = type; bd.name = name;
+      if (shape) { bd.shape = shape; const m = Math.min(bd.w, bd.h); if (shape === 'round') { bd.w = bd.h = m; } }
+      return bd;
+    };
+    const HOMEISH = new Set(['house', 'farmhouse', 'hovel', 'workshop', 'warehouse']);
+    // Grinding grain: as many kinds of mill as the people use, but a village has one at most.
+    const mills = [];
+    if (grain) {
+      if (river && has('watermill')) mills.push('watermill');
+      if (water && !water.lake && has('tidemill')) mills.push('tidemill');
+      if (open && has('windmill')) mills.push('windmill');
+      if (has('horsemill')) mills.push('horsemill');
+    }
+    if (village && mills.length > 1) mills.splice(1);
+    for (const m of mills) {
+      const n = m === 'watermill' && !village ? (s.tier === 'town' ? 1 : rng.int(2, 3)) : m === 'windmill' && !village ? rng.int(1, 2) : 1;
+      for (let k = 0; k < n; k++) {
+        if (m === 'watermill' && !riverSpot(11, 8) && k === 0) {
+          // No open bank: the biggest house by the water becomes the mill.
+          const byRiver = buildings.filter((x) => HOMEISH.has(x.type) && inRiver(x.cx, x.cy, 14)).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+          if (byRiver) { byRiver.type = 'watermill'; byRiver.name = `${s.name} Mill`; byRiver.wheelSide = 1; }
+          continue;
+        }
+        if (m === 'watermill') { const p = riverSpot(11, 8); if (p) { const bd = put('watermill', p.x, p.y, 11, 8, p.rot, 'rect', k ? `${s.name} Lower Mill` : `${s.name} Mill`); bd.wheelSide = -p.side; } }
+        if (m === 'tidemill') { const p = coastSpot(12, 9); if (p) put('tidemill', p.x, p.y, 12, 9, p.rot, 'rect', `${s.name} Tide Mill`); }
+        if (m === 'windmill') { const p = highSpot(7, 7); if (p) put('windmill', p.x, p.y, 7, 7, 0, 'round', k ? 'Hill Windmill' : `${s.name} Windmill`); }
+        if (m === 'horsemill') convert('horsemill', `${C.labels.horsemill || 'Animal Mill'} of ${s.name}`, 'round');
+      }
+    }
+    // Lifting and keeping water.
+    if (river && dry && has('noria')) {
+      for (let k = 0; k < (village ? 1 : rng.int(1, 3)); k++) { const p = riverSpot(9, 9); if (p) { const d = -p.side * 4.5; put('noria', p.x - river.uy * d, p.y + river.ux * d, 9, 9, p.rot, 'round', 'Water Wheel'); } } // the wheel dips into the stream
+    }
+    const towardHills = () => {
+      let best = 0, bh = -Infinity;
+      for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, h = elevM(Math.cos(a) * B * 0.8, Math.sin(a) * B * 0.8); if (h > bh && !inWater(Math.cos(a) * B * 0.8, Math.sin(a) * B * 0.8, 0)) { bh = h; best = a; } }
+      return best;
+    };
+    const hub = anchors[0] ? [anchors[0].x, anchors[0].y] : [0, 0];
+    if (dry && !river && has('qanat')) {
+      // A qanat: a channel dug underground from the hills, marked by a line of shafts.
+      const a = towardHills(), src = [Math.cos(a) * B * 0.95, Math.sin(a) * B * 0.95];
+      const end = [hub[0] + Math.cos(a) * R * 0.25, hub[1] + Math.sin(a) * R * 0.25];
+      qanats.push({ pts: [src, end] });
+      convert('cistern', 'Qanat Cistern', 'round', end);
+    }
+    if ((s.tier === 'city' || s.tier === 'capital') && has('aqueduct')) {
+      const a = towardHills(), src = [Math.cos(a) * B * 0.98, Math.sin(a) * B * 0.98];
+      const end = [hub[0] + Math.cos(a) * R * 0.3, hub[1] + Math.sin(a) * R * 0.3];
+      aqueducts.push({ pts: [src, [(src[0] + end[0]) / 2 + Math.sin(a) * R * 0.1, (src[1] + end[1]) / 2 - Math.cos(a) * R * 0.1], end] });
+      convert('cistern', 'Aqueduct Cistern', 'round', end);
+    }
+    if (dry && has('cistern') && !buildings.some((x) => x.type === 'cistern')) convert('cistern', 'Public Cistern', 'round', hub);
+    if (has('stepwell')) convert('stepwell', `${C.labels.stepwell || 'Stepwell'} of ${s.name}`, 'rect', hub);
   }
 
   // ---- Fields and farms outside the built-up area.
@@ -715,7 +852,7 @@ export function generateCity(s) {
   const m = Math.max(40, R * 0.3);
 
   return {
-    settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, walled: !!wall,
+    settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, walled: !!wall, elevM, qanats, aqueducts,
     water, river, shoreAt, riverLat, inWater, inSea, inRiver, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };

@@ -195,7 +195,7 @@ export function generateBuilding(b, city, world) {
   if (b.type === 'fishmonger') out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier, s.supply);
   if (b.type === 'workshop' && rng.chance(0.6)) out.shop = shopInventory(rng, rng.pick(['Carpenter', 'Potter', 'Leatherworker', 'Glassblower', 'Tinker']), profile, s.tier, s.supply);
   if (b.type === 'farmhouse' && rng.chance(0.7)) out.shop = shopInventory(rng, 'Farm Gate', profile, s.tier, s.supply);
-  if (b.type === 'mill') out.shop = shopInventory(rng, 'Miller', profile, s.tier, s.supply);
+  if (['mill', 'watermill', 'windmill', 'horsemill', 'tidemill'].includes(b.type)) out.shop = shopInventory(rng, 'Miller', profile, s.tier, s.supply);
   if (b.type === 'woodcutter') out.shop = shopInventory(rng, 'Woodyard', profile, s.tier, s.supply);
   if (b.type === 'fisherhut' && rng.chance(0.7)) out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier, s.supply);
   return out;

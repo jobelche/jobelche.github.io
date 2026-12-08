@@ -11,8 +11,8 @@ const STREET = { main: '#c2a77a', street: '#cdb68f', lane: '#d3bf9a' };
 const ROAD = { 'imperial road': '#a39d90', 'long road': '#bfa478', 'cart track': '#c8b48c', 'overgrown imperial road': '#a9b08e' };
 const PLAZA = { market: '#dccfae', green: '#8db466', temple: '#d9d0bb', keep: '#c9c2b0', quay: '#cfc4a8', bazaar: '#d8c39a', tank: '#5f93bf' };
 const HOMES = new Set(['house', 'hovel', 'farmhouse', 'fisherhut', 'woodcutter', 'granary', 'workshop', 'warehouse']);
-const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor']);
-const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡' };
+const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor', 'watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
+const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡', watermill: '💧', windmill: '🌬️', horsemill: '🐂', tidemill: '🌊', noria: '🎡', cistern: '🚰', stepwell: '🪜' };
 
 // Roofs vary a little from house to house; some peoples use several roof materials.
 function roofOf(K, b) {
@@ -33,6 +33,80 @@ export function iconFor(b) {
   return b.type === 'shop' ? SHOPS[b.shop].icon : TYPE_ICON[b.type] || '';
 }
 
+// Hill shading and 5 m contour lines for a town's ground, drawn once into a canvas.
+function reliefCanvas(city) {
+  if (city._relief !== undefined) return city._relief;
+  const B = city.B, n = 200, e = new Float32Array((n + 1) * (n + 1)), step = (2 * B) / n;
+  let lo = Infinity, hi = -Infinity;
+  for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) { const v = city.elevM(-B + x * step, -B + y * step); e[y * (n + 1) + x] = v; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (hi - lo < 2.5 || typeof document === 'undefined') return (city._relief = null);
+  const cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d'), img = g.createImageData(n, n), D = img.data;
+  const lx = -0.6, ly = -0.6, lz = 0.53; // light from the north-west
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const k = y * (n + 1) + x, a = e[k], b = e[k + 1], c = e[k + n + 1], d = e[k + n + 2];
+    const dx = ((b - a) + (d - c)) / (2 * step), dy = ((c - a) + (d - b)) / (2 * step);
+    const len = Math.hypot(dx, dy, 1), sh = (-dx * lx - dy * ly + lz) / len - lz;
+    const o = (y * n + x) * 4;
+    if (sh < 0) { D[o] = 60; D[o + 1] = 45; D[o + 2] = 30; D[o + 3] = Math.min(120, -sh * 260); }
+    else { D[o] = 255; D[o + 1] = 250; D[o + 2] = 225; D[o + 3] = Math.min(70, sh * 200); }
+  }
+  g.putImageData(img, 0, 0);
+  // Contour lines every 5 m (marching squares), every 25 m drawn heavier.
+  const segs = [[], []];
+  for (let lev = Math.ceil(lo / 5) * 5; lev <= hi; lev += 5) {
+    const out = segs[lev % 25 === 0 ? 1 : 0];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const k = y * (n + 1) + x, v = [e[k], e[k + 1], e[k + n + 2], e[k + n + 1]];
+      const P = [[0, 0], [1, 0], [1, 1], [0, 1]], cut = [];
+      for (let j = 0; j < 4; j++) {
+        const a = v[j], b = v[(j + 1) & 3];
+        if ((a < lev) !== (b < lev)) { const t = (lev - a) / (b - a), p0 = P[j], p1 = P[(j + 1) & 3]; cut.push(-B + (x + p0[0] + (p1[0] - p0[0]) * t) * step, -B + (y + p0[1] + (p1[1] - p0[1]) * t) * step); }
+      }
+      if (cut.length >= 4) out.push(cut[0], cut[1], cut[2], cut[3]);
+      if (cut.length === 8) out.push(cut[4], cut[5], cut[6], cut[7]);
+    }
+  }
+  cv.contours = segs;
+  return (city._relief = cv);
+}
+// The parts that show what a mill or waterworks is: sails, wheels, steps, water.
+function drawWorks(ctx, b, px) {
+  const c = Math.cos(b.rot), s = Math.sin(b.rot), r = Math.min(b.w, b.h) / 2;
+  ctx.lineWidth = Math.max(0.4, 0.8 * px);
+  if (b.type === 'windmill') {
+    ctx.strokeStyle = 'rgba(70,50,30,.95)'; ctx.fillStyle = 'rgba(245,238,220,.9)';
+    const a0 = (b.id || 0) * 0.7;
+    for (let k = 0; k < 4; k++) {
+      const a = a0 + (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a), L = r * 2.3, W = r * 0.45;
+      ctx.beginPath(); ctx.moveTo(b.cx + ca * r * 0.3, b.cy + sa * r * 0.3);
+      ctx.lineTo(b.cx + ca * L, b.cy + sa * L); ctx.lineTo(b.cx + ca * L - sa * W, b.cy + sa * L + ca * W); ctx.lineTo(b.cx + ca * r * 0.6 - sa * W, b.cy + sa * r * 0.6 + ca * W);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  } else if (b.type === 'watermill' || b.type === 'tidemill') {
+    // The wheel sits on the water side of the long wall.
+    const side = b.type === 'tidemill' ? -1 : b.wheelSide || 1, off = b.h / 2 + 1.2;
+    const wx = b.cx - s * off * side, wy = b.cy + c * off * side, ww = b.w * 0.45, wh = 2.2;
+    ctx.fillStyle = '#6b4c2e'; ctx.beginPath(); rotRect(ctx, wx, wy, ww, wh, b.rot); ctx.fill();
+    ctx.strokeStyle = 'rgba(230,220,200,.7)'; ctx.beginPath();
+    for (let k = -3; k <= 3; k++) { const t = (k / 7) * ww; ctx.moveTo(wx + c * t - s * wh / 2, wy + s * t + c * wh / 2); ctx.lineTo(wx + c * t + s * wh / 2, wy + s * t - c * wh / 2); }
+    ctx.stroke();
+  } else if (b.type === 'noria') {
+    ctx.strokeStyle = '#5a3f26'; ctx.fillStyle = 'rgba(0,0,0,0)';
+    ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.stroke();
+    ctx.beginPath(); for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; ctx.moveTo(b.cx, b.cy); ctx.lineTo(b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r); } ctx.stroke();
+  } else if (b.type === 'cistern') {
+    ctx.fillStyle = '#6c9fc8'; ctx.beginPath(); ctx.arc(b.cx, b.cy, r * 0.55, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,50,40,.6)'; ctx.stroke();
+  } else if (b.type === 'stepwell') {
+    ctx.strokeStyle = 'rgba(110,85,55,.8)';
+    for (const f of [0.8, 0.6, 0.42]) { ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * f, b.h * f, b.rot); ctx.stroke(); }
+    ctx.fillStyle = '#5f93bf'; ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.26, b.h * 0.26, b.rot); ctx.fill();
+  } else if (b.type === 'horsemill') {
+    ctx.strokeStyle = 'rgba(90,70,45,.6)'; ctx.setLineDash([1.2, 1.2]);
+    ctx.beginPath(); ctx.arc(b.cx, b.cy, r * 0.65, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
 function rotRect(ctx, cx, cy, w, h, rot) {
   const c = Math.cos(rot), s = Math.sin(rot);
   const p = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([u, v]) => [cx + u * c - v * s, cy + u * s + v * c]);
@@ -73,6 +147,23 @@ export function drawCity(ctx, city, cam, view, opts) {
       for (let k = -f.h / 2 + 3; k < f.h / 2; k += 4) { ctx.moveTo(-f.w / 2, k); ctx.lineTo(f.w / 2, k); }
       ctx.stroke(); ctx.restore();
     }
+  }
+
+  // The lie of the land: shading and contours.
+  const rel = city.elevM && reliefCanvas(city);
+  if (rel) {
+    ctx.save();
+    if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.clip(); }
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(rel, -B, -B, 2 * B, 2 * B);
+    rel.contours.forEach((L, heavy) => {
+      ctx.strokeStyle = heavy ? 'rgba(115,85,50,.5)' : 'rgba(115,85,50,.28)';
+      ctx.lineWidth = (heavy ? 1.3 : 0.8) * px;
+      ctx.beginPath();
+      for (let k = 0; k < L.length; k += 4) { ctx.moveTo(L[k], L[k + 1]); ctx.lineTo(L[k + 2], L[k + 3]); }
+      ctx.stroke();
+    });
+    ctx.restore();
   }
 
   // Ruins of an older place beside the town
@@ -172,6 +263,22 @@ export function drawCity(ctx, city, cam, view, opts) {
     }
   }
 
+  // Qanats (a line of shafts over a buried channel) and aqueducts (a raised stone channel).
+  for (const q of city.qanats || []) {
+    const [[ax, ay], [bx, by]] = q.pts, L = Math.hypot(bx - ax, by - ay);
+    ctx.strokeStyle = 'rgba(120,95,60,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
+    for (let t = 0; t < L; t += 28) {
+      const x = ax + ((bx - ax) * t) / L, y = ay + ((by - ay) * t) / L;
+      ctx.fillStyle = '#c9b58e'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill();
+      ctx.fillStyle = '#4b3a28'; ctx.beginPath(); ctx.arc(x, y, 1.1, 0, 7); ctx.fill();
+    }
+  }
+  for (const a of city.aqueducts || []) {
+    ctx.strokeStyle = '#8e8676'; ctx.lineWidth = 5; polyline(ctx, a.pts); ctx.stroke();
+    ctx.strokeStyle = '#6c9fc8'; ctx.lineWidth = 1.4; polyline(ctx, a.pts); ctx.stroke();
+  }
+
   // Buildings: shape and colour follow each building's culture.
   const sel = opts.selBuilding;
   const lw = Math.max(0.3, 0.7 * px);
@@ -186,6 +293,7 @@ export function drawCity(ctx, city, cam, view, opts) {
     const K = CULTURES[b.culture] || CULTURES.hearth;
     const fill = HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color;
     drawShape(ctx, b, fill, K, lw);
+    if (WORKS_DRAWN.has(b.type)) drawWorks(ctx, b, px);
   }
 
   // Walls and gates
@@ -232,7 +340,7 @@ export function drawCity(ctx, city, cam, view, opts) {
       ctx.font = `${12 * px}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
       ctx.fillText(iconFor(b), b.cx, b.cy + px * 0.5);
-      if (zoom > 3.2 && ['tavern', 'inn', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'manor'].includes(b.type)) {
+      if (zoom > 3.2 && ['tavern', 'inn', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'manor', 'watermill', 'windmill', 'tidemill'].includes(b.type)) {
         label(ctx, b.name, b.cx, b.cy + Math.max(b.w, b.h) / 2 + fs * 0.7, fs * 0.85, {});
       }
     }
@@ -248,6 +356,7 @@ export function drawCity(ctx, city, cam, view, opts) {
   if (zoom < 3) for (const d of city.districts) label(ctx, d.name, d.x, d.y, 14 * px, { serif: true, color: 'rgba(110,30,25,.9)', halo: 'rgba(244,236,216,.75)' });
 }
 
+const WORKS_DRAWN = new Set(['watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
 function drawShape(ctx, b, fill, K, lw) {
   const c = Math.cos(b.rot), s = Math.sin(b.rot), r = Math.min(b.w, b.h) / 2;
   ctx.lineWidth = lw;
@@ -362,6 +471,7 @@ export function drawFootprint(ctx, city, pxPerMetre) {
   for (const b of city.buildings) {
     const K = CULTURES[b.culture] || CULTURES.hearth;
     drawShape(ctx, b, HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color, K, lw);
+    if (WORKS_DRAWN.has(b.type) && pxPerMetre > 0.25) drawWorks(ctx, b, 1 / pxPerMetre);
   }
   if (city.wall) {
     const pts = city.wall.pts, n = pts.length;

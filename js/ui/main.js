@@ -230,11 +230,31 @@ function hexPlace(i, idx) {
     exits: it.trackDir != null ? [{ angle: it.trackDir, kind: 'cart track', to: parent ? [parentId] : [], toNames: parent ? [parent.name] : [] }] : [],
   };
 }
+// The lie of the land around a place, from its hex map: heights in metres relative to the
+// place itself, on a grid 4 km across. Water counts as the water's level.
+const RELIEF_M = 2400; // metres for one unit of world height
+function reliefFor(hm, cx, cy) {
+  const n = 41, half = 2000, mi = 1609.34, out = new Float32Array(n * n);
+  const at = (u, v) => {
+    const fx = Math.max(0, Math.min(hm.N - 1.001, (u + hm.RAD) / hm.RES - 0.5)), fy = Math.max(0, Math.min(hm.N - 1.001, (v + hm.RAD) / hm.RES - 0.5));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * hm.N + x0;
+    const e = (j) => Math.max(0, hm.elev[j]);
+    return (e(k) * (1 - tx) + e(k + 1) * tx) * (1 - ty) + (e(k + hm.N) * (1 - tx) + e(k + hm.N + 1) * tx) * ty;
+  };
+  const e0 = at(cx, cy);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = cx + ((x / (n - 1)) * 2 - 1) * half / mi, v = cy + ((y / (n - 1)) * 2 - 1) * half / mi;
+    out[y * n + x] = (at(u, v) - e0) * RELIEF_M;
+  }
+  return { n, half, data: out };
+}
 function getCity(id) {
   if (!st.cityCache.has(id)) {
     if (typeof id === 'string') {
       const [h, k] = id.slice(1).split(':').map(Number);
-      st.cityCache.set(id, generateCity(hexPlace(h, k)));
+      const p = hexPlace(h, k);
+      p.relief = reliefFor(getHexMap(h).hm, p.hexItem.x, p.hexItem.y);
+      st.cityCache.set(id, generateCity(p));
     } else {
       // A town's land comes from its hex: water on the same side, the river the same way.
       const s = st.world.settlements[id];
@@ -263,6 +283,7 @@ function getCity(id) {
           dirs.forEach((a, k) => { if (used.has(k)) return; const d = Math.abs(Math.atan2(Math.sin(a - e.angle), Math.cos(a - e.angle))); if (d < bd) { bd = d; best = k; } });
           if (best >= 0) { used.add(best); e.angle = dirs[best]; }
         }
+        s.relief = reliefFor(hm, m.x, m.y);
       }
       st.cityCache.set(id, generateCity(s));
     }
@@ -589,14 +610,26 @@ function hexDetailPanel() {
   return html + hexPanel(i).replace(/^[\s\S]*?<\/p>/, '');
 }
 
+// Mills and waterworks a people may or may not build, by their own ways (see culture tech).
+const WORKS = ['watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell'];
+function lieOfLand(c) {
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < 64; k++) { const a = k * 2.4, d = c.R * Math.sqrt((k + 0.5) / 64); const e = c.elevM(Math.cos(a) * d, Math.sin(a) * d); lo = Math.min(lo, e); hi = Math.max(hi, e); }
+  const r = hi - lo;
+  return r < 6 ? 'flat' : r < 18 ? `gently rolling, about ${Math.round(r)} m from lowest to highest street` : r < 45 ? `on a slope, about ${Math.round(r)} m from bottom to top` : `steep, built up a hillside about ${Math.round(r / 5) * 5} m high`;
+}
+function flourText(c) {
+  const kinds = [...new Set(c.buildings.filter((b) => ['watermill', 'windmill', 'horsemill', 'tidemill', 'mill'].includes(b.type)).map((b) => TYPES[b.type].label.toLowerCase()))];
+  return kinds.length ? `ground at the ${kinds.join(' and ')}` : 'ground by hand at home';
+}
 function placePanel() {
   const c = st.city, s = c.settlement, w = st.world;
   const parent = s.parent >= 0 ? w.settlements[s.parent] : null;
-  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'shrine', 'manor', 'smithy', 'mill', 'barracks'].includes(b.type));
+  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'shrine', 'manor', 'smithy', 'mill', 'barracks', ...WORKS].includes(b.type));
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(PLACE_WORDS[s.hexItem.kind])} · about ${s.pop} people${parent ? ` · near ${esc(parent.name)}` : ''}</div>
   ${trustBanner()}
   <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
-  <dl class="stats"><dt>Produces</dt><dd>${produceList(s)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd></dl>
+  <dl class="stats"><dt>Produces</dt><dd>${produceList(s)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd><dt>Flour</dt><dd>${esc(flourText(c))}</dd></dl>
   ${cultureHtml(s)}
   ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
@@ -608,7 +641,8 @@ function cityPanel() {
   const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type));
   const groups = [['Inns & taverns', notable.filter((b) => b.type === 'inn' || b.type === 'tavern')],
     ['Shops', notable.filter((b) => b.type === 'shop').sort((a, b) => a.shop.localeCompare(b.shop))],
-    ['Landmarks', notable.filter((b) => ['temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type))]];
+    ['Landmarks', notable.filter((b) => ['temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type))],
+    ['Mills & waterworks', c.buildings.filter((b) => WORKS.includes(b.type))]];
   const realm = s.realm >= 0 ? st.world.realms[s.realm] : null;
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${s.kind ? placeKind(s) : cap(p.sizeLabel)} · pop. ${fmtPop(s.pop)}${realm ? ` · ${esc(realm.name)}` : ''}</div>
   <p class="site"><strong>Why it's here:</strong> ${esc(s.site)}</p>
@@ -623,6 +657,8 @@ function cityPanel() {
     <dt>Alignment</dt><dd>${esc(p.alignment)}</dd>
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
+    <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
+    <dt>Flour</dt><dd>${esc(flourText(c))}</dd>
     <dt>Produces</dt><dd>${produceList(s)}</dd>
     ${s.parent >= 0 ? (() => { const p = st.world.settlements[s.parent]; let top = p; while (top.parent >= 0 && top.tier === 'village') top = st.world.settlements[top.parent]; return p.tier === 'village' ? `<dt>Daughter of</dt><dd><a class="link" data-city="${p.id}">${esc(p.name)}</a>, whose market town is <a class="link" data-city="${top.id}">${esc(top.name)}</a></dd>` : `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(p.name)}</a></dd>`; })() : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}, god of ${esc(c.god.domain)}</dd>

@@ -31,6 +31,8 @@ export const CULTURES = {
       hall: [['long', 100]],
       temple: [['ring', 60], ['round', 40]],
     },
+    // Chances of each kind of works (raised in bigger places; only where the site allows).
+    tech: { watermill: 0.6, windmill: 0.12, horsemill: 0.2, tidemill: 0.3 },
     pens: 0.65, planned: false,
     palette: { roof: '#a88f57', wall: '#8b6b4a', accent: '#6e5a40' },
     labels: { tavern: 'Alehouse', inn: 'Mead Hall', temple: 'Stone Circle', shrine: 'Holy Grove', market: 'Market Green', keep: 'Hillfort Hall' },
@@ -58,6 +60,8 @@ export const CULTURES = {
       hall: [['courtyard', 100]],
       temple: [['dome', 100]],
     },
+    // Chances of each kind of works (raised in bigger places; only where the site allows).
+    tech: { watermill: 0.25, windmill: 0.45, horsemill: 0.4, noria: 0.55, qanat: 0.6, cistern: 0.55 },
     pens: 0.2, planned: false,
     palette: { roof: '#d9be8f', wall: '#c9a574', accent: '#b5895a' },
     labels: { tavern: 'Coffeehouse', inn: 'Caravanserai', temple: 'Fire Temple', shrine: 'Saint\'s Tomb', market: 'Bazaar', keep: 'Citadel', guildhall: 'Merchants\' Khan' },
@@ -85,6 +89,8 @@ export const CULTURES = {
       hall: [['courtyard', 100]],
       temple: [['pagoda', 100]],
     },
+    // Chances of each kind of works (raised in bigger places; only where the site allows).
+    tech: { watermill: 0.75, windmill: 0.05, horsemill: 0.3, noria: 0.45 },
     pens: 0.15, planned: true,
     palette: { roof: '#6c7277', wall: '#9b3b2e', accent: '#4e5357', roofs: ['#6c7277', '#5f676d', '#7b6a5c', '#8c5a43', '#727a70'] },
     labels: { tavern: 'Teahouse', inn: 'Post House', temple: 'Pagoda', shrine: 'Ancestral Hall', market: 'Market Square', keep: 'Yamen', barracks: 'Magistrate\'s Yamen', guildhall: 'Guild Hall' },
@@ -113,6 +119,8 @@ export const CULTURES = {
       hall: [['round', 100]],
       temple: [['round', 100]],
     },
+    // Chances of each kind of works (raised in bigger places; only where the site allows).
+    tech: { watermill: 0.06, windmill: 0.04, horsemill: 0.15 },
     pens: 0.9, planned: false, bigPens: true,
     palette: { roof: '#e6dccb', wall: '#c9b89c', accent: '#8a6f4f' },
     labels: { tavern: 'Kumis Tent', inn: 'Great Tent', temple: 'Sky Cairn', shrine: 'Ovoo', market: 'Horse Fair', keep: 'Khan\'s Camp' },
@@ -140,6 +148,8 @@ export const CULTURES = {
       hall: [['courtyard', 100]],
       temple: [['colonnade', 100]],
     },
+    // Chances of each kind of works (raised in bigger places; only where the site allows).
+    tech: { watermill: 0.45, windmill: 0.25, horsemill: 0.55, tidemill: 0.1, aqueduct: 0.5, cistern: 0.4 },
     pens: 0.25, planned: false,
     palette: { roof: '#c0643c', wall: '#ece6da', accent: '#a9542f' },
     labels: { tavern: 'Taverna', inn: 'Pandocheion', temple: 'Temple', shrine: 'Herm Shrine', market: 'Agora', keep: 'Acropolis' },
@@ -167,6 +177,8 @@ export const CULTURES = {
       hall: [['courtyard', 100]],
       temple: [['tower', 100]],
     },
+    // Chances of each kind of works (raised in bigger places; only where the site allows).
+    tech: { watermill: 0.2, windmill: 0.06, horsemill: 0.4, noria: 0.35, stepwell: 0.6 },
     pens: 0.35, planned: false, tank: true,
     palette: { roof: '#b7704a', wall: '#d79a63', accent: '#8f4d2e' },
     labels: { tavern: 'Toddy Shop', inn: 'Dharamshala', temple: 'Temple Tower', shrine: 'Wayside Shrine', market: 'Spice Market', keep: 'Fort Palace' },
