@@ -2,6 +2,7 @@
 // cached, drawn over the base relief image once you zoom past what it can show. Rivers
 // are drawn as smoothed vector lines on top so they stay sharp.
 import { TILE, makeTiler } from './detailtile.js';
+import { riverColor } from './palette.js';
 
 const MAX_PIXELS = 24e6; // tile cache budget (about 96 MB of pixels)
 
@@ -88,11 +89,12 @@ export function makeDetail(world, onReady) {
         if (c) ctx.drawImage(c, ix * TILE, iy * TILE, TILE + 0.02, TILE + 0.02);
       }
       // Sharp rivers over the tiles.
-      ctx.strokeStyle = '#4c80b0'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       for (const r of rivers) {
         if (r.x1 < x0 || r.x0 > x1 || r.y1 < y0 || r.y0 > y1) continue;
         // True width (a great river is a few hundred yards across), but never thinner
         // on screen than its importance deserves.
+        ctx.strokeStyle = riverColor(r.minPx / 3);
         ctx.lineWidth = Math.max(r.real, r.minPx / cam.s);
         ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
       }

@@ -4,6 +4,7 @@ import { CORNERS, EDGE_CORNERS, HEX, MAP_W, MAP_H, neighbors, hexAt } from '../g
 import { cellBiome } from '../gen/terrain.js';
 import { hexPath, label } from './common.js';
 import { seaDepthField } from './detailtile.js';
+import { landColor, riverColor } from './palette.js';
 
 const RES = 2; // offscreen pixels per map unit for the relief image
 
@@ -41,15 +42,10 @@ export function prerenderWorld(world) {
       c = c.map((v) => v * (1 - Math.min(0.18, canyon * 0.9)));
     } else {
       const el = T.elev[k];
-      const b = cellBiome(el, T.rain[k], T.temp[k]);
-      c = VEG[b].slice();
-      // Lighten and brown with height, like a physical atlas.
-      if (b !== 'snow') {
-        const hh = Math.min(1, el * 1.3);
-        c = c.map((v, j) => v + ([200, 185, 150][j] - v) * hh * 0.45);
-      }
       const sx = e(y * W + xr) - e(y * W + xl), sy = e(yd * W + x) - e(yu * W + x);
-      const s = 1 + (-sx - sy) * 5.5;
+      const lc = landColor(el, T.rain[k], T.temp[k], Math.hypot(sx, sy) / (2 * CS));
+      c = lc.c;
+      const s = 1 + (-sx - sy) * 5.5 * (CS / 4);
       c = c.map((v) => v * Math.max(0.55, Math.min(1.3, s)));
     }
     img.data[k * 4] = c[0]; img.data[k * 4 + 1] = c[1]; img.data[k * 4 + 2] = c[2]; img.data[k * 4 + 3] = 255;
@@ -86,10 +82,11 @@ export function prerenderWorld(world) {
   ctx.stroke();
 
   // 4. Rivers, widening downstream.
-  ctx.strokeStyle = '#4c80b0';
   ctx.lineCap = 'round';
   for (const [x1, y1, x2, y2, a] of T.rivers) {
-    ctx.lineWidth = Math.min(3.2, 0.5 + Math.sqrt(a) * 0.35);
+    const w = Math.min(2.4, 0.3 + Math.sqrt(a) * 0.22);
+    ctx.strokeStyle = riverColor((w - 0.3) / 2);
+    ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
   return big;

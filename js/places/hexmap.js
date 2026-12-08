@@ -48,7 +48,7 @@ export function generateHexMap(world, i) {
   const sample = (arr, wx, wy) => at(wx, wy)(arr);
 
   // ---- Land
-  const elev = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N);
+  const elev = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N), rainA = new Float32Array(N * N), tempA = new Float32Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = -RAD + (x + 0.5) * RES, v = -RAD + (y + 0.5) * RES;
     const [wx, wy] = toWorld(u, v);
@@ -59,7 +59,8 @@ export function generateHexMap(world, i) {
     water[k] = isWater ? 1 : 0;
     const relief = (nz.fbm(u / 1.6, v / 1.6, 5) - 0.5) * (0.05 + Math.max(0, e) * 0.35);
     elev[k] = isWater ? Math.min(-0.01, e) : Math.max(0.002, e + relief);
-    biome[k] = isWater ? null : cellBiome(elev[k], sample(T.rain, wx, wy) + (nz.noise(u / 0.7, v / 0.7) - 0.5) * 0.2, sample(T.temp, wx, wy));
+    rainA[k] = sample(T.rain, wx, wy) + (nz.noise(u / 0.7, v / 0.7) - 0.5) * 0.12; tempA[k] = sample(T.temp, wx, wy);
+    biome[k] = isWater ? null : cellBiome(elev[k], rainA[k], tempA[k]);
   }
   const cellAt = (u, v) => {
     const x = Math.floor((u + RAD) / RES), y = Math.floor((v + RAD) / RES);
@@ -250,5 +251,5 @@ export function generateHexMap(world, i) {
   }
   for (const p of placed) siteWater(p, 0.5);
 
-  return { i, RAD, RES, N, elev, water, biome, rivers, roads, tracks, items, main, pattern, culture: hx.culture, isWet };
+  return { i, RAD, RES, N, elev, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, items, main, pattern, culture: hx.culture, isWet };
 }

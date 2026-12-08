@@ -4,6 +4,7 @@ import { HEX_R, inHex } from '../places/hexmap.js';
 import { CULTURES } from '../gen/culture.js';
 import { label } from './common.js';
 import { drawFootprint } from './town.js';
+import { landColor, riverColor } from './palette.js';
 
 const M = 1609.34; // metres per mile
 
@@ -26,12 +27,14 @@ export function prerenderHex(hm) {
       const d = Math.min(1, -elev[k] * 2);
       col = [150 - d * 90, 190 - d * 80, 215 - d * 60];
     } else {
-      col = VEG[biome[k]] ? VEG[biome[k]].slice() : [170, 180, 130];
       const e = (kk) => (water[kk] ? 0 : elev[kk]);
       const xl = Math.max(0, x - 1), xr = Math.min(N - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(N - 1, y + 1);
-      const sh = 1 + (-(e(y * N + xr) - e(y * N + xl)) - (e(yd * N + x) - e(yu * N + x))) * 9;
+      const gx = e(y * N + xr) - e(y * N + xl), gy = e(yd * N + x) - e(yu * N + x);
+      const lc = landColor(elev[k], hm.rain[k], hm.temp[k], Math.hypot(gx, gy) / (2 * hm.RES) / 12 * 20.8);
+      col = lc.c;
+      const sh = 1 + (-gx - gy) * 9;
       col = col.map((v) => v * Math.max(0.6, Math.min(1.3, sh)));
-      if (biome[k] === 'forest') { const n = ((x * 73856093) ^ (y * 19349663)) & 7; if (n < 2) col = col.map((v) => v * 0.8); }
+      if (lc.forest > 0.35) { const n = ((x * 73856093) ^ (y * 19349663)) & 7; if (n < 2) col = col.map((v) => v * (1 - 0.2 * lc.forest)); }
     }
     img.data[k * 4] = col[0]; img.data[k * 4 + 1] = col[1]; img.data[k * 4 + 2] = col[2]; img.data[k * 4 + 3] = 255;
   }
@@ -88,8 +91,9 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
     }
   }
   // Rivers
-  ctx.strokeStyle = '#4c80b0'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const r of hm.rivers) {
+    ctx.strokeStyle = riverColor(r.w / 0.06);
     ctx.lineWidth = Math.max(r.w, (1.2 + r.w * 40) * px);
     ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
   }

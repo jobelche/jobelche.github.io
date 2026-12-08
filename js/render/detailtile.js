@@ -6,6 +6,7 @@ import { cellBiome } from '../gen/terrain.js';
 import { makeNoise } from '../gen/noise.js';
 import { makeRng } from '../gen/rng.js';
 import { makeSampler } from '../gen/sample.js';
+import { landColor } from './palette.js';
 
 export const TILE = 32; // map units per tile side
 
@@ -74,9 +75,9 @@ export function makeTiler(T, seed) {
         const relief = (ridge - 0.6) * he * 0.07 + (nz.fbm(u / 2.4, v / 2.4, 4) - 0.5) * (0.006 + he * 0.03) + (nz2.noise(u / 0.6, v / 0.6) - 0.5) * 0.002;
         const el = Math.max(0.001, e + relief);
         elev[k] = el;
-        const rain = S(T.rain) + (nz2.fbm(u / 4, v / 4, 3) - 0.5) * 0.14;
-        const temp = S(T.temp) + (nz2.noise(u / 5 + 9, v / 5) - 0.5) * 0.05;
-        info[k] = cellBiome(el, rain, temp);
+        const rain = S(T.rain) + (nz2.fbm(u / 4, v / 4, 3) - 0.5) * 0.1;
+        const temp = S(T.temp) + (nz2.noise(u / 5 + 9, v / 5) - 0.5) * 0.04;
+        info[k] = [rain, temp];
       }
     }
     const out = new Uint8ClampedArray(n * n * 4);
@@ -91,17 +92,13 @@ export function makeTiler(T, seed) {
           c = [168 - d * 118, 205 - d * 118, 222 - d * 92];
         }
       } else {
-        const b = info[k];
-        c = VEG[b].slice();
-        if (b !== 'snow') {
-          const hh = Math.min(1, elev[k] * 1.3);
-          c = [c[0] + (200 - c[0]) * hh * 0.45, c[1] + (185 - c[1]) * hh * 0.45, c[2] + (150 - c[2]) * hh * 0.45];
-        }
         const sx = elev[k + 1] - elev[k - 1], sy = elev[k + n2] - elev[k - n2];
+        const lc = landColor(elev[k], info[k][0], info[k][1], Math.hypot(sx, sy) * res / 2);
+        c = lc.c;
         const s = Math.max(0.55, Math.min(1.3, 1 + (-sx - sy) * shadeK));
         let m = s;
         // Woods get a speckle of tree crowns once there is room to see them.
-        if (b === 'forest' && res >= 6) { const t = nz2.noise((u0 + x / res) * 3.1, (v0 + y / res) * 3.1); if (t > 0.62) m *= 0.82; else if (t < 0.25) m *= 1.06; }
+        if (lc.forest > 0.3 && res >= 6) { const t = nz2.noise((u0 + x / res) * 3.1, (v0 + y / res) * 3.1); if (t > 0.62) m *= 1 - 0.18 * lc.forest; else if (t < 0.25) m *= 1 + 0.06 * lc.forest; }
         c = [c[0] * m, c[1] * m, c[2] * m];
       }
       // Coastline: a thin dark line where land meets water.
