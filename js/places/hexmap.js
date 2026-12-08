@@ -194,6 +194,14 @@ export function generateHexMap(world, i) {
     const rv = rivers.length ? distToRiver(u, v).d : 9;
     if (rng.next() * 3 > g + (rv < 0.6 ? 1 : 0)) continue;
     if (main && Math.hypot(u - main.x, v - main.y) < 1.1) continue;
+    // Villages and hamlets keep to the valleys and the foot of the slopes; lone farms
+    // go where their fields are.
+    if (plan.kind !== 'farm') {
+      let m = 0;
+      for (let q = 0; q < 6; q++) { const a = q * 1.047, kk = cellAt(u + Math.cos(a) * 0.9, v + Math.sin(a) * 0.9); m += kk >= 0 ? Math.max(0, elev[kk]) : 0; }
+      const rel = Math.max(0, elev[k]) - m / 6;
+      if (rel > 0.004 && rng.next() < Math.min(0.85, rel * 120)) continue;
+    }
     if (placed.some((p) => Math.hypot(p.x - u, p.y - v) < plan.gap)) continue;
     if (items.some((p) => p.kind !== 'main' && Math.hypot(p.x - u, p.y - v) < 0.4)) continue;
     const it = { kind: plan.kind, x: u, y: v, seed: `${world.seed}:hex${i}:${placed.length}`, idx: placed.length };

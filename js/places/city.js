@@ -79,17 +79,35 @@ export function generateCity(s) {
     const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * n + x0;
     return (g.data[k] * (1 - tx) + g.data[k + 1] * tx) * (1 - ty) + (g.data[k + n] * (1 - tx) + g.data[k + n + 1] * tx) * ty;
   } : (x, y) => (nz.fbm(x / 650 + 40, y / 650 + 40, 3) - 0.5) * RH * 2;
+  // A river runs in its own valley: a steep bank a couple of metres high, then a flat
+  // floodplain (meadow that floods in spring), then the valley sides rising to the
+  // land around. The floodplain is wider for bigger rivers.
+  const floodW = river ? Math.max(village ? 12 : 25, Math.min(160, river.hw * (village ? 2.5 : 4))) : 0;
+  const riverD = (x, y) => {
+    const t = x * river.ux + y * river.uy, l = -x * river.uy + y * river.ux, lat = riverLat(t);
+    return [Math.max(0, Math.abs(l - lat) - river.hw), t, lat];
+  };
   const elevM = (x, y) => {
     let e = reliefAt(x, y) + (nz.noise(x / 45 + 90, y / 45) - 0.5) * 3;
     if (river) {
-      const t = x * river.ux + y * river.uy, l = -x * river.uy + y * river.ux;
-      const d = Math.max(0, Math.abs(l - riverLat(t)) - river.hw);
-      if (d < 70) e -= (70 - d) * 0.07; // the river's own valley
+      const [d, t, lat] = riverD(x, y);
+      if (d < floodW + 90) {
+        // The water's level here: the land on the river's line, a little lower.
+        const level = reliefAt(t * river.ux - lat * river.uy, t * river.uy + lat * river.ux) - 2;
+        const bank = Math.min(2.5, d * 1.2); // the bank rises steeply from the water
+        const plain = level + bank + Math.max(0, d - 3) * 0.015;
+        const w = d < floodW ? 1 : 1 - (d - floodW) / 90, k = w * w * (3 - 2 * w);
+        e = Math.min(e, e * (1 - k) + plain * k);
+      }
     }
     if (water) { const along = x * water.nx + y * water.ny; e -= Math.max(0, along - (water.c - 90)) * 0.05; }
     return e;
   };
   const height = (x, y) => elevM(x, y) / 30;
+  // On the floodplain: meadow that floods in spring, not houses.
+  const onFloodplain = (x, y) => river && riverD(x, y)[0] < floodW * 0.85;
+  // How far a spot stands above the land around it (m): hilltops high, valleys low.
+  const prominence = (x, y, r = 60) => { let m = 0; for (let k = 0; k < 8; k++) { const a = k * 0.785; m += elevM(x + Math.cos(a) * r, y + Math.sin(a) * r); } return elevM(x, y) - m / 8; };
   // Mountain folk build on terraces; elsewhere nobody builds on a slope steeper than 1 in 3.
   const steepMax = RH > 40 ? 0.55 : 0.33;
   const slopeAt = (x, y) => Math.hypot(elevM(x + 4, y) - elevM(x - 4, y), elevM(x, y + 4) - elevM(x, y - 4)) / 8;
@@ -115,6 +133,16 @@ export function generateCity(s) {
     const l = riverLat(0) + (river.hw + 10) * (rng.chance(0.5) ? 1 : -1);
     first = { type: 'bridge', x: -river.uy * l, y: river.ux * l };
   } else first = { type: estate ? 'manor' : fort ? 'keep' : 'market', x: 0, y: 0 };
+  // A fort, or a manor, takes the high ground near its site.
+  if (first.type === 'keep' || first.type === 'manor') {
+    let bs = -Infinity;
+    for (let k = 0; k < 90; k++) {
+      const a = rng.range(0, Math.PI * 2), r = R * Math.sqrt(rng.next()) * 1.1, x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (!dry(x, y, 10)) continue;
+      const sc = elevM(x, y) * 0.5 + prominence(x, y) * 2 - r / R * 3;
+      if (sc > bs) { bs = sc; first.x = x; first.y = y; }
+    }
+  }
   [first.x, first.y] = findDry(first.x, first.y);
   anchors.push({ ...first, sigma: R * 0.55, strength: 1, old: true });
   const extra = fort || crossroads || estate || camp ? [] : village ? [] : s.tier === 'town' ? (rng.chance(0.6) ? ['temple'] : [])
@@ -122,12 +150,15 @@ export function generateCity(s) {
   if (first.type !== 'market' && !village && !extra.includes('market') && !fort && !crossroads && !estate && !camp) extra.unshift('market');
   for (const type of extra) {
     let best = null, bs = -Infinity;
-    for (let k = 0; k < 30; k++) {
-      const a = rng.range(0, Math.PI * 2), r = R * rng.range(0.35, 0.95);
+    for (let k = 0; k < (type === 'keep' ? 90 : 30); k++) {
+      const a = rng.range(0, Math.PI * 2), r = R * rng.range(0.35, type === 'keep' ? 1.3 : 0.95);
       const x = first.x + Math.cos(a) * r, y = first.y + Math.sin(a) * r;
       if (!dry(x, y, 18)) continue;
       if (anchors.some((o) => Math.hypot(o.x - x, o.y - y) < R * 0.35)) continue;
-      const score = type === 'keep' ? height(x, y) * 3 : -Math.hypot(x, y) / R + rng.next() * 0.5;
+      // The castle on the hill above the town; markets and temples on level ground,
+      // above the floods.
+      const score = type === 'keep' ? elevM(x, y) * 0.4 + prominence(x, y) * 2.5 - Math.hypot(x - first.x, y - first.y) / R * 2
+        : -Math.hypot(x, y) / R + rng.next() * 0.5 - slopeAt(x, y) * 6 - (onFloodplain(x, y) ? 2 : 0);
       if (score > bs) { bs = score; best = [x, y]; }
     }
     if (best) anchors.push({ type, x: best[0], y: best[1], sigma: R * 0.35, strength: 0.85, old: false });
@@ -407,7 +438,7 @@ export function generateCity(s) {
           const tight = D > 0.45 && !village;
           const lotW = (tight ? lerp(9, 5, D) * rng.range(0.8, 1.35) : lerp(12, 5.5, D) * rng.range(0.85, 1.25));
           if (tight && rng.chance(0.1)) { d += rng.range(1.6, 2.6); continue; } // an alley through to the yards
-          if (D > 0.04 && slopeAt(mx, my) < steepMax) {
+          if (D > 0.04 && slopeAt(mx, my) < steepMax && !(onFloodplain(mx + vx * side * 8, my + vy * side * 8) && D < 0.8 && !crossroads && !estate && rng.chance(village || R < 150 ? 0.3 : 0.8))) {
             const depth = lerp(9, 14, D) * rng.range(0.85, 1.2);
             const set = tight ? 0 : (1 - D) * (1 - D) * rng.range(0, 5); // houses front the street, more so in town
             const gap = tight ? 0 : lerp(2.5, 0.4, D);

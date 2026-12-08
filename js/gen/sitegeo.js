@@ -5,6 +5,7 @@ import { HEX } from './hexgrid.js';
 import { makeRng } from './rng.js';
 import { makeWater } from '../render/detailtile.js';
 import { riverLines, nearestRiver } from './riverlines.js';
+import { makeSampler } from './sample.js';
 
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 
@@ -22,16 +23,33 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     }
     return 9;
   };
+  const at = makeSampler(T);
+  const elev = (x, y) => Math.max(0, at(x, y)(T.elev));
+  // The lie of the land at a spot: how far it stands above the land within two miles
+  // (elevation units; 0.01 is about 24 m), how steep it is, and whether it faces the sun.
+  const lie = (x, y) => {
+    const r = 2 / MI, d = 0.25 / MI;
+    let m = 0;
+    for (let k = 0; k < 8; k++) { const a = k * 0.785; m += elev(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+    const gx = (elev(x + d, y) - elev(x - d, y)) / 0.5, gy = (elev(x, y + d) - elev(x, y - d)) / 0.5; // per mile
+    return { rel: elev(x, y) - m / 8, slope: Math.hypot(gx, gy), sunny: -gy }; // falling to the south faces the sun
+  };
   for (const s of settlements) {
     const hx = hexes[s.hex], rng = makeRng(`${seed}:site:${s.id}`);
+    const fort = s.tier === 'fort' || s.kind === 'guard post', camp = s.kind === 'mining camp';
     let best = [hx.x, hx.y], bs = -Infinity;
     for (let k = 0; k < 160; k++) {
       const u = k ? rng.range(-4.5, 4.5) : 0, v = k ? rng.range(-4.5, 4.5) : 0;
       const x = hx.x + u / MI, y = hx.y + v / MI;
       if (wet(x, y) > 0.42) continue; // dry, with a little margin
       let sc = -Math.hypot(u, v) * 0.15;
-      if (s.river) { const d = riverDist(x, y); sc -= Math.abs(d - 0.25) * 4; }
-      if (s.coastal || s.lakeside) { const d = shoreDist(x, y); sc -= Math.abs(d - 0.3) * 2.5; }
+      // Forts take the high ground; towns and villages sit low, in the valley or on its
+      // edge, on gentle ground, and in hill country on the slope that faces the sun.
+      const L = lie(x, y);
+      if (fort) sc += L.rel * 2400 * 0.08; // metres above the land around
+      else if (!camp) sc += -Math.max(0, L.rel) * 70 + Math.min(0, L.rel) * 10 - L.slope * 45 + Math.max(0, L.sunny) * 25;
+      if (s.river && !fort) { const d = riverDist(x, y); sc -= Math.abs(d - 0.25) * 4; }
+      if ((s.coastal || s.lakeside) && !fort) { const d = shoreDist(x, y); sc -= Math.abs(d - 0.3) * 2.5; }
       if (sc > bs) { bs = sc; best = [x, y]; }
     }
     s.x = Math.round(best[0] * 100) / 100; s.y = Math.round(best[1] * 100) / 100;

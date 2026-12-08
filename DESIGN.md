@@ -110,6 +110,15 @@ Each deity should say what it values and what vows impress it.
   land, and hamlets in rough country. *(built)*
 - A village's buildings follow its produce. *(built)*
 - Towns are self-supporting. Imports are expensive and scarce. *(built)*
+- **Where on the land (December 2026):** towns and villages sit low, in the valley or
+  on its edge, on gentle ground, and in hill country on the slope that faces the sun.
+  They stand just above the river, not on the floodplain. Forts take the high ground.
+  In the hex detail, villages and hamlets keep to valleys and the foot of slopes, while
+  lone farms go where their fields are. *(built)*
+- **Rivers in towns:** a steep bank a couple of metres high, then a flat floodplain of
+  meadow (wider for bigger rivers), then the valley sides. Houses mostly keep off the
+  floodplain, except in a crowded old core. The castle takes the hill above the town;
+  markets and temples take level ground above the floods. *(built)*
 - Towns are not flat. Each town takes the lie of its land from the hex map around it
   (heights over a 4 km window), plus small bumps, a valley along its river and a fall
   toward the shore. Side streets bend along the slope rather than straight up it, and
