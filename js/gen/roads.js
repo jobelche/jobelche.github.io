@@ -99,15 +99,17 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
 // than zig-zag. Main roads go first, so tracks join them.
 export function roadGeometry({ terrain: T, hexes, roads }) {
   const { W, H, CS, elev, water, flow, riverThr } = T, N = W * H;
-  const used = new Uint8Array(N), inCorr = new Int32Array(N), g = new Float32Array(N), seen = new Int32Array(N), from = new Int32Array(N);
+  const used = new Uint8Array(N), near = new Uint8Array(N), inCorr = new Int32Array(N), g = new Float32Array(N), seen = new Int32Array(N), from = new Int32Array(N);
   let stamp = 0;
   const STEPS = [];
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     if ((!dx && !dy) || Math.abs(dx) + Math.abs(dy) === 4 || ((Math.abs(dx) === 2 || Math.abs(dy) === 2) && (dx % 2 === 0 && dy % 2 === 0))) continue;
     STEPS.push([dx, dy, Math.hypot(dx, dy)]);
   }
+  const HW = 0.34; // A* guess per cell; must not exceed the cheapest step (an existing road)
   const cellOf = (x, y) => Math.max(0, Math.min(H - 1, Math.floor(y / CS))) * W + Math.max(0, Math.min(W - 1, Math.floor(x / CS)));
-  const rank = (r) => (r.ancient && r.kept ? 0 : r.long ? 1 : r.ancient ? 2 : 3);
+  // Old roads first, so new ones follow the old roadbeds; then main roads, then tracks.
+  const rank = (r) => (r.ancient && r.kept ? 0 : r.ancient ? 1 : r.long ? 2 : 3);
   const order = roads.map((r, i) => i).sort((a, b) => rank(roads[a]) - rank(roads[b]));
   for (const ri of order) {
     const r = roads[ri];
@@ -118,13 +120,14 @@ export function roadGeometry({ terrain: T, hexes, roads }) {
     const R = HEX * 1.05;
     for (let k = 0; k < pts.length - 1; k++) {
       const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
-      const x0 = Math.floor((Math.min(ax, bx) - R) / CS), x1 = Math.ceil((Math.max(ax, bx) + R) / CS);
-      const y0 = Math.floor((Math.min(ay, by) - R) / CS), y1 = Math.ceil((Math.max(ay, by) + R) / CS);
+      const x0 = Math.floor((Math.min(ax, bx) - R * 1.8) / CS), x1 = Math.ceil((Math.max(ax, bx) + R * 1.8) / CS);
+      const y0 = Math.floor((Math.min(ay, by) - R * 1.8) / CS), y1 = Math.ceil((Math.max(ay, by) + R * 1.8) / CS);
       const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
       for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
         const px = (x + 0.5) * CS, py = (y + 0.5) * CS;
         const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
-        if (Math.hypot(px - ax - t * dx, py - ay - t * dy) <= R) inCorr[y * W + x] = stamp;
+        const d = Math.hypot(px - ax - t * dx, py - ay - t * dy), n = y * W + x;
+        if (d <= R || (d <= R * 1.8 && used[n])) inCorr[n] = stamp; // reach an existing road nearby
       }
     }
     const s = cellOf(...pts[0]), goal = cellOf(...pts[pts.length - 1]);
@@ -140,7 +143,7 @@ export function roadGeometry({ terrain: T, hexes, roads }) {
       const [f, c] = pop();
       if (c === goal) { found = true; break; }
       const cx = c % W, cy = (c / W) | 0, gc = g[c];
-      if (f - Math.hypot(cx - gx, cy - gy) * 0.55 > gc + 1e-6) continue; // stale entry
+      if (f - Math.hypot(cx - gx, cy - gy) * HW > gc + 1e-6) continue; // stale entry
       for (const [dx, dy, d] of STEPS) {
         const x = cx + dx, y = cy + dy;
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
@@ -151,14 +154,40 @@ export function roadGeometry({ terrain: T, hexes, roads }) {
         let k = 1 + (slope / 0.012) ** 2;
         if (slope > 0.07) k *= 6;
         if (flow[n] >= riverThr && flow[c] < riverThr) k += 3 / d; // a ford or a bridge
-        if (used[n]) k *= 0.55;
+        // Join a road already built rather than run beside it: travelling on one is cheap,
+        // and the strip just beside one is dear, so two roads never run side by side.
+        if (used[n]) k = 0.35; // the road is already there, hills and fords and all
+        else if (near[n]) k *= 4;
         const ng = gc + d * k;
-        if (seen[n] !== stamp || ng < g[n]) { seen[n] = stamp; g[n] = ng; from[n] = c; push(ng + Math.hypot(x - gx, y - gy) * 0.55, n); }
+        if (seen[n] !== stamp || ng < g[n]) { seen[n] = stamp; g[n] = ng; from[n] = c; push(ng + Math.hypot(x - gx, y - gy) * HW, n); }
       }
     }
     if (!found) continue;
-    const line = [];
-    for (let c = goal; c !== -1; c = from[c]) { line.push([((c % W) + 0.5) * CS, (((c / W) | 0) + 0.5) * CS]); used[c] = 1; }
+    const line = [], cells = [];
+    // Where this road runs within a cell of a road already built, put it exactly on that
+    // road, so the two are drawn as one line rather than a braid.
+    const raw = [];
+    for (let c = goal; c !== -1; c = from[c]) raw.push(c);
+    for (const c0 of raw) {
+      let c = c0;
+      if (!used[c0]) {
+        const cx = c0 % W, cy = (c0 / W) | 0;
+        let bd = 9;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const x = cx + dx, y = cy + dy, n = y * W + x;
+          if (x >= 0 && y >= 0 && x < W && y < H && used[n] === 2 && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; c = n; }
+        }
+      }
+      if (cells.length && cells[cells.length - 1] === c) continue;
+      if (cells.length > 1 && cells[cells.length - 2] === c) { cells.pop(); continue; } // no doubling back
+      cells.push(c);
+    }
+    for (const c of cells) {
+      line.push([((c % W) + 0.5) * CS, (((c / W) | 0) + 0.5) * CS]); if (!used[c]) used[c] = 1;
+      const cx = c % W, cy = (c / W) | 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = cx + dx, y = cy + dy; if (x >= 0 && y >= 0 && x < W && y < H) near[y * W + x] = 1; }
+    }
+    for (const c of cells) used[c] = 2; // built: later roads snap onto it
     line.reverse();
     line[0] = pts[0]; line[line.length - 1] = pts[pts.length - 1];
     // Round the corners.
@@ -168,7 +197,7 @@ export function roadGeometry({ terrain: T, hexes, roads }) {
       for (let i = 0; i < p.length - 1; i++) q.push([p[i][0] * 0.75 + p[i + 1][0] * 0.25, p[i][1] * 0.75 + p[i + 1][1] * 0.25], [p[i][0] * 0.25 + p[i + 1][0] * 0.75, p[i][1] * 0.25 + p[i + 1][1] * 0.75]);
       q.push(p[p.length - 1]); p = q;
     }
-    r.pts = p.filter((v, i) => i % 2 === 0 || i === p.length - 1).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+    r.pts = p.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
   }
 }
 

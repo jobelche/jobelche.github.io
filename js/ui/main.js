@@ -169,6 +169,11 @@ function buildWorld(seed) {
 async function loadWorld(seed) {
   st.seed = seed;
   seedInput.value = seed;
+  // Put the new seed in the address at once, so a reload or a shared link while the
+  // world is still being made opens the new world, not the old one.
+  if (new URLSearchParams(location.hash.slice(1)).get('seed') !== seed) {
+    try { history.pushState(null, '', `#seed=${encodeURIComponent(seed)}`); } catch (e) { /* sandboxed preview */ }
+  }
   showProgress(0, 'Opening the saved world');
   let world = await loadSavedWorld(seed);
   if (st.seed !== seed) return false;
