@@ -53,7 +53,7 @@ export function generateCity(s) {
     const side = s.riverSide || (rng.chance(0.5) ? 1 : -1);
     const off = s.riverOff != null ? Math.max(-R * 2.5, Math.min(R * 2.5, s.riverOff)) : -side * R * rng.range(0.12, 0.35);
     river = { ux: Math.cos(dir), uy: Math.sin(dir), off, amp: R * (s.riverOff != null ? rng.range(0.04, 0.1) : rng.range(0.08, 0.2)), f: rng.range(0.8, 1.6) / R, ph: rng.range(0, 6.28),
-      hw: s.riverW ? Math.max(3, Math.min(60, s.riverW / 2)) : village ? 5 : s.tier === 'town' ? 8 : s.tier === 'city' ? 11 : 14 };
+      hw: s.riverW ? Math.max(3, Math.min(175, s.riverW / 2)) : village ? 5 : s.tier === 'town' ? 8 : s.tier === 'city' ? 11 : 14 };
   }
   const shoreAt = (t) => water.c + water.amp * (nz.fbm(t / (R * 0.9) + water.ph, 3.7, 3) - 0.5) * 2;
   const inSea = (x, y, pad = 0) => {

@@ -9,6 +9,11 @@ import { HEX } from './hexgrid.js';
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 const cache = new WeakMap();
 
+// How wide a river is, in metres, from its flow (in multiples of the smallest river's):
+// a brook of a dozen metres, a great river a few hundred. Width grows a little faster
+// than the square root of flow, so big rivers stand out on the map.
+export function riverWidthM(a) { return Math.min(350, 12 * Math.pow(Math.max(1, a), 0.75)); }
+
 function chaikin(p, n) {
   for (let it = 0; it < n; it++) {
     const q = [p[0]];
@@ -18,7 +23,7 @@ function chaikin(p, n) {
   return p;
 }
 
-// Each line: { pts, w (drawing weight), a (largest flow), x0, y0, x1, y1 }.
+// Each line: { pts, w (width in metres), a (largest flow), x0, y0, x1, y1 }.
 export function riverLines(T, seed) {
   if (cache.has(T)) return cache.get(T);
   const nz = makeNoise(makeRng(`${seed}:meander`));
@@ -47,7 +52,7 @@ export function riverLines(T, seed) {
       out.push({ pts: p.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]), w, a, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });
     };
     for (const s of chain) {
-      const sw = Math.min(3.2, 0.5 + Math.sqrt(s.a) * 0.35);
+      const sw = riverWidthM(s.a);
       if (pts.length > 1 && sw > w * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; a = 0; }
       w = Math.max(w, sw); a = Math.max(a, s.a);
       for (let k = 1; k < 4; k++) pts.push(bend(s, k / 4));

@@ -136,6 +136,10 @@ Each deity should say what it values and what vows impress it.
   start and end there, and the hex detail, town map and continent all use it. Rivers
   and coastlines come from one shared source (riverlines.js, makeWater), so they
   line up at every zoom. Roads that share a route are drawn as one road. *(built)*
+- River width follows flow: about 12 m for a brook up to 350 m for a great river
+  (width grows with flow to the power 0.75, riverWidthM). On screen a brook is never
+  thinner than a hairline and a great river never thinner than about 4 px, and the
+  colour deepens with size. Town maps take the same width. *(built)*
 - Detail is generated lazily: names, people and encounters only when opened. *(built)*
 
 ## 4a. Towns: what makes them feel real

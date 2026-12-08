@@ -13,7 +13,7 @@ import { cellBiome } from '../gen/terrain.js';
 import { exploreHex } from '../gen/hexcrawl.js';
 import { makeSampler } from '../gen/sample.js';
 import { makeWater } from '../render/detailtile.js';
-import { riverLines } from '../gen/riverlines.js';
+import { riverLines, riverWidthM } from '../gen/riverlines.js';
 
 export const MI = 12 / (HEX * Math.sqrt(3)); // miles per world map unit
 export const HEX_R = 12 / Math.sqrt(3); // corner radius of a 12-mile hex, in miles
@@ -76,7 +76,7 @@ export function generateHexMap(world, i) {
   for (const r of riverLines(T, world.seed)) {
     const reach = (RAD + 1) / MI;
     if (r.x1 < hx.x - reach || r.x0 > hx.x + reach || r.y1 < hx.y - reach || r.y0 > hx.y + reach) continue;
-    rivers.push({ pts: r.pts.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]), w: Math.min(0.08, 0.008 + Math.sqrt(r.a) * 0.006) }); // miles: a brook ~15 m, a great river ~130 m
+    rivers.push({ pts: r.pts.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]), w: r.w / 1609.34 }); // miles
   }
   const distToRiver = (u, v) => {
     let best = Infinity, dir = 0, side = 1, px = 0, py = 0, w = 0;

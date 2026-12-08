@@ -106,7 +106,7 @@ export function makeDetail(world, onReady) {
         if (r.x1 < x0 || r.x0 > x1 || r.y1 < y0 || r.y0 > y1) continue;
         // True width (a great river is a few hundred yards across), but never thinner
         // on screen than its importance deserves.
-        ctx.strokeStyle = riverColor(r.minPx / 3);
+        ctx.strokeStyle = riverColor((r.minPx - 0.6) / 3.4 * 1.2);
         ctx.lineWidth = Math.max(r.real, r.minPx / cam.s);
         ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
       }
@@ -133,7 +133,9 @@ function buildRivers(world) {
   // Cut into short pieces, so only the pieces in view are drawn.
   const out = [];
   for (const r of riverLines(world.terrain, world.seed)) {
-    const real = Math.min(0.4, 0.04 + (r.w - 0.5) * 0.12), minPx = Math.min(3, 0.8 + (r.w - 0.5) * 0.8);
+    // True width in map units (one unit is about 929 m), and never thinner on screen
+    // than a brook's hairline or a great river's bold stroke.
+    const real = r.w / 929, minPx = 0.6 + Math.min(3.4, Math.sqrt(r.a) * 0.45);
     for (let k = 0; k < r.pts.length - 1; k += 48) {
       const pts = r.pts.slice(k, k + 49), xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
       out.push({ pts, w: r.w, real, minPx, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });

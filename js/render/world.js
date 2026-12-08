@@ -85,8 +85,8 @@ export function prerenderWorld(world) {
   // 4. Rivers, widening downstream.
   ctx.lineCap = 'round';
   for (const [x1, y1, x2, y2, a] of T.rivers) {
-    const w = Math.min(2.4, 0.3 + Math.sqrt(a) * 0.22);
-    ctx.strokeStyle = riverColor((w - 0.3) / 2);
+    const w = 0.2 + Math.min(2.8, Math.pow(a, 0.6) * 0.25); // brooks a hairline, great rivers bold
+    ctx.strokeStyle = riverColor((w - 0.2) / 2.2);
     ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
