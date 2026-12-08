@@ -348,6 +348,44 @@ lost it, nearly always to the whole gang in the third wave. Poor papers mean bri
 every border and patrol and days held for checks. The medic is still the soldier most
 often killed, because nobody else can save a mortally wounded medic.
 
+## 10a. Research: roads and rivers *(planned)*
+
+**Roads.** Today: A* over the 12-mile hex grid, with biome move costs and existing roads
+at half cost; each village to its market town, each town to the nearest bigger town in
+its realm, and capitals chained to each other. No slope, no river-crossing cost, and
+the capital chain is why long roads are too common.
+
+Proposed, after Galin et al. 2010 ("Procedural Generation of Roads") and 2011
+("Authoring Hierarchical Road Networks"):
+- *Which places get joined:* build a proximity graph on travel cost, not straight-line
+  distance. Keep a link a-b only if no other place p has
+  cost(a,b)^g < cost(a,p)^g + cost(b,p)^g. Small g gives a dense network, large g a
+  sparse one (g = 2 is a Gabriel graph; very large g a relative-neighbourhood graph).
+  Build it level by level: capitals and cities first, then towns, then villages to
+  their market, each level preferring to reuse the roads of the level above.
+- *Where the road goes:* least-cost path on the fine terrain grid. Costs for slope
+  (impassable above a maximum, so roads find passes), water depth (fords where shallow,
+  bridges only where a town can afford one), forest and marsh. Search with more than 8
+  directions (the papers' "k-neighbourhood" masks) so roads curve smoothly instead of
+  zig-zagging.
+- *Junctions:* where two roads run close together, merge them into one and make a
+  junction.
+- *Class by traffic (ours):* count trips between places (bigger places, more trips;
+  further, fewer) along each stretch. Busy stretches are roads, quiet ones tracks.
+  Cross-border links depend on realm relations. This keeps long trade roads rare.
+- *Village tracks:* footpaths that reinforce where people already walk (Helbing's
+  "active walker" trail model) suit the hex level.
+
+**Rivers.** Today: stream-power erosion and flow accumulation; a river wherever flow
+passes a threshold; width grows with the square root of flow.
+- Width already follows the classic hydraulic geometry (Leopold and Maddock 1953:
+  width grows about as flow^0.5, depth as flow^0.4). Add depth, and use it for fords.
+- Meanders: one full bend is about 10 to 14 channel widths long (about 11 on average).
+  Rivers meander (sinuosity 1.5 or more) on flat, low-gradient floodplains, run
+  straighter in steep valleys, and braid where gradient and sediment are high. Use a
+  sine-generated curve sized to the river's width at the hex and town levels.
+- Stream order (Strahler) to decide which rivers are named and which show at each zoom.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in
