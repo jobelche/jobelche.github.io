@@ -203,10 +203,15 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   // Unsettled country too: a sample of other hexes.
   w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm); } });
   const rd = checkRoads(seed, w);
+  // Lakes: a world has some, one of them large, and each is named.
+  const lakes = (w.features && w.features.lakes) || [];
+  check(lakes.length >= 5, `${seed}: only ${lakes.length} lakes`);
+  check(lakes.some((l) => l.size >= 100), `${seed}: no lake of a hundred square miles`);
+  check(lakes.every((l) => l.name && w.terrain.lake[Math.floor(l.y / w.terrain.CS) * w.terrain.W + Math.floor(l.x / w.terrain.CS)]), `${seed}: a lake's name is not on its water`);
   const land = w.hexes.filter((h) => !h.water);
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
-  console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving`);
+  console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving; ${lakes.length} lakes`);
 }
 console.log(failures ? `${failures} failures` : 'all checks passed');
 process.exit(failures ? 1 : 0);

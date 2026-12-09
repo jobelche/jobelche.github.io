@@ -39,7 +39,7 @@ export function generateWorld(seed, onProgress = () => {}) {
   const W = { seed, rng, settlements: [] };
   const stages = [
     ['Raising the land and carving its rivers', 60, () => {
-      W.terrain = generateTerrain(rng, MAP_W, MAP_H, (f, label) => onProgress(f * 0.6, label));
+      W.terrain = generateTerrain(rng, MAP_W, MAP_H, (f, label) => onProgress(f * 0.6, label), seed);
     }],
     ['Mapping the land into hexes', 3, () => { W.hexes = sampleHexes(W.terrain); }],
     ['Finding water and farmland', 3, () => { measureFertility(W); assessLand(rng, W.hexes); }],

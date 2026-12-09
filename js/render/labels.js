@@ -43,7 +43,7 @@ export function drawLabels(ctx, world, cam, view, opts, symbols) {
     const size = f.bay ? 11 : Math.max(12, Math.min(20, 9 + Math.sqrt(f.size) * 0.6));
     C.push({ p: f.bay ? 68 : 85, area: true, text: f.name, x: f.x, y: f.y, members: f.pts, a: clampA(f.angle), size, font: ITALIC, spacing: f.bay ? 0.08 : 0.25, color: 'rgba(36,74,118,0.82)', halo: 'rgba(210,228,240,0.6)' });
   }
-  for (const f of F.lakes) if (z > 1.5 && known(f.x, f.y)) C.push({ p: 55, text: f.name, x: f.x, y: f.y, a: 0, size: 10, font: ITALIC, spacing: 0.05, color: 'rgba(36,74,118,0.85)', halo: 'rgba(210,228,240,0.6)' });
+  for (const f of F.lakes) if (z > (f.size >= 100 ? 1.5 : f.size >= 30 ? 3 : 6) && known(f.x, f.y)) C.push({ p: f.size >= 100 ? 55 : 40, text: f.name, x: f.x, y: f.y, a: 0, size: f.size >= 100 ? 10 : 9, font: ITALIC, spacing: 0.05, color: 'rgba(36,74,118,0.85)', halo: 'rgba(210,228,240,0.6)' });
   // Mountains and forests.
   for (const f of F.ranges) {
     if (z > 5 || !(f.pts || [[f.x, f.y]]).some(([x, y]) => known(x, y))) continue;

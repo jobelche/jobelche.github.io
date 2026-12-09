@@ -16,7 +16,8 @@ export function assessLand(rng, hexes) {
     if ((hx.biome === 'desert' && rng.chance(0.07)) || ((hx.biome === 'hills' || hx.biome === 'tundra') && rng.chance(0.03))) hx.spring = true;
   }
   for (const hx of hexes) {
-    hx.lakeside = !hx.water && neighbors(hx.i).some((n) => n >= 0 && hexes[n].biome === 'lake');
+    // Beside a lake: a lake fills the next hex, or one of four square miles or more lies in this one.
+    hx.lakeside = !hx.water && (hx.lakeIn || neighbors(hx.i).some((n) => n >= 0 && hexes[n].biome === 'lake'));
     hx.food = (WILD[hx.biome] || 0) + FARMED * (hx.fertile || 0) + (hx.river && !hx.water ? 0.5 : 0) + (hx.spring ? 1.5 : 0);
     hx.hasWater = !hx.water && (hx.river > 0 || hx.coastal || hx.lakeside || hx.spring);
     hx.cistern = !hx.water && !hx.hasWater && hx.biome !== 'desert' && hx.m >= 0.45;

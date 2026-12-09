@@ -591,7 +591,7 @@ function hexPanel(i) {
     html += lvl <= 1 ? `<h3>Ruins of ${esc(r.name)}</h3><p>${esc(ruinText(w, r))}</p>` : `<h3>Old stones</h3><p>Travellers say the ruins of some great place stand here, from before any kingdom now living.</p>`;
   }
   const ex = exploreHex(w, h);
-  if (ex.water) return `${html}<h3>At sea</h3>${encounterHtml(ex)}`;
+  if (ex.water) return `${html}<h3>${h.lakeHex ? 'On the lake' : 'At sea'}</h3>${encounterHtml(ex)}`;
   if (lvl === 2) {
     html += `<dl class="stats"><dt>Said to be</dt><dd>${reported.name}${h.river && !wrong ? ', with a river' : ''}</dd><dt>Crossing</dt><dd>Nobody agrees</dd><dt>Elevation</dt><dd>Unknown</dd></dl>
     <h3>Tales told of this country</h3>${encounterHtml(ex)}`;

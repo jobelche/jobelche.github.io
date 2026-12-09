@@ -40,6 +40,10 @@ const BIOME_DANGER = {
 const SEA = { Violent: ['Pirates close in to board'], Hostile: ['A warship orders you to heave to'], Wary: ['Smugglers who change course to avoid you'],
   Neutral: ['Fog bank', 'Floating wreckage'], Friendly: ['Fishing boats who share their catch'], 'Very friendly': ['A merchantman offers passage'] };
 
+// A lake has no pirates or warships: fishermen, ferrymen, the weather and the odd toll-boat.
+const LAKE = { Violent: ['Lake pirates in two fast boats'], Hostile: ['A lord\'s toll-boat demands payment'], Wary: ['Fishermen who pull in their nets and row off'],
+  Neutral: ['A sudden squall off the hills', 'Thick mist on the water'], Friendly: ['Fishing boats who share their catch'], 'Very friendly': ['A ferryman offers passage across'] };
+
 export function rollEntry(table, total) {
   const t = Math.max(2, Math.min(12, total));
   return table.find((e) => t >= e.min && t <= e.max);
@@ -87,7 +91,7 @@ export function exploreHex(world, hx) {
   const rng = makeRng(`${world.seed}:hex${hx.i}`);
   const b = BIOMES[hx.biome];
   if (b.water) {
-    const table = BANDS.map((band) => ({ ...band, text: rng.pick(SEA[band.tone]) }));
+    const table = BANDS.map((band) => ({ ...band, text: rng.pick((hx.lakeHex ? LAKE : SEA)[band.tone]) }));
     return { water: true, table, mod: 0, modWhy: [], chance: 1 };
   }
   // 12 miles: about 4 hours on a road, 6 across open country, much longer in rough land.

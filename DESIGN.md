@@ -110,6 +110,27 @@ Each deity should say what it values and what vows impress it.
   land, and hamlets in rough country. *(built)*
 - A village's buildings follow its produce. *(built)*
 - Towns are self-supporting. Imports are expensive and scarce. *(built)*
+- **Lakes (9 December 2026).** Worlds had none (0 or 1 in every world checked). The
+  cause: to make rivers reach the sea, erosion filled every hollow as it formed, sixty
+  times over, so no hollow was left for water to stand in. The rest of the site already
+  knew what to do with a lake (lakeside towns, lake names, lake colours); the land just
+  never made one. Real lakes are held up by something the river has not cut through
+  yet, or lie in ground the ice scoured out, so now, after erosion:
+  - *Valley lakes:* a few valleys get a dam (a moraine, a landslide, a bar of hard
+    rock) just high enough to hold a lake of 8 to 110 cells; the water finds its own
+    level and shore. No dam where the water would find another way out.
+  - *Great lakes:* two to four broad, ragged basins are lowered until the water they
+    hold covers 60 to 600 square miles. A lake spills where its rim is lowest, and one
+    river leaves it there.
+  - *Where:* on a stream, clear of the coast, and likelier where it is wet and cold
+    (where the ice lay). A dry world still gets a few, in its wetter corners.
+  - Typical world: 12 to 22 lakes, three or four of them of a hundred square miles or
+    more (the largest seen, about 650). Every
+    lake of 8 square miles or more is named. A hex with 4 square miles of lake in it
+    counts as lakeside, so towns and villages stand on lake shores. A dry world gains
+    most: "dune" went from 83 places to 117.
+  - Not yet: salt lakes with no outlet in desert basins, tarns too small for the grid,
+    and marsh round a lake's shallow end.
 - **Where on the land (December 2026):** towns and villages sit low, in the valley or
   on its edge, on gentle ground, and in hill country on the slope that faces the sun.
   They stand just above the river, not on the floodplain. Forts take the high ground.
@@ -611,7 +632,8 @@ that road serves, thinning to nothing ten miles away.
 | Imperial roads turn, degrees a mile | 5 | 4 | 4 | 5 |
 | Other roads turn, degrees a mile | 26 | 28 | 26 | 25 |
 
-The few crossings still counted as "back over the same river" are two streams meeting
+(These numbers are from before lakes were added, later the same day; the lakes changed
+each world, and the checks still pass.) The few crossings still counted as "back over the same river" are two streams meeting
 at a village, or a place standing in a river's bend. The only bridges with little
 traffic are the realm's, on imperial roads, and the garrisons'. World building is a
 little quicker than before (about 16 s here against 18), because the search for the

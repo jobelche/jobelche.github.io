@@ -3,7 +3,7 @@
 // axis) so the map can letter it along its length.
 import { makeRng } from './rng.js';
 import { placeName } from './names.js';
-import { neighbors, hexDistance } from './hexgrid.js';
+import { neighbors, hexDistance, HEX } from './hexgrid.js';
 
 // Connected groups of hexes that pass a test.
 function clusters(hexes, test) {
@@ -93,11 +93,32 @@ export function nameFeatures(W) {
     const sh = shape(g), ck = cultureNear(hexes, sh);
     F.forests.push({ name: rng.pick([`${fresh(ck)} Wood`, `the ${fresh(ck)} Forest`, `${fresh(ck)} Weald`]), ...sh, size: g.length });
   }
-  // Lakes.
-  for (const g of clusters(hexes, (h) => h.water && h.lakeHex)) {
-    if (g.length < 2) continue;
-    const sh = shape(g);
-    F.lakes.push({ name: `Lake ${fresh(cultureNear(hexes, sh))}`, ...sh, size: g.length });
+  // Lakes: every one of eight square miles or more, great or small, from the terrain
+  // itself (most are smaller than a hex). size is in square miles.
+  {
+    const { W: TW, H: TH, CS, lake } = T, seen = new Uint8Array(TW * TH), SQMI = (CS * 12 / (HEX * Math.sqrt(3))) ** 2;
+    for (let i = 0; i < TW * TH; i++) {
+      if (!lake[i] || seen[i]) continue;
+      const cells = [i];
+      seen[i] = 1;
+      for (let q = 0; q < cells.length; q++) {
+        const c = cells[q], x = c % TW, y = (c / TW) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const xx = x + dx, yy = y + dy, j = yy * TW + xx;
+          if (xx >= 0 && yy >= 0 && xx < TW && yy < TH && lake[j] && !seen[j]) { seen[j] = 1; cells.push(j); }
+        }
+      }
+      if (cells.length * SQMI < 8) continue;
+      // The label goes on the water nearest the middle of the lake.
+      let mx = 0, my = 0;
+      for (const c of cells) { mx += c % TW; my += (c / TW) | 0; }
+      mx /= cells.length; my /= cells.length;
+      let best = cells[0], bd = Infinity;
+      for (const c of cells) { const d = ((c % TW) - mx) ** 2 + (((c / TW) | 0) - my) ** 2; if (d < bd) { bd = d; best = c; } }
+      const at = { x: ((best % TW) + 0.5) * CS, y: (((best / TW) | 0) + 0.5) * CS };
+      const base = fresh(cultureNear(hexes, at));
+      F.lakes.push({ name: cells.length * SQMI >= 60 ? `Lake ${base}` : rng.pick([`Lake ${base}`, `${base} Water`, `${base} Mere`]), ...at, size: Math.round(cells.length * SQMI) });
+    }
   }
   // Bays: sea mostly ringed by land. Open seas: the coastal waters on each side.
   const land = hexes.filter((h) => !h.water);

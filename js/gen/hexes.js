@@ -25,7 +25,7 @@ export function sampleHexes(terrain) {
     const water = wat > n / 2;
     const h = water ? eWat / Math.max(1, wat) : eLand / Math.max(1, n - wat);
     const river = !water && maxFlow > terrain.riverThr * 2 ? Math.max(1, Math.round(Math.sqrt(maxFlow / terrain.riverThr))) : 0;
-    hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, biome: null, river, realm: -1, province: -1, settlement: -1, road: false };
+    hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, lakeIn: !water && lak >= 3, biome: null, river, realm: -1, province: -1, settlement: -1, road: false };
   }
   for (const hx of hexes) {
     if (hx.water) {

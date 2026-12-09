@@ -7,8 +7,11 @@
 //      big rivers keep cutting across the shelf as submarine canyons.
 //   5. Deposit sediment: deltas at big river mouths, sandbars and barrier islands
 //      along gentle shelves.
-// Flow routing uses priority-flood, which also fills closed basins into lakes.
+//   6. Dam a few valleys, so there are lakes (erosion on its own leaves none).
+// Flow routing uses priority-flood, which fills closed basins; water behind a dam finds
+// its own level and its own shore.
 import { makeNoise } from './noise.js';
+import { makeRng } from './rng.js';
 
 export const CS = 2; // raster cell size in map units (a hex is 12 units in radius)
 
@@ -81,7 +84,7 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 
-export function generateTerrain(rng, mapW, mapH, onProgress = () => {}) {
+export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = 'world') {
   const W = Math.ceil(mapW / CS), H = Math.ceil(mapH / CS), N = W * H;
   const nShape = makeNoise(rng), nDetail = makeNoise(rng), nRidge = makeNoise(rng), nRain = makeNoise(rng), nMisc = makeNoise(rng);
 
@@ -212,6 +215,162 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}) {
       hn[i] = h[i] + (0.03 / (F4 * F4)) * (h[i - 1] + h[i + 1] + h[i - W] + h[i + W] - 4 * h[i]);
     }
     h.set(hn);
+  }
+
+  // ---- 3b. Lakes. Erosion alone leaves none: every hollow is filled as it forms, so that
+  // water can run to the sea. A real lake is held up by something its river has not yet
+  // cut through: a moraine left by the ice, a landslide, a bar of hard rock. So a few
+  // valleys get such a dam, and the water behind it finds its own level and its own
+  // shore. Most are in cool, wet country, where the ice lay; dry country has few. Most
+  // are ten to forty square miles.
+  onProgress(0.9, 'Damming the lakes');
+  {
+    const lr = makeRng(`${seed}:lakes`);
+    priorityFlood(h, W, H, rec, order, seen, heap);
+    for (let i = 0; i < N; i++) A[i] = 0.2 + rain[i];
+    for (let k = N - 1; k >= 0; k--) { const i = order[k], r = rec[i]; if (r !== i) A[r] += A[i]; }
+    let land0 = 0;
+    for (let i = 0; i < N; i++) if (mask[i] > 0.5) land0++;
+    const sea0 = Float64Array.from(h).sort()[Math.floor(N - land0 * 0.92)];
+    // Number the cells so that everything upstream of a cell is one run of numbers.
+    const cnt = new Int32Array(N + 1);
+    for (let i = 0; i < N; i++) if (rec[i] !== i) cnt[rec[i] + 1]++;
+    for (let i = 0; i < N; i++) cnt[i + 1] += cnt[i];
+    const at = cnt.slice(0, N), don = new Int32Array(N), tin = new Int32Array(N), tout = new Int32Array(N), stk = [];
+    for (let i = 0; i < N; i++) if (rec[i] !== i) don[at[rec[i]]++] = i;
+    let clock = 0;
+    for (let root = 0; root < N; root++) {
+      if (rec[root] !== root) continue;
+      stk.push(root);
+      while (stk.length) {
+        const c = stk.pop();
+        if (c < 0) { tout[~c] = clock; continue; }
+        tin[c] = clock++;
+        stk.push(~c);
+        for (let q = cnt[c]; q < cnt[c + 1]; q++) stk.push(don[q]);
+      }
+    }
+    const above = (u, v) => tin[u] >= tin[v] && tin[u] < tout[v]; // u drains through v
+    // Where a lake might be: on a stream, clear of the coast; likelier where it is wet and cold.
+    let amax = 0, landN = 0, wLand = 0;
+    for (let i = 0; i < N; i++) if (h[i] > sea0) amax = Math.max(amax, A[i]);
+    const cand = [], cum = [];
+    let wsum = 0;
+    for (let i = 0; i < N; i++) {
+      if (h[i] <= sea0) continue;
+      const cold = Math.max(0, Math.min(1, (0.45 - temp[i]) * 4)), wet = Math.max(0, Math.min(1, (rain[i] - 0.15) / 0.25)), w = wet * (0.25 + cold);
+      landN++; wLand += w;
+      if (A[i] < amax * 0.004 || h[i] < sea0 + 0.012 || w <= 0) continue;
+      cand.push(i); wsum += w; cum.push(wsum);
+    }
+    const want = Math.round((landN / 200000) * (6 + 24 * (wLand / Math.max(1, landN))) * KS * KS / 9);
+    // A dam of height D at cell s: the ground it would drown (everything upstream of s
+    // lying below its crest), and the low ground beside s that the dam must also close.
+    // No lake if the water would find another way out, or run off the map.
+    const mark = new Int32Array(N), taken = new Uint8Array(N);
+    let run = 0;
+    const tryDam = (s, D) => {
+      const c = h[s] + D, sx = s % W, sy = (s / W) | 0, q = [s], dam = [];
+      mark[s] = ++run;
+      let area = 0;
+      for (let qi = 0; qi < q.length; qi++) {
+        const u = q[qi], ux = u % W, uy = (u / W) | 0;
+        if (taken[u] && u !== s) return null;
+        if (u !== s && c - h[u] >= 0.004) area++;
+        if (q.length > 7000) return null;
+        for (let d = 0; d < 8; d++) {
+          const x = ux + NB[d][0], y = uy + NB[d][1];
+          if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return null;
+          const v = y * W + x;
+          if (mark[v] === run || h[v] >= c) continue;
+          mark[v] = run;
+          if (above(v, s)) q.push(v);
+          else if (Math.hypot(x - sx, y - sy) > 3) return null;
+          else dam.push(v);
+        }
+      }
+      return { c, area, cells: q, dam };
+    };
+    const pick = () => { // a spot, by weight
+      const t = lr.next() * wsum;
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi) { const m2 = (lo + hi) >> 1; if (cum[m2] < t) lo = m2 + 1; else hi = m2; }
+      return cand[lo];
+    };
+    const sills = [];
+    const clear = (s, gap) => { const sx = s % W, sy = (s / W) | 0; return !taken[s] && !sills.some((o) => Math.hypot((o % W) - sx, ((o / W) | 0) - sy) < gap); };
+
+    // The larger lakes (sixty to six hundred square miles) lie in a basin, not a valley:
+    // ground the ice scoured out or the earth let sink. The land is lowered in a broad uneven bowl, deep enough that the
+    // water it holds covers the area wanted; where it spills is where its rim is lowest.
+    const great = Math.max(2, Math.min(4, Math.round(want * 0.2)));
+    const fillTo = new Float64Array(N);
+    for (let tries = 0, made = 0; tries < great * 30 && made < great && cand.length; tries++) {
+      const s = pick(), cx = s % W, cy = (s / W) | 0;
+      if (!clear(s, 30 * KS)) continue;
+      const target = Math.exp(lr.range(Math.log(50), Math.log(450))) * KS * KS / 9, R = Math.sqrt(target / Math.PI) * 1.4, aspect = lr.range(1, 3), th = lr.range(0, Math.PI);
+      const ra = R * Math.sqrt(aspect), rb = R / Math.sqrt(aspect), pad = Math.ceil(ra * 1.6) + 4;
+      const x0 = cx - pad, y0 = cy - pad, x1 = cx + pad, y1 = cy + pad, ww = x1 - x0 + 1;
+      if (x0 < 2 || y0 < 2 || x1 >= W - 2 || y1 >= H - 2) continue;
+      const sh = new Float32Array(ww * (y1 - y0 + 1));
+      let nearSea = false;
+      for (let y = y0; y <= y1 && !nearSea; y++) for (let x = x0; x <= x1; x++) {
+        if (h[y * W + x] <= sea0) { nearSea = true; break; }
+        const dx = x - cx, dy = y - cy, u = dx * Math.cos(th) + dy * Math.sin(th), v = -dx * Math.sin(th) + dy * Math.cos(th);
+        // The bowl is lobed and ragged, not round: its reach varies with direction and place.
+        const rho = Math.hypot(u / ra, v / rb) / (0.45 + 1.1 * nMisc.fbm(x / (R * 0.8) + 31, y / (R * 0.8) + 17, 4));
+        sh[(y - y0) * ww + (x - x0)] = rho < 1 ? (1 - rho * rho) * (1 - rho * rho) : 0;
+      }
+      if (nearSea) continue;
+      const hh = (x, y, D) => Math.max(sea0 + 0.003, h[y * W + x] - D * sh[(y - y0) * ww + (x - x0)]);
+      // How much of the bowl fills, for a given depth: flood the window from its edge.
+      const flooded = (D) => {
+        run++; heap.clear();
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x === x0 || y === y0 || x === x1 || y === y1) { const v = y * W + x; mark[v] = run; fillTo[v] = hh(x, y, D); heap.push(v, fillTo[v]); }
+        let area = 0;
+        while (heap.size) {
+          const c = heap.pop(), px = c % W, py = (c / W) | 0;
+          for (let d = 0; d < 8; d++) {
+            const x = px + NB[d][0], y = py + NB[d][1];
+            if (x < x0 || y < y0 || x > x1 || y > y1) continue;
+            const v = y * W + x;
+            if (mark[v] === run) continue;
+            mark[v] = run;
+            const e = hh(x, y, D);
+            fillTo[v] = Math.max(e, fillTo[c]);
+            if (fillTo[v] - e > 0.004) area++;
+            heap.push(v, fillTo[v]);
+          }
+        }
+        return area;
+      };
+      let dLo = 0.004, dHi = 0.14, bestD = 0, bestA = 0;
+      for (let it = 0; it < 9; it++) { const D = (dLo + dHi) / 2, a = flooded(D); if (a <= target * 1.2) { bestD = D; bestA = a; dLo = D; } else dHi = D; }
+      if (bestA < target * 0.45) continue;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = (y - y0) * ww + (x - x0); if (sh[k] > 0) { h[y * W + x] = hh(x, y, bestD); taken[y * W + x] = 1; } }
+      sills.push(s); made++;
+    }
+
+    // The rest lie in valleys, behind dams.
+    for (let tries = 0; tries < want * 14 && sills.length < want && cand.length; tries++) {
+      const s = pick();
+      if (!clear(s, 8 * KS)) continue;
+      let down = s, coast = false;
+      for (let k = 0; k < 4 * KS && !coast; k++) { down = rec[down]; if (h[down] <= sea0) coast = true; }
+      if (coast) continue;
+      const target = (lr.chance(0.65) ? lr.range(8, 30) : lr.range(30, 110)) * KS * KS / 9;
+      let dLo = 0.006, dHi = 0.1, best = null;
+      for (let it = 0; it < 9; it++) {
+        const D = (dLo + dHi) / 2, got = tryDam(s, D);
+        if (got && got.area <= target * 1.25) { best = got; dLo = D; } else dHi = D;
+      }
+      if (!best || best.area < Math.max(5, target * 0.35)) continue;
+      h[s] = best.c;
+      for (const v of best.dam) h[v] = best.c;
+      for (const v of best.cells) taken[v] = 1;
+      for (const v of best.dam) taken[v] = 1;
+      sills.push(s);
+    }
   }
 
   // Final routing on a copy so we can see where basins were filled (lakes).
@@ -360,16 +519,18 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}) {
   const elev = new Float32Array(N); // land 0..1, water -1..0
   for (let i = 0; i < N; i++) {
     if (water[i] && !lake[i]) elev[i] = -(sea - h[i]) / (sea - hmin);
-    else elev[i] = Math.max(0, (h[i] - sea) / (hmax - sea));
+    else elev[i] = Math.max(0, ((lake[i] ? Math.max(h[i], filled[i]) : h[i]) - sea) / (hmax - sea)); // a lake lies level, at its surface
   }
   let amax = 0;
   for (let i = 0; i < N; i++) if (!water[i]) amax = Math.max(amax, A[i]);
   const riverThr = amax * 0.018;
   const rivers = [];
+  // A river runs on land, and out of a lake at the one place the lake spills.
+  const spill = new Map(); // land cell a lake drains to → the lake cell that carries most water to it
+  for (let i = 0; i < N; i++) { const r = rec[i]; if (lake[i] && r !== i && !water[r] && (!spill.has(r) || A[i] > A[spill.get(r)])) spill.set(r, i); }
   for (let i = 0; i < N; i++) {
-    if (water[i] || A[i] < riverThr) continue;
     const r = rec[i];
-    if (r === i) continue;
+    if (A[i] < riverThr || r === i || (water[i] && spill.get(r) !== i)) continue;
     rivers.push([(i % W + 0.5) * CS, (((i / W) | 0) + 0.5) * CS, (r % W + 0.5) * CS, (((r / W) | 0) + 0.5) * CS, A[i] / riverThr]);
   }
   return { W, H, N, CS, elev, rain, temp, flow: A, riverThr, water, lake, ocean, rivers, fromWest };
