@@ -146,7 +146,9 @@ Each deity should say what it values and what vows impress it.
 
 - Settlements exist only where water and food support them. *(built)*
 - Water can come from rivers, coast, lakes, springs or rain-fed cisterns. Cisterns support
-  villages, garrisons and mining camps, never large towns. *(built)*
+  villages, garrisons and mining camps, never large towns. *(built)* Coast and lake
+  count only where the shore is in the hex, and a place with water for boats keeps
+  boats on it: a harbour, a wharf or a landing (section 10b).
 - About 95% of people work the land, walking to fields from a town or village. Satellite
   villages grow further out where roads give access, and they have satellites of their
   own. *(built)*
@@ -272,8 +274,11 @@ top of other fields. Now each town or village map is built from its hex
   town now shows its river. River towns stand on the bank (45 to 140 m back, by size);
   a city laid out as a walled square stands wholly on one bank.
 - **Shore:** the town takes the continent's waterline (how wet the land is, sampled every
-  25 m). Ports stand 105 to 200 m back from it, with piers run out from the waterline.
-  A port may stand nearer its hex's edge than other towns, since the sea is beyond it.
+  25 m). A place on the sea or a lake stands 72 to 200 m back from it, with its quay,
+  piers or landing at the waterline (section 10b). A port may stand nearer its hex's
+  edge than other towns, since the sea is beyond it.
+- **Height of the water:** a lake lies at its own height on the hex map, and the land
+  comes down to a shore rather than standing over it as a bank (section 10b).
 - **Roads:** the hex's roads and tracks are the town's main roads, so its bridges stand
   where those roads cross the river. In a planned city they run to the gates. A road
   passes through a settlement on its way if that costs it little, and otherwise passes
@@ -290,8 +295,9 @@ top of other fields. Now each town or village map is built from its hex
   overlapping another, no hex field crossed by a road or river, every river in view on
   the town's map, every place on its own road. Four worlds, about 500 towns and 240
   hex villages and farms.
-- **Known limits:** a "coastal" town whose hex has its coast beyond the hex edge stays
-  inland. Villages of one hex do not know the next hex's villages.
+- **Known limits:** villages of one hex do not know the next hex's villages. (A
+  "coastal" town used to stay inland when its hex's coast lay beyond the hex edge;
+  since 9 December a hex is coastal only if the shore is in it, section 10b.)
 
 ## 4a. Towns: what makes them feel real
 
@@ -724,6 +730,107 @@ passes a threshold; width grows with the square root of flow.
   straighter in steep valleys, and braid where gradient and sediment are high. Use a
   sine-generated curve sized to the river's width at the hex and town levels.
 - Stream order (Strahler) to decide which rivers are named and which show at each zoom.
+
+## 10b. Docks, landings and ferries *(built 9 December 2026)*
+
+**What was wrong.** The test world had no pier, wharf or boat anywhere. Measured, in
+that one world:
+
+- Of 248 hexes called coastal, 123 had no sea in them. A hex was coastal if the hex
+  next door was sea, and the waterline could be miles past the edge. Both "coastal"
+  towns stood in the middle of their hexes, seven miles or more from the water, and
+  were still said to live on fish from the sea. Lakes had the same fault: a hex next
+  to a lake hex was beside the lake, wherever the shore was.
+- Lake towns stood on a bank above their lake and built nothing near it. The town's
+  ground took all water to lie at sea level, so a lake 82 m up was drawn as a pit
+  82 m deep and its shore was too steep to build on.
+- Sea towns that did reach the water got seven piers whatever their size, and nothing
+  else. Lake towns got a bare quay. River towns got nothing. Villages got nothing.
+- Every road over a river was drawn as a bridge on the town map, even where the
+  country map showed a ferry or a ford (7 of the 24 places that stand at a crossing).
+
+**The rules now.**
+
+1. *Coast means the shore is here.* A hex is coastal when four square miles or more
+   of sea lie inside it (three cells of the terrain grid), and beside a lake when the
+   same is true of a fresh lake, or it holds a tarn big enough to build by. A place
+   on the sea or a lake stands 72 to 200 m back from the waterline, by its size, so
+   its landing is part of it.
+2. *Boat water.* Each place knows what water it can put a boat on (`s.harbour`): the
+   sea or a lake within reach, or else a river wide enough. Reach is 150 m or 2.2
+   times the place's radius for a village, and one and a half radii plus 80 m for a
+   town, which will build a quarter round its quay. A river carries small boats at
+   15 m wide and barges at 30 m; hill rivers count only at 30 m, and mountain
+   torrents not at all. These widths are our own round numbers, not measurements.
+3. *What is built* (`js/places/city.js`, the waterfront, laid out before the streets):
+
+   | | On the sea | On a lake | On a river |
+   | --- | --- | --- | --- |
+   | Town or city | A quay along the waterfront and one pier for every 1,100 people (1 to 9), each 26 to 48 m long. The quay is stone in a city, or in a sea town of 3,000. Fishing boats along the piers, a ship at the end of some. | A quay and one jetty for every 1,600 people (1 to 5), 14 to 29 m long. | A wharf along the bank, one metre for every 30 people (24 to 240 m; a little over half that on a river under 30 m). It lies below the bridge, because a masted boat cannot pass one. Barges tie up along it; a river 60 m wide has jetties as well. |
+   | Village of 110 or more | Boats drawn up on the beach, one for every 55 people (more where fish is the living), and a jetty 10 to 16 m long. | The same. | A landing stage 8 to 14 m long (from 60 people) and one boat for every 90. |
+   | Smaller | A boat or two on the shore. | The same. | A skiff tied to the bank, six times in ten. |
+
+   A harbour of a thousand people, or a wharf on a barge river with 1,500, has a
+   boatyard: the building of its docks nearest the water, with a slip and a hull on
+   it. A city has two.
+4. *The docks quarter.* A river wharf is one of the things a town grows round, like
+   a market or a temple: it has its own small core of warehouses, fishmongers and
+   taverns, a street along the quay, and a street to the rest of the town. Ground on
+   the waterfront is built on first, and is built on though it floods. A town's wall
+   is left open along its harbour. A planned city keeps its square, with its wharf
+   outside the wall and a road from the quay to the nearest gate.
+5. *Ferries and fords.* The town map shows what the country map shows: a ferry is a
+   rope from bank to bank with a stage at each end and the ferry boat; a ford is a
+   line of stones through the water. Where the road itself has no bridge, no side
+   street has one either.
+6. *At a river's mouth* the harbour stands on the open shore beside it, and the sea
+   is drawn over the river's end.
+
+**What had to change underneath.**
+
+- The hex map now gives water its own height (a lake lies at the lake's level), and
+  the hex's own bumps fade out over the last 130 m before a shore.
+- A tarn's edge was a step in the water map, so a town sampling it every 25 m put
+  the shore up to 25 m out, and houses stood in the tarn. It is a slope now.
+- A new world showed three roads sharing 600 yards of a river's outside bend. A
+  step of the road search between two dry points could clip a bend without crossing
+  the river's middle; such a step is now refused, and the road builder follows the
+  river's line twice as closely.
+
+**After, in the four test worlds** (towns and villages the world names, plus about
+50 hex villages and farms a world):
+
+| | test | dune | amber-oak-3 | x |
+| --- | --- | --- | --- | --- |
+| Places with boat water: sea, lake, river | 4, 4, 49 | 6, 5, 33 | 6, 1, 33 | 9, 2, 40 |
+| Harbours (sea or lake towns) | 4 | 4 | 2 | 4 |
+| River wharves | 16 | 11 | 12 | 14 |
+| Village landings and stages | 34 | 29 | 24 | 36 |
+| Piers and jetties | 23 | 25 | 21 | 36 |
+| Boats | 250 | 217 | 186 | 253 |
+| Ferries shown on town maps | 7 | 5 | 6 | 11 |
+| Boatyards | 20 | 19 | 12 | 19 |
+
+**Checks added** (`tests/run.mjs`): a coastal hex has sea in it; a place on the coast
+or a lake stands within reach of its water unless a river drew it away; a town with
+boat water has a harbour or a wharf, and a village of 110 or more keeps boats; every
+pier runs from the shore out over water; every boat floats, or lies on dry ground;
+nothing is built on a pier or a boat, and none overlap; no street bridges a river
+that the road crosses by ferry or ford, and the ferry is on the map.
+
+**Known limits.**
+- A river is judged by its width alone. There are no falls, shallows or tides, so a
+  wide river is boat water from source to sea.
+- Docks do not yet earn anything. A port is no richer than an inland town, no ships
+  run between ports, and goods do not come cheaper by water.
+- A harbour is put on the shore nearest the old heart of the town. Nothing looks for
+  a sheltered cove, and there are no moles, sea walls or lighthouses.
+- About half of every coastline lies in hexes that are mostly sea, and nobody can
+  settle those, so the shore is emptier than it should be.
+- Civilisation holds the middle of the continent (section 3), so a world has only a
+  handful of sea ports; most docks are on rivers.
+- On the country map at its closest zoom the ground is drawn from coarse tiles, and
+  the shore under a port is a blurred dark band.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

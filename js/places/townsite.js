@@ -70,6 +70,22 @@ export function localRoads(hm, x, y, radM = 2400) {
   return out;
 }
 
+// Where roads and lanes cross rivers near a spot, in metres from it, and how each is
+// crossed (bridge, ford, ferry, or the ruin of a bridge): the world's own crossings for
+// its roads, the hex's for its lanes. A town map draws what the country map shows.
+export function localCrossings(world, hm, x, y, radM = 2400) {
+  const out = [], hx = world.hexes[hm.i];
+  for (const c of world.crossings || []) {
+    const cx = ((c.x - hx.x) * MI - x) * M, cy = ((c.y - hx.y) * MI - y) * M;
+    if (Math.abs(cx) < radM && Math.abs(cy) < radM) out.push({ x: Math.round(cx), y: Math.round(cy), kind: c.kind, w: c.w });
+  }
+  for (const f of hm.fords || []) {
+    const cx = (f.x - x) * M, cy = (f.y - y) * M;
+    if (Math.abs(cx) < radM && Math.abs(cy) < radM) out.push({ x: Math.round(cx), y: Math.round(cy), kind: f.kind, w: f.w });
+  }
+  return out;
+}
+
 // The hex's fields near a spot, as rectangles in metres from that spot.
 export function localFields(hm, x, y, radM = 2400) {
   const out = [];
@@ -105,7 +121,7 @@ export function reliefFor(hm, cx, cy) {
   const at = (u, v) => {
     const fx = Math.max(0, Math.min(hm.N - 1.001, (u + hm.RAD) / hm.RES - 0.5)), fy = Math.max(0, Math.min(hm.N - 1.001, (v + hm.RAD) / hm.RES - 0.5));
     const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * hm.N + x0;
-    const e = (j) => Math.max(0, hm.elev[j]);
+    const e = (j) => hm.level[j];
     return (e(k) * (1 - tx) + e(k + 1) * tx) * (1 - ty) + (e(k + hm.N) * (1 - tx) + e(k + hm.N + 1) * tx) * ty;
   };
   const e0 = at(cx, cy);
@@ -140,7 +156,9 @@ export function hexPlace(world, hm, i, idx, getHex) {
     culture: hx.culture || (parent && parent.culture), cultureMix: hx.cultureMix, produce, supply: parent ? parent.supply : [],
     parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern,
     river: it.riverDir != null, rivers, outerFields: fieldsAround(world, hm, it.x, it.y, size, getHex), roads: localRoads(hm, it.x, it.y),
-    coastal: it.coastDir != null,
+    crossings: localCrossings(world, hm, it.x, it.y),
+    // The water beside it is the sea where its hex has the sea's shore, else a lake or a tarn.
+    coastal: it.coastDir != null && !!hx.coastal, lakeside: it.coastDir != null && !hx.coastal,
     relief: reliefFor(hm, it.x, it.y),
     seed: it.seed, villages: [], founded: parent && parent.founded != null ? Math.min(-5, parent.founded + r.int(20, 300)) : -r.int(50, 400),
     exits: it.trackDir != null ? [{ angle: it.trackDir, kind: 'cart track', to: parent ? [parentId] : [], toNames: parent ? [parent.name] : [] }] : [],
@@ -156,6 +174,7 @@ export function siteTown(s, hm, world, getHex) {
   s.rivers = localRivers(hm, m.x, m.y);
   s.outerFields = world ? fieldsAround(world, hm, m.x, m.y, s, getHex) : localFields(hm, m.x, m.y);
   s.roads = localRoads(hm, m.x, m.y);
+  s.crossings = world ? localCrossings(world, hm, m.x, m.y) : [];
   // Each road leaves town the way the hex's road does just outside it.
   if (!s._exitsSited) {
     const dirs = [];

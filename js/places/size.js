@@ -12,6 +12,19 @@ export function townSize(s) {
   return { pop, target, R };
 }
 
+// Water that boats can use. A river carries small boats where it is 15 m wide and barges
+// where it is 30 m. A hill river runs fast and shallow, and carries nothing until it is
+// 30 m wide; a mountain torrent carries nothing at all.
+export const BOAT_RIVER = 15, BARGE_RIVER = 30;
+export const boatable = (widthM, biome) => biome !== 'mountain' && biome !== 'snow' && widthM >= (biome === 'hills' ? BARGE_RIVER : BOAT_RIVER);
+
+// How far (metres) from its old heart a place will go to keep its boats: a village wants
+// them in sight of its houses, a town will build a quarter round its quay.
+export function dockReach(s) {
+  const small = s.tier === 'village' || s.tier === 'fort';
+  return small ? Math.max(150, townSize(s).R * 2.2) : townSize(s).R * 1.5 + 80;
+}
+
 // How many people live in a village, hamlet, estate or farm of a hex: as many as the
 // ground it farms can feed; a herder's steading on rough ground, a household.
 export function hexPlacePop(it) {

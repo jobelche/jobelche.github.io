@@ -140,14 +140,15 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
   };
   const cellOf = (x, y) => Math.max(0, Math.min(GH - 1, Math.floor(y / G))) * GW + Math.max(0, Math.min(GW - 1, Math.floor(x / G)));
 
-  // ---- Rivers as lines: every fourth point of the drawn line (pieces a quarter of a
-  // mile long), in buckets two units square.
+  // ---- Rivers as lines: every second point of the drawn line (pieces a furlong long:
+  // any coarser and the line cuts the corner of a tight bend by more than the width of
+  // the water, and a road laid beside it ends up in it), in buckets two units square.
   const BS = 2, RZW = Math.ceil((GW * G) / BS) + 1, RZH = Math.ceil((GH * G) / BS) + 1, bk = (ix, iy) => iy * RZW + ix;
   const piece = [], buckets = new Map(), rz = new Uint8Array(RZW * RZH);
   lines.forEach((r, ri) => {
     const n = r.pts.length;
-    for (let k = 0; k < n - 1; k += 4) {
-      const a = r.pts[k], b = r.pts[Math.min(n - 1, k + 4)], id = piece.length;
+    for (let k = 0; k < n - 1; k += 2) {
+      const a = r.pts[k], b = r.pts[Math.min(n - 1, k + 2)], id = piece.length;
       piece.push([a[0], a[1], b[0], b[1], ri]);
       for (let iy = Math.floor(Math.min(a[1], b[1]) / BS); iy <= Math.floor(Math.max(a[1], b[1]) / BS); iy++)
         for (let ix = Math.floor(Math.min(a[0], b[0]) / BS); ix <= Math.floor(Math.max(a[0], b[0]) / BS); ix++) {
@@ -270,6 +271,16 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     return X;
   };
 
+  // A step between two dry nodes can still clip the outside of a river's bend without
+  // crossing its middle line: that is running in the river, and no road does it.
+  const wmemo = new Map();
+  const stepWet = (ga, gb, ax, ay, bx, by) => {
+    const key = ga < gb ? ga * GN + gb : gb * GN + ga;
+    let v = wmemo.get(key);
+    if (v === undefined) { v = wading([[ax, ay], [bx, by]]) > 0.06; wmemo.set(key, v); }
+    return v;
+  };
+
   // ---- The search. A frame is the piece of the grid one road may use: the cells within
   // about a hex of its hexes, or (loose) everything near, sea included at a ferry's price.
   const SDX = [], SDY = [], SLEN = [];
@@ -361,6 +372,7 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
           // An inlet too narrow for the grid still stops a road, and so does a tarn.
           if (!loose && !road && ((fa & 3) === 2 || (fb & 3) === 2) && wetAt((ax + bx) / 2, (ay + by) / 2) > 0.5) continue;
           if (!loose && !road && (fa | fb) & 8 && (tarns.at(ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25) > 0 || tarns.at((ax + bx) / 2, (ay + by) / 2) > 0 || tarns.at(ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75) > 0)) continue;
+          if (!loose && !road && (fa | fb) & 4 && stepWet(gi, gj, ax, ay, bx, by)) continue;
           c = len * 0.5 * (ka + (kf[lj] || (kf[lj] = kn(gj, fb, cls, near[gj] && mask[lj] !== 2))));
           if (!road) { const g = Math.abs(hgt[gj] - ha) / (len * UNIT_M); c *= g <= crit ? 1 + (g / crit) * (g / crit) : (2 * g) / crit; }
           const X = stepCross(gi, gj, ax, ay, bx, by);

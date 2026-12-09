@@ -13,7 +13,7 @@ export function describeSite(st, hexes) {
   else if (highland >= 4) setting = `High in the mountains, beside ${water}`;
   else if (hx.biome === 'desert') setting = `Built around ${water} in the desert`;
   else if (st.coastal && st.river) setting = 'Where a river meets the sea';
-  else if (st.coastal) setting = `On the coast, in ${BIOMES[hx.biome].name.toLowerCase()}`;
+  else if (st.coastal) setting = hx.biome === 'beach' ? 'On the coast, behind the beach' : `On the coast, in ${BIOMES[hx.biome].name.toLowerCase()}`;
   else if (st.river && (count('plains') + count('grass')) >= 8) setting = 'On a river in open farmland';
   else if (hx.biome === 'forest') setting = `In a forest clearing beside ${water}`;
   else if (hx.biome === 'hills') setting = `In the hills beside ${water}`;
@@ -28,6 +28,11 @@ export function describeSite(st, hexes) {
   if (count('hills') + highland >= 3) parts.push('ore and stone in the hills');
   if (st.coastal) parts.push('fish from the sea');
   if (count('swamp') >= 3) parts.push('peat and eels from the marsh');
+  // Its boats, where it has water for them (s.harbour, from sitegeo.js).
+  const town = st.tier !== 'village' && st.tier !== 'fort';
+  if (st.harbour === 'sea') parts.push(town ? 'a harbour for ships' : 'boats on the beach');
+  else if (st.harbour === 'lake') parts.push(town ? 'a quay on the lake' : 'boats on the lake');
+  else if (st.harbour === 'river' && st.tier !== 'fort' && st.kind !== 'mining camp') parts.push(town ? 'a wharf for the river barges' : 'boats on the river');
   if (st.kind === 'mining camp') {
     return `A mining camp ${highland >= 3 ? 'high in the mountains' : 'in the hills'}, drinking from ${water}. Rough huts, a minehead and spoil heaps. Food comes up by mule from the town below; ore goes down.`;
   }

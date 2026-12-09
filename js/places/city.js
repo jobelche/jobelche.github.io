@@ -20,7 +20,7 @@ import { WARD_SHOPS, shopAllowed } from '../rules/economy.js';
 import { settlementProfile } from './profile.js';
 import { personName, familyName, tavernName, deity } from '../gen/names.js';
 import { CULTURES } from '../gen/culture.js';
-import { townSize } from './size.js';
+import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
 
 const G = 2; // occupancy grid cell, metres
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -149,7 +149,7 @@ export function generateCity(s) {
     // Which way the water lies from the middle of the place, and how far off.
     find: for (let r = 0; r < B * 1.3; r += 6) for (let k = 0; k < 32; k++) {
       const a = (k / 32) * Math.PI * 2;
-      if (seaAt(Math.cos(a) * r, Math.sin(a) * r) < 0) { water = { nx: Math.cos(a), ny: Math.sin(a), c: r, lake: !s.coastal }; break find; }
+      if (seaAt(Math.cos(a) * r, Math.sin(a) * r) < 0) { water = { nx: Math.cos(a), ny: Math.sin(a), c: r, lake: s.harbour === 'sea' ? false : s.harbour === 'lake' ? true : !s.coastal }; break find; }
     }
   }
   // How far along that line you can go and still be this many metres short of the water.
@@ -209,10 +209,14 @@ export function generateCity(s) {
     return [x, y];
   };
   let first;
-  if (water && !water.lake && !village) {
+  // The sea or a lake makes a place a port only when it is within reach (dockReach):
+  // water that is merely on the same map is scenery, and the place grew up round
+  // something else.
+  const waterNear = water !== null && water.c < dockReach(s);
+  if (waterNear && !water.lake && !village) {
     const c = shoreBack(14);
     first = { type: 'port', x: water.nx * c, y: water.ny * c };
-  } else if (water && water.lake && !village) {
+  } else if (waterNear && water.lake && !village) {
     const c = shoreBack(12);
     first = { type: 'quay', x: water.nx * c, y: water.ny * c };
   } else if (river && rsegs.some((sg) => toRiverSeg(sg, 0, 0) < R * 1.3)) {
@@ -284,6 +288,307 @@ export function generateCity(s) {
     anchors.push({ type: 'keep', x: 0, y: 0, sigma: R, strength: 0.9, old: true });
     for (const [type, x, y] of [['market', 0, R * 0.55], ['temple', 0, -R * 0.55]]) if (!inWater(x, y, 20)) anchors.push({ type, x, y, sigma: R * 0.4, strength: 0.9, old: false });
   }
+  // ---- 2b. The waterfront. Boats are kept wherever there is water for them: a harbour
+  // of piers at a town on the sea, jetties at a town on a lake, a wharf along the bank of
+  // a river that carries barges, and at a village a landing with its boats drawn up on
+  // the shore. Each is sized by the people who use it (DESIGN.md, 10b). It is laid out
+  // now, before the streets, so that streets lead to it and warehouses line it.
+  const drng = makeRng(`${s.seed}:docks`);
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const small = village || fort || crossroads || estate || camp;
+  const big = s.tier === 'city' || s.tier === 'capital';
+  const fishing = (s.produce || []).some((p) => p === 'fish' || p === 'eels');
+  const quays = [], piers = [], boats = [], ferries = [];
+  let harbour = null, dock = null, quayStreet = null;
+  // Which way open water lies from a spot near the shore, and the waterline nearest it.
+  const seaOut = (x, y) => { const gx = seaAt(x + 5, y) - seaAt(x - 5, y), gy = seaAt(x, y + 5) - seaAt(x, y - 5), L = Math.hypot(gx, gy); return L < 1e-6 ? null : [-gx / L, -gy / L]; };
+  const toShore = (x, y) => {
+    for (let n = 0; n < 50; n++) {
+      const d = seaAt(x, y);
+      if (Math.abs(d) < 0.7) return [x, y];
+      const o = seaOut(x, y);
+      if (!o) return null;
+      const st = cl(d, -8, 8);
+      x += o[0] * st; y += o[1] * st;
+    }
+    return null;
+  };
+  // The waterline walked from a spot on it, one way (dir 1) or the other (-1), for so
+  // many metres: it stops at a river's mouth, at the edge of the map, or where the shore
+  // turns back on itself.
+  const shoreWalk = (p0, len, dir) => {
+    const pts = [], o0 = seaOut(p0[0], p0[1]);
+    if (!o0) return pts;
+    let p = p0, tx = -o0[1] * dir, ty = o0[0] * dir;
+    for (let L = 0; L < len; L += 6) {
+      const q = toShore(p[0] + tx * 6, p[1] + ty * 6);
+      if (!q || Math.max(Math.abs(q[0]), Math.abs(q[1])) > B * 0.9 || inRiver(q[0], q[1], 10)) break;
+      const o = seaOut(q[0], q[1]);
+      if (!o) break;
+      const nx = -o[1] * dir, ny = o[0] * dir;
+      if (nx * tx + ny * ty < 0.3) break;
+      tx = nx; ty = ny; p = q; pts.push(q);
+    }
+    return pts;
+  };
+  // Water with room to float in: so far from the nearest shore or bank, and on the map.
+  const afloat = (x, y, pad = 1) => Math.max(Math.abs(x), Math.abs(y)) < B * 0.97 && (seaAt(x, y) < -pad || (river !== null && riverAt(x, y).d < -pad));
+  // Do two piers or boats (each a rectangle: x, y, a, len, w) lie closer than pad?
+  const hits = (A, Q, pad) => {
+    for (const P of [A, Q]) for (const turn of [0, Math.PI / 2]) {
+      const ux = Math.cos(P.a + turn), uy = Math.sin(P.a + turn);
+      const ext = (r) => (Math.abs(Math.cos(r.a) * ux + Math.sin(r.a) * uy) * r.len + Math.abs(-Math.sin(r.a) * ux + Math.cos(r.a) * uy) * r.w) / 2;
+      if (Math.abs((A.x - Q.x) * ux + (A.y - Q.y) * uy) > ext(A) + ext(Q) + pad) return false;
+    }
+    return true;
+  };
+  // Hulls, length and beam in metres: a skiff or punt, a fishing boat, a river barge, a
+  // trading ship, and the flat ferry that carries a cart across.
+  const HULL = { skiff: [4.6, 1.5], boat: [7.5, 2.5], barge: [15, 4.2], ship: [21, 6.2], ferry: [8.5, 3.8] };
+  const addBoat = (x, y, a, kind, beached = false) => {
+    const [l, w] = HULL[kind];
+    const bt = { x, y, a, len: l * drng.range(0.88, 1.15), w: w * drng.range(0.92, 1.08), kind, beached };
+    const c = Math.cos(a), sn = Math.sin(a);
+    if (beached) { if (inWater(x, y, 0.5) || Math.max(Math.abs(x), Math.abs(y)) > B * 0.95) return null; }
+    else for (const [u, v] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) if (!afloat(x + c * u * bt.len - sn * v * bt.w, y + sn * u * bt.len + c * v * bt.w, 0.3)) return null;
+    for (const o of boats) if (hits(bt, o, 0.6)) return null;
+    for (const p of piers) if (hits(bt, p, 0.25)) return null;
+    boats.push(bt);
+    return bt;
+  };
+  // A pier or jetty run out over the water from (px, py) on the waterline, as far as it
+  // is wanted or the water allows.
+  const addPier = (px, py, ox, oy, want, w) => {
+    let len = 0;
+    for (let t = 2; t <= want + 0.01; t += 2) { if (!afloat(px + ox * t, py + oy * t, 0.4)) break; len = t; }
+    if (len < 7) return null;
+    const p = { x: px + (ox * (len - 3)) / 2, y: py + (oy * (len - 3)) / 2, a: Math.atan2(oy, ox), len: len + 3, w, fx: px, fy: py, out: len };
+    for (const o of piers) if (hits(p, o, 7)) return null;
+    piers.push(p);
+    return p;
+  };
+  // Boats tied up along both sides of a pier, the bigger ones at its outer end.
+  const moor = (p, pick, chance) => {
+    const c = Math.cos(p.a), sn = Math.sin(p.a);
+    for (const side of [1, -1]) {
+      let t = 4 + drng.range(0, 3);
+      for (let n = 0; n < 8 && t < p.out - 3; n++) {
+        const kind = pick(t, p.out), [l, w] = HULL[kind];
+        if (t + l * 0.75 > p.out + 2) break;
+        if (drng.chance(chance)) {
+          const off = p.w / 2 + w * 0.56 + 0.5, u = t + l / 2;
+          addBoat(p.fx + c * u - sn * side * off, p.fy + sn * u + c * side * off, p.a + (drng.chance(0.5) ? Math.PI : 0), kind);
+        }
+        t += l * 1.15 + 1.5;
+      }
+    }
+  };
+  const pathLen = (pts) => { let L = 0; for (let k = 1; k < pts.length; k++) L += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); return L; };
+
+  // On the sea or a lake.
+  if (waterNear) {
+    let hp = toShore(water.nx * water.c, water.ny * water.c);
+    // At a river's mouth the harbour stands on the shore beside it, clear of the current.
+    if (hp && inRiver(hp[0], hp[1], 12)) {
+      const o = seaOut(hp[0], hp[1]), hw = riverAt(hp[0], hp[1]).sg.hw;
+      let alt = null;
+      if (o) for (const d of [hw + 20, -hw - 20, hw + 45, -hw - 45, hw + 80, -hw - 80, hw * 2 + 60, -hw * 2 - 60]) {
+        const q = toShore(hp[0] - o[1] * d, hp[1] + o[0] * d);
+        if (q && !inRiver(q[0], q[1], 16) && Math.hypot(q[0], q[1]) < dockReach(s)) { alt = q; break; }
+      }
+      hp = alt;
+    }
+    const out = hp && seaOut(hp[0], hp[1]);
+    if (out && Math.max(Math.abs(hp[0]), Math.abs(hp[1])) < B * 0.88) {
+      const sea = !water.lake;
+      if (!small) {
+        // A town's harbour: a quay along the waterfront and piers run out from it, one
+        // for every thousand people or so on the sea, fewer and shorter on a lake.
+        const nP = sea ? cl(Math.round(pop / 1100), 1, 9) : cl(Math.round(pop / 1600), 1, 5);
+        const gap = sea ? 27 : 21, half = ((nP - 1) * gap) / 2 + 24;
+        const before = shoreWalk(hp, half, -1).reverse(), line = [...before, hp, ...shoreWalk(hp, half, 1)];
+        const cum = [0];
+        for (let k = 1; k < line.length; k++) cum.push(cum[k - 1] + Math.hypot(line[k][0] - line[k - 1][0], line[k][1] - line[k - 1][1]));
+        const at = (d) => {
+          let k = 1;
+          while (k < line.length - 1 && cum[k] < d) k++;
+          const f = cl((d - cum[k - 1]) / Math.max(1e-6, cum[k] - cum[k - 1]), 0, 1);
+          return [line[k - 1][0] + (line[k][0] - line[k - 1][0]) * f, line[k - 1][1] + (line[k][1] - line[k - 1][1]) * f];
+        };
+        // (Beside a river's mouth the shore runs on one way only: the piers keep to it.)
+        const total = cum[cum.length - 1], room = ((nP - 1) * gap) / 2 + 6;
+        const mid = cl(cum[before.length], Math.min(total / 2, room), Math.max(total / 2, total - room));
+        if (line.length > 3) {
+          for (let k = 0; k < nP; k++) {
+            const d = mid + (k - (nP - 1) / 2) * gap + drng.range(-2, 2);
+            if (d < 2 || d > total - 2) continue;
+            const q = at(d), o = seaOut(q[0], q[1]);
+            if (!o) continue;
+            const p = addPier(q[0], q[1], o[0], o[1], sea ? drng.range(26, 40) + (big ? 8 : 0) : drng.range(14, 24) + (big ? 5 : 0), sea ? (big ? 5 : 4) : 3);
+            if (!p) continue;
+            if (sea) moor(p, (t, len) => (len - t > 20 && drng.chance(big ? 0.5 : pop > 2500 ? 0.25 : 0.08) ? 'ship' : 'boat'), 0.6);
+            else moor(p, (t, len) => (big && len - t > 15 && drng.chance(0.3) ? 'barge' : 'boat'), 0.6);
+          }
+          const inland = (d) => line.map((q) => { const o = seaOut(q[0], q[1]) || out; return [q[0] - o[0] * d, q[1] - o[1] * d]; });
+          const stone = big || (sea && pop >= 3000);
+          quays.push({ pts: inland(2.2), w: 5, stone });
+          quayStreet = { pts: inland(9.5), w: 6 };
+          harbour = { water: sea ? 'sea' : 'lake', kind: 'harbour', quay: Math.round(total), stone };
+          dock = { x: hp[0] - out[0] * 14, y: hp[1] - out[1] * 14, r: half + 50 };
+          // (A planned city is laid out round its governor's seat; its harbour is still its harbour.)
+          if (!anchors.some((a) => a.type === 'port' || a.type === 'quay') && dry(dock.x, dock.y, 4)) anchors.push({ type: sea ? 'port' : 'quay', x: dock.x, y: dock.y, sigma: R * 0.3, strength: 0.8, old: false });
+        }
+      } else if (Math.hypot(hp[0], hp[1]) < dockReach(s)) {
+        // A village's landing: its boats drawn up on the shore, and once there are
+        // enough hands to build one, a jetty.
+        const nB = cl(Math.round((pop / 55) * (fishing ? 1.6 : 1)), 1, 7), kind = pop < 60 ? 'skiff' : 'boat';
+        let left = nB;
+        const jetty = pop >= 110 ? addPier(hp[0], hp[1], out[0], out[1], drng.range(10, 16), 2.4) : null;
+        if (jetty) for (const side of [1, -1]) {
+          if (left <= 1 && !fishing) break;
+          const off = jetty.w / 2 + 1.9, u = jetty.out * drng.range(0.45, 0.7);
+          if (addBoat(hp[0] + out[0] * u - out[1] * side * off, hp[1] + out[1] * u + out[0] * side * off, jetty.a + (drng.chance(0.5) ? Math.PI : 0), kind)) left--;
+        }
+        const a = shoreWalk(hp, 48, -1), b = shoreWalk(hp, 48, 1), spots = [];
+        for (let k = 0; k < Math.max(a.length, b.length); k++) { if (a[k]) spots.push(a[k]); if (b[k]) spots.push(b[k]); }
+        if (!jetty) spots.unshift(hp);
+        for (const q of spots) {
+          if (left <= 0) break;
+          const o = seaOut(q[0], q[1]);
+          if (!o) continue;
+          const up = HULL[kind][0] / 2 - 0.6; // bow up the beach, stern at the water's edge
+          if (addBoat(q[0] - o[0] * up, q[1] - o[1] * up, Math.atan2(-o[1], -o[0]) + drng.range(-0.3, 0.3), kind, true)) left--;
+        }
+        if (boats.length) {
+          harbour = { water: sea ? 'sea' : 'lake', kind: 'landing' };
+          dock = { x: hp[0] - out[0] * 8, y: hp[1] - out[1] * 8, r: 30, lane: true };
+        }
+      }
+    }
+  }
+
+  // On a river that carries boats: the stretch of it nearest the old heart of the place.
+  if (!harbour && river) {
+    const a0 = anchors[0];
+    let bj = -1, bd = Infinity;
+    rsegs.forEach((sg, j) => { if (!boatable(sg.hw * 2, s.biome)) return; const d = toRiverSeg(sg, a0.x, a0.y); if (d < bd) { bd = d; bj = j; } });
+    if (bj >= 0 && bd < dockReach(s)) {
+      const sg0 = rsegs[bj], wide = sg0.hw * 2;
+      const t0 = cl((a0.x - sg0.ax) * sg0.ux + (a0.y - sg0.ay) * sg0.uy, 0, sg0.len);
+      const side = (a0.x - sg0.ax) * -sg0.uy + (a0.y - sg0.ay) * sg0.ux >= 0 ? 1 : -1;
+      // A spot on the river's middle line, so many metres downstream (or up) of there.
+      const walk = (ds) => {
+        let j = bj, sg = sg0, t = t0 + ds;
+        while (t > sg.len) { const nx = rsegs[j + 1]; if (!nx || nx.li !== sg.li || nx.k !== sg.k + 1) return null; t -= sg.len; j++; sg = nx; }
+        while (t < 0) { const pv = rsegs[j - 1]; if (!pv || pv.li !== sg.li || pv.k !== sg.k - 1) return null; j--; sg = pv; t += sg.len; }
+        return { x: sg.ax + sg.ux * t, y: sg.ay + sg.uy * t, ux: sg.ux, uy: sg.uy, hw: sg.hw };
+      };
+      // ...and the spot so far back from the bank on the town's side (off < 0: out on the water).
+      const off = (q, d) => [q.x - q.uy * side * (q.hw + d), q.y + q.ux * side * (q.hw + d)];
+      // Where the world's roads cross this river: a wharf keeps clear of the bridge.
+      const xs = [];
+      for (const rd of s.roads || []) for (let k = 1; k < rd.pts.length; k++) {
+        const [ax, ay] = rd.pts[k - 1], [bx, by] = rd.pts[k];
+        for (const g of rsegs) {
+          const rx = bx - ax, ry = by - ay, den = rx * g.uy - ry * g.ux;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((g.ax - ax) * g.uy - (g.ay - ay) * g.ux) / den, u = ((g.ax - ax) * ry - (g.ay - ay) * rx) / den;
+          if (t >= 0 && t <= 1 && u >= 0 && u <= g.len) xs.push([ax + rx * t, ay + ry * t]);
+        }
+      }
+      const okBank = (q) => {
+        if (!q) return false;
+        const [x, y] = off(q, 3);
+        return Math.max(Math.abs(x), Math.abs(y)) < B * 0.88 && !inSea(x, y, 6) && riverAt(x, y).d > 1 && !xs.some((c) => Math.abs((c[0] - x) * q.ux + (c[1] - y) * q.uy) < 11 && Math.hypot(c[0] - x, c[1] - y) < q.hw + 30);
+      };
+      // The longest clear run of bank within the stretch wanted, tried at a few places.
+      const run = (L, starts) => {
+        let best = [];
+        for (const st of starts) {
+          let cur = [];
+          for (let d = st; d <= st + L + 0.01; d += 4) {
+            const q = walk(d);
+            if (okBank(q)) { cur.push(q); if (cur.length > best.length) best = cur; } else cur = [];
+          }
+          if (best.length >= (Math.floor(L / 4) + 1) * 0.8) break;
+        }
+        return best;
+      };
+      const atBridge = first.type === 'bridge';
+      const along = (qs, kinds, every) => {
+        for (let k = 1; k < qs.length - 1; k += every) {
+          const q = qs[k], kind = kinds(), [l, w] = HULL[kind];
+          if (l > (qs.length - 1 - k) * 4 + 6) continue;
+          const p = off(q, -(w * 0.56 + 0.8));
+          addBoat(p[0], p[1], Math.atan2(q.uy, q.ux) + (drng.chance(0.5) ? Math.PI : 0), kind);
+        }
+      };
+      if (!small) {
+        // A town's wharf: a timber or stone quay along the bank, as long as its trade
+        // needs, below the bridge where there is one (boats with masts stop there).
+        const L = cl(pop / 30, 24, 240) * (wide < BARGE_RIVER ? 0.6 : 1);
+        const qs = run(L, atBridge ? [14, -L - 14, 40, -L - 40] : [-L / 2, 14, -L - 14, L / 2, -L * 1.5]);
+        if (qs.length >= 5) {
+          quays.push({ pts: qs.map((q) => off(q, 2.2)), w: 4.5, stone: big, river: true });
+          quayStreet = { pts: qs.map((q) => off(q, 8.5)), w: 5.5 };
+          // A broad river has room for jetties as well.
+          if (wide >= 60) {
+            const nJ = cl(Math.round(pop / 3500), 1, 4);
+            for (let k = 0; k < nJ; k++) {
+              const q = qs[Math.round(((k + 0.5) / nJ) * (qs.length - 1))], p0 = off(q, 0);
+              const p = addPier(p0[0], p0[1], q.uy * side, -q.ux * side, Math.min(20, wide * 0.16), 3.2);
+              if (p) moor(p, () => 'boat', 0.6);
+            }
+          }
+          along(qs, () => (wide >= BARGE_RIVER && drng.chance(0.7) ? 'barge' : wide < 22 && drng.chance(0.5) ? 'skiff' : 'boat'), wide >= BARGE_RIVER ? 5 : 3);
+          const m = qs[qs.length >> 1], [dx, dy] = off(m, 16);
+          harbour = { water: 'river', kind: 'wharf', quay: Math.round((qs.length - 1) * 4), stone: big, riverW: Math.round(wide) };
+          dock = { x: dx, y: dy, r: (qs.length * 4) / 2 + 45 };
+          if (dry(dx, dy, 4)) anchors.push({ type: 'wharf', x: dx, y: dy, sigma: R * 0.3, strength: 0.8, old: false });
+        }
+      } else if (pop >= 60) {
+        // A village's landing stage: a few yards of planking on the bank and its boats.
+        const L = drng.range(8, 14), qs = run(L, atBridge ? [12, -L - 12, 24, -L - 24] : [-L / 2, 12, -L - 12, 30, -L - 30]);
+        if (qs.length >= 3) {
+          quays.push({ pts: qs.map((q) => off(q, 1.2)), w: 2.6, stone: false, river: true });
+          const nB = cl(Math.round((pop / 90) * (fishing ? 1.5 : 1)), 1, 4), kind = wide >= BARGE_RIVER ? 'boat' : 'skiff';
+          for (let k = 0, n = 0; k < 12 && n < nB; k++) {
+            const q = walk((atBridge ? 12 : -L / 2) + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (HULL[kind][0] + 1.5) + L / 2), p = q && off(q, -(HULL[kind][1] * 0.56 + 0.8));
+            if (p && okBank(q) && addBoat(p[0], p[1], Math.atan2(q.uy, q.ux) + (drng.chance(0.5) ? Math.PI : 0), kind)) n++;
+          }
+          const m = qs[qs.length >> 1], [dx, dy] = off(m, 6);
+          harbour = { water: 'river', kind: 'stage', riverW: Math.round(wide) };
+          dock = { x: dx, y: dy, r: 28, lane: true };
+        }
+      } else if (drng.chance(0.6)) {
+        // A farm or a hamlet: a skiff tied to the bank.
+        const qs = run(6, [-3, 10, -16]);
+        if (qs.length) { const p = off(qs[0], -1.7); if (addBoat(p[0], p[1], Math.atan2(qs[0].uy, qs[0].ux), 'skiff')) harbour = { water: 'river', kind: 'mooring', riverW: Math.round(wide) }; }
+      }
+    }
+  }
+
+  // Where the world's road crosses the river here by ferry or by ford there is no
+  // bridge, and none of the place's own streets has one either: a river that the
+  // highway's traffic cannot pay to bridge is not bridged for a side street.
+  const xings = (s.crossings || []).filter((c) => Math.max(Math.abs(c.x), Math.abs(c.y)) < B && river !== null && riverAt(c.x, c.y).d < 40);
+  const noBridge = xings.length > 0 && !xings.some((c) => c.kind === 'bridge');
+  const crossKind = (x, y) => {
+    let best = noBridge ? xings[0].kind : 'bridge', bd = 80;
+    for (const c of xings) { const d = Math.hypot(c.x - x, c.y - y); if (d < bd) { bd = d; best = c.kind; } }
+    return best;
+  };
+  for (const c of xings) {
+    if (c.kind !== 'ferry') continue;
+    const q = riverAt(c.x, c.y), sg = q.sg, mx = q.px, my = q.py;
+    if (ferries.some((f) => Math.hypot(f.x - mx, f.y - my) < 40)) continue;
+    // The ferry runs straight across; its boat waits a little off one bank.
+    const f = { x: mx, y: my, a: Math.atan2(sg.ux, -sg.uy), w: sg.hw * 2 };
+    ferries.push(f);
+    const sd = drng.chance(0.5) ? 1 : -1, k = Math.max(0, sg.hw - 6) * sd;
+    addBoat(mx - sg.uy * k, my + sg.ux * k, f.a, 'ferry');
+  }
+
   const cultureAt = (x, y) => {
     const old = anchors[0];
     if (s.oldCulture && Math.hypot(x - old.x, y - old.y) < old.sigma * 0.8 && rng.chance(0.45)) return s.oldCulture;
@@ -294,7 +599,10 @@ export function generateCity(s) {
   const density = (x, y) => {
     if (planned) {
       const out = Math.max(0, Math.abs(x) - R, Math.abs(y) - R);
-      return 0.85 * Math.exp(-(out * out) / (2 * (R * 0.25) ** 2));
+      let d = 0.85 * Math.exp(-(out * out) / (2 * (R * 0.25) ** 2));
+      // (Its harbour or wharf, outside the square, gathers a quarter of its own.)
+      for (const a of anchors) if (a.type === 'wharf' || a.type === 'port' || a.type === 'quay') d = Math.max(d, a.strength * Math.exp(-((x - a.x) ** 2 + (y - a.y) ** 2) / (2 * a.sigma * a.sigma)));
+      return d;
     }
     let d = 0;
     for (const a of anchors) d = Math.max(d, a.strength * Math.exp(-((x - a.x) ** 2 + (y - a.y) ** 2) / (2 * a.sigma * a.sigma)));
@@ -354,7 +662,11 @@ export function generateCity(s) {
     }
     if (a.type === 'keep') { const r = Math.max(18, R * 0.12); plazas.push({ x: a.x, y: a.y, r, kind: 'keep' }); }
     if (a.type === 'port' || a.type === 'quay') { const r = Math.max(10, R * 0.08); plazas.push({ x: a.x, y: a.y, r, kind: 'quay' }); markDisc(a.x, a.y, r, 3); }
+    if (a.type === 'wharf') { const r = Math.max(9, R * 0.05); plazas.push({ x: a.x, y: a.y, r, kind: 'quay' }); markDisc(a.x, a.y, r, 3); }
   }
+  // The waterfront is kept clear: nothing is built on a quay, a pier or a beached boat.
+  for (const q of quays) for (let k = 1; k < q.pts.length; k++) markLine(q.pts[k - 1][0], q.pts[k - 1][1], q.pts[k][0], q.pts[k][1], q.w + 1, 3);
+  for (const o of [...piers, ...boats]) markRect(o.x, o.y, o.len + 2, o.w + 2, o.a, 3);
 
   // ---- 4. Streets: a network grown the way towns grow. Roads come in from the world map
   // and join the network as soon as they meet it; side streets branch off at near right
@@ -436,7 +748,7 @@ export function generateCity(s) {
       // Main roads bridge rivers, but only to get to the other side: the bridge goes
       // straight across, and a road whose goal is on this bank goes round the bend.
       let goRound = false;
-      if (o.bridge && river) {
+      if (o.bridge && river && !noBridge) {
         const next = inRiver(nx, ny, 3);
         if (bridging && !next) bridging = false;
         else if (!bridging && next) {
@@ -448,7 +760,7 @@ export function generateCity(s) {
           } else goRound = true;
         }
       }
-      const wet = o.bridge && !goRound ? (px, py) => inSea(px, py, 3) : (px, py) => inWater(px, py, 3);
+      const wet = o.bridge && !goRound && !noBridge ? (px, py) => inSea(px, py, 3) : (px, py) => inWater(px, py, 3);
       if (wet(nx, ny)) {
         let ok = false;
         for (const turn of [0.5, -0.5, 1, -1]) {
@@ -610,6 +922,27 @@ export function generateCity(s) {
     const g = grow(a.x, a.y, Math.atan2(b.y - a.y, b.x - a.x), { step: 8, curve: 0.1, snap: 9, free: 16, target: [b.x, b.y], max: R * 3, seed: 50 + i, bridge: true });
     if (g.pts.length > 1) addStreet(g.pts, 7, 'main');
   }
+  // The street along the quay, where it is not already a road; and the path from a
+  // village down to its landing.
+  const onNet = (x, y, r) => { for (const id of nearSegs(x, y, r)) if (toSeg(segs[id], x, y).d < r) return true; return false; };
+  if (quayStreet) {
+    let run = [];
+    const flush = () => { if (run.length > 2) addStreet(run, quayStreet.w, 'street'); run = []; };
+    const pts = quayStreet.pts.filter(([x, y]) => !inWater(x, y, 2));
+    const taken = pts.map(([x, y]) => onNet(x, y, 9));
+    pts.forEach((q, k) => { if (taken[k] && taken[k + 1] !== false && taken[k - 1] !== false) flush(); else run.push(q); });
+    flush();
+  }
+  if (dock && dock.lane && streets.length && !onNet(dock.x, dock.y, 10)) {
+    const a = anchors[0];
+    const g = grow(dock.x, dock.y, Math.atan2(a.y - dock.y, a.x - dock.x), { step: 7, curve: 0.1, snap: 8, free: 8, target: [a.x, a.y], max: R * 4 + 200, seed: 77 });
+    if (g && g.pts.length > 1) addStreet(g.pts, 3, 'lane');
+  } else if (dock && planned) {
+    // A planned city's quay lies outside its walls: a road runs from it to the nearest gate.
+    const t = [[R, 0], [-R, 0], [0, R], [0, -R]].sort((p, q) => Math.hypot(p[0] - dock.x, p[1] - dock.y) - Math.hypot(q[0] - dock.x, q[1] - dock.y))[0];
+    const g = grow(dock.x, dock.y, Math.atan2(t[1] - dock.y, t[0] - dock.x), { step: 8, curve: 0.08, snap: 9, free: 14, target: [t[0] * 1.02, t[1] * 1.02], max: R * 4 + 200, seed: 78 });
+    if (g && g.pts.length > 1) addStreet(g.pts, 6, 'main');
+  }
   // Side streets and lanes branch off at near right angles where the town is dense.
   const inPlaza = (x, y) => plazas.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + 6);
   const queue = planned ? [] : streets.map((st) => ({ st, level: 0 }));
@@ -649,6 +982,10 @@ export function generateCity(s) {
     }
   }
 
+  // (The docks stand on the floodplain because that is where the water is.)
+  const byDock = (x, y) => dock !== null && Math.hypot(x - dock.x, y - dock.y) < dock.r;
+  // The waterfront is the first ground a port builds on, not the last.
+  const frontage = (x, y) => dock !== null && !dock.lane && Math.hypot(x - dock.x, y - dock.y) < dock.r * 0.8;
   // ---- 5. Buildings: candidate lots along every street, densest first.
   const cands = [];
   for (const st of streets) {
@@ -667,13 +1004,13 @@ export function generateCity(s) {
           const tight = D > 0.45 && !village;
           const lotW = (tight ? lerp(9, 5, D) * rng.range(0.8, 1.35) : lerp(12, 5.5, D) * rng.range(0.85, 1.25));
           if (tight && rng.chance(0.1)) { d += rng.range(1.6, 2.6); continue; } // an alley through to the yards
-          if (D > 0.04 && slopeAt(mx, my) < steepMax && !(onFloodplain(mx + vx * side * 8, my + vy * side * 8) && D < 0.8 && !crossroads && !estate && rng.chance(village || R < 150 ? 0.3 : 0.8))) {
+          if (D > 0.04 && slopeAt(mx, my) < steepMax && !(onFloodplain(mx + vx * side * 8, my + vy * side * 8) && D < 0.8 && !crossroads && !estate && !byDock(mx, my) && rng.chance(village || R < 150 ? 0.3 : 0.8))) {
             const depth = lerp(9, 14, D) * rng.range(0.85, 1.2);
             const set = tight ? 0 : (1 - D) * (1 - D) * rng.range(0, 5); // houses front the street, more so in town
             const gap = tight ? 0 : lerp(2.5, 0.4, D);
             const off = st.w / 2 + 0.6 + set + depth / 2;
             cands.push({ cx: mx + Math.cos(ang) * (lotW / 2) + vx * side * off, cy: my + Math.sin(ang) * (lotW / 2) + vy * side * off,
-              w: Math.max(4, lotW - gap), h: depth, rot: ang, D, tight, fx: vx * side, fy: vy * side, score: D + rng.next() * 0.15 });
+              w: Math.max(4, lotW - gap), h: depth, rot: ang, D, tight, fx: vx * side, fy: vy * side, score: D + rng.next() * 0.15 + (frontage(mx, my) ? 0.5 : 0) });
             // Behind a terrace: a yard, and sometimes a workshop, stable or shed at its back.
             if (tight && rng.chance(D > 0.65 ? 0.45 : 0.25)) {
               const bd = depth * rng.range(0.4, 0.6), off2 = off + depth / 2 + rng.range(3, 6) + bd / 2;
@@ -800,6 +1137,8 @@ export function generateCity(s) {
   };
   const villageWeights = [['house', 20], ['smithy', 2]];
   for (const p of s.produce || []) villageWeights.push(...VT[p]);
+  // A village with boats has people who live by them.
+  if (harbour && harbour.kind !== 'mooring' && !(s.produce || []).some((p) => ['fish', 'salt', 'eels'].includes(p))) villageWeights.push(['fisherhut', harbour.water === 'river' ? 5 : 12]);
   const nearAnchor = (x, y) => {
     let best = anchors[0], bd = Infinity;
     for (const a of anchors) { const d = Math.hypot(a.x - x, a.y - y) / a.sigma; if (d < bd) { bd = d; best = a; } }
@@ -809,7 +1148,7 @@ export function generateCity(s) {
     if (fort) return 'fort';
     if (village) return 'village';
     const [a, rel] = nearAnchor(c.cx, c.cy);
-    if ((a.type === 'port' || a.type === 'quay') && rel < 0.9) return 'docks';
+    if ((a.type === 'port' || a.type === 'quay' || a.type === 'wharf') && rel < 0.9) return 'docks';
     if (water && !water.lake && inSea(c.cx, c.cy, 30) && rng.chance(0.6)) return 'docks';
     if (a.type === 'market' && rel < 0.55) return 'market';
     if (a.type === 'port' && rel < 1.3 && c.D > 0.6) return 'market';
@@ -1200,7 +1539,7 @@ export function generateCity(s) {
           const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den, u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den;
           if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
             const gx = ax + (bx - ax) * t, gy = ay + (by - ay) * t;
-            if (!inWater(gx, gy, 2) && !wall.gates.some((g) => Math.hypot(g.x - gx, g.y - gy) < 20)) wall.gates.push({ x: gx, y: gy, a: Math.atan2(by - ay, bx - ax), w: st.w });
+            if (!inWater(gx, gy, 2) && !inSea(gx, gy, 34) && !wall.gates.some((g) => Math.hypot(g.x - gx, g.y - gy) < 20)) wall.gates.push({ x: gx, y: gy, a: Math.atan2(by - ay, bx - ax), w: st.w });
           }
         }
       }
@@ -1224,20 +1563,39 @@ export function generateCity(s) {
     }
   }
 
-  // Bounds for framing the view.
-  // Piers at the harbour, each run out from the waterline.
-  const piers = [];
-  if (water) for (const a of anchors) {
-    if (a.type !== 'port') continue;
-    for (let k = -3; k <= 3; k++) {
-      let x = a.x - water.ny * k * 22, y = a.y + water.nx * k * 22, ok = false;
-      for (let n = 0; n < 60 && !ok; n++) {
-        const d = seaAt(x, y);
-        if (Math.abs(d) < 1.5) ok = true;
-        else { const st = Math.max(-8, Math.min(8, d)); x += water.nx * st; y += water.ny * st; }
+  // ---- The waterfront, finished. A boat or a jetty that a bridge has since been built
+  // over is gone; a harbour or a wharf of any size has a boatyard, its slip at the
+  // water's edge with a hull on it.
+  {
+    const bridged = (o) => {
+      for (const u of [-0.4, 0, 0.4]) {
+        const x = o.x + Math.cos(o.a) * o.len * u, y = o.y + Math.sin(o.a) * o.len * u;
+        for (const id of nearSegs(x, y, 14)) { const sg = segs[id]; if (sg.kind !== 'lane' && toSeg(sg, x, y).d < sg.w / 2 + o.w / 2 + 1.5) return true; }
       }
-      if (ok && !inRiver(x, y, 6)) piers.push({ x: x + water.nx * 15, y: y + water.ny * 15, a: Math.atan2(water.ny, water.nx) });
+      return false;
+    };
+    for (let k = boats.length - 1; k >= 0; k--) if (!boats[k].beached && bridged(boats[k])) boats.splice(k, 1);
+    for (let k = piers.length - 1; k >= 0; k--) if (bridged(piers[k])) piers.splice(k, 1);
+    if (harbour && pop >= 1000 && (harbour.kind === 'harbour' || (harbour.kind === 'wharf' && harbour.riverW >= BARGE_RIVER && pop >= 1500))) {
+      // The building of the docks that stands nearest the water becomes the yard.
+      const toWater = (b) => { const q = river ? riverAt(b.cx, b.cy).d : 1e9; return Math.min(q, seaAt(b.cx, b.cy)); };
+      const yards = buildings.filter((b) => (b.type === 'warehouse' || b.type === 'house') && b.w * b.h >= 45 && byDock(b.cx, b.cy) && toWater(b) < 45).sort((a, b) => toWater(a) - toWater(b));
+      for (const yd of yards.slice(0, big ? 2 : 1)) {
+        yd.type = 'boatyard'; delete yd.label; delete yd.shop;
+        yd.name = `${yd.owner.split(' ').pop()}'s ${harbour.water === 'sea' ? 'Shipyard' : 'Boatyard'}`;
+        // Its slip: from the yard straight down to the water.
+        let wx = 0, wy = 0, found = false;
+        for (let r = 4; r < 60 && !found; r += 2) for (let k = 0; k < 16; k++) { const a = k * 0.3927; wx = yd.cx + Math.cos(a) * r; wy = yd.cy + Math.sin(a) * r; if (inWater(wx, wy, 0)) { found = true; break; } }
+        if (!found) continue;
+        const L = Math.hypot(wx - yd.cx, wy - yd.cy), ux = (wx - yd.cx) / L, uy = (wy - yd.cy) / L, kind = harbour.water === 'sea' && pop >= 2500 ? 'ship' : harbour.water === 'river' ? 'barge' : 'boat';
+        const up = HULL[kind][0] / 2 + 1, sx = wx - ux * up, sy = wy - uy * up;
+        if (L > up + 3 && rectFree(sx, sy, HULL[kind][0], HULL[kind][1], Math.atan2(uy, ux), 0.2, 0)) {
+          const bt = addBoat(sx, sy, Math.atan2(-uy, -ux), kind, true);
+          if (bt) { bt.slip = true; markRect(bt.x, bt.y, bt.len + 1, bt.w + 1, bt.a, 3); }
+        }
+      }
     }
+    if (harbour) { harbour.piers = piers.length; harbour.boats = boats.length; }
   }
 
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1248,7 +1606,7 @@ export function generateCity(s) {
 
   return {
     settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, walled: !!wall, elevM, qanats, aqueducts, trees, underworld, outerFields,
-    water, river, inWater, inSea, inRiver, piers, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
+    water, river, inWater, inSea, inRiver, piers, quays, boats, ferries, harbour, crossKind, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };
 }

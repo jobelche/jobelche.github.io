@@ -55,6 +55,41 @@ function checkTown(tag, c, hm, hx0, hy0) {
   const riverInView = hm.rivers.some((rv) => rv.pts.some(([u, v]) => Math.hypot((u - hx0) * M, (v - hy0) * M) < c.B * 0.9));
   check(!riverInView || c.river, `${tag}: the river through it is missing from its map`);
 }
+// The waterfront. A pier stands over the water with its foot on the shore; a boat floats,
+// or lies drawn up on dry ground; nothing is built on either; and where the world's road
+// crosses by ferry or ford the place has no bridge of its own.
+const docks = { harbour: 0, wharf: 0, landing: 0, stage: 0, mooring: 0, piers: 0, boats: 0, ferries: 0, yards: 0 };
+function checkDocks(tag, c) {
+  const h = c.harbour, wet = (x, y, pad = 0) => c.inWater(x, y, pad);
+  let badPier = 0, badBoat = 0, built = 0, hit = 0, strayBridge = 0;
+  const box = (o) => ({ x: o.x, y: o.y, w: o.len, h: o.w, rot: o.a });
+  for (const p of c.piers) {
+    const cs = Math.cos(p.a), sn = Math.sin(p.a), L = p.len / 2;
+    if (!wet(p.x + cs * (L - 1), p.y + sn * (L - 1)) || !wet(p.x, p.y, 3) || wet(p.x - cs * (L + 4), p.y - sn * (L + 4))) badPier++;
+  }
+  for (const b of c.boats) if (b.beached ? wet(b.x, b.y) : !wet(b.x, b.y)) badBoat++;
+  const works = [...c.piers, ...c.boats].map(box);
+  for (const o of c.buildings) { const r = rect(o); if (!ON_WATER.has(o.type) && works.some((q) => Math.abs(q.x - r.x) < 60 && fieldsOverlap(r, q, 0.5))) built++; }
+  works.forEach((a, i) => works.forEach((b, j) => { if (j > i && fieldsOverlap(a, b, 0.2)) hit++; }));
+  check(!badPier, `${tag}: ${badPier} piers do not run from the shore out over the water`);
+  check(!badBoat, `${tag}: ${badBoat} boats are aground, or beached in the water`);
+  check(!built, `${tag}: ${built} buildings stand on a pier or a boat`);
+  check(!hit, `${tag}: ${hit} boats and piers overlap`);
+  const xs = (c.settlement.crossings || []).filter((x) => Math.max(Math.abs(x.x), Math.abs(x.y)) < c.B * 0.9 && c.inRiver(x.x, x.y, 10));
+  if (xs.length && !xs.some((x) => x.kind === 'bridge')) {
+    for (const st of c.streets) for (let k = 1; k < st.pts.length; k++) {
+      const mx = (st.pts[k - 1][0] + st.pts[k][0]) / 2, my = (st.pts[k - 1][1] + st.pts[k][1]) / 2;
+      if (st.kind !== 'lane' && !st.road && c.inRiver(mx, my, -2) && !c.inSea(mx, my)) strayBridge++;
+    }
+    check(!strayBridge, `${tag}: a street bridges a river that the road crosses by ${xs[0].kind}`);
+    if (xs.some((x) => x.kind === 'ferry')) check(c.ferries.length > 0, `${tag}: the road's ferry is missing from the map`);
+  }
+  if (h) {
+    docks[h.kind]++; docks.piers += c.piers.length; docks.boats += c.boats.length;
+    check(h.kind === 'mooring' ? c.boats.length > 0 : c.quays.length + c.piers.length + c.boats.length > 0, `${tag}: a ${h.kind} with nothing in it`);
+  }
+  docks.ferries += c.ferries.length; docks.yards += c.buildings.filter((b) => b.type === 'boatyard').length;
+}
 // A hex's own fields: no overlaps, none on water, none crossed by a road, track or river.
 function checkHexFields(tag, hm) {
   let stack = 0, wet = 0, cut = 0;
@@ -188,6 +223,12 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     if (s.exits && s.exits.length && hm.roads.length) check(Math.min(...hm.roads.map((r) => toLine(hm.main.x, hm.main.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, hm.main.x, hm.main.y);
+    checkDocks(`${seed}: ${s.name}`, c);
+    // A place with water for boats has what its size calls for: a town a harbour or a
+    // wharf on the water the world says it has, a village of any size its landing.
+    if (s.harbour && s.tier !== 'village' && s.tier !== 'fort') check(c.harbour && (c.harbour.kind === 'harbour' || c.harbour.kind === 'wharf') && (c.harbour.water === s.harbour || (s.river && c.harbour.water === 'river')), `${seed}: ${s.name} (${s.tier}) stands on the ${s.harbour} and has no ${s.harbour === 'river' ? 'wharf' : 'harbour'}`);
+    if (s.harbour && s.tier === 'village' && s.pop >= 110) check(!!c.harbour, `${seed}: ${s.name} (village of ${s.pop}) stands on the ${s.harbour} and keeps no boats`);
+    if (!s.harbour) check(!c.harbour || c.harbour.kind === 'mooring' || s.tier === 'fort', `${seed}: ${s.name} has a ${c.harbour && c.harbour.kind} where the world sees no water for boats`);
     checkHexFields(`${seed}: hex of ${s.name}`, hm);
     checkLanes(`${seed}: hex of ${s.name}`, hm);
     // A few of the hex's own villages and farms as well.
@@ -195,6 +236,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
       const pc = generateCity(hexPlace(w, hm, s.hex, it.idx, getHex));
       check(pc.buildings.length > 0, `${seed}: a ${it.kind} near ${s.name} has no buildings`);
       checkTown(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc, hm, it.x, it.y);
+      checkDocks(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc);
       places++;
     }
     check(c.buildings.length > 0, `${seed}: ${s.name} has no buildings`);
@@ -225,9 +267,19 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const desert = w.hexes.filter((h) => h.biome === 'desert').length;
   if (desert > 150) check(briny.length >= 1, `${seed}: ${desert} desert hexes and no salt lake`);
   for (const sl of w.settlements) if (sl.lakeside) { const hx = w.hexes[sl.hex]; check(hx.lakeIn || hx.tarnBig || neighbors(hx.i).some((n) => n >= 0 && w.hexes[n].lakeHex && !w.hexes[n].saltHex), `${seed}: ${sl.name} drinks from a salt lake`); }
+  // The coast: a hex is coastal, and a place in it a place on the coast, only where the
+  // sea's shore is in the hex; and such a place (or one on a lake) stands at its water
+  // unless a river drew it away.
+  check(w.hexes.every((h) => !h.coastal || h.seaIn), `${seed}: a hex is called coastal with no sea in it`);
+  for (const sl of w.settlements) {
+    if (!(sl.coastal || sl.lakeside) || sl.tier === 'fort' || sl.river) continue;
+    check(sl.harbour === 'sea' || sl.harbour === 'lake', `${seed}: ${sl.name} is ${sl.coastal ? 'on the coast' : 'beside a lake'} but stands out of reach of the water`);
+  }
   const land = w.hexes.filter((h) => !h.water);
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
+  console.log(`${seed}: docks ${JSON.stringify(docks)}; ports ${S.filter((x) => x.harbour === 'sea').length} sea, ${S.filter((x) => x.harbour === 'lake').length} lake, ${S.filter((x) => x.harbour === 'river').length} river`);
+  for (const k of Object.keys(docks)) docks[k] = 0;
   console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving; ${lakes.length} lakes (${briny.length} salt), ${tarns.list.length} tarns`);
 }
 console.log(failures ? `${failures} failures` : 'all checks passed');

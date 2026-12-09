@@ -1,7 +1,7 @@
 // Stage: where people could live. Water sources (river, coast, lake, spring, or rain
 // caught in cisterns), food from the land, and how many people the land within a
 // day's walk could feed.
-import { neighbors, within } from './hexgrid.js';
+import { within } from './hexgrid.js';
 
 // Food from land that is not ploughed: grazing, game, fish, nuts and roots. Ploughland adds
 // far more, but only where the ground is fertile (hx.fertile, from fertility.js): a hex
@@ -16,9 +16,10 @@ export function assessLand(rng, hexes) {
     if ((hx.biome === 'desert' && rng.chance(0.07)) || ((hx.biome === 'hills' || hx.biome === 'tundra') && rng.chance(0.03))) hx.spring = true;
   }
   for (const hx of hexes) {
-    // Beside a lake: a lake fills the next hex, or one of four square miles or more lies in
-    // this one, or a tarn big enough to build by. A salt lake is no water to live on.
-    hx.lakeside = !hx.water && (hx.lakeIn || !!hx.tarnBig || neighbors(hx.i).some((n) => n >= 0 && hexes[n].biome === 'lake' && !hexes[n].saltHex));
+    // Beside a lake: four square miles or more of fresh lake lie in this hex, or a tarn big
+    // enough to build by, so its shore is here to stand on. (A lake that fills the next hex
+    // may be miles off.) A salt lake is no water to live on.
+    hx.lakeside = !hx.water && (hx.lakeIn || !!hx.tarnBig);
     hx.food = hx.saltHex ? 0.1 : (WILD[hx.biome] || 0) + FARMED * (hx.fertile || 0) + (hx.river && !hx.water ? 0.5 : 0) + (hx.spring ? 1.5 : 0);
     hx.hasWater = !hx.water && (hx.river > 0 || hx.coastal || hx.lakeside || hx.spring);
     hx.cistern = !hx.water && !hx.hasWater && hx.biome !== 'desert' && hx.m >= 0.45;

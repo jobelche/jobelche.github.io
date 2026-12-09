@@ -68,6 +68,20 @@ export function makeTarns(T, seed) {
       const d = Math.hypot(a, b) / (t.r * (1 + 0.16 * Math.sin(2 * th + t.p1) + 0.1 * Math.sin(3 * th + t.p2)));
       return d < 1 ? 1 - d * d : 0;
     },
+    // The same, as a slope through the shore: 1 at the middle of the water, 0 at the
+    // waterline, falling below 0 on the land beyond it; null where no tarn is near. (A
+    // map that samples the water every few yards needs the shore to be a slope, not a
+    // step, to find it where it is.)
+    edge(u, v) {
+      const gx = Math.floor(u / CELL), gy = Math.floor(v / CELL);
+      if (gx < 0 || gy < 0 || gx >= GW || gy >= GH) return null;
+      const k = at[gy * GW + gx];
+      if (k < 0) return null;
+      const t = list[k], dx = u - t.x, dy = v - t.y;
+      if (Math.abs(dx) > t.r * 1.5 || Math.abs(dy) > t.r * 1.5) return null;
+      const c = Math.cos(t.rot), s = Math.sin(t.rot), a = dx * c + dy * s, b = (-dx * s + dy * c) / t.squash, th = Math.atan2(b, a);
+      return 1 - Math.hypot(a, b) / (t.r * (1 + 0.16 * Math.sin(2 * th + t.p1) + 0.1 * Math.sin(3 * th + t.p2)));
+    },
   };
   cache.set(T, tarns);
   return tarns;

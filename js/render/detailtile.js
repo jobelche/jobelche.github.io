@@ -57,8 +57,10 @@ export function makeWater(T, seed) {
   return (u, v, S, dry) => {
     const w = (S ? S(T.water) : water(u, v)) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
     if (dry || !tarns.near(u, v)) return w;
-    const t = tarns.at(u, v);
-    return t > 0 ? Math.max(w, 0.5 + 0.45 * t) : w;
+    // Wetness rises through a tarn's shore as it does through any other, so that the
+    // waterline is where the tarn's edge is at whatever grain it is sampled.
+    const t = tarns.edge(u, v);
+    return t === null ? w : Math.max(w, Math.min(0.95, 0.5 + 0.9 * t));
   };
 }
 

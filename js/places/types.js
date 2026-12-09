@@ -39,6 +39,8 @@ export const TYPES = {
     upper: ["Lord's Chamber", 'Council Room', 'Barracks', 'Treasury', 'Study'], occ: ['lord'] },
   warehouse: { label: 'Warehouse', color: '#8a7058', floors: [1, 2], wealth: 2,
     ground: ['Storage Floor', 'Loading Bay', 'Office'], upper: ['Storage Loft'], occ: ['factor'] },
+  boatyard: { label: 'Boatyard', color: '#86694a', floors: [1, 1], wealth: 2,
+    ground: ['Building Shed', 'Timber Store', 'Sawpit', 'Pitch House'], upper: [], occ: ['shipwright', 'boatbuilder'] },
   fishmonger: { label: 'Fishmonger', color: '#7f8f8a', floors: [1, 2], wealth: 1,
     ground: ['Fish Stall', 'Gutting Room', 'Ice Cellar'], upper: ['Bedroom'], occ: ['fishmonger'] },
   farmhouse: { label: 'Farmhouse', color: '#b38a52', floors: [1, 2], wealth: 1,

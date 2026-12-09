@@ -1,5 +1,5 @@
 // Stage: sample the fine terrain into 12-mile hexes and classify them.
-import { COLS, ROWS, HEX, hexCenter, neighbors, hexAt } from './hexgrid.js';
+import { COLS, ROWS, HEX, hexCenter, hexAt } from './hexgrid.js';
 import { makeTarns } from './tarns.js';
 import { cellBiome } from './terrain.js';
 
@@ -26,7 +26,7 @@ export function sampleHexes(terrain, seed) {
     const water = wat > n / 2;
     const h = water ? eWat / Math.max(1, wat) : eLand / Math.max(1, n - wat);
     const river = !water && maxFlow > terrain.riverThr * 2 ? Math.max(1, Math.round(Math.sqrt(maxFlow / terrain.riverThr))) : 0;
-    hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, saltHex: water && lak > wat / 2 && brine > lak / 2, lakeIn: !water && lak - brine >= 3, saltIn: !water && (brine >= 3 || flats >= 6), biome: null, river, realm: -1, province: -1, settlement: -1, road: false };
+    hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, saltHex: water && lak > wat / 2 && brine > lak / 2, lakeIn: !water && lak - brine >= 3, seaIn: !water && wat - lak >= 3, saltIn: !water && (brine >= 3 || flats >= 6), biome: null, river, realm: -1, province: -1, settlement: -1, road: false };
   }
   // Tarns (too small for the terrain grid): how many each hex has, and whether one is
   // big enough to build beside (250 yards or more from middle to shore).
@@ -36,7 +36,10 @@ export function sampleHexes(terrain, seed) {
       hx.biome = hx.lakeHex ? 'lake' : hx.h > -0.1 ? 'coast' : hx.h > -0.4 ? 'ocean' : 'deep';
       continue;
     }
-    const coastal = neighbors(hx.i).some((n) => n >= 0 && hexes[n].water && hexes[n].biome !== 'lake' && !hexes[n].lakeHex);
+    // On the coast: the sea's own shore runs through this hex (four square miles of sea
+    // or more lie in it), so a place here can stand at the water. A hex that only has a
+    // sea hex next door may be miles from the waterline, and is not coastal.
+    const coastal = hx.seaIn;
     hx.coastal = coastal;
     hx.biome = coastal && hx.h < 0.04 && hx.m < 0.6 && hx.t > 0.3 ? 'beach' : cellBiome(hx.h, hx.m, hx.t);
   }

@@ -8,6 +8,7 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 - Atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
 - Roads joined by a proximity network on travel cost (after Galin et al. 2011) and laid along the land (after Galin et al. 2010): they keep to one bank of a river, go round hills, and join the roads already there. Imperial roads run straight; everything else wanders. A bridge stands only where the traffic pays for one, otherwise a ford or a ferry.
+- Docks wherever there is water for boats: a quay and piers at a town on the sea, jetties on a lake, a wharf along the bank of a river that carries barges, a landing and beached boats at a village, each sized by the people who use it.
 - Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
 - Fog of war like the edge of an old map, with a dotted line where maps give way to hearsay.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
@@ -35,7 +36,7 @@ This is a hard, low-magic world:
 1. **World map**: a physical map of one large continent, with shaded relief, vegetation, sea depths, rivers, roads, kingdoms and settlements. The edges fade into fog.
 2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather and any landmark. Encounters use a 2d6 reaction roll, from 2 (violent) to 12 (very friendly). The roll gets a bonus near towns and on travelled roads and a penalty in wild or unmapped country, so trouble is rare at home and common far from it. A button rolls it for you.
 3. **Hex map**: open a hex to see its 12 miles in detail. The land is the world terrain under the hex at about 100-yard resolution. Rivers, coast and roads continue from the world map. The hex shows its town or fort and everywhere else its people live, according to the local pattern and what the land can feed: a village needs about a square mile of good ground within a mile's walk. Lanes wind from each place to the nearest road or lane, wading streams and going round rivers. It also shows fields, ruins and landmarks. A hex is built only when it is opened, and the places in it are named only when tapped. Any village, hamlet, estate or farm can be entered as its own small map.
-4. **Town map**: streets, wards, named districts, walls and gates, docks, rivers and bridges, farm fields, and labeled shops, inns and taverns.
+4. **Town map**: streets, wards, named districts, walls and gates, rivers with their bridges, fords and ferries, quays, piers and boats, farm fields, and labeled shops, inns and taverns.
 5. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff, and the occasional household trouble.
    - Inns and taverns list food, drink and room prices.
    - Shops list their stock and prices. Prices change with the town's wealth, and goods from the local industry cost less.
@@ -55,7 +56,7 @@ Base equipment prices follow the 5e SRD.
 | Stage | Library | What it decides, and why |
 | --- | --- | --- |
 | Land | `terrain.js` | A continent's uplift and mountain belts. Rain comes off the ocean and leaves rain shadows. Erosion uses the stream power law (Cordonnier et al., 2016), with priority-flood routing. Lakes stand behind dams in a few valleys and in two to four scoured basins; closed desert basins hold salt lakes ringed by salt flats; and tarns too small for the terrain grid are placed from the seed and the spot (`tarns.js`). Rivers carve below the future sea, then the oceans are filled, giving rias, fjords and submarine canyons. Deltas and barrier islands come last. |
-| Hexes | `hexes.js` | The fine terrain sampled into 12-mile hexes and biomes. |
+| Hexes | `hexes.js` | The fine terrain sampled into 12-mile hexes and biomes. A hex is coastal, or beside a lake, only where that shore lies inside it. |
 | Habitability | `habitability.js` | Water (river, coast, lake, spring, or rain-fed cisterns), food, and how many people the land within a day's walk could feed. |
 | Towns and cities | `settlements.js` | A settled core on the richest land. Capitals, cities and towns go on the best-watered, best-fed ground, spaced by rank. |
 | Fallen empires | `history.js` | Empires founded cities on the best sites and paved roads between them. Their cities became ancient towns or ruins, and their roads were kept up or grassed over. |
@@ -92,6 +93,7 @@ Rectangles are common where land is scarce and boundaries matter. Round houses a
 Towns are grown, not gridded (`js/places/city.js`):
 
 - **Site.** The sea, lake or river sits where the world map shows it.
+- **Waterfront.** Laid out before the streets: a harbour, wharf or landing on whatever water will carry boats, and a ferry or ford where the world's road has no bridge. A wharf gathers its own quarter of warehouses.
 - **Anchors.** Each town grows from what made it: a harbour, a river crossing or a crossroads market. Larger towns add later anchors, such as a new temple quarter, a castle on high ground or a second market. Each anchor has its own dense core.
 - **Streets.** Main roads come in from the world's roads. Side streets and lanes branch where it is dense, and lots line every street.
 - **Density.** The densest lots fill first, and yards behind them fill in, so towns thin out naturally toward the edges.

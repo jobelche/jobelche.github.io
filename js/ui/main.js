@@ -549,7 +549,7 @@ function worldPanel() {
   <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— ${r.provinces.length} province${r.provinces.length === 1 ? '' : 's'}, founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
   <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(CULTURES[c].name)}</strong> <span class="sub">— ${esc(CULTURES[c].about.split('. ')[0])}.</span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
-  <p class="sub">Grey roads on the map are imperial roads, laid out straight by the old empires: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land. Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide.</p>
+  <p class="sub">Grey roads on the map are imperial roads, laid out straight by the old empires: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land. Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide. Places that stand on the sea, on a lake, or on a river wide enough for boats keep boats there: a harbour with piers at a town, a wharf along the bank of a river town, a landing or a jetty at a village.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
   <p class="sub">The tools on the left: 🗺️ map layers (kingdoms, peoples, roads, names, and with a home town set, how well you are known and days' walk from home), 🔍 find a place, 📏 plan a route, 🔑 the map key, ⬇️ save a picture. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
@@ -665,14 +665,34 @@ function flourText(c) {
   const kinds = [...new Set(c.buildings.filter((b) => ['watermill', 'windmill', 'horsemill', 'tidemill', 'mill'].includes(b.type)).map((b) => TYPES[b.type].label.toLowerCase()))];
   return kinds.length ? `ground at the ${kinds.join(' and ')}` : 'ground by hand at home';
 }
+// What a place has for boats, in a sentence: its harbour, wharf or landing, the ferry or
+// ford where its road crosses the river. Empty where it has no water to put a boat on.
+function docksText(c) {
+  const h = c.harbour, bits = [];
+  const count = (k, one, many) => (k === 1 ? `one ${one}` : `${k} ${many}`);
+  if (h) {
+    const boats = h.boats ? `; ${count(h.boats, 'boat', 'boats')} tied up` : '';
+    const yard = c.buildings.some((b) => b.type === 'boatyard') ? (h.water === 'sea' ? ', and a shipyard' : ', and a boatyard') : '';
+    if (h.kind === 'harbour') bits.push(`A harbour on the ${h.water}: a ${h.stone ? 'stone' : 'timber'} quay ${h.quay} m long${h.piers ? ` with ${h.water === 'sea' ? count(h.piers, 'pier', 'piers') : count(h.piers, 'jetty', 'jetties')}` : ''}${yard}${boats}`);
+    else if (h.kind === 'wharf') bits.push(`A ${h.stone ? 'stone' : 'timber'} wharf ${h.quay} m long on the river, which is ${h.riverW} m wide here${h.piers ? `, with ${count(h.piers, 'jetty', 'jetties')}` : ''}${yard}${boats}`);
+    else if (h.kind === 'landing') bits.push(`${h.boats === 1 ? 'A boat' : `${h.boats} boats`} on the ${h.water === 'sea' ? 'beach' : 'lake shore'}${h.piers ? ', and a jetty' : ''}`);
+    else if (h.kind === 'stage') bits.push(`A landing stage on the river${h.boats ? ` and ${count(h.boats, 'boat', 'boats')}` : ''}`);
+    else bits.push('A skiff tied to the river bank');
+  } else if (c.river && !c.ferries.length) {
+    const w = Math.max(...c.river.lines.map((l) => l.hw * 2));
+    if (w < 15) bits.push('None: the river here is too small for boats');
+  }
+  if (c.ferries.length) bits.push(`${h ? 'a' : 'A'} ferry carries the road across the river`);
+  return bits.join('; ');
+}
 function placePanel() {
   const c = st.city, s = c.settlement, w = st.world;
   const parent = s.parent >= 0 ? w.settlements[s.parent] : null;
-  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'shrine', 'manor', 'smithy', 'mill', 'barracks', ...WORKS].includes(b.type));
+  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'shrine', 'manor', 'smithy', 'mill', 'barracks', 'boatyard', ...WORKS].includes(b.type));
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(PLACE_WORDS[s.hexItem.kind])} · about ${s.pop} people${parent ? ` · near ${esc(parent.name)}` : ''}</div>
   ${trustBanner()}
   <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
-  <dl class="stats"><dt>Produces</dt><dd>${produceList(s)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd><dt>Flour</dt><dd>${esc(flourText(c))}</dd></dl>
+  <dl class="stats"><dt>Produces</dt><dd>${produceList(s)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd><dt>Flour</dt><dd>${esc(flourText(c))}</dd>${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
   ${cultureHtml(s)}
   ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
@@ -699,10 +719,10 @@ function guardsHtml(c) {
 function cityPanel() {
   const c = st.city, s = c.settlement, p = c.profile;
   const count = (t) => c.buildings.filter((b) => b.type === t);
-  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type));
+  const notable = c.buildings.filter((b) => ['inn', 'tavern', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine', 'boatyard'].includes(b.type));
   const groups = [['Inns & taverns', notable.filter((b) => b.type === 'inn' || b.type === 'tavern')],
     ['Shops', notable.filter((b) => b.type === 'shop').sort((a, b) => a.shop.localeCompare(b.shop))],
-    ['Landmarks', notable.filter((b) => ['temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine'].includes(b.type))],
+    ['Landmarks', notable.filter((b) => ['temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'shrine', 'boatyard'].includes(b.type))],
     ['Mills & waterworks', c.buildings.filter((b) => WORKS.includes(b.type))]];
   const realm = s.realm >= 0 ? st.world.realms[s.realm] : null;
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${s.kind ? placeKind(s) : cap(p.sizeLabel)} · pop. ${fmtPop(s.pop)}${realm ? ` · ${esc(realm.name)}` : ''}</div>
@@ -720,6 +740,7 @@ function cityPanel() {
     <dt>Density</dt><dd>${esc(p.density)}</dd>
     <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
     <dt>Flour</dt><dd>${esc(flourText(c))}</dd>
+    ${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}
     <dt>Produces</dt><dd>${produceList(s)}</dd>
     ${s.parent >= 0 ? (() => { const p = st.world.settlements[s.parent]; let top = p; while (top.parent >= 0 && top.tier === 'village') top = st.world.settlements[top.parent]; return p.tier === 'village' ? `<dt>Daughter of</dt><dd><a class="link" data-city="${p.id}">${esc(p.name)}</a>, whose market town is <a class="link" data-city="${top.id}">${esc(top.name)}</a></dd>` : `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(p.name)}</a></dd>`; })() : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}, god of ${esc(c.god.domain)}</dd>

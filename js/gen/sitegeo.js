@@ -7,7 +7,7 @@ import { makeWater } from '../render/detailtile.js';
 import { riverLines, nearestRiver } from './riverlines.js';
 import { makeSpline } from './ground.js';
 import { CULTURES } from './culture.js';
-import { townSize } from '../places/size.js';
+import { townSize, boatable, dockReach } from '../places/size.js';
 
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 
@@ -40,7 +40,11 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     // A city laid out as a walled square stands wholly on one bank, the river by its wall.
     const square = (s.tier === 'city' || s.tier === 'capital') && CULTURES[s.culture] && CULTURES[s.culture].planned;
     const back = square ? townSize(s).R * 1.15 + 60 : { village: 45, town: 80, city: 120, capital: 140 }[s.tier] || 60;
-    const shoreBack = back + 60;
+    // On the sea or a lake the middle of the place is a short walk from the waterline, so
+    // that its landing or harbour is part of it: a fishing village is all waterfront, a
+    // city has streets between its market and its quay.
+    // (Never nearer than 72 m: the hex map's grid is that coarse, and must show it on dry land.)
+    const shoreBack = square ? back + 60 : Math.max(72, Math.min(200, townSize(s).R * 0.62));
     const cands = [[0, 0, 0]];
     for (let k = 0; k < 70; k++) cands.push([rng.range(-4.5, 4.5), rng.range(-4.5, 4.5), 0]);
     // Spots on the banks of the rivers through this hex; of two picks, the bigger river.
@@ -85,7 +89,7 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     for (const [u, v, onShore] of cands) {
       if (!(onShore ? inHexShore(u, v) : inHexMi(u, v))) continue;
       const x = hx.x + u / MI, y = hx.y + v / MI;
-      if (wet(x, y) > (onShore ? 0.47 : 0.42)) continue; // dry, with a little margin
+      if (wet(x, y) > (onShore ? 0.49 : 0.42)) continue; // dry, with a little margin (a spot measured back from the waterline needs less)
       let sc = -Math.hypot(u, v) * 0.15;
       // Forts take the high ground; towns and villages sit low, in the valley or on its
       // edge, on gentle ground, and in hill country on the slope that faces the sun.
@@ -101,6 +105,30 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
       if (sc > bs) { bs = sc; best = [x, y]; }
     }
     s.x = Math.round(best[0] * 1000) / 1000; s.y = Math.round(best[1] * 1000) / 1000;
+    // The water boats can use from here (s.harbour): the sea or a lake within reach of
+    // the place, or else a river wide enough to carry them. The town map builds its docks
+    // on this water; the world only needs to know which it is.
+    const reach = dockReach(s);
+    let shoreM = null, lakeWater = !s.coastal;
+    if (s.coastal || s.lakeside) {
+      out: for (let r = 0.01; r * 1609.34 <= reach; r += 0.01) for (let k = 0; k < 16; k++) {
+        const wx = s.x + (Math.cos(k * 0.3927) * r) / MI, wy = s.y + (Math.sin(k * 0.3927) * r) / MI;
+        if (wet(wx, wy) <= 0.5) continue;
+        shoreM = Math.round(r * 1609.34);
+        if (s.coastal && s.lakeside) {
+          // Both the sea and a lake lie in this hex: which is this water?
+          lakeWater = true;
+          const cx = Math.floor(wx / T.CS), cy = Math.floor(wy / T.CS);
+          for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const X = cx + i, Y = cy + j; if (X >= 0 && Y >= 0 && X < T.W && Y < T.H && T.ocean[Y * T.W + X]) lakeWater = false; }
+        }
+        break out;
+      }
+    }
+    let riverW = 0;
+    if (s.river) { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) riverW = Math.round(q.r.w); }
+    if (riverW) s.riverW = riverW;
+    if (shoreM != null) s.shoreM = shoreM;
+    s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverW, hx.biome) ? 'river' : null;
   }
 }
 

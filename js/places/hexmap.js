@@ -55,7 +55,7 @@ export function generateHexMap(world, i) {
   const sample = (arr, wx, wy) => { let f = splines.get(arr); if (!f) splines.set(arr, (f = makeSpline(T, arr))); return f(wx, wy); };
 
   // ---- Land
-  const elev = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N), rainA = new Float32Array(N * N), tempA = new Float32Array(N * N);
+  const elev = new Float32Array(N * N), level = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N), rainA = new Float32Array(N * N), tempA = new Float32Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = -RAD + (x + 0.5) * RES, v = -RAD + (y + 0.5) * RES;
     const [wx, wy] = toWorld(u, v);
@@ -64,8 +64,13 @@ export function generateHexMap(world, i) {
     const k = y * N + x;
     const isWater = wf > 0.5;
     water[k] = isWater ? 1 : 0;
-    const relief = (nz.fbm(u / 1.6, v / 1.6, 5) - 0.5) * (0.05 + Math.max(0, e) * 0.35);
+    // The hex's own bumps fade out over the last furlong before the water, so that the
+    // land comes down to a shore and does not stand over it as a bank.
+    const relief = (nz.fbm(u / 1.6, v / 1.6, 5) - 0.5) * (0.05 + Math.max(0, e) * 0.35) * Math.max(0, Math.min(1, (0.5 - wf) / 0.07));
     elev[k] = isWater ? Math.min(-0.01, e) : Math.max(0.002, e + relief);
+    // The height of what you would stand or float on: the land, or the water's own
+    // surface (a lake lies at its own height, not at the sea's).
+    level[k] = isWater ? Math.max(0, e) : elev[k];
     rainA[k] = sample(T.rain, wx, wy) + (nz.noise(u / 0.7, v / 0.7) - 0.5) * 0.12; tempA[k] = sample(T.temp, wx, wy);
     biome[k] = isWater ? null : cellBiome(elev[k], rainA[k], tempA[k]);
   }
@@ -327,7 +332,7 @@ export function generateHexMap(world, i) {
 
   // The waterline exactly (the same test the continent's close-up map draws from); the
   // grid above is only as fine as its cells.
-  const hm = { i, RAD, RES, N, elev, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS };
+  const hm = { i, RAD, RES, N, elev, level, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS };
   // ---- Fields: one layout for the whole hex, shared by every level (hexfields.js).
   hm.fields = layoutFields(world, hm, i);
   return hm;

@@ -48,7 +48,7 @@ const STAFF = {
   tavern: ['barkeep', 'cook', 'serving maid', 'bouncer', 'pot boy'], inn: ['cook', 'stable hand', 'maid', 'barkeep', 'porter'],
   shop: ['apprentice', 'clerk'], smithy: ['apprentice', 'striker'], workshop: ['apprentice', 'journeyman'],
   manor: ['butler', 'cook', 'maid', 'footman', 'groundskeeper', 'guard'], keep: ['steward', 'captain of the guard', 'chamberlain', 'court physician', 'cook'],
-  temple: ['acolyte', 'priest', 'temple guard'], guildhall: ['clerk', 'treasurer', 'guard'], warehouse: ['dockhand', 'guard'],
+  temple: ['acolyte', 'priest', 'temple guard'], guildhall: ['clerk', 'treasurer', 'guard'], warehouse: ['dockhand', 'guard'], boatyard: ['apprentice', 'sawyer', 'caulker'],
   barracks: ['deputy', 'jailer', 'watchman'], bakery: ['apprentice'], house: [], hovel: [], fishmonger: ['gutter'], farmhouse: ['farmhand'], shrine: ['acolyte'],
 };
 

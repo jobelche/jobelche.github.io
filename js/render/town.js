@@ -12,8 +12,8 @@ const STREET = { main: '#c2a77a', street: '#cdb68f', lane: '#d3bf9a' };
 const ROAD = { 'imperial road': '#a39d90', 'long road': '#bfa478', 'cart track': '#c8b48c', 'overgrown imperial road': '#a9b08e' };
 const PLAZA = { market: '#dccfae', green: '#8db466', temple: '#d9d0bb', keep: '#c9c2b0', quay: '#cfc4a8', bazaar: '#d8c39a', tank: '#5f93bf' };
 const HOMES = new Set(['house', 'hovel', 'farmhouse', 'fisherhut', 'woodcutter', 'granary', 'workshop', 'warehouse']);
-const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor', 'watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
-const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡', watermill: '💧', windmill: '🌬️', horsemill: '🐂', tidemill: '🌊', noria: '🎡', cistern: '🚰', stepwell: '🪜' };
+const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'boatyard', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor', 'watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
+const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', boatyard: '⚓', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡', watermill: '💧', windmill: '🌬️', horsemill: '🐂', tidemill: '🌊', noria: '🎡', cistern: '🚰', stepwell: '🪜' };
 
 // Roofs vary a little from house to house; some peoples use several roof materials.
 function roofOf(K, b) {
@@ -225,6 +225,63 @@ function seaPath(city) {
   }
   return (city._sea = P);
 }
+// Where a town's wall is not built: in the water, and along the shore of the sea or a
+// lake, where the town lies open to its harbour.
+const wallGap = (city, x, y) => city.inWater(x, y, 1) || city.inSea(x, y, 34);
+
+// The waterfront: quays and wharves along the water's edge, piers and jetties run out
+// from them, the boats tied up alongside or drawn up on the shore, and the ferries.
+function drawWaterfront(ctx, city, px, withBoats) {
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  for (const q of city.quays || []) {
+    ctx.strokeStyle = q.stone ? '#877f72' : '#6a4f33'; ctx.lineWidth = q.w + Math.max(0.8, px);
+    polyline(ctx, q.pts); ctx.stroke();
+    ctx.strokeStyle = q.stone ? '#c4bba8' : '#a27e54'; ctx.lineWidth = q.w;
+    polyline(ctx, q.pts); ctx.stroke();
+  }
+  for (const f of city.ferries || []) {
+    // The ferry's rope from bank to bank, and a landing stage at each end of it.
+    const c = Math.cos(f.a), sn = Math.sin(f.a), h = f.w / 2;
+    ctx.strokeStyle = 'rgba(60,45,30,.8)'; ctx.lineWidth = Math.max(0.6, 0.8 * px); ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(f.x - c * h, f.y - sn * h); ctx.lineTo(f.x + c * h, f.y + sn * h); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#8a6a45';
+    for (const sd of [1, -1]) { ctx.beginPath(); rotRect(ctx, f.x + c * (h + 1) * sd, f.y + sn * (h + 1) * sd, 6, 5, f.a); ctx.fill(); }
+  }
+  for (const p of city.piers || []) {
+    ctx.fillStyle = '#8a6a45'; ctx.beginPath(); rotRect(ctx, p.x, p.y, p.len || 34, p.w || 4, p.a); ctx.fill();
+    ctx.strokeStyle = 'rgba(60,42,24,.7)'; ctx.lineWidth = Math.max(0.3, 0.5 * px); ctx.stroke();
+  }
+  if (withBoats) for (const b of city.boats || []) drawBoat(ctx, b, px);
+}
+
+// A boat seen from above: a pointed hull, or the blunt one of a barge or a ferry. A hull
+// on a boatyard's slip is new pale timber; a ship has its mast and its yard.
+function drawBoat(ctx, b, px) {
+  const L = b.len / 2, W = b.w / 2;
+  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
+  const hull = (k) => {
+    ctx.beginPath();
+    if (b.kind === 'barge' || b.kind === 'ferry') {
+      ctx.moveTo(-L * k, -W * 0.82 * k); ctx.lineTo(L * 0.7 * k, -W * k); ctx.quadraticCurveTo(L * 1.08 * k, 0, L * 0.7 * k, W * k); ctx.lineTo(-L * k, W * 0.82 * k); ctx.closePath();
+    } else {
+      ctx.moveTo(L * k, 0); ctx.quadraticCurveTo(L * 0.25 * k, -W * 1.25 * k, -L * 0.82 * k, -W * 0.78 * k);
+      ctx.quadraticCurveTo(-L * 1.08 * k, 0, -L * 0.82 * k, W * 0.78 * k); ctx.quadraticCurveTo(L * 0.25 * k, W * 1.25 * k, L * k, 0);
+    }
+  };
+  hull(1); ctx.fillStyle = b.slip ? '#b79a6e' : '#5e4228'; ctx.fill();
+  ctx.strokeStyle = 'rgba(35,24,14,.85)'; ctx.lineWidth = Math.max(0.25, 0.4 * px); ctx.stroke();
+  hull(0.7); ctx.fillStyle = b.slip ? '#dcc8a0' : '#a98458'; ctx.fill();
+  if (b.kind === 'ship' && !b.slip) {
+    ctx.strokeStyle = '#ece4d2'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(L * 0.1, -W * 1.15); ctx.lineTo(L * 0.1, W * 1.15); ctx.stroke();
+    ctx.fillStyle = '#3d2a18'; ctx.beginPath(); ctx.arc(L * 0.1, 0, 0.75, 0, 7); ctx.fill();
+  } else if (b.kind === 'boat' && !b.slip) {
+    ctx.strokeStyle = 'rgba(60,42,24,.75)'; ctx.lineWidth = 0.35;
+    for (const t of [-0.3, 0.15]) { ctx.beginPath(); ctx.moveTo(L * t, -W * 0.62); ctx.lineTo(L * t, W * 0.62); ctx.stroke(); }
+  }
+  ctx.restore();
+}
+
 function rotRect(ctx, cx, cy, w, h, rot) {
   const c = Math.cos(rot), s = Math.sin(rot);
   const p = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([u, v]) => [cx + u * c - v * s, cy + u * s + v * c]);
@@ -347,16 +404,10 @@ export function drawCity(ctx, city, cam, view, opts) {
   }
   ctx.setLineDash([]);
 
-  // Water: sea or lake, then river, then bridges where streets cross it. With land drawn
+  // Water: the river, the sea or lake, then bridges where streets cross the river. With land drawn
   // around the town, its water stops at the town's edge and the hex's carries on.
   ctx.save();
   if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B * 0.98, 0, 7); ctx.clip(); }
-  const sea = seaPath(city);
-  if (sea) {
-    ctx.fillStyle = ctx.strokeStyle = city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
-    ctx.lineWidth = 1; // seals the hairlines between the pieces of the shape
-    ctx.fill(sea); ctx.stroke(sea);
-  }
   if (city.river) {
     // The continent's own river lines, at their true width.
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -365,24 +416,36 @@ export function drawCity(ctx, city, cam, view, opts) {
       ctx.lineWidth = ln.hw * 2;
       polyline(ctx, ln.pts); ctx.stroke();
     }
-    // Bridges
-    ctx.strokeStyle = '#8a6a45';
+  }
+  // (The sea goes over the river: a river ends at its mouth, not out in the bay.)
+  const sea = seaPath(city);
+  if (sea) {
+    ctx.fillStyle = ctx.strokeStyle = city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
+    ctx.lineWidth = 1; // seals the hairlines between the pieces of the shape
+    ctx.fill(sea); ctx.stroke(sea);
+  }
+  if (city.river) {
+    // Bridges. Where the world's road crosses here by a ford the stones show through
+    // the water instead; where it crosses by ferry, or its bridge fell long ago, the
+    // river runs unbroken.
     ctx.lineCap = 'butt';
     for (const st of city.streets) {
       if (st.kind === 'lane') continue;
       for (let i = 1; i < st.pts.length; i++) {
-        const [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i];
-        if (city.inRiver((ax + bx) / 2, (ay + by) / 2, 2) && !city.inSea((ax + bx) / 2, (ay + by) / 2)) {
-          ctx.lineWidth = st.w + 2; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-        }
+        const [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i], mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (!city.inRiver(mx, my, 2) || city.inSea(mx, my)) continue;
+        const kind = city.crossKind ? city.crossKind(mx, my) : 'bridge';
+        if (kind === 'bridge') { ctx.strokeStyle = '#8a6a45'; ctx.setLineDash([]); ctx.lineWidth = st.w + 2; }
+        else if (kind === 'ford') { ctx.strokeStyle = 'rgba(236,228,208,.9)'; ctx.setLineDash([1.5, 3.5]); ctx.lineWidth = Math.max(2.5, st.w * 0.6); }
+        else continue;
+        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
       }
     }
+    ctx.setLineDash([]);
   }
   ctx.restore();
+  drawWaterfront(ctx, city, px, true);
   ctx.lineCap = 'round';
-  // Piers at the harbour
-  ctx.fillStyle = '#8a6a45';
-  for (const p of city.piers || []) { ctx.beginPath(); rotRect(ctx, p.x, p.y, 34, 4, p.a); ctx.fill(); }
 
   // Qanats (a line of shafts over a buried channel) and aqueducts (a raised stone channel).
   for (const q of city.qanats || []) {
@@ -428,12 +491,12 @@ export function drawCity(ctx, city, cam, view, opts) {
     let pen = false;
     for (let k = 0; k <= n; k++) {
       const [x, y] = pts[k % n];
-      if (city.inWater(x, y, 1)) { pen = false; continue; }
+      if (wallGap(city, x, y)) { pen = false; continue; }
       pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
     }
     ctx.stroke();
     ctx.fillStyle = '#5d554b';
-    pts.forEach(([x, y], k) => { if (k % 6 === 0 && !city.inWater(x, y, 1)) { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); } });
+    pts.forEach(([x, y], k) => { if (k % 6 === 0 && !wallGap(city, x, y)) { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); } });
     for (const g of city.wall.gates) {
       ctx.fillStyle = '#c2a77a';
       ctx.beginPath(); ctx.arc(g.x, g.y, Math.max(5, g.w * 0.7), 0, 7); ctx.fill();
@@ -602,6 +665,8 @@ export function drawFootprint(ctx, city, pxPerMetre) {
     drawShape(ctx, b, HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color, K, lw);
     if (WORKS_DRAWN.has(b.type) && pxPerMetre > 0.25) drawWorks(ctx, b, 1 / pxPerMetre);
   }
+  drawWaterfront(ctx, city, 1 / pxPerMetre, pxPerMetre > 0.3);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (pxPerMetre > 0.15) drawTrees(ctx, city.trees, 1 / pxPerMetre);
   if (city.wall) {
     const pts = city.wall.pts, n = pts.length;
@@ -610,7 +675,7 @@ export function drawFootprint(ctx, city, pxPerMetre) {
     let pen = false;
     for (let k = 0; k <= n; k++) {
       const [x, y] = pts[k % n];
-      if (city.inWater(x, y, 1)) { pen = false; continue; }
+      if (wallGap(city, x, y)) { pen = false; continue; }
       pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
     }
     ctx.stroke();
