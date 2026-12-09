@@ -7,6 +7,7 @@ import { makeNoise } from '../gen/noise.js';
 import { makeRng } from '../gen/rng.js';
 import { makeSampler } from '../gen/sample.js';
 import { landColor } from './palette.js';
+import { makeGround, makeSpline } from '../gen/ground.js';
 
 export const TILE = 32; // map units per tile side
 
@@ -49,8 +50,8 @@ export function seaDepthField(T) {
 // Returns (u, v) => how wet, over 0.5 meaning water; u, v in map units.
 export function makeWater(T, seed) {
   const nz = makeNoise(makeRng(`${seed}:detail`)), nz2 = makeNoise(makeRng(`${seed}:detail2`));
-  const sampler = makeSampler(T);
-  return (u, v, S = sampler(u, v)) => S(T.water) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
+  const water = makeSpline(T, T.water);
+  return (u, v, S) => (S ? S(T.water) : water(u, v)) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
 }
 
 export function makeTiler(T, seed) {
@@ -59,6 +60,7 @@ export function makeTiler(T, seed) {
   const nz = makeNoise(makeRng(`${seed}:detail`)), nz2 = makeNoise(makeRng(`${seed}:detail2`));
   const sampler = makeSampler(T);
   const wetness = makeWater(T, seed);
+  const ground = makeGround(T, seed);
 
   // Render one tile: ix, iy are tile indices; res is pixels per map unit.
   return function renderTile(ix, iy, res) {
@@ -79,11 +81,8 @@ export function makeTiler(T, seed) {
         info[k] = lake ? -1 : S(sea.smooth) * 1.6;
         elev[k] = 0;
       } else {
-        // Fine relief: ridges and spurs in high country, gentle swells in the lowlands.
-        const he = Math.max(0, e);
-        const ridge = 1 - Math.abs(2 * nz.fbm(u / 7, v / 7, 3) - 1);
-        const relief = (ridge - 0.6) * he * 0.07 + (nz.fbm(u / 2.4, v / 2.4, 4) - 0.5) * (0.006 + he * 0.03) + (nz2.noise(u / 0.6, v / 0.6) - 0.5) * 0.002;
-        const el = Math.max(0.001, e + relief);
+        // Fine relief (gen/ground.js): the same hills the roads are routed over.
+        const el = Math.max(0.001, e + ground.relief(u, v, e));
         elev[k] = el;
         const rain = S(T.rain) + (nz2.fbm(u / 4, v / 4, 3) - 0.5) * 0.1;
         const temp = S(T.temp) + (nz2.noise(u / 5 + 9, v / 5) - 0.5) * 0.04;

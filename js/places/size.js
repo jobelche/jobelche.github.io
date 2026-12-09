@@ -12,8 +12,10 @@ export function townSize(s) {
   return { pop, target, R };
 }
 
-// How many people live in a village, hamlet, estate or farm of a hex: fixed by its seed.
+// How many people live in a village, hamlet, estate or farm of a hex: as many as the
+// ground it farms can feed; a herder's steading on rough ground, a household.
 export function hexPlacePop(it) {
+  if (it.pop) return it.pop; // what its land feeds (hexmap.js)
   const r = makeRng(`${it.seed}:pop`);
   // (A lone farm is a big household: a family, its kin and its hands.)
   return { village: r.int(120, 450), hamlet: r.int(15, 60), estate: r.int(40, 160), farm: it.rough ? r.int(4, 10) : r.int(8, 22) }[it.kind];

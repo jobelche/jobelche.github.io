@@ -196,24 +196,23 @@ top of other fields. Now each town or village map is built from its hex
   25 m). Ports stand 105 to 200 m back from it, with piers run out from the waterline.
   A port may stand nearer its hex's edge than other towns, since the sea is beyond it.
 - **Roads:** the hex's roads and tracks are the town's main roads, so its bridges stand
-  where those roads cross the river. In a planned city they run to the gates. The
-  world's roads now pass through every settlement on their way, not just near it.
+  where those roads cross the river. In a planned city they run to the gates. A road
+  passes through a settlement on its way if that costs it little, and otherwise passes
+  it by (section 10a).
 - **Fields:** one layout per hex (`js/places/hexfields.js`): strips side by side along
   roads and tracks within reach of a place, closes filling in around it, a few small
   fields by each lone farm. No field overlaps another, lies on water, or is crossed by
   a road, track or river. Each place keeps the ground within about twice its core
   radius for itself (`js/places/size.js`); its own closes go there and nothing is built
   on the hex's fields. Near a hex edge a town also sees the next hex's fields.
-- **Crossings on the continent map:** a bridge where a kept road crosses a river; on a
-  track or overgrown road, a ford over a brook (up to 30 m), a plank bridge over a
-  middling river, a ferry over a great one (over 120 m).
+- **Crossings on the continent map:** a bridge, ford, ferry or fallen bridge, by what
+  the traffic over it will pay for (section 10a).
 - **Checks (`tests/run.mjs`):** no building in water or on a field, no field on water or
   overlapping another, no hex field crossed by a road or river, every river in view on
   the town's map, every place on its own road. Four worlds, about 500 towns and 240
   hex villages and farms.
 - **Known limits:** a "coastal" town whose hex has its coast beyond the hex edge stays
-  inland. Villages of one hex do not know the next hex's villages. Road lines are only
-  as fine as the terrain grid (about a mile).
+  inland. Villages of one hex do not know the next hex's villages.
 
 ## 4a. Towns: what makes them feel real
 
@@ -486,33 +485,155 @@ lost it, nearly always to the whole gang in the third wave. Poor papers mean bri
 every border and patrol and days held for checks. The medic is still the soldier most
 often killed, because nobody else can save a mortally wounded medic.
 
-## 10a. Research: roads and rivers *(planned)*
+## 10a. Roads, crossings and lanes *(research, and built 9 December 2026)*
 
-**Roads.** *(Built December 2026: proximity graph with g = 3, one link between any two realms, classes by traffic, terrain-following lines with 16 directions; hex maps and town exits use the same lines.)* Before that: A* over the 12-mile hex grid, with biome move costs and existing roads
-at half cost; each village to its market town, each town to the nearest bigger town in
-its realm, and capitals chained to each other. No slope, no river-crossing cost, and
-the capital chain is why long roads are too common.
+**What was wrong.** Measured on four worlds before the change (`tests/roads-diag.mjs`):
 
-Proposed, after Galin et al. 2010 ("Procedural Generation of Roads") and 2011
-("Authoring Hierarchical Road Networks"):
-- *Which places get joined:* build a proximity graph on travel cost, not straight-line
-  distance. Keep a link a-b only if no other place p has
-  cost(a,b)^g < cost(a,p)^g + cost(b,p)^g. Small g gives a dense network, large g a
-  sparse one (g = 2 is a Gabriel graph; very large g a relative-neighbourhood graph).
-  Build it level by level: capitals and cities first, then towns, then villages to
-  their market, each level preferring to reuse the roads of the level above.
-- *Where the road goes:* least-cost path on the fine terrain grid. Costs for slope
-  (impassable above a maximum, so roads find passes), water depth (fords where shallow,
-  bridges only where a town can afford one), forest and marsh. Search with more than 8
-  directions (the papers' "k-neighbourhood" masks) so roads curve smoothly instead of
-  zig-zagging.
-- *Junctions:* where two roads run close together, merge them into one and make a
-  junction.
-- *Class by traffic (ours):* count trips between places (bigger places, more trips;
-  further, fewer) along each stretch. Busy stretches are roads, quiet ones tracks.
-  Cross-border links depend on realm relations. This keeps long trade roads rare.
-- *Village tracks:* footpaths that reinforce where people already walk (Helbing's
-  "active walker" trail model) suit the hex level.
+| | test | dune | amber-oak-3 | x |
+|---|---|---|---|---|
+| River crossings (places) | 243 (117) | 226 (77) | 221 (94) | 255 (118) |
+| ...of which back over the same river within 8 miles | 95 | 102 | 110 | 125 |
+| Lanes to hex villages that were one straight line | all | all | all | all |
+| Lanes crossing rivers, in 40 hexes (rivers over 30 m) | 42 (29) | 23 (23) | 35 (27) | 37 (26) |
+
+Why: a river was a row of grid squares that cost nothing to travel along, so a road
+"followed" a river by running down the squares the river was in, and the drawn river
+wandered either side of it. Every road was also forced through every village on its
+hexes, whichever bank that village was on. Lanes inside a hex were ruler lines to the
+nearest point of the network, and every crossing by a main road was a bridge.
+
+**What others have found.**
+- *Galin, Peytavie, Maréchal, Guérin, "Procedural Generation of Roads" (2010).* A road
+  is the cheapest path between its ends over a cost built from slope, water and
+  vegetation, searched in many directions (not just 8) so it curves; the search itself
+  chooses a bridge where one is cheaper than going round.
+  https://perso.liris.cnrs.fr/egalin/Articles/2010-roads.pdf
+- *Galin, Peytavie, Guérin, Beneš, "Authoring Hierarchical Road Networks" (2011).* Which
+  places are joined: a proximity graph on travel cost. Biggest roads first; lesser roads
+  are made to join them rather than run alongside; close paths are merged at junctions.
+  https://www.cs.purdue.edu/homes/bbenes/papers/Galin11CGF.pdf
+- *Emilien et al., "Procedural Generation of Villages on Arbitrary Terrains" (2012).*
+  Roads and settlers pull on each other: a road draws houses, houses extend the road.
+- *Herzog, "Least-cost Paths: Some Methodological Issues" (Internet Archaeology 36, 2014).*
+  How archaeologists rebuild old routes. Slope cost 1 + (s/c)² after Llobera and Sluckin
+  (2007), where c is the "critical slope": at c the going costs double, and above it a
+  path does better to zig-zag. For roads used by wheels, c between 8% and 15% rebuilt
+  known historic roads well (for walkers it is 20 to 30%). For streams, van Leusen
+  raised the crossing price until paths stopped weaving across them (5.5, 22 and 88
+  times a normal step for small, larger and major streams); Herzog found 5 to 10 and 10
+  to 20 enough. Fords are at shallow, straight reaches; old roads left the wet valley
+  floor quickly for firmer, higher ground. https://intarch.ac.uk/journal/issue36/5/
+- *Helbing, Keltsch, Molnár, "Modelling the evolution of human trail systems" (Nature,
+  1997).* Trails are worn by use: walkers prefer a path already trodden, so paths bundle
+  and a new destination joins the nearest trail.
+- *Harrison, "The Bridges of Medieval England" (2004) and "Bridges: past and future".*
+  Early England was "a land of fords". Bridges came where main roads met rivers, mostly
+  at towns; they were paid for by kings at first, then by lords, bishops, bequests and
+  bridge estates, and they were dear. By the 1400s bridges on many rivers were under 5
+  miles apart, and most later bridge sites were already in use by 1500.
+- *Viabundus (Göttingen), "What did medieval roads look like?"* Unmade ways, often a
+  bundle of parallel tracks worn into holloways, keeping to valley shoulders and
+  terraces in hilly country; Roman paving was mostly left unused.
+- *Roman roads.* Surveyed and built by the state, straight in stretches between
+  sighting points, but bending for hills and rivers (English Heritage, "How to spot a
+  Roman road"; the 2026 Itiner-e study of 300,000 km of Roman roads found them straight
+  only where the land allowed).
+- *Fields and markets.* Fields more than a mile or so from the house are not worth the
+  walk (Chisholm, "Rural Settlement and Land Use"); a new market within 6⅔ miles of an
+  old one was held to harm it (Bracton).
+
+**What is built** (`js/gen/roadlines.js`, `js/gen/ground.js`, `js/places/hextracks.js`).
+
+*One ground.* The fine relief the close-up map shades is now one function
+(`ground.js`), and roads are routed over it on a grid of 1 map unit (0.58 mile), four
+times as fine as before.
+
+*What a mile of road costs.* Level open ground is 1.
+- **Slope:** 1 + (grade/c)², with c = 8% for a made road, 10% for a track, 12% for an
+  imperial road; steeper than c the cost grows only in step with the climb (zig-zags).
+- **Ground:** hollows are wet and swells dry (up to 35% dearer or cheaper); forest,
+  desert, tundra and marsh are slower; and the going varies by about a quarter from
+  mile to mile for reasons no map shows. So a road wanders even on a plain, and the
+  line passes a little off the middle of each grid cell so it never runs along the grid.
+- **Rivers are lines.** A step that cuts the drawn river pays for a new crossing:
+  1.2 + w/8 for a track (w = width in metres), 1.5 + w/12 for a made road, 1 + w/40 for
+  the empire, more if it crosses at a slant, half at a town's own door. A crossing
+  already made costs 0.5 + w/100. Ground within 300 yards of a bank is soft (2.2 times
+  dearer), and no road may run along in the water. So a road keeps to one bank, on the
+  valley's shoulder, and crosses where there is already a crossing.
+- **Reuse:** a road already there costs 0.35, and the strip right beside one 2.5, so a
+  new road joins it or keeps clear, except round the places it serves, where roads fan
+  out. Where two roads run together they are the same line point for point, and they
+  join at one shared point.
+- **Places on the way:** a road goes through a place on its hexes if that adds little:
+  up to 6 for a village, 3 for an estate or a mine, 25 for a crossroads hamlet or guard
+  post, 40 for a town, any price for a city. Otherwise it passes by, and the place has
+  its own track (and its own ferry, if it is across the river).
+- **Empire:** imperial roads are straightened between sighting points wherever a
+  straight line stays dry, climbs no worse than 1 in 6 and needs no extra bridge.
+
+*Traffic.* Travellers a day between a road's ends: 0.0026 × people × people ÷ miles²
+(a gravity model). At each crossing, add market traffic: 5% of the people of each place
+that road serves, thinning to nothing ten miles away.
+- A link between two towns is **made up into a road** at 20 travellers a day (10 if it
+  joins two realms); quieter links stay tracks.
+- **What stands at a crossing.** A bridge needs 40 × (span/20)^1.3 travellers a day:
+  about 40 for 20 m, 170 for 60 m, 550 for 150 m. A town at the bridge-foot pays 30% of
+  that, a city half. The realm keeps the bridges of an imperial road still in use (up
+  to 250 m); a garrison builds its own in timber (up to 60 m). Otherwise a ford if the
+  river is 45 m wide or less, a ferry if wider. Where only an abandoned imperial road
+  crosses a river too wide to wade, the map shows a fallen bridge.
+
+*Inside a hex.*
+- **Villages by their land.** A village needs the plough-land for 150 people (about a
+  square mile) within a mile's walk, and grows to 500 where there is more; an estate 40
+  to 160 within 0.8 mile; a hamlet 20 to 60 within half a mile. In village country a
+  hamlet is only an outlier: a pocket of good ground over a mile and a quarter from any
+  village. Each place takes the nearest ground, so the next must find its own, and no
+  place stands in a river.
+- **Lanes** are found like roads, on a grid of 200 yards over the same ground: cheap on
+  a way already there (0.3), wading a stream up to 20 m for the price of 0.8 mile, a
+  river up to 45 m for 2.5 miles, and anything wider only if there is no way round (14
+  miles; then it is a ferry). Each place joins the nearest way, nearest places first,
+  so lanes branch like a tree. A hex with no road sends its lanes out over the lowest
+  dry point of the edge toward its market, and the next hex carries them on.
+
+**After.** Same four worlds (`tests/roads-diag.mjs`):
+
+| | test | dune | amber-oak-3 | x |
+|---|---|---|---|---|
+| River crossings (places) | 113 (44) | 96 (32) | 78 (37) | 97 (34) |
+| ...back over the same river within 8 miles | 4 | 3 | 2 | 0 |
+| Bridges / fords / ferries / fallen bridges | 22 / 14 / 8 / 0 | 14 / 8 / 5 / 5 | 20 / 8 / 7 / 2 | 17 / 8 / 8 / 1 |
+| Travellers a day over the median bridge | 272 | 206 | 350 | 201 |
+| Lanes crossing rivers, in 40 hexes (rivers over 30 m) | 10 (7) | 6 (5) | 6 (3) | 8 (4) |
+| Villages per settled hex (before) | 5.3 (8.1) | 2.2 (3.8) | 3.2 (5.3) | 4.8 (7.4) |
+| Imperial roads turn, degrees a mile | 5 | 4 | 4 | 5 |
+| Other roads turn, degrees a mile | 26 | 28 | 26 | 25 |
+
+The few crossings still counted as "back over the same river" are two streams meeting
+at a village, or a place standing in a river's bend. The only bridges with little
+traffic are the realm's, on imperial roads, and the garrisons'. World building is a
+little quicker than before (about 16 s here against 18), because the search for the
+nearest river now uses an index.
+
+**Checks added** (`tests/run.mjs`): at most 8 re-crossings a world; under a mile of
+road in a river; every crossing has something built at it, and what is built is what
+its traffic explains; imperial roads turn under 9 degrees a mile and other roads over
+12; lanes bend, keep out of water, end on a way, and never wade a river over 45 m.
+
+**Known limits.**
+- The land is gentle at this scale (95% of road has a grade under 2.5%), so roads seldom
+  have to zig-zag; they follow valleys and swells rather than contour lines on cliffs.
+- Hex and town maps still roughen their ground with relief of their own, stronger than
+  the map's shading shows. Lanes and roads use the shared ground; villages are sited,
+  and town streets laid, on the rougher private one.
+- A lane only knows its own hex and the lanes handed over its edge, so a village cut
+  off by a great river has its own ferry even if the next hex has a bridge.
+- Traffic is counted between a road's two ends and from the places it serves; long
+  journeys through several towns are not followed.
+- River towns: which bank a town stands on is chosen before the roads, so a busy road
+  may need a crossing at the town that a town on the other bank would not.
 
 **Rivers.** Today: stream-power erosion and flow accumulation; a river wherever flow
 passes a threshold; width grows with the square root of flow.

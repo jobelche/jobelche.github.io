@@ -7,7 +7,7 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 ## Map features
 
 - Atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
-- Roads joined by a proximity network on travel cost (after Galin et al. 2011) and laid along the land (after Galin et al. 2010); main roads, tracks, imperial and overgrown roads.
+- Roads joined by a proximity network on travel cost (after Galin et al. 2011) and laid along the land (after Galin et al. 2010): they keep to one bank of a river, go round hills, and join the roads already there. Imperial roads run straight; everything else wanders. A bridge stands only where the traffic pays for one, otherwise a ford or a ferry.
 - Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
 - Fog of war like the edge of an old map, with a dotted line where maps give way to hearsay.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
@@ -34,7 +34,7 @@ This is a hard, low-magic world:
 
 1. **World map**: a physical map of one large continent, with shaded relief, vegetation, sea depths, rivers, roads, kingdoms and settlements. The edges fade into fog.
 2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather and any landmark. Encounters use a 2d6 reaction roll, from 2 (violent) to 12 (very friendly). The roll gets a bonus near towns and on travelled roads and a penalty in wild or unmapped country, so trouble is rare at home and common far from it. A button rolls it for you.
-3. **Hex map**: open a hex to see its 12 miles in detail. The land is the world terrain under the hex at about 100-yard resolution. Rivers, coast and roads continue from the world map. The hex shows its town or fort and everywhere else its people live, according to the local pattern: up to 30 villages, 45 hamlets, 22 estates or 260 farmsteads. It also shows tracks, fields, ruins and landmarks. A hex is built only when it is opened, and the places in it are named only when tapped. Any village, hamlet, estate or farm can be entered as its own small map.
+3. **Hex map**: open a hex to see its 12 miles in detail. The land is the world terrain under the hex at about 100-yard resolution. Rivers, coast and roads continue from the world map. The hex shows its town or fort and everywhere else its people live, according to the local pattern and what the land can feed: a village needs about a square mile of good ground within a mile's walk. Lanes wind from each place to the nearest road or lane, wading streams and going round rivers. It also shows fields, ruins and landmarks. A hex is built only when it is opened, and the places in it are named only when tapped. Any village, hamlet, estate or farm can be entered as its own small map.
 4. **Town map**: streets, wards, named districts, walls and gates, docks, rivers and bridges, farm fields, and labeled shops, inns and taverns.
 5. **Buildings**: floor plans on a 5-ft grid with floor tabs, residents, staff, and the occasional household trouble.
    - Inns and taverns list food, drink and room prices.
@@ -64,12 +64,12 @@ Base equipment prices follow the 5e SRD.
 | Provinces | `realms.js` | Each realm is split into provinces governed from seats: crown lands around the capital, plus the realm's cities and largest towns. |
 | Villages and mines | `settlements.js` | Villages on the farmland around each town. Mines where there is ore, water, and a market town within reach. |
 | Forts | `defense.js` | Garrisons at desert springs, mountain passes, realm borders, and province edges that face the unclaimed wilds. |
-| Roads | `roads.js` | Tracks from villages, mines and forts to their towns. One long road per town, plus roads between capitals. New roads follow imperial alignments, and boom towns get no long road. |
+| Roads | `roads.js` | Tracks from villages, mines and forts to their towns, and a sparse network between towns. Boom towns get no road yet. |
 | Guard posts | `defense.js` | A guard post on each side of every road that crosses a realm border, or a ford post where a river is the border. |
 | Daughter villages | `population.js` | New villages along roads that run past the existing ones. |
 | Knowledge | `knowledge.js` | How well each hex is mapped, fading with distance from major towns. |
 | Countryside and people | `population.js` | Nucleated villages, homesteads, estates or hamlets depending on safety and government. Population at medieval densities, with towns living on their hinterland's surplus. |
-| Finishing | `sitegeo.js`, `roads.js`, `describe.js` | Which side of each town the water is on, where its roads leave, and why it is where it is. |
+| Finishing | `sitegeo.js`, `roadlines.js`, `roads.js`, `describe.js` | Where each town stands, the line of every road on the land, what stands at each river crossing, where roads leave each town, and why the town is where it is. |
 | Checks | `validate.js` | Looks for anything broken before the map is shown: places in water, towns without water, villages without a market, missing supplies, duplicate names, realms without a capital. Mends what it can and lists the rest. |
 
 Hexes, towns and buildings are built later, when someone opens them (`places/hexmap.js`, `places/city.js`, `places/building.js`). Each level takes its land from the one above: a hex from the world terrain, and a town from where it sits in its hex.
@@ -106,6 +106,6 @@ Towns are grown, not gridded (`js/places/city.js`):
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans |
 | `js/ui/` | Screen, panels, navigation, input |
-| `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules |
+| `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules; `node tests/roads-diag.mjs` measures the road network |
 
 It uses plain JavaScript with no build step. To run it locally, use `python3 -m http.server` and open http://localhost:8000.

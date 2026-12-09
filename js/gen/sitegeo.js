@@ -5,7 +5,7 @@ import { HEX } from './hexgrid.js';
 import { makeRng } from './rng.js';
 import { makeWater } from '../render/detailtile.js';
 import { riverLines, nearestRiver } from './riverlines.js';
-import { makeSampler } from './sample.js';
+import { makeSpline } from './ground.js';
 import { CULTURES } from './culture.js';
 import { townSize } from '../places/size.js';
 
@@ -21,8 +21,8 @@ const inHexShore = (u, v) => { const ax = Math.abs(u), ay = Math.abs(v); return 
 export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
   const wet = makeWater(T, seed);
   const lines = riverLines(T, seed);
-  const at = makeSampler(T);
-  const elev = (x, y) => Math.max(0, at(x, y)(T.elev));
+  const base = makeSpline(T, T.elev);
+  const elev = (x, y) => Math.max(0, base(x, y));
   // The lie of the land at a spot: how far it stands above the land within two miles
   // (elevation units; 0.01 is about 24 m), how steep it is, and whether it faces the sun.
   const lie = (x, y) => {

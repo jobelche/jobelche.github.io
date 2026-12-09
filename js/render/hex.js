@@ -102,8 +102,19 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   // Tracks and roads
   ctx.strokeStyle = 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.0015, 1.2 * px);
   ctx.setLineDash([Math.max(0.01, 6 * px), Math.max(0.007, 4 * px)]);
-  for (const [a, b] of hm.tracks) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  for (const t of hm.tracks) { ctx.beginPath(); t.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
   ctx.setLineDash([]);
+  // Where a lane wades a stream (stepping stones) or is rowed over a river (a dashed line).
+  for (const f of hm.fords || []) {
+    const len = Math.max(f.w / 1609.34, 2 * px) + 5 * px;
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a || 0);
+    ctx.strokeStyle = f.kind === 'ford' ? 'rgba(236,228,208,.95)' : 'rgba(60,45,30,.9)';
+    ctx.lineWidth = (f.kind === 'ford' ? 2 : 1) * px; ctx.lineCap = f.kind === 'ford' ? 'round' : 'butt';
+    ctx.setLineDash(f.kind === 'ford' ? [0.01 * px, 3.4 * px] : [2.6 * px, 2.2 * px]);
+    ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len / 2, 0); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.setLineDash([]); ctx.lineCap = 'round';
   for (const r of phase ? [] : hm.roads) {
     const [col, w, minPx] = ROAD[r.kind];
     ctx.strokeStyle = col; ctx.lineWidth = Math.max(w, minPx * px);

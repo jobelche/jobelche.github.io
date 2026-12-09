@@ -6,48 +6,10 @@ import { hexPath, label } from './common.js';
 import { seaDepthField } from './detailtile.js';
 import { landColor, riverColor } from './palette.js';
 import { drawLabels } from './labels.js';
-import { riverLines } from '../gen/riverlines.js';
 
-// Where roads cross rivers: a bridge on a kept road; on a track or an old overgrown
-// road, a ford over a brook, a plank bridge over a middling river, a ferry over a great
-// one. Found once.
-export function crossings(world) {
-  if (world._crossings) return world._crossings;
-  const CELL = 8, hash = new Map(), key = (ix, iy) => ix * 8192 + iy;
-  for (const r of riverLines(world.terrain, world.seed)) {
-    for (let k = 1; k < r.pts.length; k++) {
-      const [ax, ay] = r.pts[k - 1], [bx, by] = r.pts[k];
-      for (let iy = Math.floor(Math.min(ay, by) / CELL); iy <= Math.floor(Math.max(ay, by) / CELL); iy++)
-        for (let ix = Math.floor(Math.min(ax, bx) / CELL); ix <= Math.floor(Math.max(ax, bx) / CELL); ix++) {
-          const q = key(ix, iy);
-          if (!hash.has(q)) hash.set(q, []);
-          hash.get(q).push([ax, ay, bx, by, r]);
-        }
-    }
-  }
-  const out = [], seen = new Set();
-  const rank = (rd) => (rd.ancient && rd.kept ? 0 : !rd.ancient && rd.long ? 1 : 2);
-  for (const rd of world.roads.slice().sort((a, b) => rank(a) - rank(b))) {
-    if (!rd.pts) continue;
-    for (let k = 1; k < rd.pts.length; k++) {
-      const [ax, ay] = rd.pts[k - 1], [bx, by] = rd.pts[k], rx = bx - ax, ry = by - ay;
-      for (let iy = Math.floor(Math.min(ay, by) / CELL); iy <= Math.floor(Math.max(ay, by) / CELL); iy++)
-        for (let ix = Math.floor(Math.min(ax, bx) / CELL); ix <= Math.floor(Math.max(ax, bx) / CELL); ix++)
-          for (const [cx, cy, dx, dy, r] of hash.get(key(ix, iy)) || []) {
-            const sx = dx - cx, sy = dy - cy, den = rx * sy - ry * sx;
-            if (Math.abs(den) < 1e-9) continue;
-            const t = ((cx - ax) * sy - (cy - ay) * sx) / den, u = ((cx - ax) * ry - (cy - ay) * rx) / den;
-            if (t < 0 || t >= 1 || u < 0 || u >= 1) continue;
-            const x = ax + rx * t, y = ay + ry * t, id = `${Math.round(x * 2)},${Math.round(y * 2)}`;
-            if (seen.has(id)) continue; // roads that share a line share the crossing
-            seen.add(id);
-            const sin = Math.abs(den) / (Math.hypot(rx, ry) * Math.hypot(sx, sy));
-            out.push({ x, y, a: Math.atan2(ry, rx), w: r.w, flow: r.a, skew: Math.min(2.5, 1 / Math.max(0.3, sin)), kind: rank(rd) < 2 ? 'bridge' : r.w <= 30 ? 'ford' : r.w <= 120 ? 'bridge' : 'ferry', big: rank(rd) === 0, small: rank(rd) === 2 });
-          }
-    }
-  }
-  return (world._crossings = out);
-}
+// Where roads cross rivers, and what stands there: worked out with the roads themselves
+// (gen/roadlines.js), by what the traffic over each crossing will pay for.
+export function crossings(world) { return world.crossings || []; }
 
 const RES = 2; // offscreen pixels per map unit for the relief image
 
@@ -329,7 +291,12 @@ export function drawWorld(ctx, world, cam, view, opts) {
       const riverW = Math.max(c.w / 929, (0.6 + Math.min(3.4, Math.sqrt(c.flow) * 0.45)) * px);
       const len = riverW * c.skew + 5 * px, wid = Math.max(0.012, (c.big ? 5 : c.small ? 3 : 4) * px * z);
       ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.a);
-      if (c.kind === 'bridge') {
+      if (c.kind === 'ruin') {
+        // A fallen bridge: a stub of the old roadway left on either bank.
+        const stub = Math.min(len * 0.3, 4 * px);
+        ctx.fillStyle = 'rgba(150,146,138,.95)'; ctx.strokeStyle = 'rgba(60,56,52,.9)'; ctx.lineWidth = 0.8 * px;
+        for (const sgn of [-1, 1]) { ctx.fillRect(sgn > 0 ? len / 2 - stub : -len / 2, -wid / 2, stub, wid); ctx.strokeRect(sgn > 0 ? len / 2 - stub : -len / 2, -wid / 2, stub, wid); }
+      } else if (c.kind === 'bridge') {
         ctx.fillStyle = '#ece4d0'; ctx.fillRect(-len / 2, -wid / 2, len, wid);
         ctx.strokeStyle = 'rgba(48,38,28,.95)'; ctx.lineWidth = 1.1 * px;
         const e = 2.2 * px;

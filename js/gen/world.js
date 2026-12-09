@@ -22,7 +22,8 @@ import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages,
 import { buildEmpires, datesForTheRest } from './history.js';
 import { growRealms, formProvinces } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
-import { makePathfinder, buildRoads, computeExits, roadGeometry } from './roads.js';
+import { makePathfinder, buildRoads, computeExits } from './roads.js';
+import { roadGeometry } from './roadlines.js';
 import { addSatellites, computePopulation, assignPatterns, applyPatterns } from './population.js';
 import { computeKnowledge } from './knowledge.js';
 import { siteGeometry, siteSettlements } from './sitegeo.js';
@@ -94,7 +95,7 @@ export function generateWorld(seed, onProgress = () => {}) {
       blendCultures(W);
       siteSettlements(W);
       siteGeometry(W);
-      roadGeometry(W);
+      W.crossings = roadGeometry(W);
       computeExits(W);
       for (const s of W.settlements) s.site = describeSite(s, W.hexes);
     }],
@@ -111,6 +112,6 @@ export function generateWorld(seed, onProgress = () => {}) {
   onProgress(1, 'Done');
   return {
     seed, name: worldName(rng), hexes: W.hexes, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
-    provinces: W.provinces, cultures: W.cultures, roads: W.roads, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
+    provinces: W.provinces, cultures: W.cultures, roads: W.roads, crossings: W.crossings, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
   };
 }

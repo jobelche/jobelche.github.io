@@ -65,17 +65,53 @@ export function riverLines(T, seed) {
 }
 
 // Distance (map units) from a point to the nearest river line, with where and which way.
-export function nearestRiver(lines, x, y, reach = Infinity) {
-  let best = { d: Infinity };
-  for (const r of lines) {
-    if (x < r.x0 - reach || x > r.x1 + reach || y < r.y0 - reach || y > r.y1 + reach) continue;
+// The lines' pieces are kept in buckets four units square and searched ring by ring
+// outward, which finds the same piece a search of every line would (of two equally
+// near, the earlier), only much sooner.
+const BUCKET = 4, index = new WeakMap();
+function indexOf(lines) {
+  let ix = index.get(lines);
+  if (ix) return ix;
+  ix = new Map();
+  lines.forEach((r, li) => {
     for (let k = 1; k < r.pts.length; k++) {
+      const [ax, ay] = r.pts[k - 1], [bx, by] = r.pts[k];
+      for (let gy = Math.floor(Math.min(ay, by) / BUCKET); gy <= Math.floor(Math.max(ay, by) / BUCKET); gy++) for (let gx = Math.floor(Math.min(ax, bx) / BUCKET); gx <= Math.floor(Math.max(ax, bx) / BUCKET); gx++) {
+        const key = gy * 8192 + gx;
+        let L = ix.get(key);
+        if (!L) ix.set(key, (L = []));
+        L.push(li, k);
+      }
+    }
+  });
+  index.set(lines, ix);
+  return ix;
+}
+export function nearestRiver(lines, x, y, reach = Infinity) {
+  const ix = indexOf(lines), cx = Math.floor(x / BUCKET), cy = Math.floor(y / BUCKET);
+  let best = { d: Infinity }, bl = -1, bk = -1;
+  const scan = (gx, gy) => {
+    const L = ix.get(gy * 8192 + gx);
+    if (!L) return;
+    for (let q = 0; q < L.length; q += 2) {
+      const li = L[q], k = L[q + 1], r = lines[li];
+      if (x < r.x0 - reach || x > r.x1 + reach || y < r.y0 - reach || y > r.y1 + reach) continue;
       const [ax, ay] = r.pts[k - 1], [bx, by] = r.pts[k];
       const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
       const d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
-      if (d < best.d) best = { d, r, px: ax + t * dx, py: ay + t * dy, dir: Math.atan2(dy, dx), side: Math.sign(-(x - ax) * dy + (y - ay) * dx) || 1 };
+      if (d < best.d || (d === best.d && (li < bl || (li === bl && k < bk)))) { best = { d, r, px: ax + t * dx, py: ay + t * dy, dir: Math.atan2(dy, dx), side: Math.sign(-(x - ax) * dy + (y - ay) * dx) || 1 }; bl = li; bk = k; }
     }
+  };
+  // Ring j is the square of buckets j away; nothing beyond it can be nearer than j buckets.
+  const far = ix.size ? Math.min(96, Math.ceil(reach / BUCKET) + 1) : -1;
+  for (let j = 0; j <= far; j++) {
+    if (j === 0) scan(cx, cy);
+    else {
+      for (let g = -j; g <= j; g++) { scan(cx + g, cy - j); scan(cx + g, cy + j); }
+      for (let g = -j + 1; g <= j - 1; g++) { scan(cx - j, cy + g); scan(cx + j, cy + g); }
+    }
+    if (best.d <= j * BUCKET) break;
   }
   return best;
 }

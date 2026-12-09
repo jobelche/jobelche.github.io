@@ -8,6 +8,9 @@ import { exploreHex } from '../js/gen/hexcrawl.js';
 import { generateHexMap } from '../js/places/hexmap.js';
 import { siteTown, hexPlace } from '../js/places/townsite.js';
 import { fieldsOverlap, fieldCorners, segHitsField } from '../js/places/hexfields.js';
+import { riverLines, nearestRiver } from '../js/gen/riverlines.js';
+import { crossingKind } from '../js/gen/roadlines.js';
+import { HEX } from '../js/gen/hexgrid.js';
 
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.log('  FAIL', msg); } };
@@ -72,6 +75,86 @@ function checkHexFields(tag, hm) {
   check(!cut, `${tag}: ${cut} fields are crossed by a road, track or river`);
 }
 
+// ---- Roads. A road keeps to one bank of a river and crosses where there is a crossing;
+// it never runs along in the water; the empire's roads are straight and everyone else's
+// wander; and what stands at each crossing is what its traffic would pay for.
+const MI = 12 / (HEX * Math.sqrt(3));
+function checkRoads(seed, w) {
+  const lines = riverLines(w.terrain, seed);
+  const hash = new Map(), key = (ix, iy) => iy * 4096 + ix;
+  lines.forEach((r, ri) => { for (let k = 1; k < r.pts.length; k++) { const a = r.pts[k - 1], b = r.pts[k]; for (let iy = Math.floor(Math.min(a[1], b[1])); iy <= Math.floor(Math.max(a[1], b[1])); iy++) for (let ix = Math.floor(Math.min(a[0], b[0])); ix <= Math.floor(Math.max(a[0], b[0])); ix++) { const q = key(ix, iy); if (!hash.has(q)) hash.set(q, []); hash.get(q).push([a[0], a[1], b[0], b[1], ri]); } } });
+  const X = w.crossings || [];
+  let weave = 0, wade = 0, lost = 0, miles = 0;
+  const turn = { imperial: [0, 0], other: [0, 0] };
+  for (const r of w.roads) {
+    if (!r.pts) continue;
+    let len = 0, lastAt = -99, lastLine = -1;
+    for (let k = 1; k < r.pts.length; k++) {
+      const [ax, ay] = r.pts[k - 1], [bx, by] = r.pts[k], d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d / 0.15)), rx = bx - ax, ry = by - ay;
+      // Every place the road's line cuts a river's line.
+      const hits = [];
+      for (let iy = Math.floor(Math.min(ay, by)); iy <= Math.floor(Math.max(ay, by)); iy++) for (let ix = Math.floor(Math.min(ax, bx)); ix <= Math.floor(Math.max(ax, bx)); ix++) for (const [cx, cy, dx, dy, ri] of hash.get(key(ix, iy)) || []) {
+        const sx = dx - cx, sy = dy - cy, den = rx * sy - ry * sx;
+        if (Math.abs(den) < 1e-12) continue;
+        const t = ((cx - ax) * sy - (cy - ay) * sx) / den, u = ((cx - ax) * ry - (cy - ay) * rx) / den;
+        if (t >= 0 && t < 1 && u >= 0 && u < 1 && !hits.some((h) => h.ri === ri && Math.abs(h.t - t) < 1e-9)) hits.push({ t, ri });
+      }
+      for (const h of hits.sort((p, q) => p.t - q.t)) {
+        const x = ax + rx * h.t, y = ay + ry * h.t, at = len + d * h.t;
+        if (!X.some((c) => Math.hypot(c.x - x, c.y - y) < 0.3)) lost++;
+        if (h.ri === lastLine && (at - lastAt) * MI < 8) weave++; // over the same river again within eight miles
+        lastAt = at; lastLine = h.ri;
+      }
+      for (let q = 0; q < n; q++) {
+        const x = ax + (rx * (q + 0.5)) / n, y = ay + (ry * (q + 0.5)) / n, nr = nearestRiver(lines, x, y, 1);
+        // In the water away from any crossing (and away from the road's own ends, where a riverside place stands at the water's edge).
+        if (nr.r && nr.d < nr.r.w / 2 / (MI * 1609.34) && !X.some((c) => Math.hypot(c.x - x, c.y - y) < 0.6) && Math.min(Math.hypot(x - r.pts[0][0], y - r.pts[0][1]), Math.hypot(x - r.pts[r.pts.length - 1][0], y - r.pts[r.pts.length - 1][1])) > 0.4) wade += d / n;
+      }
+      if (k > 1) { const a0 = Math.atan2(ay - r.pts[k - 2][1], ax - r.pts[k - 2][0]), a1 = Math.atan2(by - ay, bx - ax); let da = Math.abs(a1 - a0); if (da > Math.PI) da = 2 * Math.PI - da; turn[r.ancient ? 'imperial' : 'other'][0] += da * 57.3; }
+      turn[r.ancient ? 'imperial' : 'other'][1] += d * MI;
+      len += d;
+    }
+    miles += len * MI;
+  }
+  check(weave <= 8, `${seed}: roads weave across the same river ${weave} times`);
+  check(wade < 1, `${seed}: ${(wade * MI).toFixed(1)} miles of road run in a river`);
+  check(lost === 0, `${seed}: ${lost} river crossings have nothing built at them`);
+  if (turn.imperial[1] > 50) check(turn.imperial[0] / turn.imperial[1] < 9, `${seed}: imperial roads are not straight (${(turn.imperial[0] / turn.imperial[1]).toFixed(1)} degrees a mile)`);
+  check(turn.other[0] / turn.other[1] > 12, `${seed}: ordinary roads run too straight (${(turn.other[0] / turn.other[1]).toFixed(1)} degrees a mile)`);
+  check(X.length > 5, `${seed}: hardly any river crossings (${X.length})`);
+  for (const c of X) {
+    check(['bridge', 'ford', 'ferry', 'ruin'].includes(c.kind) && c.kind === crossingKind(c), `${seed}: a crossing at ${c.x},${c.y} is a ${c.kind}, which its traffic does not explain`);
+    if (c.kind === 'ford') check(c.w <= 45, `${seed}: a ford over a river ${c.w} m wide`);
+    if (c.kind === 'bridge' && !c.state && !c.military) check(c.traffic >= 20, `${seed}: a bridge at ${c.x},${c.y} for ${c.traffic} travellers a day`);
+  }
+  return { weave, crossings: X.length, bridges: X.filter((c) => c.kind === 'bridge').length, miles: Math.round(miles) };
+}
+// The lanes of a hex: each runs from a place to a way that is already there, bends with
+// the ground, keeps out of the water, and wades a river only at a ford of its own.
+function checkLanes(tag, hm) {
+  let straight = 0, wet = 0, adrift = 0, wide = 0;
+  const seg = (x, y, pts) => toLine(x, y, pts);
+  hm.tracks.forEach((t, ti) => {
+    let len = 0;
+    for (let k = 1; k < t.length; k++) len += Math.hypot(t[k][0] - t[k - 1][0], t[k][1] - t[k - 1][1]);
+    if (len > 0.6 && t.length < 4) straight++;
+    if (t.slice(1, -1).some(([x, y]) => hm.wetAt(x, y))) wet++;
+    const [ex, ey] = t[t.length - 1];
+    const onWay = (hm.main && Math.hypot(hm.main.x - ex, hm.main.y - ey) < 0.1) || hm.roads.some((r) => seg(ex, ey, r.pts) < 0.1) || hm.tracks.some((o, oi) => oi !== ti && seg(ex, ey, o) < 0.02)
+      || hm.items.some((it) => it.seed && Math.hypot(it.x - ex, it.y - ey) < 0.02) || Math.abs(ex) > 5.6 || Math.abs(ey) > 12 / Math.sqrt(3) - Math.abs(ex) / Math.sqrt(3) - 0.4;
+    if (!onWay) adrift++;
+  });
+  for (const f of hm.fords || []) if (f.w > 45 && f.kind !== 'ferry') wide++;
+  check(!straight, `${tag}: ${straight} lanes run dead straight`);
+  check(!wet, `${tag}: ${wet} lanes run through water`);
+  check(!adrift, `${tag}: ${adrift} lanes lead nowhere`);
+  check(!wide, `${tag}: ${wide} lanes wade a river too wide to wade`);
+  const places = hm.items.filter((it) => it.seed && it.kind !== 'farm');
+  check(places.length <= 40, `${tag}: ${places.length} villages and hamlets in one hex`);
+  // Every village has the land to feed it within a walk.
+  for (const it of places) if (it.kind === 'village') check(it.pop >= 120 && it.pop <= 500, `${tag}: a village of ${it.pop}`);
+}
+
 for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test', 'dune', 'amber-oak-3', 'x']) {
   const t0 = Date.now();
   const w = generateWorld(seed);
@@ -102,6 +185,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, hm.main.x, hm.main.y);
     checkHexFields(`${seed}: hex of ${s.name}`, hm);
+    checkLanes(`${seed}: hex of ${s.name}`, hm);
     // A few of the hex's own villages and farms as well.
     if (s.id % 6 === 0) for (const it of hm.items.filter((x) => x.idx != null && x.seed).slice(0, 3)) {
       const pc = generateCity(hexPlace(w, hm, s.hex, it.idx, getHex));
@@ -117,11 +201,12 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   for (const hx of w.hexes) exploreHex(w, hx);
   check(w.roads.every((r) => !r.path || r.path.length < 2 || r.pts), `${seed}: ${w.roads.filter((r) => r.path && r.path.length > 1 && !r.pts).length} roads have no line on the map`);
   // Unsettled country too: a sample of other hexes.
-  w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) checkHexFields(`${seed}: hex ${h.i}`, generateHexMap(w, h.i)); });
+  w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm); } });
+  const rd = checkRoads(seed, w);
   const land = w.hexes.filter((h) => !h.water);
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
-  console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped`);
+  console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving`);
 }
 console.log(failures ? `${failures} failures` : 'all checks passed');
 process.exit(failures ? 1 : 0);

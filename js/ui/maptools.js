@@ -185,7 +185,7 @@ export const LEGEND = `
   <div><span class="ln border"></span> Realm border · <span class="ln prov"></span> province</div>
   <div><span class="ln hear"></span> Where maps give way to hearsay</div>
   <div><span class="sym ruin">⌐</span> Ruins</div>
-  <div><span class="sym">][</span> Bridge · <span class="sym">⋯</span> ford · <span class="sym">- -</span> ferry</div>
+  <div><span class="sym">][</span> Bridge · <span class="sym">⋯</span> ford · <span class="sym">- -</span> ferry · <span class="sym">] [</span> fallen bridge</div>
 </div>`;
 
 export { TRUST, TRUST_COL, hexAt };
