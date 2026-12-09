@@ -61,6 +61,12 @@ function checkHexFields(tag, hm) {
     const lines = hm.roads.map((r) => r.pts).concat(hm.tracks, hm.rivers.map((r) => r.pts));
     if (lines.some((pts) => { for (let k = 1; k < pts.length; k++) if (segHitsField(pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1], f, 0)) return true; return false; })) cut++;
   }
+  // Fields and farms are only where the ground is fertile (a little slack at the edges).
+  const poor = F.filter((f) => hm.fertAt(f.x, f.y) < 0.3).length;
+  const lost = hm.items.filter((it) => it.kind === 'farm' && !it.rough && hm.fertAt(it.x, it.y) < 0.3).length;
+  check(!poor, `${tag}: ${poor} fields lie on poor ground`);
+  check(!lost, `${tag}: ${lost} farms stand on poor ground`);
+  check(hm.items.filter((it) => it.kind === 'farm').length <= 152, `${tag}: too many farms (${hm.items.filter((it) => it.kind === 'farm').length})`);
   check(!stack, `${tag}: ${stack} pairs of fields overlap`);
   check(!wet, `${tag}: ${wet} fields lie on water`);
   check(!cut, `${tag}: ${cut} fields are crossed by a road, track or river`);
@@ -109,6 +115,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     if (s.tier !== 'village') for (const bg of backgroundsFor(w, c)) jobs += jobsFor(w, s, bg).length;
   }
   for (const hx of w.hexes) exploreHex(w, hx);
+  check(w.roads.every((r) => !r.path || r.path.length < 2 || r.pts), `${seed}: ${w.roads.filter((r) => r.path && r.path.length > 1 && !r.pts).length} roads have no line on the map`);
   // Unsettled country too: a sample of other hexes.
   w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) checkHexFields(`${seed}: hex ${h.i}`, generateHexMap(w, h.i)); });
   const land = w.hexes.filter((h) => !h.water);

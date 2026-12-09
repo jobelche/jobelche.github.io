@@ -27,6 +27,7 @@ import { addSatellites, computePopulation, assignPatterns, applyPatterns } from 
 import { computeKnowledge } from './knowledge.js';
 import { siteGeometry, siteSettlements } from './sitegeo.js';
 import { describeSite } from './describe.js';
+import { measureFertility } from './fertility.js';
 import { assignCultures, blendCultures } from './culture.js';
 import { placeName, realmName } from './names.js';
 
@@ -40,7 +41,7 @@ export function generateWorld(seed, onProgress = () => {}) {
       W.terrain = generateTerrain(rng, MAP_W, MAP_H, (f, label) => onProgress(f * 0.6, label));
     }],
     ['Mapping the land into hexes', 3, () => { W.hexes = sampleHexes(W.terrain); }],
-    ['Finding water and farmland', 2, () => { assessLand(rng, W.hexes); }],
+    ['Finding water and farmland', 3, () => { measureFertility(W); assessLand(rng, W.hexes); }],
     ['Founding towns and cities', 3, () => {
       W.addSettlement = makeSettlementFactory(seed, rng, W.hexes, W.settlements, W);
       Object.assign(W, findCore(rng, W.hexes));

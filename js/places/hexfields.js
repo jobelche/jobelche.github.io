@@ -3,16 +3,19 @@
 // runs into the ground a town or village keeps for its houses. The hex view, the
 // continent's close-up and the town maps all draw these same fields.
 //
-// Fields are long strips laid side by side along the roads and tracks near each place
-// (the open fields of a village), then blocks of closes filling in around it, and a few
-// small fields beside each lone farm. Coordinates are miles from the hex's middle.
+// Fields lie only on fertile ground (gen/fertility.js), and only within reach of a place
+// whose people work them; fertile ground nobody lives near stays meadow and waste. They
+// are long strips laid side by side along the roads and tracks near each place (the
+// open fields of a village), then blocks of closes covering the rest of the good ground
+// in reach, each stretch of country ploughed its own way. Coordinates are miles from
+// the hex's middle.
 import { makeRng } from '../gen/rng.js';
 import { hexPlacePop, hexPlaceKind, clearRadius } from './size.js';
 import { neighbors, HEX } from '../gen/hexgrid.js';
+import { FERTILE } from '../gen/fertility.js';
 
 const M = 1609.34;
 const HEX_R = 12 / Math.sqrt(3);
-const GOOD = { plains: 3, grass: 2.5, beach: 1, forest: 1, hills: 0.8, swamp: 0.3, tundra: 0.3, desert: 0.1, mountain: 0.05, snow: 0 };
 const inHex = (x, y) => { const ax = Math.abs(x), ay = Math.abs(y); return ax <= 5.99 && ay <= HEX_R - 0.012 - ax / Math.sqrt(3); };
 
 export const fieldCorners = (f) => {
@@ -79,12 +82,13 @@ export function layoutFields(world, hm, i) {
     if (it.kind === 'main') {
       const s = world.settlements[it.sid];
       const quiet = s.tier === 'fort' || s.kind === 'mining camp' || s.kind === 'guard post';
-      places.push({ it, x: it.x, y: it.y, clear: clearRadius(s) / M, reach: quiet ? 0.35 : Math.max(0.8, Math.min(1.8, 0.7 + s.pop / 9000)), tries: quiet ? 8 : Math.min(80, 24 + s.pop / 300), big: true });
+      places.push({ it, x: it.x, y: it.y, clear: clearRadius(s) / M, reach: quiet ? 0.35 : Math.max(0.8, Math.min(1.8, 0.7 + s.pop / 9000)) });
     } else if (it.seed) {
       const s = { tier: 'village', kind: hexPlaceKind(it), pop: hexPlacePop(it) };
-      const reach = { village: 0.9, estate: 0.9, hamlet: 0.5, farm: 0 }[it.kind];
-      places.push({ it, x: it.x, y: it.y, clear: clearRadius(s) / M, reach, tries: { village: 16, estate: 14, hamlet: 6, farm: 4 }[it.kind], farm: it.kind === 'farm' });
-    } else places.push({ it, x: it.x, y: it.y, clear: 0.05, reach: 0, tries: 0 });
+      // How far out its people go to their fields: a lone farm works the ground round it.
+      const reach = it.rough ? 0 : { village: 0.9, estate: 0.9, hamlet: 0.5, farm: 0.3 }[it.kind];
+      places.push({ it, x: it.x, y: it.y, clear: clearRadius(s) / M, reach });
+    } else places.push({ it, x: it.x, y: it.y, clear: 0.05, reach: 0 });
   }
   // Water: the hex's coarse grid first, then the exact waterline where the coast is near.
   const N = hm.N, coast = new Uint8Array(N * N);
@@ -101,12 +105,8 @@ export function layoutFields(world, hm, i) {
   const hx = world.hexes[i], MI = 12 / (HEX * Math.sqrt(3));
   for (const n of neighbors(i)) {
     const o = n >= 0 ? world.hexes[n] : null, s = o && o.settlement >= 0 ? world.settlements[o.settlement] : null;
-    if (s && s.x != null) places.push({ x: (s.x - hx.x) * MI, y: (s.y - hx.y) * MI, clear: clearRadius(s) / M, reach: 0, tries: 0 });
+    if (s && s.x != null) places.push({ x: (s.x - hx.x) * MI, y: (s.y - hx.y) * MI, clear: clearRadius(s) / M, reach: 0 });
   }
-  const goodAt = (x, y) => {
-    const cx = Math.floor((x + hm.RAD) / hm.RES), cy = Math.floor((y + hm.RAD) / hm.RES);
-    return cx < 0 || cy < 0 || cx >= hm.N || cy >= hm.N ? 0 : GOOD[hm.biome[cy * hm.N + cx]] || 0;
-  };
   const free = (f) => {
     const cs = fieldCorners(f);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -145,10 +145,12 @@ export function layoutFields(world, hm, i) {
         const x = ax + ux * t, y = ay + uy * t;
         if (!inHex(x, y) || !worked(x, y)) continue;
         for (const side of [1, -1]) {
-          const len = rng.range(0.12, 0.32), c = rng.int(0, 3), luck = rng.next();
-          if (luck > goodAt(x - uy * side * 0.1, y + ux * side * 0.1) / 1.6) continue;
+          const len = rng.range(0.12, 0.32), c = rng.int(0, 3);
+          if (hm.fertAt(x - uy * side * 0.1, y + ux * side * 0.1) < FERTILE * 0.8) continue; // poor ground is not ploughed
           for (const h of [len, len * 0.6, 0.085]) {
             const f = { x: x - uy * side * (h / 2 + off), y: y + ux * side * (h / 2 + off), w: WIDE, h, rot, c };
+            // Good ground from the road to the strip's far end, or a shorter strip.
+            if (hm.fertAt(f.x, f.y) < FERTILE * 0.8 || hm.fertAt(x - uy * side * (h + off), y + ux * side * (h + off)) < FERTILE * 0.6) continue;
             if (free(f)) { keep(f); break; }
           }
         }
@@ -156,14 +158,22 @@ export function layoutFields(world, hm, i) {
       t -= L;
     }
   }
-  // Closes filling in around each place, and a few small fields beside each lone farm.
-  for (const p of places) {
-    for (let n = 0; n < p.tries; n++) {
-      const a = rng.range(0, Math.PI * 2), small = p.farm ? 0.5 : p.reach < 0.6 ? 0.75 : 1;
-      const w = rng.range(0.07, 0.16) * small, h = rng.range(0.05, 0.11) * small;
-      const d = p.clear + h / 2 + (p.farm ? rng.range(0.005, 0.07) : rng.range(0.01, Math.max(0.12, p.reach * 0.7 - p.clear)));
-      const f = { x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, w, h, rot: a + Math.PI / 2 + rng.range(-0.25, 0.25), c: rng.int(0, 3) };
-      if (rng.next() > goodAt(f.x, f.y) / 1.6) continue;
+  // The rest of the fertile ground in reach: blocks of closes in neat field systems. Each
+  // stretch of country a mile or so across is ploughed its own way. Where good land is
+  // plentiful the fields are bigger.
+  const big = Math.max(1, Math.min(2, Math.sqrt(hm.fertileSqMi / 20)));
+  const BW = 0.11 * big, BH = 0.075 * big, REG = 1.2;
+  const reg = (x, y) => Math.floor((x + 12) / REG) * 64 + Math.floor((y + 12) / REG);
+  const hasGood = new Set(hm.fertileSpots.map(([x, y]) => reg(x, y)));
+  for (let ry = -6; ry < 6; ry++) for (let rx = -5; rx < 5; rx++) {
+    const cx = rx * REG + REG / 2, cy = ry * REG + REG / 2, rot = rng.range(0, Math.PI), c = Math.cos(rot), sn = Math.sin(rot);
+    if (!hasGood.has(reg(cx, cy))) continue;
+    const span = Math.ceil(REG / BH) + 1;
+    for (let j = -span; j <= span; j++) for (let k = -span; k <= span; k++) {
+      const lx = k * (BW + 0.004), ly = j * (BH + 0.004), x = cx + lx * c - ly * sn, y = cy + lx * sn + ly * c;
+      if (Math.abs(x - cx) > REG / 2 || Math.abs(y - cy) > REG / 2) continue; // each keeps to its own stretch
+      if (hm.fertAt(x, y) < FERTILE || !worked(x, y)) continue;
+      const f = { x, y, w: BW, h: BH, rot, c: (k * 7 + j * 13 + rx * 3 + ry) & 3 };
       if (free(f)) keep(f);
     }
   }

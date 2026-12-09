@@ -133,8 +133,12 @@ export function roadGeometry({ terrain: T, hexes, roads, settlements = [] }) {
     }
     // The road is found leg by leg between the places on its way, so it passes through
     // each of them (a road through a village's country goes through the village).
-    const leg = (a, b) => {
+    // If the strict search fails (a port cut off by a bay on the coarse grid, say), a
+    // loose one may leave the corridor and cross a little water at a heavy price: a
+    // causeway or a ferry, rather than no road at all.
+    const leg = (a, b, loose = false) => {
       const s = cellOf(...a), goal = cellOf(...b);
+      const bx0 = Math.min(s % W, goal % W) - 24, bx1 = Math.max(s % W, goal % W) + 24, by0 = Math.min((s / W) | 0, (goal / W) | 0) - 24, by1 = Math.max((s / W) | 0, (goal / W) | 0) + 24;
       if (s === goal) return [a, b];
       inCorr[s] = stamp; inCorr[goal] = stamp;
       const mark = ++seenStamp;
@@ -154,10 +158,12 @@ export function roadGeometry({ terrain: T, hexes, roads, settlements = [] }) {
           const x = cx + dx, y = cy + dy;
           if (x < 0 || y < 0 || x >= W || y >= H) continue;
           const n = y * W + x;
-          if (inCorr[n] !== stamp) continue;
-          if (water[n] && n !== goal) continue;
+          if (loose ? x < bx0 || x > bx1 || y < by0 || y > by1 : inCorr[n] !== stamp) continue;
+          const sea = water[n] && n !== goal;
+          if (sea && !loose) continue;
           const slope = Math.abs(Math.max(0, elev[n]) - Math.max(0, elev[c])) / d;
           let k = 1 + (slope / 0.012) ** 2;
+          if (sea) k += 14;
           if (slope > 0.07) k *= 6;
           if (flow[n] >= riverThr && flow[c] < riverThr) k += 3 / d; // a ford or a bridge
           // Join a road already built rather than run beside it: travelling on one is cheap,
@@ -210,10 +216,10 @@ export function roadGeometry({ terrain: T, hexes, roads, settlements = [] }) {
     r.path.forEach((i, k) => { if (k === 0 || k === r.path.length - 1 || (hexes[i].settlement >= 0 && settlements[hexes[i].settlement] && settlements[hexes[i].settlement].x != null)) stops.push(k); });
     let out = [];
     for (let q = 1; q < stops.length && out; q++) {
-      const part = leg(pts[stops[q - 1]], pts[stops[q]]);
+      const part = leg(pts[stops[q - 1]], pts[stops[q]]) || leg(pts[stops[q - 1]], pts[stops[q]], true);
       out = part ? out.concat(out.length ? part.slice(1) : part) : null;
     }
-    if (!out) out = leg(pts[0], pts[pts.length - 1]); // some stop could not be reached: go straight for the end
+    if (!out) out = leg(pts[0], pts[pts.length - 1]) || leg(pts[0], pts[pts.length - 1], true); // some stop could not be reached: go straight for the end
     if (!out) continue;
     r.pts = out;
   }

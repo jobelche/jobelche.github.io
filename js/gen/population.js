@@ -17,16 +17,16 @@ import { produceFor, PRODUCE, BIOMES } from './land.js';
 import { makeRng } from './rng.js';
 
 export const HEX_AREA_SQMI = 125;
-// People per square mile on settled land, by terrain (medieval England peaked around
-// 40-90 on good arable land; forest, hill and marsh country carried far fewer).
-const DENSITY = { plains: 45, grass: 35, beach: 18, forest: 9, hills: 14, swamp: 5, tundra: 2, desert: 1, mountain: 2, snow: 0 };
+// People per square mile. Fertile ground is scarce (fertility.js), and it is what feeds
+// people: a square mile of it under the plough keeps about 165 villagers (four acres
+// each, with fallow), or about 80 where families live apart on their own big farms.
+// Land that is not ploughed carries only herders, woodcutters, fishers and hunters.
+export const WILD_DENSITY = { plains: 3, grass: 4, beach: 5, forest: 3, hills: 4, swamp: 2, tundra: 1, desert: 0.4, mountain: 1, snow: 0 };
+export const FARM_DENSITY = { villages: 165, homesteads: 80 };
 
 export function ruralDensity(hx) {
   if (hx.water) return 0;
-  let d = DENSITY[hx.biome] || 0;
-  if (hx.river) d *= 1.3;
-  if (hx.coastal) d *= 1.1;
-  return d;
+  return (WILD_DENSITY[hx.biome] || 0) + (hx.fertile || 0) * (hx.pattern === 'homesteads' ? FARM_DENSITY.homesteads : FARM_DENSITY.villages) + (hx.coastal ? 2 : 0);
 }
 
 // Daughter settlements: wherever a road runs out past the walking range of existing
@@ -109,7 +109,7 @@ export function computePopulation({ hexes, settlements }) {
   for (const s of settlements) {
     if (s.tier !== 'village') continue;
     s.pop = Math.round(Math.max(40, Math.min(700, 60 + s.catchment * 0.012)) / 10) * 10;
-    const per = { nucleated: 230, homesteads: 5, estates: 160, hamlets: 30 }[s.pattern || 'nucleated'];
+    const per = { nucleated: 230, homesteads: 15, estates: 160, hamlets: 30 }[s.pattern || 'nucleated'];
     s.hamlets = Math.max(0, Math.round((s.catchment - s.pop) / per));
     if (s.pattern === 'homesteads') s.pop = Math.round(Math.max(20, Math.min(120, s.pop * 0.25)) / 10) * 10;
     if (s.pattern === 'estates') s.pop = Math.round(Math.max(40, Math.min(300, s.pop * 0.6)) / 10) * 10;
@@ -141,7 +141,7 @@ export function computePopulation({ hexes, settlements }) {
 // labourers. Rough upland and forest is settled in small hamlets.
 export const PATTERNS = {
   nucleated: { label: 'Nucleated villages', note: 'Houses cluster around the lord\'s manor and church for safety; the fields lie in strips around the village and the lord takes his share.' },
-  homesteads: { label: 'Homesteads', note: 'Free farmers live on their own land, each farm a mile or so from the next. There is no village to speak of: on market day they carry their goods to town themselves.' },
+  homesteads: { label: 'Homesteads', note: 'Free farmers live on their own land, their farms gathered wherever there is a patch of good ground, with waste and rough grazing between. There is no village to speak of: on market day they carry their goods to town themselves.' },
   estates: { label: 'Estates', note: 'Great estates from older times: a landowner\'s villa with its barns, mill and labourers\' cottages, surrounded by its own fields.' },
   hamlets: { label: 'Hamlets', note: 'Rough country settled in small hamlets of a few households each, scattered wherever there is a patch of good ground.' },
 };
@@ -173,8 +173,11 @@ export function assignPatterns({ seed, hexes, realms, empires }) {
     let p;
     if (['hills', 'forest', 'tundra', 'swamp', 'mountain'].includes(hx.biome)) p = frontier ? 'nucleated' : 'hamlets';
     else if (frontier || !realm) p = 'nucleated';
-    else if (heartland && hx.t > 0.35 && patch.chance(0.55)) p = 'estates';
-    else if (realm.order === 'strong') p = 'homesteads';
+    // Estates need good land to be worth holding. Families on their own scattered farms
+    // are found where good land is thin; where it is plentiful people gather in villages
+    // and work it together.
+    else if (heartland && hx.t > 0.35 && (hx.fertile || 0) >= 0.08 && patch.chance(0.55)) p = 'estates';
+    else if (realm.order === 'strong' && (hx.fertile || 0) < 0.14) p = 'homesteads';
     else p = 'nucleated';
     hx.pattern = p;
   }

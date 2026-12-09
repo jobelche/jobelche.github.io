@@ -151,6 +151,36 @@ Each deity should say what it values and what vows impress it.
   colour deepens with size. Town maps take the same width. *(built)*
 - Detail is generated lazily: names, people and encounters only when opened. *(built)*
 
+### Fertile ground is scarce *(built, December 2026)*
+
+Good farmland is not everywhere. One map of fertile ground (`js/gen/fertility.js`)
+now decides how many country folk a hex feeds, where its villages and farms stand, and
+where their fields lie.
+
+- **Where it is:** on the flood plain of a river (a brook's meadows reach a few hundred
+  yards, a great river's over a mile), and on patches of good soil a mile or two across
+  in open, level, well-watered country. Forest and hill country has only clearings and
+  valley bottoms. Desert is farmed only along its rivers. About 6% of all land is
+  fertile; about 13% of plains and 16% of grassland, from none to most of a hex.
+- **People follow it:** a square mile of fertile ground keeps about 165 villagers, or
+  about 80 where families live apart on their own big farms. Land that is not ploughed
+  carries 1 to 5 herders, woodcutters or fishers a square mile. Rural population is
+  about a third lower than before and towns shrank with it (cities from about 13,000
+  to about 8,600 on average in the test world).
+- **Homesteads are rarer:** families on their own scattered farms are found only where
+  good land is thin (under 14% of the hex); where it is plentiful people gather in
+  villages. A farm is a big household of 8 to 22 working about 120 acres. A homestead
+  hex now has from a handful to about 90 farms (it was 146 to 244), gathered on the
+  patches of good ground, plus at most six herders' steadings on the rough.
+- **Fields follow it:** strips along roads and blocks of closes lie only on fertile
+  ground within reach of a place. Fertile ground nobody lives near stays meadow.
+- **Settlements follow it:** a hex's food is its wild food plus its fertile share, so
+  towns are founded amid good land. Worlds have somewhat fewer places; a dry world
+  can have a third fewer.
+- The hex panel says how much good farmland a hex has. The tests fail if a field or a
+  farm stands on poor ground, or a road has no line on the map.
+- Next: a map layer showing fertile ground; soil that history can wear out or improve.
+
 ### One land at every level *(built, December 2026)*
 
 A town map used to make up its own river, shore, roads and fields, so it disagreed with

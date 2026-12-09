@@ -441,7 +441,7 @@ function peopleText(s) {
     const area = `about ${nf(s.farmHexes * 125)} square miles`;
     let top = s; while (top.parent >= 0 && top.tier === 'village') top = W.settlements[top.parent];
     const lead = {
-      homesteads: `${s.name} is not a village at all: just a crossroads with a smithy, a store and an alehouse, about ${nf(s.pop)} people. Around it, across ${area}, some ${nf(s.hamlets)} families farm their own land on homesteads a mile or so apart, and carry their goods to ${top.name} on market day themselves.`,
+      homesteads: `${s.name} is not a village at all: just a crossroads with a smithy, a store and an alehouse, about ${nf(s.pop)} people. Around it, across ${area}, some ${nf(s.hamlets)} big households farm their own land, their farms gathered on the patches of good ground, and carry their goods to ${top.name} on market day themselves.`,
       estates: `${s.name} is a great estate: the landowner's house, barns and labourers' cottages, about ${nf(s.pop)} people. Across ${area}, ${s.hamlets} more estates like it divide the land between them.`,
       hamlets: `${s.name} is the largest of the hamlets in this rough country, about ${nf(s.pop)} people. Some ${s.hamlets} more hamlets of a few households each are scattered across ${area}.`,
     }[s.pattern] || `${s.name} is the principal village of its district, with about ${nf(s.pop)} people, clustered around its lord's manor. Across its district (${area}), ${s.hamlets} more villages stand two to four miles apart, each ringed by fields no more than an hour's walk from its doors.`;
@@ -600,6 +600,7 @@ function hexPanel(i) {
     <dt>Terrain</dt><dd>${b.name}${h.river ? ', river' : ''}${h.road ? ', road' : ''}</dd>
     <dt>Elevation</dt><dd>${Math.round(Math.max(0, h.h) * 12000).toLocaleString()} ft</dd>
     <dt>Country</dt><dd>${h.pattern ? `${PATTERNS[h.pattern].label}. <span class="sub">${esc(PATTERNS[h.pattern].note)}</span>` : '—'}</dd>
+    <dt>Good farmland</dt><dd>${farmlandText(h, st.hexCache.has(i) ? st.hexCache.get(i).hm.fertileSqMi : undefined)}</dd>
     <dt>Country folk</dt><dd>${h.ruralPop ? `about ${nf(h.ruralPop)}${h.servedBy >= 0 ? `, farming for ${esc(w.settlements[h.servedBy].name)}` : ', in scattered farmsteads'}` : 'none'}</dd>
     <dt>Crossing</dt><dd>about ${ex.travelHours} hours on foot</dd>
     <dt>Forage DC</dt><dd>${ex.forage}</dd>
@@ -615,6 +616,14 @@ function hexPanel(i) {
 
 // The hex in detail: what is in it, and whatever has been tapped.
 const PLACE_WORDS = { village: 'village', hamlet: 'hamlet', estate: 'estate', farm: 'farmstead' };
+// How much of a hex's 125 square miles is fertile ground (from the world's estimate, or
+// measured on the hex's own detail when that is known).
+function farmlandText(h, sqmi = (h.fertile || 0) * 125) {
+  const n = Math.round(sqmi);
+  if (n < 1) return 'almost none; the land is grazed, hunted or left alone';
+  const share = sqmi / 125;
+  return `about ${n} of its 125 square miles (${share < 0.06 ? 'scarce' : share < 0.15 ? 'in patches' : share < 0.3 ? 'a good share' : 'rich country'})`;
+}
 function hexDetailPanel() {
   const w = st.world, i = st.selHex, h = w.hexes[i], hm = hexData(i).hm;
   const counts = {};

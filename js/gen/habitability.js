@@ -3,7 +3,11 @@
 // day's walk could feed.
 import { neighbors, within } from './hexgrid.js';
 
-const FOOD = { plains: 3, grass: 2.8, beach: 1.2, forest: 1.1, hills: 1, swamp: 0.6, tundra: 0.4, desert: 0.1, mountain: 0.2, snow: 0, lake: 1.5, coast: 1.2, ocean: 0.3, deep: 0 };
+// Food from land that is not ploughed: grazing, game, fish, nuts and roots. Ploughland adds
+// far more, but only where the ground is fertile (hx.fertile, from fertility.js): a hex
+// that is one part in eight good farmland scores about what open plains used to.
+const WILD = { plains: 0.6, grass: 0.8, beach: 0.7, forest: 0.9, hills: 0.8, swamp: 0.5, tundra: 0.35, desert: 0.05, mountain: 0.2, snow: 0, lake: 1.5, coast: 1.2, ocean: 0.3, deep: 0 };
+const FARMED = 18; // food from a hex that is all fertile ground
 
 export function assessLand(rng, hexes) {
   // Springs: rare wells of water in dry or rough country.
@@ -13,7 +17,7 @@ export function assessLand(rng, hexes) {
   }
   for (const hx of hexes) {
     hx.lakeside = !hx.water && neighbors(hx.i).some((n) => n >= 0 && hexes[n].biome === 'lake');
-    hx.food = (FOOD[hx.biome] || 0) + (hx.river && !hx.water ? 1.5 : 0) + (hx.spring ? 1.5 : 0);
+    hx.food = (WILD[hx.biome] || 0) + FARMED * (hx.fertile || 0) + (hx.river && !hx.water ? 0.5 : 0) + (hx.spring ? 1.5 : 0);
     hx.hasWater = !hx.water && (hx.river > 0 || hx.coastal || hx.lakeside || hx.spring);
     hx.cistern = !hx.water && !hx.hasWater && hx.biome !== 'desert' && hx.m >= 0.45;
   }

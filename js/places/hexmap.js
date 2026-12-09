@@ -15,6 +15,8 @@ import { makeSampler } from '../gen/sample.js';
 import { makeWater } from '../render/detailtile.js';
 import { riverLines } from '../gen/riverlines.js';
 import { layoutFields } from './hexfields.js';
+import { makeFertility, FERTILE } from '../gen/fertility.js';
+import { FARM_DENSITY } from '../gen/population.js';
 
 export const MI = 12 / (HEX * Math.sqrt(3)); // miles per world map unit
 export const HEX_R = 12 / Math.sqrt(3); // corner radius of a 12-mile hex, in miles
@@ -177,39 +179,82 @@ export function generateHexMap(world, i) {
     roads.push({ pts, kind: kindOf(r) }); // exactly the continent map's line
   }
 
-  // ---- Countryside: as many places as the land's people need, of the local kind.
+  // ---- Fertile ground (gen/fertility.js): the same map the world's population was
+  // worked out from. The soil itself changes slowly, so it is read every quarter mile;
+  // river silt lies in narrow bands, so that is read twice as finely.
+  const F = makeFertility(T, world.seed);
+  const GS = RES * 4, gn = Math.ceil((2 * RAD) / GS) + 2, soilG = new Float32Array(gn * gn), easeG = new Float32Array(gn * gn);
+  for (let y = 0; y < gn; y++) for (let x = 0; x < gn; x++) {
+    const g = F.ground(hx.x + (-RAD + x * GS) / MI, hx.y + (-RAD + y * GS) / MI);
+    soilG[y * gn + x] = g.soil; easeG[y * gn + x] = g.ease;
+  }
+  const SS = RES * 2, sn = Math.ceil((2 * RAD) / SS) + 2, siltG = new Float32Array(sn * sn);
+  if (rivers.length) for (let y = 0; y < sn; y++) for (let x = 0; x < sn; x++) siltG[y * sn + x] = F.silt(hx.x + (-RAD + x * SS) / MI, hx.y + (-RAD + y * SS) / MI);
+  const lerpG = (G, n, step, u, v) => {
+    const fx = Math.max(0, Math.min(n - 1.001, (u + RAD) / step)), fy = Math.max(0, Math.min(n - 1.001, (v + RAD) / step));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * n + x0;
+    return (G[k] * (1 - tx) + G[k + 1] * tx) * (1 - ty) + (G[k + n] * (1 - tx) + G[k + n + 1] * tx) * ty;
+  };
+  // How fertile a spot is, 0 to 1; FERTILE and over is ground worth ploughing.
+  const fertAt = (u, v) => (isWet(u, v) ? 0 : Math.max(lerpG(soilG, gn, GS, u, v), lerpG(siltG, sn, SS, u, v) * lerpG(easeG, gn, GS, u, v)));
+  // Every spot of fertile ground in the hex, an eighth of a mile apart.
+  const fertileSpots = [];
+  for (let v = -HEX_R; v <= HEX_R; v += SS) for (let u = -6; u <= 6; u += SS) if (inHex(u, v) && fertAt(u, v) >= FERTILE) fertileSpots.push([u, v]);
+  const fertileSqMi = fertileSpots.length * SS * SS;
+
+  // ---- Countryside: as many places as the land's people need, of the local kind, and
+  // standing where the fertile ground is. Farms need it under them; villages and estates
+  // stand on it or beside it. Where there is none, only a few herders' steadings.
   const pattern = hx.pattern || 'nucleated';
   const pop = hx.ruralPop || 0;
-  const plan = hx.servedBy < 0 ? { kind: 'farm', n: Math.min(30, Math.round(pop / 10)), gap: 0.5 }
-    : { nucleated: { kind: 'village', n: Math.min(30, Math.round(pop / 300)), gap: 1.6 },
-      hamlets: { kind: 'hamlet', n: Math.min(45, Math.round(pop / 60)), gap: 0.8 },
-      estates: { kind: 'estate', n: Math.min(22, Math.round(pop / 400)), gap: 1.7 },
-      homesteads: { kind: 'farm', n: Math.min(260, Math.round(pop / 30)), gap: 0.33 } }[pattern];
+  const farmFolk = Math.min(pop, fertileSqMi * FARM_DENSITY.homesteads), roughFolk = Math.max(0, pop - farmFolk);
+  const plans = hx.servedBy < 0 ? [{ kind: 'farm', n: Math.min(30, Math.round(pop / 12), Math.round(fertileSqMi * 5)), gap: 0.4, need: FERTILE }]
+    : { nucleated: [{ kind: 'village', n: Math.min(30, Math.round(pop / 300)), gap: 1.2, need: 0.3 }],
+      hamlets: [{ kind: 'hamlet', n: Math.min(45, Math.round(pop / 60)), gap: 0.8, need: 0 }],
+      estates: [{ kind: 'estate', n: Math.min(22, Math.round(pop / 400)), gap: 1.3, need: 0.3 }],
+      // A farm is a big household working some hundred acres of good ground.
+      homesteads: [{ kind: 'farm', n: Math.min(140, Math.round(farmFolk / 15)), gap: 0.3, need: FERTILE },
+        { kind: 'farm', rough: true, n: Math.min(6, Math.round(roughFolk / 60)), gap: 1.5, need: 0 }] }[pattern];
   const GOOD = { plains: 3, grass: 2.5, beach: 1, forest: 1, hills: 0.8, swamp: 0.3, tundra: 0.3, desert: 0.1, mountain: 0.05, snow: 0 };
   const placed = [];
-  for (let tries = 0; tries < plan.n * 40 && placed.length < plan.n; tries++) {
-    const u = rng.range(-6, 6), v = rng.range(-HEX_R, HEX_R);
-    if (!inHex(u, v) || isWet(u, v)) continue;
-    const k = cellAt(u, v);
-    const g = GOOD[biome[k]] || 0;
-    const rv = rivers.length ? distToRiver(u, v).d : 9;
-    if (rng.next() * 3 > g + (rv < 0.6 ? 1 : 0)) continue;
-    if (main && Math.hypot(u - main.x, v - main.y) < 1.1) continue;
-    // Villages and hamlets keep to the valleys and the foot of the slopes; lone farms
-    // go where their fields are.
-    if (plan.kind !== 'farm') {
-      let m = 0;
-      for (let q = 0; q < 6; q++) { const a = q * 1.047, kk = cellAt(u + Math.cos(a) * 0.9, v + Math.sin(a) * 0.9); m += kk >= 0 ? Math.max(0, elev[kk]) : 0; }
-      const rel = Math.max(0, elev[k]) - m / 6;
-      if (rel > 0.004 && rng.next() < Math.min(0.85, rel * 120)) continue;
+  for (const plan of plans) {
+    let got = 0;
+    for (let tries = 0; tries < plan.n * 40 && got < plan.n; tries++) {
+      // Mostly a spot of fertile ground; hamlets and herders also take rough country.
+      let u, v;
+      const onGood = fertileSpots.length > 0 && !plan.rough && (plan.need > 0 || rng.chance(0.6));
+      if (onGood) { const sp = fertileSpots[rng.int(0, fertileSpots.length - 1)]; u = sp[0] + rng.range(-0.06, 0.06); v = sp[1] + rng.range(-0.06, 0.06); }
+      else if (plan.need >= FERTILE) break; // no fertile ground, no farms
+      else { u = rng.range(-6, 6); v = rng.range(-HEX_R, HEX_R); }
+      if (!inHex(u, v) || isWet(u, v)) continue;
+      const k = cellAt(u, v);
+      if (!onGood) {
+        if (plan.need > 0) continue; // a village with no good land near it
+        const g = GOOD[biome[k]] || 0;
+        const rv = rivers.length ? distToRiver(u, v).d : 9;
+        if (rng.next() * 3 > g + (rv < 0.6 ? 1 : 0)) continue;
+        if (plan.rough && fertAt(u, v) >= FERTILE) continue; // herders keep to the rough ground
+      } else if (fertAt(u, v) < plan.need) continue;
+      if (main && Math.hypot(u - main.x, v - main.y) < 1.1) continue;
+      // Villages and hamlets keep to the valleys and the foot of the slopes; lone farms
+      // go where their fields are.
+      if (plan.kind !== 'farm') {
+        let m = 0;
+        for (let q = 0; q < 6; q++) { const a = q * 1.047, kk = cellAt(u + Math.cos(a) * 0.9, v + Math.sin(a) * 0.9); m += kk >= 0 ? Math.max(0, elev[kk]) : 0; }
+        const rel = Math.max(0, elev[k]) - m / 6;
+        if (rel > 0.004 && rng.next() < Math.min(0.85, rel * 120)) continue;
+      }
+      if (placed.some((p) => Math.hypot(p.x - u, p.y - v) < Math.min(plan.gap, p.gap))) continue;
+      if (wetness(hx.x + u / MI, hx.y + v / MI) > 0.46) continue; // clear of the true waterline
+      if (items.some((p) => p.kind !== 'main' && !p.seed && Math.hypot(p.x - u, p.y - v) < 0.4)) continue;
+      const it = { kind: plan.kind, x: u, y: v, seed: `${world.seed}:hex${i}:${placed.length}`, idx: placed.length, gap: plan.gap };
+      if (plan.rough) it.rough = true;
+      placed.push(it);
+      items.push(it);
+      got++;
     }
-    if (placed.some((p) => Math.hypot(p.x - u, p.y - v) < plan.gap)) continue;
-    if (wetness(hx.x + u / MI, hx.y + v / MI) > 0.46) continue; // clear of the true waterline
-    if (items.some((p) => p.kind !== 'main' && Math.hypot(p.x - u, p.y - v) < 0.4)) continue;
-    const it = { kind: plan.kind, x: u, y: v, seed: `${world.seed}:hex${i}:${placed.length}`, idx: placed.length };
-    placed.push(it);
-    items.push(it);
   }
+  for (const it of placed) delete it.gap;
 
   // ---- Tracks: each village, hamlet or estate joins the nearest place already on the
   // network (the town, a road, or a village nearer to them).
@@ -232,7 +277,7 @@ export function generateHexMap(world, i) {
   // The waterline exactly (the same test the continent's close-up map draws from); the
   // grid above is only as fine as its cells.
   const wetVal = (u, v) => wetness(hx.x + u / MI, hx.y + v / MI);
-  const hm = { i, RAD, RES, N, elev, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5 };
+  const hm = { i, RAD, RES, N, elev, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS };
   // ---- Fields: one layout for the whole hex, shared by every level (hexfields.js).
   hm.fields = layoutFields(world, hm, i);
   return hm;
