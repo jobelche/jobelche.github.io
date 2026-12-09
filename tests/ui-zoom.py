@@ -1,0 +1,53 @@
+# Browser check: zoom steps between building, town and map by the − button, the wheel
+# and a two-finger pinch, and a new world loads after visiting a building.
+# Needs Python Playwright and the site served at http://localhost:8000 (python3 -m http.server).
+# Run: python3 tests/ui-zoom.py
+import asyncio
+from playwright.async_api import async_playwright
+def lvl(h): return 'building' if '&b=' in h else 'town' if ('town=' in h or 'place=' in h) else 'map'
+async def ready(pg):
+    await pg.wait_for_function("document.getElementById('loading').hidden", timeout=300000); await pg.wait_for_timeout(1200)
+async def run(b, device, tag, p):
+    ctx = await b.new_context(**(p.devices[device] if device else {'viewport': {'width': 1300, 'height': 850}})); pg = await ctx.new_page()
+    errs=[]; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type=='error' and 'TUNNEL' not in m.text and errs.append(m.text))
+    await pg.goto('http://localhost:8000/#seed=test&town=5&b=12'); await ready(pg)
+    seq = [lvl(await pg.evaluate('location.hash'))]
+    for k in range(40):
+        await pg.click('#zoomOut'); await pg.wait_for_timeout(200)
+        l = lvl(await pg.evaluate('location.hash'))
+        if l != seq[-1]: seq.append(l)
+    print(tag, 'minus button:', ' > '.join(seq), errs[:2]); assert seq == ['building', 'town', 'map'] and not errs
+    # wheel
+    await pg.goto('http://localhost:8000/#seed=test&town=5&b=14'); await pg.reload(); await ready(pg)
+    box = await pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+    seq = [lvl(await pg.evaluate('location.hash'))]
+    for k in range(120):
+        await pg.evaluate("([x, y]) => document.querySelector('canvas').dispatchEvent(new WheelEvent('wheel', { deltaY: 120, clientX: x, clientY: y, bubbles: true, cancelable: true }))", box)
+        await pg.wait_for_timeout(40)
+        l = lvl(await pg.evaluate('location.hash'))
+        if l != seq[-1]: seq.append(l)
+    print(tag, 'wheel out:', ' > '.join(seq), errs[:2])
+    # a real two-finger pinch out of a building
+    if device:
+        await pg.goto('http://localhost:8000/#seed=test&town=5&b=16'); await pg.reload(); await ready(pg)
+        cdp = await ctx.new_cdp_session(pg); cx, cy = box
+        seq = [lvl(await pg.evaluate('location.hash'))]
+        for g in range(4):
+            await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': cx - 120, 'y': cy, 'id': 0}, {'x': cx + 120, 'y': cy, 'id': 1}]})
+            for d in range(120, 14, -6):
+                await cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': cx - d, 'y': cy, 'id': 0}, {'x': cx + d, 'y': cy, 'id': 1}]}); await pg.wait_for_timeout(16)
+            await cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); await pg.wait_for_timeout(400)
+            l = lvl(await pg.evaluate('location.hash'))
+            if l != seq[-1]: seq.append(l)
+        print(tag, 'pinch out:', ' > '.join(seq), errs[:2]); assert seq == ['building', 'town', 'map'] and not errs
+    # a new world after having been inside a building
+    await pg.goto('http://localhost:8000/#seed=test&town=5&b=12'); await pg.reload(); await ready(pg)
+    await pg.click('#random'); await pg.wait_for_timeout(800); await ready(pg)
+    print(tag, 'new world after a building:', await pg.evaluate('location.hash'), errs[:2]); assert not errs
+    await ctx.close()
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        await run(b, None, 'desktop', p); await run(b, 'Pixel 5', 'phone', p)
+        await b.close()
+asyncio.run(main())

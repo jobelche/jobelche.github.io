@@ -90,7 +90,7 @@ function draw() {
   ctx.translate(-st.cam.x, -st.cam.y);
   if (st.view === 'world' && (st.terrain._lost || st.fog._lost)) checkWorldImages();
   try {
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.detail, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.tiles, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null });
   if (st.view === 'world') drawOverlays(ctx, st.world, st.cam, overlayOpts());
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
   else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
@@ -193,8 +193,10 @@ async function loadWorld(seed) {
   await new Promise((r) => setTimeout(r, 20));
   st.world = world;
   makeWorldImages();
-  if (st.detail) st.detail.dispose();
-  st.detail = makeDetail(st.world, requestDraw);
+  // (The map's close-up tiles are kept apart from st.detail, which is the inside of the
+  // building being looked at: sharing one name for both broke zooming out of a building.)
+  if (st.tiles) st.tiles.dispose();
+  st.tiles = makeDetail(st.world, requestDraw);
   st.cityCache.clear();
   st.hexCache.clear();
   st.route = null; st.routeStart = -1; st.routeMode = false; st._trustFor = st._daysFor = null;
@@ -370,7 +372,7 @@ function goWorld(push = true) {
 }
 function goCity(id, push = true) {
   if (st.view === 'world') st.savedCams.world = { ...st.cam };
-  if (st.detail) st.detail.trim(2e6);
+  if (st.tiles) st.tiles.trim(2e6);
   st.view = 'city'; st.cityId = id; st.city = getCity(id); st.building = null; st.selBuilding = null; st.selRoom = null;
   st.selHex = st.city.settlement.hex;
   fit();
@@ -915,8 +917,15 @@ canvas.addEventListener('pointermove', (e) => {
   p.x = nx; p.y = ny;
   if (ptrs.size === 2 && pinch) {
     const [a, b] = [...ptrs.values()];
-    const d = Math.hypot(a.x - b.x, a.y - b.y);
-    zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, (pinch.s * d / pinch.d) / st.cam.s);
+    const d = Math.hypot(a.x - b.x, a.y - b.y), want = (pinch.s * d) / pinch.d, [lo, hi] = limits();
+    // Pinching on well past the end of a level steps to the next one, like the + and −
+    // buttons: out of a building into its town, out of a town onto the map, and back in.
+    // One step for each pinch.
+    const step = pinch.stepped ? 0 : want < lo * 0.6 && st.view !== 'world' ? -1 : want > hi * 1.7 && st.view !== 'building' ? 1 : 0;
+    if (step) {
+      if (step < 0) zoomOutOf(); else zoomInto();
+      pinch = { d, s: st.cam.s, stepped: true };
+    } else zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, want / st.cam.s);
   }
   requestDraw();
 });
@@ -928,7 +937,24 @@ const up = (e) => {
 };
 canvas.addEventListener('pointerup', up);
 canvas.addEventListener('pointercancel', up);
-canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+// The wheel does the same: keep turning at the end of a level and it steps to the next.
+let wheelPush = 0, wheelAt = 0, wheelRest = 0;
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const [lo, hi] = limits(), out = e.deltaY > 0, now = performance.now();
+  const atEnd = out ? st.cam.s <= lo * 1.001 : st.cam.s >= hi * 0.999;
+  if (now - wheelAt > 600) wheelPush = 0;
+  wheelAt = now;
+  if (atEnd && (out ? st.view !== 'world' : st.view !== 'building')) {
+    if (now < wheelRest) return; // just stepped: let the wheel settle
+    wheelPush += Math.abs(e.deltaY);
+    if (wheelPush > 500) { wheelPush = 0; wheelRest = now + 700; if (out) zoomOutOf(); else zoomInto(); }
+    return;
+  }
+  wheelPush = 0;
+  if (now < wheelRest) return;
+  zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
 canvas.addEventListener('dblclick', (e) => zoomAt(e.offsetX, e.offsetY, 2));
 
 document.getElementById('zoomIn').onclick = () => stepZoom(1);
