@@ -19,7 +19,7 @@ export function makeDetail(world, onReady) {
   let worker = null, local = null, queue = [];
   try {
     worker = new Worker(new URL('./detailworker.js', import.meta.url), { type: 'module' });
-    const terrain = { W: T.W, H: T.H, CS: T.CS, elev: T.elev, water: T.water, lake: T.lake, rain: T.rain, temp: T.temp };
+    const terrain = { W: T.W, H: T.H, CS: T.CS, elev: T.elev, water: T.water, lake: T.lake, salt: T.salt, rain: T.rain, temp: T.temp };
     worker.postMessage({ type: 'init', terrain, seed: world.seed });
     worker.onmessage = (e) => { const m = e.data; if (m.gen === gen) store(m.key, m.n, new Uint8ClampedArray(m.buf)); };
     worker.onerror = () => { worker = null; };

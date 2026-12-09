@@ -10,7 +10,9 @@ import { siteTown, hexPlace } from '../js/places/townsite.js';
 import { fieldsOverlap, fieldCorners, segHitsField } from '../js/places/hexfields.js';
 import { riverLines, nearestRiver } from '../js/gen/riverlines.js';
 import { crossingKind } from '../js/gen/roadlines.js';
-import { HEX } from '../js/gen/hexgrid.js';
+import { HEX, neighbors } from '../js/gen/hexgrid.js';
+import { makeTarns } from '../js/gen/tarns.js';
+import { makeWater } from '../js/render/detailtile.js';
 
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.log('  FAIL', msg); } };
@@ -85,6 +87,7 @@ function checkRoads(seed, w) {
   lines.forEach((r, ri) => { for (let k = 1; k < r.pts.length; k++) { const a = r.pts[k - 1], b = r.pts[k]; for (let iy = Math.floor(Math.min(a[1], b[1])); iy <= Math.floor(Math.max(a[1], b[1])); iy++) for (let ix = Math.floor(Math.min(a[0], b[0])); ix <= Math.floor(Math.max(a[0], b[0])); ix++) { const q = key(ix, iy); if (!hash.has(q)) hash.set(q, []); hash.get(q).push([a[0], a[1], b[0], b[1], ri]); } } });
   const X = w.crossings || [];
   let weave = 0, wade = 0, lost = 0, miles = 0;
+  const weaves = [];
   const turn = { imperial: [0, 0], other: [0, 0] };
   for (const r of w.roads) {
     if (!r.pts) continue;
@@ -102,7 +105,8 @@ function checkRoads(seed, w) {
       for (const h of hits.sort((p, q) => p.t - q.t)) {
         const x = ax + rx * h.t, y = ay + ry * h.t, at = len + d * h.t;
         if (!X.some((c) => Math.hypot(c.x - x, c.y - y) < 0.3)) lost++;
-        if (h.ri === lastLine && (at - lastAt) * MI < 8) weave++; // over the same river again within eight miles
+        // Over the same river again within eight miles (counted once a place, however many roads share the line).
+        if (h.ri === lastLine && (at - lastAt) * MI < 8 && !weaves.some((q) => Math.hypot(q[0] - x, q[1] - y) < 2)) { weave++; weaves.push([x, y]); }
         lastAt = at; lastLine = h.ri;
       }
       for (let q = 0; q < n; q++) {
@@ -116,7 +120,7 @@ function checkRoads(seed, w) {
     }
     miles += len * MI;
   }
-  check(weave <= 8, `${seed}: roads weave across the same river ${weave} times`);
+  check(weave <= 8, `${seed}: roads weave across the same river at ${weave} places`);
   check(wade < 1, `${seed}: ${(wade * MI).toFixed(1)} miles of road run in a river`);
   check(lost === 0, `${seed}: ${lost} river crossings have nothing built at them`);
   if (turn.imperial[1] > 50) check(turn.imperial[0] / turn.imperial[1] < 9, `${seed}: imperial roads are not straight (${(turn.imperial[0] / turn.imperial[1]).toFixed(1)} degrees a mile)`);
@@ -203,15 +207,28 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   // Unsettled country too: a sample of other hexes.
   w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm); } });
   const rd = checkRoads(seed, w);
-  // Lakes: a world has some, one of them large, and each is named.
-  const lakes = (w.features && w.features.lakes) || [];
+  // Lakes: a world has some, one of them large, and each is named. A salt lake has no
+  // river out and is no one's drinking water. Tarns are water at every level but too
+  // small for the terrain grid.
+  const T = w.terrain, cellAt = (x, y) => Math.floor(y / T.CS) * T.W + Math.floor(x / T.CS);
+  const lakes = ((w.features && w.features.lakes) || []).filter((l) => !l.tarn), named = ((w.features && w.features.lakes) || []).filter((l) => l.tarn);
+  const tarns = makeTarns(T, seed), wet = makeWater(T, seed);
   check(lakes.length >= 5, `${seed}: only ${lakes.length} lakes`);
   check(lakes.some((l) => l.size >= 100), `${seed}: no lake of a hundred square miles`);
-  check(lakes.every((l) => l.name && w.terrain.lake[Math.floor(l.y / w.terrain.CS) * w.terrain.W + Math.floor(l.x / w.terrain.CS)]), `${seed}: a lake's name is not on its water`);
+  check(lakes.every((l) => l.name && T.lake[cellAt(l.x, l.y)]), `${seed}: a lake's name is not on its water`);
+  check(named.every((l) => tarns.at(l.x, l.y) > 0), `${seed}: a tarn's name is not on its water`);
+  check(tarns.list.every((t) => wet(t.x, t.y) > 0.5 && !T.water[cellAt(t.x, t.y)]), `${seed}: a tarn is dry, or lies in a lake`);
+  check(tarns.list.length <= 900, `${seed}: ${tarns.list.length} tarns`);
+  const saltOut = T.rivers.filter(([x1, y1, x2, y2]) => T.salt[cellAt(x1, y1)] === 1 && T.salt[cellAt(x2, y2)] !== 1).length;
+  check(!saltOut, `${seed}: ${saltOut} rivers run out of a salt lake`);
+  const briny = lakes.filter((l) => l.salt);
+  const desert = w.hexes.filter((h) => h.biome === 'desert').length;
+  if (desert > 150) check(briny.length >= 1, `${seed}: ${desert} desert hexes and no salt lake`);
+  for (const sl of w.settlements) if (sl.lakeside) { const hx = w.hexes[sl.hex]; check(hx.lakeIn || hx.tarnBig || neighbors(hx.i).some((n) => n >= 0 && w.hexes[n].lakeHex && !w.hexes[n].saltHex), `${seed}: ${sl.name} drinks from a salt lake`); }
   const land = w.hexes.filter((h) => !h.water);
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
-  console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving; ${lakes.length} lakes`);
+  console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving; ${lakes.length} lakes (${briny.length} salt), ${tarns.list.length} tarns`);
 }
 console.log(failures ? `${failures} failures` : 'all checks passed');
 process.exit(failures ? 1 : 0);

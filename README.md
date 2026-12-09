@@ -54,7 +54,7 @@ Base equipment prices follow the 5e SRD.
 
 | Stage | Library | What it decides, and why |
 | --- | --- | --- |
-| Land | `terrain.js` | A continent's uplift and mountain belts. Rain comes off the ocean and leaves rain shadows. Erosion uses the stream power law (Cordonnier et al., 2016), with priority-flood routing. Lakes stand behind dams in a few valleys and in two to four scoured basins. Rivers carve below the future sea, then the oceans are filled, giving rias, fjords and submarine canyons. Deltas and barrier islands come last. |
+| Land | `terrain.js` | A continent's uplift and mountain belts. Rain comes off the ocean and leaves rain shadows. Erosion uses the stream power law (Cordonnier et al., 2016), with priority-flood routing. Lakes stand behind dams in a few valleys and in two to four scoured basins; closed desert basins hold salt lakes ringed by salt flats; and tarns too small for the terrain grid are placed from the seed and the spot (`tarns.js`). Rivers carve below the future sea, then the oceans are filled, giving rias, fjords and submarine canyons. Deltas and barrier islands come last. |
 | Hexes | `hexes.js` | The fine terrain sampled into 12-mile hexes and biomes. |
 | Habitability | `habitability.js` | Water (river, coast, lake, spring, or rain-fed cisterns), food, and how many people the land within a day's walk could feed. |
 | Towns and cities | `settlements.js` | A settled core on the richest land. Capitals, cities and towns go on the best-watered, best-fed ground, spaced by rank. |

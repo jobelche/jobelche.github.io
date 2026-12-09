@@ -1,8 +1,9 @@
 // Stage: sample the fine terrain into 12-mile hexes and classify them.
-import { COLS, ROWS, HEX, hexCenter, neighbors } from './hexgrid.js';
+import { COLS, ROWS, HEX, hexCenter, neighbors, hexAt } from './hexgrid.js';
+import { makeTarns } from './tarns.js';
 import { cellBiome } from './terrain.js';
 
-export function sampleHexes(terrain) {
+export function sampleHexes(terrain, seed) {
   const N = COLS * ROWS;
   const { W: TW, H: TH, CS } = terrain;
   const hexes = new Array(N);
@@ -10,7 +11,7 @@ export function sampleHexes(terrain) {
   for (let i = 0; i < N; i++) {
     const col = i % COLS, row = (i / COLS) | 0;
     const [x, y] = hexCenter(col, row);
-    let n = 0, wat = 0, lak = 0, eWat = 0, eLand = 0, rSum = 0, tSum = 0, maxFlow = 0;
+    let n = 0, wat = 0, lak = 0, brine = 0, flats = 0, eWat = 0, eLand = 0, rSum = 0, tSum = 0, maxFlow = 0;
     const cx0 = Math.max(0, Math.floor((x - R) / CS)), cx1 = Math.min(TW - 1, Math.floor((x + R) / CS));
     const cy0 = Math.max(0, Math.floor((y - R) / CS)), cy1 = Math.min(TH - 1, Math.floor((y + R) / CS));
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
@@ -18,15 +19,18 @@ export function sampleHexes(terrain) {
       const k = cy * TW + cx;
       n++;
       rSum += terrain.rain[k]; tSum += terrain.temp[k];
-      if (terrain.water[k]) { wat++; eWat += terrain.elev[k]; if (terrain.lake[k]) lak++; }
-      else { eLand += terrain.elev[k]; maxFlow = Math.max(maxFlow, terrain.flow[k]); }
+      if (terrain.water[k]) { wat++; eWat += terrain.elev[k]; if (terrain.lake[k]) { lak++; if (terrain.salt && terrain.salt[k] === 1) brine++; } }
+      else { eLand += terrain.elev[k]; maxFlow = Math.max(maxFlow, terrain.flow[k]); if (terrain.salt && terrain.salt[k] === 2) flats++; }
     }
     n = Math.max(1, n);
     const water = wat > n / 2;
     const h = water ? eWat / Math.max(1, wat) : eLand / Math.max(1, n - wat);
     const river = !water && maxFlow > terrain.riverThr * 2 ? Math.max(1, Math.round(Math.sqrt(maxFlow / terrain.riverThr))) : 0;
-    hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, lakeIn: !water && lak >= 3, biome: null, river, realm: -1, province: -1, settlement: -1, road: false };
+    hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, saltHex: water && lak > wat / 2 && brine > lak / 2, lakeIn: !water && lak - brine >= 3, saltIn: !water && (brine >= 3 || flats >= 6), biome: null, river, realm: -1, province: -1, settlement: -1, road: false };
   }
+  // Tarns (too small for the terrain grid): how many each hex has, and whether one is
+  // big enough to build beside (250 yards or more from middle to shore).
+  if (seed != null) for (const t of makeTarns(terrain, seed).list) { const i = hexAt(t.x, t.y); if (i >= 0 && !hexes[i].water) { hexes[i].tarns = (hexes[i].tarns || 0) + 1; if (t.r >= 0.24) hexes[i].tarnBig = true; } }
   for (const hx of hexes) {
     if (hx.water) {
       hx.biome = hx.lakeHex ? 'lake' : hx.h > -0.1 ? 'coast' : hx.h > -0.4 ? 'ocean' : 'deep';

@@ -25,6 +25,51 @@ peoples, realms, towns and roads. Everything smaller waits until it is needed:
 - What is added becomes permanent for that world and seed, so it is still there next
   time.
 
+## 1b. How a world is built: what we take from Dwarf Fortress and Minecraft
+
+Two games build worlds in two opposite ways, and each is right for part of the job.
+*(Decided 9 December 2026; tarns and salt lakes are the first things built to it.)*
+
+**Dwarf Fortress simulates, in order.** It lays out fields over the whole map
+(elevation, rainfall, temperature, drainage, salinity, volcanism, savagery), settles the
+elevations, then adjusts rain for rain shadows, runs rivers from the mountains to the
+sea (eroding as they go), grows lakes along the rivers, sets salinity, and only then
+reads biomes off the fields (much rain and poor drainage is a swamp). It checks the
+result and throws the world away if it fails ("rejection"). Then it runs centuries of
+history, so every town and ruin has a reason. (Sources: the Dwarf Fortress wiki on
+world generation and advanced world generation; Tarn Adams's Q&A in Game Developer,
+"Dissecting the development of Dwarf Fortress".)
+
+**Minecraft computes, on demand.** Everything is a function of the seed and the place.
+A handful of smooth fields (continentalness, erosion, peaks and valleys, temperature,
+humidity) pick the biome at any spot. Structures are placed on a grid of regions: each
+region gets one try at a spot of its own, worked out from the seed, the region's
+position and a number of the structure's own (its "salt"), with a spacing and a minimum
+separation, and the try is kept only if the land there suits. Nothing exists until a
+player comes near, and nothing depends on the order places are visited. (Sources: the
+Minecraft wiki on world generation; Mojang's structure-placement settings: spacing,
+separation, salt.)
+
+**Our rule, from both:**
+1. **Things that shape other things are simulated once, in order** (Dwarf Fortress):
+   uplift, rain, erosion and rivers, lakes, seas, then peoples, towns, history and
+   roads. Each step may read everything before it. This is the world worker's pipeline
+   (`js/gen/world.js`), and it is the same order Dwarf Fortress uses for its land.
+2. **Things that depend only on the land where they sit are computed from the seed and
+   the spot, when looked at** (Minecraft): tarns now; next springs, caves, standing
+   stones, a hermit's hut, a wreck on a beach. The recipe (`js/gen/tarns.js`): cut the
+   map into squares, give each square one try at a spot of its own from a hash of the
+   seed, the square and the feature's own number, and keep it only if the land there
+   suits. The same answer at every level, nothing stored, nothing built until seen.
+3. **Fields before features.** A new kind of place should come from fields we already
+   have, as Dwarf Fortress's biomes do: a salt lake is "a closed basin (drainage) in
+   hot dry country (rain, temperature)", not a stamp.
+4. **Every step ends with a check** (Dwarf Fortress's rejection): we cannot throw a
+   seed's world away, so a step that fails is retried or mended (lakes try other
+   valleys; `validate.js` mends towns), and the tests fail if a world comes out wrong.
+5. **History gives reasons** (Dwarf Fortress): fallen empires explain old roads, ruins
+   and fallen bridges; more of this is planned (section 5).
+
 ## 2. Magic and the divine
 
 **Magic is rare and distrusted.** *(built: no magic shops or services)*
@@ -129,8 +174,21 @@ Each deity should say what it values and what vows impress it.
     lake of 8 square miles or more is named. A hex with 4 square miles of lake in it
     counts as lakeside, so towns and villages stand on lake shores. A dry world gains
     most: "dune" went from 83 places to 117.
-  - Not yet: salt lakes with no outlet in desert basins, tarns too small for the grid,
-    and marsh round a lake's shallow end.
+  - *Salt lakes:* in hot dry country, one basin for about every twelve thousand square
+    miles of desert (at most three) is a closed one: what runs in never leaves. The
+    bottom of the basin is an end for water in the flow routing, as the sea is, so no
+    river runs out and the rivers below it shrink. The lake is only as big as its
+    inflow can keep against the sun (8 to 60 square miles), ringed by white salt flats
+    one to two and a half times its size. Its hexes are not "lakeside": the water is not
+    fit to drink, and nobody founds a town on it, but its shore yields salt.
+  - *Tarns:* mountain lakes 70 to 340 yards from middle to shore, too small for the
+    terrain grid, in hollows of high cold country. Placed from the seed and the spot
+    (section 1b), 300 to 450 a world. They are water wherever anyone asks: drawn on the
+    close-up map, kept clear by roads, lanes and villages, shown on a town's own map.
+    A hex with a big one counts as having water, and a mining camp or fort may stand on
+    its shore. The forty biggest are named.
+  - Not yet: marsh round a lake's shallow end, brackish water at river mouths, and
+    lakes that have dried to bare salt pans.
 - **Where on the land (December 2026):** towns and villages sit low, in the valley or
   on its edge, on gentle ground, and in hill country on the slope that faces the sun.
   They stand just above the river, not on the floodplain. Forts take the high ground.
@@ -577,7 +635,7 @@ times as fine as before.
   mile to mile for reasons no map shows. So a road wanders even on a plain, and the
   line passes a little off the middle of each grid cell so it never runs along the grid.
 - **Rivers are lines.** A step that cuts the drawn river pays for a new crossing:
-  1.2 + w/8 for a track (w = width in metres), 1.5 + w/12 for a made road, 1 + w/40 for
+  1.2 + w/8 for a track (w = width in metres), 1.5 + w/12 for a made road, 2.5 + w/30 for
   the empire, more if it crosses at a slant, half at a town's own door. A crossing
   already made costs 0.5 + w/100. Ground within 300 yards of a bank is soft (2.2 times
   dearer), and no road may run along in the water. So a road keeps to one bank, on the

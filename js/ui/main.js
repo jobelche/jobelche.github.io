@@ -591,7 +591,7 @@ function hexPanel(i) {
     html += lvl <= 1 ? `<h3>Ruins of ${esc(r.name)}</h3><p>${esc(ruinText(w, r))}</p>` : `<h3>Old stones</h3><p>Travellers say the ruins of some great place stand here, from before any kingdom now living.</p>`;
   }
   const ex = exploreHex(w, h);
-  if (ex.water) return `${html}<h3>${h.lakeHex ? 'On the lake' : 'At sea'}</h3>${encounterHtml(ex)}`;
+  if (ex.water) return `${html}${h.saltHex ? '<p>A salt lake with no way out to the sea: nothing lives in it and it is not fit to drink, but its shores are white with salt for the taking.</p>' : ''}<h3>${h.lakeHex ? 'On the lake' : 'At sea'}</h3>${encounterHtml(ex)}`;
   if (lvl === 2) {
     html += `<dl class="stats"><dt>Said to be</dt><dd>${reported.name}${h.river && !wrong ? ', with a river' : ''}</dd><dt>Crossing</dt><dd>Nobody agrees</dd><dt>Elevation</dt><dd>Unknown</dd></dl>
     <h3>Tales told of this country</h3>${encounterHtml(ex)}`;
@@ -599,7 +599,7 @@ function hexPanel(i) {
     return html;
   }
   html += `<dl class="stats">
-    <dt>Terrain</dt><dd>${b.name}${h.river ? ', river' : ''}${h.road ? ', road' : ''}</dd>
+    <dt>Terrain</dt><dd>${b.name}${h.river ? ', river' : ''}${h.lakeIn ? ', lake' : ''}${h.saltIn ? ', salt lake and salt flats' : ''}${h.tarns ? `, ${h.tarns === 1 ? 'a tarn' : `${h.tarns} tarns`}` : ''}${h.road ? ', road' : ''}</dd>
     <dt>Elevation</dt><dd>${Math.round(Math.max(0, h.h) * 12000).toLocaleString()} ft</dd>
     <dt>Country</dt><dd>${h.pattern ? `${PATTERNS[h.pattern].label}. <span class="sub">${esc(PATTERNS[h.pattern].note)}</span>` : '—'}</dd>
     <dt>Good farmland</dt><dd>${farmlandText(h, st.hexCache.has(i) ? st.hexCache.get(i).hm.fertileSqMi : undefined)}</dd>
@@ -648,7 +648,7 @@ function hexDetailPanel() {
     else if (it.kind === 'landmark') html += `<h3>${esc(it.data)}</h3><p>A landmark the locals give directions by.</p>`;
     html += '</div>';
   }
-  html += `<p>${list ? `Within these 12 miles: ${list}.` : 'Nobody lives here.'} ${h.pattern ? esc(PATTERNS[h.pattern].note) : ''}</p>`;
+  html += `<p>${list ? `Within these 12 miles: ${list}.` : 'Nobody lives here.'} ${list && h.pattern ? esc(PATTERNS[h.pattern].note) : ''}</p>`;
   // The rest of the hex report (terrain, encounters) as on the world map.
   return html + hexPanel(i).replace(/^[\s\S]*?<\/p>/, '');
 }
@@ -1142,7 +1142,7 @@ canvas.addEventListener('pointermove', (e) => {
   const h = st.world.hexes[i];
   if (h.know < 0.15) { tip.textContent = 'Unknown'; }
   else {
-    const parts = [`${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.water ? (h.lakeHex ? 'Lake' : 'Sea') : BIOMES[h.biome].name];
+    const parts = [`${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.water ? (h.lakeHex ? (h.saltHex ? 'Salt lake' : 'Lake') : 'Sea') : BIOMES[h.biome].name];
     if (h.realm >= 0) parts.push(st.world.realms[h.realm].name);
     if (h.settlement >= 0) parts.push(`${st.world.settlements[h.settlement].name} (${placeKind(st.world.settlements[h.settlement]).toLowerCase()})`);
     tip.textContent = parts.join(' · ');

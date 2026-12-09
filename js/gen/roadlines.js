@@ -37,6 +37,7 @@ import { makeNoise } from './noise.js';
 import { makeRng } from './rng.js';
 import { riverLines } from './riverlines.js';
 import { makeWater } from '../render/detailtile.js';
+import { makeTarns } from './tarns.js';
 
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 const UNIT_M = MI * 1609.34; // metres per map unit
@@ -50,7 +51,7 @@ const ROUGH = { forest: 0.3, swamp: 1.5, desert: 0.25, tundra: 0.2, snow: 1.5, m
 // zig-zagging, how much it minds soft ground by a river and rough country, and the price
 // of a new crossing over a river w metres wide, in miles-or-so of level going.
 export const ROAD_KINDS = {
-  imperial: { crit: 0.12, bank: 1.3, rough: 0.4, ford: (w) => 1 + w / 40, straight: true },
+  imperial: { crit: 0.12, bank: 1.3, rough: 0.4, ford: (w) => 2.5 + w / 30, straight: true },
   long: { crit: 0.08, bank: 2.2, rough: 1, ford: (w) => 1.5 + w / 12 },
   track: { crit: 0.1, bank: 2.2, rough: 1, ford: (w) => 1.2 + w / 8 },
 };
@@ -126,7 +127,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] }) {
   const CS = T.CS, GW = Math.ceil((T.W * CS) / G), GH = Math.ceil((T.H * CS) / G), GN = GW * GH;
-  const ground = makeGround(T, seed), wetAt = makeWater(T, seed), lines = riverLines(T, seed);
+  const ground = makeGround(T, seed), wetAt = makeWater(T, seed), lines = riverLines(T, seed), tarns = makeTarns(T, seed);
   const used = new Uint8Array(GN), near = new Uint8Array(GN), info = new Uint8Array(GN), hgt = new Float32Array(GN);
   const built = new Map(); // grid cell → { r: road, i: index of the point of its line there }
   const centre = (gi) => [((gi % GW) + 0.5) * G, (((gi / GW) | 0) + 0.5) * G];
@@ -224,10 +225,10 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     if (f) return f;
     const x = ((gi % GW) + 0.5) * G, y = (((gi / GW) | 0) + 0.5) * G;
     const ci = Math.min(T.H - 1, Math.floor(y / CS)) * T.W + Math.min(T.W - 1, Math.floor(x / CS));
-    const w = coast[ci] ? wetAt(x, y) : 0;
+    const tarn = tarns.near(x, y), w = coast[ci] || tarn ? wetAt(x, y) : 0;
     const gp = rz[bk(Math.min(RZW - 1, (x / BS) | 0), Math.min(RZH - 1, (y / BS) | 0))] || byBucket(x, y) ? gap(x, y) : Infinity;
     if (w > 0.5 || gp < 0.04) f = 3;
-    else { hgt[gi] = ground.elev(x, y) * HEIGHT_M; f = (w > 0.42 ? 2 : 1) | (gp < 0.3 ? 4 : 0); }
+    else { hgt[gi] = ground.elev(x, y) * HEIGHT_M; f = (w > 0.42 ? 2 : 1) | (gp < 0.3 ? 4 : 0) | (tarn ? 8 : 0); } // +8: a tarn somewhere near
     return (info[gi] = f);
   };
   // How good the going is at a node, against 1 for open level ground: rough country,
@@ -357,8 +358,9 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
         if (wa || (fb & 3) === 3) { if (!loose) continue; c = len * SEA; }
         else {
           const road = ua && used[gj], bx = ax + SDX[q] * G, by = ay + SDY[q] * G;
-          // An inlet too narrow for the grid still stops a road.
+          // An inlet too narrow for the grid still stops a road, and so does a tarn.
           if (!loose && !road && ((fa & 3) === 2 || (fb & 3) === 2) && wetAt((ax + bx) / 2, (ay + by) / 2) > 0.5) continue;
+          if (!loose && !road && (fa | fb) & 8 && (tarns.at(ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25) > 0 || tarns.at((ax + bx) / 2, (ay + by) / 2) > 0 || tarns.at(ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75) > 0)) continue;
           c = len * 0.5 * (ka + (kf[lj] || (kf[lj] = kn(gj, fb, cls, near[gj] && mask[lj] !== 2))));
           if (!road) { const g = Math.abs(hgt[gj] - ha) / (len * UNIT_M); c *= g <= crit ? 1 + (g / crit) * (g / crit) : (2 * g) / crit; }
           const X = stepCross(gi, gj, ax, ay, bx, by);

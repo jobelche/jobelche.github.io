@@ -3,6 +3,7 @@
 // axis) so the map can letter it along its length.
 import { makeRng } from './rng.js';
 import { placeName } from './names.js';
+import { makeTarns } from './tarns.js';
 import { neighbors, hexDistance, HEX } from './hexgrid.js';
 
 // Connected groups of hexes that pass a test.
@@ -117,8 +118,13 @@ export function nameFeatures(W) {
       for (const c of cells) { const d = ((c % TW) - mx) ** 2 + (((c / TW) | 0) - my) ** 2; if (d < bd) { bd = d; best = c; } }
       const at = { x: ((best % TW) + 0.5) * CS, y: (((best / TW) | 0) + 0.5) * CS };
       const base = fresh(cultureNear(hexes, at));
-      F.lakes.push({ name: cells.length * SQMI >= 60 ? `Lake ${base}` : rng.pick([`Lake ${base}`, `${base} Water`, `${base} Mere`]), ...at, size: Math.round(cells.length * SQMI) });
+      const briny = T.salt && cells.filter((c) => T.salt[c] === 1).length > cells.length / 2;
+      const name = briny ? rng.pick([`the ${base} Salt Lake`, `${base} Sink`, `the Bitter Lake of ${base}`]) : cells.length * SQMI >= 60 ? `Lake ${base}` : rng.pick([`Lake ${base}`, `${base} Water`, `${base} Mere`]);
+      F.lakes.push({ name, ...at, size: Math.round(cells.length * SQMI), ...(briny ? { salt: true } : {}) });
     }
+    // Tarns: the forty biggest have names, lettered only on the close-up map.
+    const tarns = makeTarns(T, seed).list.slice().sort((a, b) => b.r - a.r).slice(0, 40);
+    for (const t of tarns) { const base = fresh(cultureNear(hexes, t)); F.lakes.push({ name: rng.pick([`${base} Tarn`, `${base} Tarn`, `${base} Pool`, `the Black Tarn of ${base}`]), x: t.x, y: t.y, size: 0, tarn: true }); }
   }
   // Bays: sea mostly ringed by land. Open seas: the coastal waters on each side.
   const land = hexes.filter((h) => !h.water);

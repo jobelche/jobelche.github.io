@@ -41,7 +41,7 @@ export function generateWorld(seed, onProgress = () => {}) {
     ['Raising the land and carving its rivers', 60, () => {
       W.terrain = generateTerrain(rng, MAP_W, MAP_H, (f, label) => onProgress(f * 0.6, label), seed);
     }],
-    ['Mapping the land into hexes', 3, () => { W.hexes = sampleHexes(W.terrain); }],
+    ['Mapping the land into hexes', 3, () => { W.hexes = sampleHexes(W.terrain, seed); }],
     ['Finding water and farmland', 3, () => { measureFertility(W); assessLand(rng, W.hexes); }],
     ['Founding towns and cities', 3, () => {
       W.addSettlement = makeSettlementFactory(seed, rng, W.hexes, W.settlements, W);

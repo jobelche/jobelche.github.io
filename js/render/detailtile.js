@@ -8,6 +8,7 @@ import { makeRng } from '../gen/rng.js';
 import { makeSampler } from '../gen/sample.js';
 import { landColor } from './palette.js';
 import { makeGround, makeSpline } from '../gen/ground.js';
+import { makeTarns } from '../gen/tarns.js';
 
 export const TILE = 32; // map units per tile side
 
@@ -50,8 +51,15 @@ export function seaDepthField(T) {
 // Returns (u, v) => how wet, over 0.5 meaning water; u, v in map units.
 export function makeWater(T, seed) {
   const nz = makeNoise(makeRng(`${seed}:detail`)), nz2 = makeNoise(makeRng(`${seed}:detail2`));
-  const water = makeSpline(T, T.water);
-  return (u, v, S) => (S ? S(T.water) : water(u, v)) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
+  const water = makeSpline(T, T.water), tarns = makeTarns(T, seed);
+  // Tarns (gen/tarns.js) are water too, wherever anyone asks; dry leaves them out, for a
+  // map drawn too small to show them.
+  return (u, v, S, dry) => {
+    const w = (S ? S(T.water) : water(u, v)) + 0.08 + (nz.fbm(u / 3.2 + 40, v / 3.2 + 40, 3) - 0.5) * 0.3 + (nz2.noise(u / 0.9, v / 0.9) - 0.5) * 0.05;
+    if (dry || !tarns.near(u, v)) return w;
+    const t = tarns.at(u, v);
+    return t > 0 ? Math.max(w, 0.5 + 0.45 * t) : w;
+  };
 }
 
 export function makeTiler(T, seed) {
@@ -60,7 +68,9 @@ export function makeTiler(T, seed) {
   const nz = makeNoise(makeRng(`${seed}:detail`)), nz2 = makeNoise(makeRng(`${seed}:detail2`));
   const sampler = makeSampler(T);
   const wetness = makeWater(T, seed);
-  const ground = makeGround(T, seed);
+  const ground = makeGround(T, seed), tarns = makeTarns(T, seed);
+  // Salt lakes and the white flats round them, as masks that blend at their edges.
+  const brine = T.salt ? Uint8Array.from(T.salt, (v) => (v === 1 ? 1 : 0)) : null, flats = T.salt ? Uint8Array.from(T.salt, (v) => (v === 2 ? 1 : 0)) : null;
 
   // Render one tile: ix, iy are tile indices; res is pixels per map unit.
   return function renderTile(ix, iy, res) {
@@ -73,12 +83,12 @@ export function makeTiler(T, seed) {
       const S = sampler(u, v);
       const e = S(T.elev);
       // The coastline wanders a little around the terrain grid's own coast.
-      const wf = wetness(u, v, S);
+      const wf = wetness(u, v, S, res < 5);
       const k = y * n2 + x;
       if (wf > 0.5) {
         wet[k] = 1;
-        const lake = S(T.lake) > 0.3;
-        info[k] = lake ? -1 : S(sea.smooth) * 1.6;
+        const lake = S(T.lake) > 0.3 || (res >= 5 && tarns.at(u, v) > 0);
+        info[k] = lake ? (brine && S(brine) > 0.4 ? -2 : -1) : S(sea.smooth) * 1.6;
         elev[k] = 0;
       } else {
         // Fine relief (gen/ground.js): the same hills the roads are routed over.
@@ -86,7 +96,7 @@ export function makeTiler(T, seed) {
         elev[k] = el;
         const rain = S(T.rain) + (nz2.fbm(u / 4, v / 4, 3) - 0.5) * 0.1;
         const temp = S(T.temp) + (nz2.noise(u / 5 + 9, v / 5) - 0.5) * 0.04;
-        info[k] = [rain, temp];
+        info[k] = [rain, temp, flats ? S(flats) : 0];
       }
     }
     const out = new Uint8ClampedArray(n * n * 4);
@@ -96,6 +106,7 @@ export function makeTiler(T, seed) {
       let c;
       if (wet[k]) {
         if (info[k] === -1) c = [110, 160, 196];
+        else if (info[k] === -2) c = [150, 204, 198]; // a salt lake: shallow, milky water
         else {
           const d = Math.min(1, info[k]);
           c = [168 - d * 118, 205 - d * 118, 222 - d * 92];
@@ -104,6 +115,8 @@ export function makeTiler(T, seed) {
         const sx = elev[k + 1] - elev[k - 1], sy = elev[k + n2] - elev[k - n2];
         const lc = landColor(elev[k], info[k][0], info[k][1], Math.hypot(sx, sy) * res / 2);
         c = lc.c;
+        // Salt flats: white, crusted ground round a salt lake.
+        if (info[k][2] > 0.06) { const a = Math.min(0.88, info[k][2] * 1.5), g = 232 + (nz2.noise((u0 + x / res) * 2.3, (v0 + y / res) * 2.3) - 0.5) * 14; c = [c[0] * (1 - a) + (g + 4) * a, c[1] * (1 - a) + g * a, c[2] * (1 - a) + (g - 10) * a]; }
         const s = Math.max(0.55, Math.min(1.3, 1 + (-sx - sy) * shadeK));
         let m = s;
         // Woods get a speckle of tree crowns once there is room to see them.

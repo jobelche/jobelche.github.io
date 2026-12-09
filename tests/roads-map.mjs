@@ -22,7 +22,8 @@ views.forEach(([x0, y0, x1, y1, S = 8], vi) => {
     if (wet(u, v) > 0.5) { px[o] = 150; px[o + 1] = 190; px[o + 2] = 215; continue; }
     const e = ground.elev(u, v), d = 0.5 / S, sx = (ground.elev(u + d, v) - ground.elev(u - d, v)) / (2 * d), sy = (ground.elev(u, v + d) - ground.elev(u, v - d)) / (2 * d);
     const sh = Math.max(0.45, Math.min(1.35, 1 + (-sx - sy) * 14));
-    const base = e > 0.62 ? [170, 160, 150] : e > 0.38 ? [196, 186, 150] : [190, 205, 150];
+    const flat = T.salt && T.salt[Math.min(T.H - 1, Math.floor(v / T.CS)) * T.W + Math.min(T.W - 1, Math.floor(u / T.CS))] === 2;
+    const base = flat ? [240, 236, 226] : e > 0.62 ? [170, 160, 150] : e > 0.38 ? [196, 186, 150] : [190, 205, 150];
     px[o] = Math.min(255, base[0] * sh); px[o + 1] = Math.min(255, base[1] * sh); px[o + 2] = Math.min(255, base[2] * sh);
   }
   const ppm = `${out}.${vi}.ppm`, png = `${out}.${vi}.bg.png`;

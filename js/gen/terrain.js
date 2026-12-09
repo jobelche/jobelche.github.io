@@ -56,10 +56,12 @@ function makeHeap(n) {
 
 // Priority-flood from the map border: fills sinks (h is modified), gives each cell a
 // receiver downstream and an order from outlet to source.
-function priorityFlood(h, W, H, rec, order, seen, heap, eps = 1e-5) {
+function priorityFlood(h, W, H, rec, order, seen, heap, eps = 1e-5, sinks = null) {
   seen.fill(0); heap.clear();
   for (let x = 0; x < W; x++) for (const y of [0, H - 1]) { const i = y * W + x; if (!seen[i]) { seen[i] = 1; rec[i] = i; heap.push(i, h[i]); } }
   for (let y = 1; y < H - 1; y++) for (const x of [0, W - 1]) { const i = y * W + x; if (!seen[i]) { seen[i] = 1; rec[i] = i; heap.push(i, h[i]); } }
+  // The bottom of a closed basin is an end for water too: what runs in never leaves.
+  if (sinks) for (const i of sinks) if (!seen[i]) { seen[i] = 1; rec[i] = i; heap.push(i, h[i]); }
   let k = 0;
   while (heap.size) {
     const c = heap.pop();
@@ -224,8 +226,8 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
   // shore. Most are in cool, wet country, where the ice lay; dry country has few. Most
   // are ten to forty square miles.
   onProgress(0.9, 'Damming the lakes');
+  const lr = makeRng(`${seed}:lakes`), sinks = [];
   {
-    const lr = makeRng(`${seed}:lakes`);
     priorityFlood(h, W, H, rec, order, seen, heap);
     for (let i = 0; i < N; i++) A[i] = 0.2 + rain[i];
     for (let k = N - 1; k >= 0; k--) { const i = order[k], r = rec[i]; if (r !== i) A[r] += A[i]; }
@@ -301,27 +303,24 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
     const clear = (s, gap) => { const sx = s % W, sy = (s / W) | 0; return !taken[s] && !sills.some((o) => Math.hypot((o % W) - sx, ((o / W) | 0) - sy) < gap); };
 
     // The larger lakes (sixty to six hundred square miles) lie in a basin, not a valley:
-    // ground the ice scoured out or the earth let sink. The land is lowered in a broad uneven bowl, deep enough that the
-    // water it holds covers the area wanted; where it spills is where its rim is lowest.
-    const great = Math.max(2, Math.min(4, Math.round(want * 0.2)));
+    // ground the ice scoured out or the earth let sink. The land is lowered in a broad
+    // uneven bowl, deep enough that the water it holds covers the area wanted; where it
+    // spills is where its rim is lowest. Returns the bowl's lowest cell, or -1.
     const fillTo = new Float64Array(N);
-    for (let tries = 0, made = 0; tries < great * 30 && made < great && cand.length; tries++) {
-      const s = pick(), cx = s % W, cy = (s / W) | 0;
-      if (!clear(s, 30 * KS)) continue;
-      const target = Math.exp(lr.range(Math.log(50), Math.log(450))) * KS * KS / 9, R = Math.sqrt(target / Math.PI) * 1.4, aspect = lr.range(1, 3), th = lr.range(0, Math.PI);
+    const basin = (s, target, high = false) => {
+      const cx = s % W, cy = (s / W) | 0;
+      const R = Math.sqrt(target / Math.PI) * 1.4, aspect = lr.range(1, 3), th = lr.range(0, Math.PI);
       const ra = R * Math.sqrt(aspect), rb = R / Math.sqrt(aspect), pad = Math.ceil(ra * 1.6) + 4;
       const x0 = cx - pad, y0 = cy - pad, x1 = cx + pad, y1 = cy + pad, ww = x1 - x0 + 1;
-      if (x0 < 2 || y0 < 2 || x1 >= W - 2 || y1 >= H - 2) continue;
+      if (x0 < 2 || y0 < 2 || x1 >= W - 2 || y1 >= H - 2) return -1;
       const sh = new Float32Array(ww * (y1 - y0 + 1));
-      let nearSea = false;
-      for (let y = y0; y <= y1 && !nearSea; y++) for (let x = x0; x <= x1; x++) {
-        if (h[y * W + x] <= sea0) { nearSea = true; break; }
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        if (h[y * W + x] <= sea0 || taken[y * W + x]) return -1;
         const dx = x - cx, dy = y - cy, u = dx * Math.cos(th) + dy * Math.sin(th), v = -dx * Math.sin(th) + dy * Math.cos(th);
         // The bowl is lobed and ragged, not round: its reach varies with direction and place.
         const rho = Math.hypot(u / ra, v / rb) / (0.45 + 1.1 * nMisc.fbm(x / (R * 0.8) + 31, y / (R * 0.8) + 17, 4));
         sh[(y - y0) * ww + (x - x0)] = rho < 1 ? (1 - rho * rho) * (1 - rho * rho) : 0;
       }
-      if (nearSea) continue;
       const hh = (x, y, D) => Math.max(sea0 + 0.003, h[y * W + x] - D * sh[(y - y0) * ww + (x - x0)]);
       // How much of the bowl fills, for a given depth: flood the window from its edge.
       const flooded = (D) => {
@@ -346,9 +345,36 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
       };
       let dLo = 0.004, dHi = 0.14, bestD = 0, bestA = 0;
       for (let it = 0; it < 9; it++) { const D = (dLo + dHi) / 2, a = flooded(D); if (a <= target * 1.2) { bestD = D; bestA = a; dLo = D; } else dHi = D; }
-      if (bestA < target * 0.45) continue;
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = (y - y0) * ww + (x - x0); if (sh[k] > 0) { h[y * W + x] = hh(x, y, bestD); taken[y * W + x] = 1; } }
+      if (bestA < target * 0.45) return -1;
+      // A basin that must keep its own shape (a salt lake's) cannot bottom out near sea level.
+      if (high) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = (y - y0) * ww + (x - x0); if (sh[k] > 0 && h[y * W + x] - bestD * sh[k] < sea0 + 0.003) return -1; }
+      let low = -1;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = (y - y0) * ww + (x - x0); if (sh[k] > 0) { const v = y * W + x; h[v] = hh(x, y, bestD); taken[v] = 1; if (low < 0 || h[v] < h[low]) low = v; } }
+      return low;
+    };
+    const great = Math.max(2, Math.min(4, Math.round(want * 0.2)));
+    for (let tries = 0, made = 0; tries < great * 30 && made < great && cand.length; tries++) {
+      const s = pick();
+      if (!clear(s, 30 * KS)) continue;
+      if (basin(s, Math.exp(lr.range(Math.log(50), Math.log(450))) * KS * KS / 9) < 0) continue;
       sills.push(s); made++;
+    }
+
+    // Salt lakes. In hot dry country a hollow with no way out keeps what little runs into
+    // it until the sun takes it, and the salt stays behind: a shallow salt lake in the
+    // bottom of the basin, ringed by white flats. No river leaves it. One for about every
+    // twelve thousand square miles of desert, on small streams, not on a great river
+    // (which has the water to fill a basin and run on to the sea).
+    const dry = [];
+    let desertN = 0;
+    for (let i = 0; i < N; i++) if (h[i] > sea0 + 0.006 && rain[i] < 0.3 && temp[i] > 0.55) { desertN++; if (rain[i] < 0.24 && A[i] < amax * 0.02) dry.push(i); } // the basin itself in the driest part
+    const nSalt = Math.min(3, Math.round(desertN / (9000 * KS * KS / 9)));
+    for (let tries = 0; tries < nSalt * 40 && sinks.length < nSalt && dry.length; tries++) {
+      const s = dry[lr.int(0, dry.length - 1)];
+      if (!clear(s, 22 * KS)) continue;
+      const low = basin(s, lr.range(60, 200) * KS * KS / 9, true);
+      if (low < 0) continue;
+      sills.push(s); sinks.push(low);
     }
 
     // The rest lie in valleys, behind dams.
@@ -375,7 +401,7 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
 
   // Final routing on a copy so we can see where basins were filled (lakes).
   const filled = Float64Array.from(h);
-  priorityFlood(filled, W, H, rec, order, seen, heap, 1e-6);
+  priorityFlood(filled, W, H, rec, order, seen, heap, 1e-6, sinks);
   for (let i = 0; i < N; i++) A[i] = 0.2 + rain[i];
   for (let k = N - 1; k >= 0; k--) { const i = order[k], r = rec[i]; if (r !== i) A[r] += A[i]; }
 
@@ -385,10 +411,40 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
   for (let i = 0; i < N; i++) if (mask[i] > 0.5) landCells++;
   const sorted = Float64Array.from(h).sort();
   const sea = sorted[Math.floor(N - landCells * 0.92)];
-  const water = new Uint8Array(N), lake = new Uint8Array(N);
+  const water = new Uint8Array(N), lake = new Uint8Array(N), salt = new Uint8Array(N); // salt: 1 salt water, 2 salt flat
   for (let i = 0; i < N; i++) {
     if (h[i] <= sea) water[i] = 1;
     else if (filled[i] - h[i] > 0.004) { water[i] = 1; lake[i] = 1; }
+  }
+  // A closed basin's lake is what the sun leaves of what runs in: its size follows its
+  // inflow, not its rim. The lowest ground holds the water; the next lowest, flooded only
+  // in a wet year, is salt flat.
+  {
+    const got = new Uint8Array(N);
+    for (const s of sinks) {
+      const waterN = Math.max(6, Math.min(150, Math.round(A[s] * 0.03))) * KS * KS / 9, flatN = waterN * lr.range(1, 2.5);
+      const sx = s % W, sy = (s / W) | 0;
+      heap.clear(); heap.push(s, h[s]); got[s] = 1;
+      let level = h[s], n = 0;
+      while (heap.size && n < waterN + flatN) {
+        const c = heap.pop();
+        if (h[c] < level - 0.002 || water[c]) break; // over the rim, or into another water: the basin is full
+        level = Math.max(level, h[c]);
+        if (n < waterN) { water[c] = 1; lake[c] = 1; salt[c] = 1; } else salt[c] = 2;
+        n++;
+        const cx = c % W, cy = (c / W) | 0;
+        for (let d = 0; d < 8; d++) {
+          const x = cx + NB[d][0], y = cy + NB[d][1];
+          if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) continue;
+          const v = y * W + x;
+          if (!got[v]) { got[v] = 1; heap.push(v, h[v] + 1e-7 * Math.hypot(x - sx, y - sy)); } // on level ground, nearest the middle first
+        }
+      }
+      // The lake lies level, at the height of its highest wet ground.
+      let top = h[s];
+      for (let i = 0; i < N; i++) if (salt[i] === 1 && got[i] === 1) top = Math.max(top, h[i]);
+      for (let i = 0; i < N; i++) if (salt[i] === 1 && got[i] === 1) { filled[i] = top; got[i] = 2; }
+    }
   }
   // Basins below sea level that do not touch the ocean are dry hollows, not sea.
   // (Keep it simple: anything below sea connected to the border is ocean.)
@@ -527,13 +583,13 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
   const rivers = [];
   // A river runs on land, and out of a lake at the one place the lake spills.
   const spill = new Map(); // land cell a lake drains to → the lake cell that carries most water to it
-  for (let i = 0; i < N; i++) { const r = rec[i]; if (lake[i] && r !== i && !water[r] && (!spill.has(r) || A[i] > A[spill.get(r)])) spill.set(r, i); }
+  for (let i = 0; i < N; i++) { const r = rec[i]; if (lake[i] && !salt[i] && r !== i && !water[r] && (!spill.has(r) || A[i] > A[spill.get(r)])) spill.set(r, i); } // (nothing runs out of a salt lake)
   for (let i = 0; i < N; i++) {
     const r = rec[i];
     if (A[i] < riverThr || r === i || (water[i] && spill.get(r) !== i)) continue;
     rivers.push([(i % W + 0.5) * CS, (((i / W) | 0) + 0.5) * CS, (r % W + 0.5) * CS, (((r / W) | 0) + 0.5) * CS, A[i] / riverThr]);
   }
-  return { W, H, N, CS, elev, rain, temp, flow: A, riverThr, water, lake, ocean, rivers, fromWest };
+  return { W, H, N, CS, elev, rain, temp, flow: A, riverThr, water, lake, salt, ocean, rivers, fromWest };
 }
 
 // Simple biome for a raster cell, used for map colors.

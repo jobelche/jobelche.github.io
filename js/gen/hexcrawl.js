@@ -122,7 +122,7 @@ export function exploreHex(world, hx) {
   // How often you meet anyone: busier near people.
   const chance = near < Infinity || hx.road ? 2 : 1;
   const rumor = rng.chance(0.06) ? rng.pick(RUMORS) : null;
-  const resource = rng.pick(RESOURCES[hx.biome] || ['None']);
+  const pickR = rng.pick(RESOURCES[hx.biome] || ['None']), resource = hx.saltIn ? 'Salt' : pickR; // a salt lake's shore is all salt
   const local = rng.chance(0.4) ? `${personName(rng)}, a ${rng.pick(['shepherd', 'trapper', 'pilgrim', 'herb-woman', 'deserter', 'woodcutter', 'prospector', 'outlaw'])}` : null;
   const landmark = rng.chance(0.35) ? `${rng.pick(['Old', 'Grey', 'Hollow', 'Black', 'Weeping', 'Broken', 'Giant\'s'])} ${rng.pick(['Oak', 'Rock', 'Tor', 'Pool', 'Ridge', 'Stair', 'Cairn'])} of ${placeName(rng)}` : null;
   return {

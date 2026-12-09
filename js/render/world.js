@@ -39,7 +39,7 @@ export function prerenderWorld(world) {
     let c;
     // Hillshade from the northwest, used on land and (faintly) on the sea floor.
     const xl = Math.max(0, x - 1), xr = Math.min(W - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(H - 1, y + 1);
-    if (T.lake[k]) c = [110, 160, 196];
+    if (T.lake[k]) c = T.salt && T.salt[k] === 1 ? [150, 204, 198] : [110, 160, 196];
     else if (T.water[k]) {
       const d = Math.min(1, smooth[k] * 1.6);
       c = [Math.round(168 - d * 118), Math.round(205 - d * 118), Math.round(222 - d * 92)];
@@ -50,6 +50,7 @@ export function prerenderWorld(world) {
       const sx = e(y * W + xr) - e(y * W + xl), sy = e(yd * W + x) - e(yu * W + x);
       const lc = landColor(el, T.rain[k], T.temp[k], Math.hypot(sx, sy) / (2 * CS));
       c = lc.c;
+      if (T.salt && T.salt[k] === 2) c = [c[0] * 0.2 + 236 * 0.8, c[1] * 0.2 + 232 * 0.8, c[2] * 0.2 + 222 * 0.8]; // salt flats
       const s = 1 + (-sx - sy) * 5.5 * (CS / 4);
       c = c.map((v) => v * Math.max(0.55, Math.min(1.3, s)));
     }

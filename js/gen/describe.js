@@ -7,7 +7,7 @@ export function describeSite(st, hexes) {
   const around = [...within(st.hex, 2)].map(([i]) => hexes[i]);
   const count = (b) => around.filter((h) => h.biome === b).length;
   const highland = count('mountain') + count('snow');
-  const water = st.spring ? 'a spring' : st.river ? 'a river' : st.lakeside ? 'the lake' : st.coastal ? 'the coast' : st.cistern ? 'cisterns that catch the rain' : st.tier === 'fort' ? 'a deep well' : 'wells';
+  const water = st.spring ? 'a spring' : st.river ? 'a river' : st.lakeside ? (hexes[st.hex].tarnBig && !hexes[st.hex].lakeIn ? 'a tarn' : 'the lake') : st.coastal ? 'the coast' : st.cistern ? 'cisterns that catch the rain' : st.tier === 'fort' ? 'a deep well' : 'wells';
   let setting;
   if (highland >= 4 && st.river) setting = `On a river in a mountain valley`;
   else if (highland >= 4) setting = `High in the mountains, beside ${water}`;
