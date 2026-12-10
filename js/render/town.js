@@ -1,5 +1,6 @@
 // Town map: organic streets, lots, water, walls and fields. Local coordinates are in
 // metres with the same orientation as the world map (x east, y south).
+import { theme, ink, paper, css, WATER, inkPen, tonePixels, trace } from './ink.js';
 import { TYPES } from '../places/types.js';
 import { SHOPS } from '../rules/economy.js';
 import { label } from './common.js';
@@ -72,6 +73,22 @@ function buildingShadow(ctx, b, off) {
 const TREE_COL = { leaf: ['#4f7a3a', '#6f9a4c', '#8db55e'], pine: ['#3f5f3f', '#557a50', '#6c9160'], palm: ['#5e8a3e', '#7ea852', '#a4c46a'] };
 function drawTrees(ctx, trees, px) {
   if (!trees || !trees.length) return;
+  if (theme.ink) {
+    // A tree in ink: a ring of bare paper, its edge penned, a stroke of shade inside it;
+    // a fir is a ring with a dot, a palm a star of fronds.
+    ctx.fillStyle = paper(); ctx.strokeStyle = ink(0.78); ctx.lineWidth = Math.max(0.35, 0.75 * px);
+    ctx.beginPath();
+    for (const [x, y, r, k] of trees) { if (k === 'palm') continue; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7); }
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    for (const [x, y, r, k] of trees) {
+      if (k === 'palm') { for (let i = 0; i < 6; i++) { const a = i * 1.047 + x; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } }
+      else if (k === 'pine') { ctx.moveTo(x + r * 0.28, y); ctx.arc(x, y, r * 0.28, 0, 7); }
+      else { ctx.moveTo(x + r * 0.62 * Math.cos(0.3), y + r * 0.62 * Math.sin(0.3)); ctx.arc(x, y, r * 0.62, 0.3, 1.9); }
+    }
+    ctx.strokeStyle = ink(0.6); ctx.stroke();
+    return;
+  }
   ctx.fillStyle = 'rgba(30,40,20,.22)';
   ctx.beginPath();
   for (const [x, y, r] of trees) { ctx.moveTo(x + r * 0.45 + r, y + r * 0.45); ctx.arc(x + r * 0.45, y + r * 0.45, r, 0, 7); }
@@ -116,6 +133,28 @@ function shadeHex(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
   return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+// A shop's sign is a little coloured picture (an emoji). For the ink map each is drawn
+// once and its colours turned to ink, like everything else.
+const inkIcons = new Map();
+function inkIcon(ch) {
+  if (!ch || typeof document === 'undefined') return null;
+  let c = inkIcons.get(ch);
+  if (c === undefined) {
+    c = document.createElement('canvas'); c.width = c.height = 48;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    try {
+      g.font = '36px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 24, 26);
+      const img = g.getImageData(0, 0, 48, 48);
+      tonePixels(img.data);
+      // Strengthen it a little: a sign in thin wash is hard to read.
+      for (let o = 0; o < img.data.length; o += 4) { img.data[o] *= 0.82; img.data[o + 1] *= 0.82; img.data[o + 2] *= 0.82; }
+      g.putImageData(img, 0, 0);
+    } catch (e) { c = null; }
+    inkIcons.set(ch, c);
+  }
+  return c;
 }
 
 export function iconFor(b) {
@@ -198,6 +237,16 @@ function drawWorks(ctx, b, px) {
 }
 // The sea or lake as a shape: the part of each grid square that is under water, with the
 // waterline placed between the grid's points, so the shore is smooth. Made once per town.
+// The waterline of the sea or lake as a pen line, for the ink map.
+function shoreInk(city) {
+  if (city._shore !== undefined) return city._shore;
+  const g = city.sea;
+  if (!g || typeof Path2D === 'undefined') return (city._shore = null);
+  const P = new Path2D();
+  let any = false;
+  trace(g.d, g.n - 1, g.n - 1, 0, -g.half + g.step / 2, -g.half + g.step / 2, g.step, (x1, y1, x2, y2) => { P.moveTo(x1, y1); P.lineTo(x2, y2); any = true; });
+  return (city._shore = any ? P : null);
+}
 function seaPath(city) {
   if (city._sea !== undefined) return city._sea;
   const g = city.sea;
@@ -296,17 +345,24 @@ function polyline(ctx, pts) {
 }
 
 export function drawCity(ctx, city, cam, view, opts) {
-  const s = city.settlement, B = city.B, px = 1 / cam.s;
+  if (!theme.ink) return drawCityIn(ctx, city, cam, view, opts);
+  // In ink: the same drawing, every colour of it set as its tone of the one ink
+  // (render/ink.js), with the trees, the water's edge and the shop signs done by hand.
+  inkPen(ctx, true);
+  try { return drawCityIn(ctx, city, cam, view, opts); } finally { inkPen(ctx, false); }
+}
+function drawCityIn(ctx, city, cam, view, opts) {
+  const s = city.settlement, B = city.B, px = 1 / cam.s, inked = theme.ink;
   if (opts.backdrop) {
     // The town stands on the land of its hex: the same ground, fields and roads as the
     // map of the country, with no patch of its own.
     opts.backdrop(ctx);
   } else {
-    ctx.fillStyle = GROUND[s.biome] || '#a9bf7d';
+    ctx.fillStyle = inked ? paper() : GROUND[s.biome] || '#a9bf7d';
     ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4);
   }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const pat = 1 / px > 1.2 && grain(ctx);
+  const pat = !inked && 1 / px > 1.2 && grain(ctx);
   if (pat) { ctx.save(); ctx.scale(0.5, 0.5); ctx.fillStyle = pat; ctx.fillRect(-B * 6, -B * 6, B * 12, B * 12); ctx.restore(); }
 
   // Fields: first the hex's own fields around the town (the same ones the map of the
@@ -411,8 +467,13 @@ export function drawCity(ctx, city, cam, view, opts) {
   if (city.river) {
     // The continent's own river lines, at their true width.
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // (In ink: each bank a pen line, and the wash between them.)
+    if (inked) for (const ln of city.river.lines) {
+      ctx.strokeStyle = ink(0.92); ctx.lineWidth = ln.hw * 2 + Math.max(1.4, 1.6 * px);
+      polyline(ctx, ln.pts); ctx.stroke();
+    }
     for (const ln of city.river.lines) {
-      ctx.strokeStyle = riverColor((ln.hw * 2) / 1609.34 / 0.06);
+      ctx.strokeStyle = inked ? css(WATER) : riverColor((ln.hw * 2) / 1609.34 / 0.06);
       ctx.lineWidth = ln.hw * 2;
       polyline(ctx, ln.pts); ctx.stroke();
     }
@@ -420,9 +481,11 @@ export function drawCity(ctx, city, cam, view, opts) {
   // (The sea goes over the river: a river ends at its mouth, not out in the bay.)
   const sea = seaPath(city);
   if (sea) {
-    ctx.fillStyle = ctx.strokeStyle = city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
+    ctx.fillStyle = ctx.strokeStyle = inked ? css(WATER) : city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
     ctx.lineWidth = 1; // seals the hairlines between the pieces of the shape
     ctx.fill(sea); ctx.stroke(sea);
+    const shore = inked && shoreInk(city);
+    if (shore) { ctx.strokeStyle = ink(); ctx.lineWidth = Math.max(1.2, 1.3 * px); ctx.stroke(shore); }
   }
   if (city.river) {
     // Bridges. Where the world's road crosses here by a ford the stones show through
@@ -524,9 +587,13 @@ export function drawCity(ctx, city, cam, view, opts) {
       const r = 9 * px;
       ctx.fillStyle = 'rgba(250,244,228,0.92)'; ctx.strokeStyle = 'rgba(60,45,30,0.7)'; ctx.lineWidth = px;
       ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.font = `${12 * px}px sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
-      ctx.fillText(iconFor(b), b.cx, b.cy + px * 0.5);
+      const sign = inked && inkIcon(iconFor(b));
+      if (sign) ctx.drawImage(sign, b.cx - 8 * px, b.cy - 8 * px, 16 * px, 16 * px);
+      else {
+        ctx.font = `${12 * px}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+        ctx.fillText(iconFor(b), b.cx, b.cy + px * 0.5);
+      }
       if (zoom > 3.2 && ['tavern', 'inn', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'manor', 'watermill', 'windmill', 'tidemill'].includes(b.type)) {
         label(ctx, b.name, b.cx, b.cy + Math.max(b.w, b.h) / 2 + fs * 0.7, fs * 0.85, {});
       }
@@ -633,25 +700,71 @@ export function cityHit(city, x, y) {
   return best;
 }
 
+// The town's closes as two pen paths for the ink map: their edges, and a few furrows.
+function closePaths(fields) {
+  const edge = new Path2D(), furrows = new Path2D();
+  for (const f of fields) {
+    const c = Math.cos(f.rot), s = Math.sin(f.rot), a = f.w / 2, b = f.h / 2;
+    const at = (u, v) => [f.cx + u * c - v * s, f.cy + u * s + v * c];
+    const p = [at(-a, -b), at(a, -b), at(a, b), at(-a, b)];
+    edge.moveTo(p[0][0], p[0][1]);
+    for (let k = 1; k < 4; k++) edge.lineTo(p[k][0], p[k][1]);
+    edge.closePath();
+    if (f.c >= 4) continue;
+    const n = Math.max(1, Math.min(5, Math.round(f.h / 8)));
+    for (let k = 1; k <= n; k++) {
+      const v = -b + (2 * b * k) / (n + 1), p0 = at(-a * 0.9, v), p1 = at(a * 0.9, v);
+      furrows.moveTo(p0[0], p0[1]); furrows.lineTo(p1[0], p1[1]);
+    }
+  }
+  return { edge, furrows };
+}
+
 // A town or village seen from its hex: streets, plazas, walls and building footprints,
 // without water, ground or labels (the hex map draws those). Units are metres.
 export function drawFootprint(ctx, city, pxPerMetre) {
+  if (!theme.ink) return drawFootprintIn(ctx, city, pxPerMetre);
+  inkPen(ctx, true);
+  try { return drawFootprintIn(ctx, city, pxPerMetre); } finally { inkPen(ctx, false); }
+}
+function drawFootprintIn(ctx, city, pxPerMetre) {
   const lw = Math.max(0.3, 0.6 / pxPerMetre);
-  for (const f of city.fields) {
-    ctx.fillStyle = FIELD_COLORS[f.c];
-    ctx.globalAlpha = 0.6;
-    ctx.beginPath(); rotRect(ctx, f.cx, f.cy, f.w, f.h, f.rot); ctx.fill();
+  if (theme.ink) {
+    // The town's own closes, drawn as the fields of the country are: cleared paper with
+    // a pen line round it and, close up, the furrows.
+    const F = city._closes || (city._closes = closePaths(city.fields));
+    ctx.fillStyle = paper(); ctx.fill(F.edge);
+    ctx.strokeStyle = ink(0.5); ctx.lineWidth = 0.7 / pxPerMetre; ctx.stroke(F.edge);
+    if (pxPerMetre > 0.12) { ctx.strokeStyle = ink(0.26); ctx.lineWidth = 0.55 / pxPerMetre; ctx.stroke(F.furrows); }
+  } else {
+    for (const f of city.fields) {
+      ctx.fillStyle = FIELD_COLORS[f.c];
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath(); rotRect(ctx, f.cx, f.cy, f.w, f.h, f.rot); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
   for (const p of city.plazas) { ctx.fillStyle = PLAZA[p.kind] || PLAZA.market; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // In ink the roads of the country are pen lines already, right up to the town: only
+  // the part of a road that lies in the town is drawn here, as a street.
+  const R2 = (city.R * 1.25) ** 2;
+  const inTown = (pts) => {
+    ctx.beginPath();
+    let pen = false;
+    for (const [x, y] of pts) {
+      if (x * x + y * y > R2) { pen = false; continue; }
+      pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
+    }
+  };
   for (const kind of ['main', 'street', 'lane']) {
     if (kind === 'lane' && pxPerMetre < 0.25) continue;
     for (const st of city.streets) {
       if (st.kind !== kind) continue;
       ctx.strokeStyle = st.road ? ROAD[st.road] : STREET[kind];
       ctx.lineWidth = Math.max(st.w, 1.2 / pxPerMetre);
-      polyline(ctx, st.pts); ctx.stroke();
+      if (theme.ink && st.road) inTown(st.pts); else polyline(ctx, st.pts);
+      ctx.stroke();
     }
   }
   for (const b of city.buildings) {
@@ -659,11 +772,30 @@ export function drawFootprint(ctx, city, pxPerMetre) {
     ctx.fillStyle = 'rgba(170,150,105,.55)';
     ctx.beginPath(); ctx.arc(b.pen.x, b.pen.y, b.pen.r, 0, 7); ctx.fill();
   }
+  if (theme.ink && pxPerMetre < 0.3) {
+    // In ink, from this far off, a town is its buildings as solid blocks: the streets
+    // are the paper left between them.
+    ctx.fillStyle = ink(0.8);
+    ctx.beginPath();
+    for (const b of city.buildings) {
+      if (b.shape === 'round' || b.shape === 'ring') { ctx.moveTo(b.cx + b.w / 2, b.cy); ctx.arc(b.cx, b.cy, b.w / 2, 0, 7); } else rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot);
+    }
+    ctx.fill();
+    // ...and the main streets are cut back through them, so the plan of the town shows
+    // even where a street is narrower than the pen.
+    ctx.strokeStyle = paper();
+    for (const st of city.streets) {
+      if (st.kind !== 'main') continue;
+      ctx.lineWidth = Math.max(st.w, 1.1 / pxPerMetre);
+      inTown(st.pts); ctx.stroke();
+    }
+  } else {
   if (pxPerMetre > 0.2) { ctx.fillStyle = 'rgba(35,28,18,.25)'; for (const b of city.buildings) buildingShadow(ctx, b, 1.4); }
   for (const b of city.buildings) {
     const K = CULTURES[b.culture] || CULTURES.hearth;
     drawShape(ctx, b, HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color, K, lw);
     if (WORKS_DRAWN.has(b.type) && pxPerMetre > 0.25) drawWorks(ctx, b, 1 / pxPerMetre);
+  }
   }
   drawWaterfront(ctx, city, 1 / pxPerMetre, pxPerMetre > 0.3);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';

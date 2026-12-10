@@ -1,5 +1,7 @@
 // Map tools: travel times, routes, trust and notes, drawn as overlays on the world map,
 // plus the scale bar and compass.
+import { theme, ink, paper } from '../render/ink.js';
+import { symbolImage } from '../render/inksymbols.js';
 import { neighbors, HEX, MILES_PER_HEX, hexAt } from '../gen/hexgrid.js';
 import { exploreHex } from '../gen/hexcrawl.js';
 import { trustLevel, TRUST } from '../rules/jobs.js';
@@ -144,30 +146,32 @@ export function drawFurniture(ctx, view, cam, dpr, unitsPerMile) {
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const pxPerMile = cam.s * unitsPerMile;
-  const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500];
-  let miles = nice[0];
-  for (const m of nice) if (m * pxPerMile <= 140) miles = m;
-  const w = miles * pxPerMile, x = view.w - w - 18, y = view.h - 52; // bottom right, above the hint
-  ctx.fillStyle = 'rgba(244,236,216,0.85)'; ctx.fillRect(x - 8, y - 18, w + 16, 30);
-  ctx.fillStyle = '#2e2419';
+  // Whole miles from far off; close in, parts of a mile, then yards.
+  const nice = [[50 / 1760, '50 yards'], [100 / 1760, '100 yards'], [200 / 1760, '200 yards'], [0.25, '¼ mile'], [0.5, '½ mile'], ...[1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].map((m) => [m, `${m} mile${m > 1 ? 's' : ''}`])];
+  let pick = nice[0];
+  for (const m of nice) if (m[0] * pxPerMile <= 140) pick = m;
+  const dark = theme.ink ? ink() : '#2e2419', light = theme.ink ? paper(0.88) : 'rgba(244,236,216,0.85)';
+  const w = pick[0] * pxPerMile, x = view.w - w - 18, y = view.h - 52; // bottom right, above the hint
+  ctx.fillStyle = light; ctx.fillRect(x - 8, y - 18, w + 16, 30);
+  ctx.fillStyle = dark;
   ctx.fillRect(x, y, w, 4);
-  ctx.fillStyle = '#f4ecd8'; ctx.fillRect(x + w / 2, y + 0.8, w / 2 - 0.8, 2.4);
+  ctx.fillStyle = theme.ink ? paper() : '#f4ecd8'; ctx.fillRect(x + w / 2, y + 0.8, w / 2 - 0.8, 2.4);
   ctx.font = '11px Inter, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
-  ctx.fillStyle = '#2e2419'; ctx.fillText(`${miles} mile${miles > 1 ? 's' : ''}`, x, y - 2);
+  ctx.fillStyle = dark; ctx.fillText(pick[1], x, y - 2);
   // Compass rose.
   const cx = view.w - 34, cy = 34, r = 18;
-  ctx.fillStyle = 'rgba(244,236,216,0.85)'; ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#2e2419'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+  ctx.fillStyle = light; ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, 7); ctx.fill();
+  ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
   for (let k = 0; k < 4; k++) {
     const a = (k * Math.PI) / 2 - Math.PI / 2, l = k === 0 ? r : r * 0.75;
-    ctx.fillStyle = k === 0 ? '#7a3b2a' : '#2e2419';
+    ctx.fillStyle = k === 0 && !theme.ink ? '#7a3b2a' : dark;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l);
     ctx.lineTo(cx + Math.cos(a + Math.PI / 2) * 4, cy + Math.sin(a + Math.PI / 2) * 4);
     ctx.lineTo(cx + Math.cos(a - Math.PI / 2) * 4, cy + Math.sin(a - Math.PI / 2) * 4);
     ctx.closePath(); ctx.fill();
   }
-  ctx.font = "600 10px 'IM Fell English SC', serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#7a3b2a';
+  ctx.font = "600 10px 'IM Fell English SC', serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = theme.ink ? ink() : '#7a3b2a';
   ctx.fillText('N', cx, cy - r - 7);
   ctx.restore();
 }
@@ -187,5 +191,21 @@ export const LEGEND = `
   <div><span class="sym ruin">⌐</span> Ruins</div>
   <div><span class="sym">][</span> Bridge · <span class="sym">⋯</span> ford · <span class="sym">- -</span> ferry · <span class="sym">] [</span> fallen bridge</div>
 </div>`;
+
+// The land's symbols on the ink map, for the key: the same little drawings the map uses.
+const LAND_KEY = [
+  [['trees'], 'Forest'], [['firs'], 'Fir forest'], [['palms'], 'Jungle'], [['bush'], 'Scrub'],
+  [['tuft'], 'Grass'], [['reed'], 'Marsh'], [['sand', 'dune'], 'Desert'], [['beach'], 'Beach'],
+  [['salt'], 'Salt flats'], [['tundra'], 'Tundra'], [['hill'], 'Hills'], [['mount'], 'Mountains'],
+  [['peak'], 'Snow peaks'], [['snow'], 'Snow'], [['rock'], 'Bare rock'],
+];
+// The shore as the map draws it: the waterline, and the fine lines that follow it out.
+const SHORE_KEY = '<svg width="40" height="16" viewBox="0 0 40 16" aria-hidden="true"><g fill="none" stroke="#18140f" stroke-linecap="round"><path d="M1 3.5Q10 1 20 4T39 3.5" stroke-width="1.5"/><path d="M1 7.5Q10 5 20 8T39 7.5" stroke-width=".8" opacity=".6"/><path d="M1 11Q10 8.5 20 11.5T39 11" stroke-width=".8" opacity=".42"/><path d="M1 14.5Q10 12 20 15T39 14.5" stroke-width=".8" opacity=".27"/></g></svg>';
+// The key. On the ink map it begins with the symbols of the land, two to a row.
+export function legendHtml() {
+  if (!theme.ink) return LEGEND;
+  const pic = (name) => { const im = symbolImage(name); return `<img src="${im.url}" width="${im.w}" height="${im.h}" alt="">`; };
+  return `<div class="legend land">${LAND_KEY.map(([names, text]) => `<div><span class="pics">${names.map(pic).join('')}</span>${text}</div>`).join('')}<div><span class="pics">${SHORE_KEY}</span>Shore</div></div>${LEGEND}`;
+}
 
 export { TRUST, TRUST_COL, hexAt };

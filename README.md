@@ -6,7 +6,8 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 ## Map features
 
-- Atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
+- Drawn in black ink on bleached parchment. Each kind of land has its own symbol (trees, firs, palms, bushes, tufts of grass, reeds, dots of sand, dunes, hills, mountains, snow peaks), the shore is a pen line with finer lines following it out to sea, and roads, borders and places are all in the one ink.
+- The older map is one switch away (map layers, "In colour, not in ink"): atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
 - Roads joined by a proximity network on travel cost (after Galin et al. 2011) and laid along the land (after Galin et al. 2010): they keep to one bank of a river, go round hills, and join the roads already there. Imperial roads run straight; everything else wanders. A bridge stands only where the traffic pays for one, otherwise a ford or a ferry.
 - Docks wherever there is water for boats: a quay and piers at a town on the sea, jetties on a lake, a wharf along the bank of a river that carries barges, a landing and beached boats at a village, each sized by the people who use it.
 - Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
@@ -33,7 +34,7 @@ This is a hard, low-magic world:
 
 ## Levels
 
-1. **World map**: a physical map of one large continent, with shaded relief, vegetation, sea depths, rivers, roads, kingdoms and settlements. The edges fade into fog.
+1. **World map**: a physical map of one large continent, in ink with a symbol for each kind of land (or in colour, with shaded relief, vegetation and sea depths), with rivers, roads, kingdoms and settlements. The edges fade into fog.
 2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather and any landmark. Encounters use a 2d6 reaction roll, from 2 (violent) to 12 (very friendly). The roll gets a bonus near towns and on travelled roads and a penalty in wild or unmapped country, so trouble is rare at home and common far from it. A button rolls it for you.
 3. **Hex map**: open a hex to see its 12 miles in detail. The land is the world terrain under the hex at about 100-yard resolution. Rivers, coast and roads continue from the world map. The hex shows its town or fort and everywhere else its people live, according to the local pattern and what the land can feed: a village needs about a square mile of good ground within a mile's walk. Lanes wind from each place to the nearest road or lane, wading streams and going round rivers. It also shows fields, ruins and landmarks. A hex is built only when it is opened, and the places in it are named only when tapped. Any village, hamlet, estate or farm can be entered as its own small map.
 4. **Town map**: streets, wards, named districts, walls and gates, rivers with their bridges, fords and ferries, quays, piers and boats, farm fields, and labeled shops, inns and taverns.
@@ -106,7 +107,7 @@ Towns are grown, not gridded (`js/places/city.js`):
 | `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl |
 | `js/places/` | Settlement contents: town layout, buildings, profiles, building types, FSG data |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
-| `js/render/` | Drawing only: world map, town map, floor plans |
+| `js/render/` | Drawing only: world map, town map, floor plans. The ink style is in `ink.js` (paper, ink, tones, the ink pen), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up) |
 | `js/ui/` | Screen, panels, navigation, input |
 | `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules; `node tests/roads-diag.mjs` measures the road network |
 

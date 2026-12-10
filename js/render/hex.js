@@ -5,6 +5,7 @@ import { CULTURES } from '../gen/culture.js';
 import { label } from './common.js';
 import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS } from './palette.js';
+import { theme, ink, paper, css, PAPER, WATER, grain, inkPen } from './ink.js';
 
 const M = 1609.34; // metres per mile
 
@@ -20,6 +21,15 @@ export function prerenderHex(hm) {
   c.width = N; c.height = N;
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(N, N);
+  // In ink the hex's own picture is only the sheet and the wash on its water.
+  if (theme.ink) {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = y * N + x, c = water[k] ? WATER : PAPER, gr = grain(x, y);
+      img.data[k * 4] = c[0] + gr; img.data[k * 4 + 1] = c[1] + gr; img.data[k * 4 + 2] = c[2] + gr; img.data[k * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const k = y * N + x;
     let col;
@@ -56,7 +66,13 @@ function hexOutline(ctx) {
 const ROAD = { 'imperial road': ['#8a8478', 0.005, 3], 'long road': ['#9c7a52', 0.004, 2.5], 'cart track': ['#a8875c', 0.003, 2], 'overgrown imperial road': ['#8f957c', 0.003, 1.8] };
 
 export function drawHex(ctx, world, hm, img, cam, opts) {
-  const px = 1 / cam.s;
+  if (!theme.ink) return drawHexIn(ctx, world, hm, img, cam, opts);
+  // In ink, every colour this asks for is set as its tone of the one ink.
+  inkPen(ctx, true);
+  try { return drawHexIn(ctx, world, hm, img, cam, opts); } finally { inkPen(ctx, false); }
+}
+function drawHexIn(ctx, world, hm, img, cam, opts) {
+  const px = 1 / cam.s, inked = theme.ink;
   const { RAD } = hm;
   const back = !!opts.backdrop, skip = opts.skip;
   // On the continent map (phase 'fields' or 'places') the land, rivers and roads are the
@@ -84,23 +100,40 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   // as one shape per colour, since they don't change.
   if (phase !== 'places') {
     if (!hm._fields) hm._fields = fieldShapes(hm);
+    if (inked) {
+      // In ink a field is a plot of cleared paper with a pen line round it and, close
+      // up, the furrows of the plough along it.
+      ctx.fillStyle = paper();
+      for (const [, path] of hm._fields) ctx.fill(path);
+      ctx.strokeStyle = ink(0.5); ctx.lineWidth = Math.max(0.0015, 0.7 * px);
+      for (const [, path] of hm._fields) ctx.stroke(path);
+      if (pxPerMetre > 0.03) {
+        if (!hm._furrows) hm._furrows = furrowPath(hm);
+        ctx.strokeStyle = ink(0.26); ctx.lineWidth = Math.max(0.001, 0.55 * px);
+        ctx.stroke(hm._furrows);
+      }
+    } else {
     for (const [fill, path] of hm._fields) { ctx.fillStyle = fill; ctx.fill(path); }
     // Close up, a hedge line round each field.
     if (pxPerMetre > 0.04) {
       ctx.strokeStyle = 'rgba(86,96,52,.35)'; ctx.lineWidth = Math.max(0.002, 0.8 * px);
       for (const [, path] of hm._fields) ctx.stroke(path);
     }
+    }
   }
   if (phase === 'fields') { ctx.restore(); return; }
   // Rivers
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const r of phase ? [] : hm.rivers) {
-    ctx.strokeStyle = riverColor(r.w / 0.06);
-    ctx.lineWidth = Math.max(r.w, (1.2 + r.w * 40) * px);
+  for (const pass of inked ? [0, 1] : [1]) for (const r of phase ? [] : hm.rivers) {
+    const w = Math.max(r.w, (1.2 + r.w * 40) * px);
+    // (In ink: both banks, and the wash between them; a brook is one line.)
+    if (inked && pass === 1 && w * cam.s < 4.5) continue;
+    ctx.strokeStyle = inked ? (pass ? css(WATER) : ink(0.92)) : riverColor(r.w / 0.06);
+    ctx.lineWidth = !inked ? w : pass ? w - 0.3 * px : w * cam.s < 4.5 ? Math.max(0.6 * px, w * 0.6) : w + 1.5 * px;
     ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
   }
   // Tracks and roads
-  ctx.strokeStyle = 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.0015, 1.2 * px);
+  ctx.strokeStyle = inked ? ink(0.8) : 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.0015, (inked ? 1 : 1.2) * px);
   ctx.setLineDash([Math.max(0.01, 6 * px), Math.max(0.007, 4 * px)]);
   for (const t of hm.tracks) { ctx.beginPath(); t.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
   ctx.setLineDash([]);
@@ -108,8 +141,8 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   for (const f of hm.fords || []) {
     const len = Math.max(f.w / 1609.34, 2 * px) + 5 * px;
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a || 0);
-    ctx.strokeStyle = f.kind === 'ford' ? 'rgba(236,228,208,.95)' : 'rgba(60,45,30,.9)';
-    ctx.lineWidth = (f.kind === 'ford' ? 2 : 1) * px; ctx.lineCap = f.kind === 'ford' ? 'round' : 'butt';
+    ctx.strokeStyle = inked ? ink(0.95) : f.kind === 'ford' ? 'rgba(236,228,208,.95)' : 'rgba(60,45,30,.9)';
+    ctx.lineWidth = (f.kind === 'ford' ? (inked ? 1.7 : 2) : 1) * px; ctx.lineCap = f.kind === 'ford' ? 'round' : 'butt';
     ctx.setLineDash(f.kind === 'ford' ? [0.01 * px, 3.4 * px] : [2.6 * px, 2.2 * px]);
     ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len / 2, 0); ctx.stroke();
     ctx.restore();
@@ -128,7 +161,7 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   const roundFolk = K.shapes.rural[0][0] === 'round';
   const sel = opts.sel;
   const house = (x, y, s, round, fill) => {
-    ctx.fillStyle = fill; ctx.strokeStyle = 'rgba(40,30,20,.8)'; ctx.lineWidth = Math.max(0.006, 0.6 * px);
+    ctx.fillStyle = inked ? ink(0.82) : fill; ctx.strokeStyle = inked ? ink() : 'rgba(40,30,20,.8)'; ctx.lineWidth = Math.max(0.006, 0.6 * px);
     ctx.beginPath();
     if (round) ctx.arc(x, y, s / 2, 0, 7); else ctx.rect(x - s / 2, y - s / 2, s, s * 0.7);
     ctx.fill(); ctx.stroke();
@@ -214,6 +247,21 @@ export function drawHex(ctx, world, hm, img, cam, opts) {
   const sx = -HEX_R * 0.9, sy = HEX_R * 0.98;
   ctx.fillStyle = '#3b2f25'; ctx.fillRect(sx, sy, 1, 0.05);
   label(ctx, '1 mile', sx + 0.5, sy - 0.18, 10 * px, {});
+}
+
+// The plough's furrows along each field, for the ink map: a few lines the long way of it.
+function furrowPath(hm) {
+  const P = new Path2D();
+  for (const f of hm.fields) {
+    const long = f.w >= f.h, L = (long ? f.w : f.h) / 2, S = (long ? f.h : f.w) / 2, a = f.rot + (long ? 0 : Math.PI / 2);
+    const c = Math.cos(a), s = Math.sin(a), n = Math.max(1, Math.min(4, Math.round((S * 2) / 0.022)));
+    for (let k = 1; k <= n; k++) {
+      const o = -S + (2 * S * k) / (n + 1);
+      P.moveTo(f.x - L * 0.9 * c - o * s, f.y - L * 0.9 * s + o * c);
+      P.lineTo(f.x + L * 0.9 * c - o * s, f.y + L * 0.9 * s + o * c);
+    }
+  }
+  return P;
 }
 
 // The hex's fields (hexfields.js) as one shape per colour, made once per hex.

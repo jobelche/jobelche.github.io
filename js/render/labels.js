@@ -2,6 +2,7 @@
 // placed in screen space from most to least important, and any that would overlap one
 // already placed is left out, so the map never piles words on words. Realm names, ranges
 // and seas are spaced out along their long axis; rivers are lettered along their course.
+import { theme, ink, paper } from './ink.js';
 import { hexAt } from '../gen/hexgrid.js';
 
 const SERIF = "'IM Fell English SC', 'IM Fell English', Georgia, serif";
@@ -125,8 +126,9 @@ export function drawLabels(ctx, world, cam, view, opts, symbols) {
       ctx.translate(x, y); ctx.rotate(c.a);
       let px = -tw / 2;
       ctx.lineWidth = Math.max(2.5, c.size * 0.28);
-      ctx.strokeStyle = c.halo || 'rgba(244,236,216,0.82)';
-      ctx.fillStyle = c.color;
+      // (In ink all lettering is the one ink, as strong as its colour was, on a halo of paper.)
+      ctx.strokeStyle = theme.ink ? paper(0.86) : c.halo || 'rgba(244,236,216,0.82)';
+      ctx.fillStyle = theme.ink ? ink(Math.min(1, alphaOf(c.color) + 0.08)) : c.color;
       ctx.textAlign = 'left';
       for (let k = 0; k < chars.length; k++) { ctx.strokeText(chars[k], px, 0); px += widths[k] + sp; }
       px = -tw / 2;
@@ -143,4 +145,10 @@ function clampA(a) {
   while (a > Math.PI / 2) a -= Math.PI;
   while (a < -Math.PI / 2) a += Math.PI;
   return Math.max(-0.7, Math.min(0.7, a));
+}
+
+// How opaque a colour is: the last number of an rgba(), or 1.
+function alphaOf(col) {
+  const m = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(col || '');
+  return m ? +m[1] : 1;
 }

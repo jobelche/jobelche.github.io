@@ -230,6 +230,9 @@ Each deity should say what it values and what vows impress it.
   (width grows with flow to the power 0.75, riverWidthM). On screen a brook is never
   thinner than a hairline and a great river never thinner than about 4 px, and the
   colour deepens with size. Town maps take the same width. *(built)*
+- The map is drawn in black ink on bleached parchment, with a symbol for each kind of
+  land; the map in atlas colours is kept behind a switch in the map layers. Both are
+  drawn from the same land, water and roads (section 10c). *(built)*
 - Detail is generated lazily: names, people and encounters only when opened. *(built)*
 
 ### Fertile ground is scarce *(built, December 2026)*
@@ -829,8 +832,156 @@ that the road crosses by ferry or ford, and the ferry is on the map.
   settle those, so the shore is emptier than it should be.
 - Civilisation holds the middle of the continent (section 3), so a world has only a
   handful of sea ports; most docks are on rivers.
-- On the country map at its closest zoom the ground is drawn from coarse tiles, and
-  the shore under a port is a blurred dark band.
+- On the colour map at its closest zoom the ground is drawn from coarse tiles, and
+  the shore under a port is a blurred dark band. (The ink map draws the shore as a pen
+  line at every zoom: section 10c.)
+
+## 10c. The map in ink *(built 9 December 2026)*
+
+**What was asked.** A map in one colour: black ink on bleached parchment, with the
+kinds of land told apart by drawn symbols (trees, bushes, grass, snow, mountains,
+peaks, swamp, beach sand, desert sand) and not by colour.
+
+**What it is now.** Ink is the map at every level. The older map in atlas colours is
+kept as it was behind one switch, "In colour, not in ink", at the top of the map
+layers; the choice is remembered in the browser. Nothing about how a world is built
+changed, so a seed gives the same world in either style and saved worlds stay good.
+
+**The sheet.**
+
+- *Paper* is a warm off-white (246, 241, 229), mottled a little so that it is not
+  flat, with a fine grain added pixel by pixel. (The grain also stops the slow
+  mottling from showing as bands when a tile is stretched.)
+- *Ink* is one near-black (24, 20, 16): full strength for lines, thinned with paper
+  for washes. Nothing on the map has a hue of its own.
+- *Water* is the paper under a one-in-ten wash of ink.
+- *Unmapped land* is the sheet left unbleached, a shade darker and warmer
+  (236, 227, 206). The band where the known world gives out is hatched with slanting
+  pen strokes.
+
+**Water.**
+
+- The shore is a firm pen line. On the water side three finer lines follow it out,
+  each fainter than the last, at about 1.3, 2.7 and 4.4 miles: the water lining of
+  an engraved map.
+- From far off the shore and its lines are taken from the terrain grid. Close up
+  they are traced again from the same water the tiles are painted from (`makeWater`),
+  a piece at a time as it comes into view. So the shore is a clean pen line right down
+  to the streets of a port, where the colour map has a blur.
+- A river is a pen line, heavier the more water it carries, and stops exactly at the
+  shore of the sea or lake it runs into. A river wide enough on the page to have two
+  banks is drawn as both, with the water tint between them, open to the sea at its
+  mouth.
+
+**The land: one symbol for each kind.** The kind of land at a spot comes from the same
+height, rain and warmth the colour map paints from (`cellBiome`), so the two styles
+never disagree about where the forest ends.
+
+| Land | Symbol | Where |
+| --- | --- | --- |
+| Forest | a clump of round-headed trees | rain above 0.55 |
+| Fir forest | a clump of firs | forest where it is cold (warmth under 0.3) |
+| Jungle | palms | forest where it is hot and very wet |
+| Grassland | tufts of grass, a bush now and then | rain above 0.38 |
+| Dry plains | bushes and tufts, thinly | drier than grassland |
+| Swamp | reeds standing on a water line | very wet, low ground |
+| Desert | dots of sand, and dunes | rain under 0.3, and hot |
+| Beach | fine dots along the shore | low, warm ground at the water's edge |
+| Salt flats | dots and small cracks | the dry bed round a salt lake |
+| Hills | a rounded hump, shaded on one side | height above 0.38 |
+| Mountains | a peak with a shaded side, two together where higher | height above 0.62 |
+| Snow peaks | taller peaks with a snow line | height above 0.85, or above 0.62 and cold |
+| Tundra | a tuft and dots, with snow stars | cold ground below the mountains |
+| Snow, bare rock | small stars; a small jagged mark | high ground, seen close up |
+
+Mixed country comes out mixed: woods on the hills, firs on the lower slopes of a
+range, scrub among the grass.
+
+**Where the symbols stand.**
+
+1. *A grid fixed to the world.* Spots stand one to a cell of a square grid, the cell
+   being a power of two in map units, chosen so that spots are 11 to 22 pixels apart
+   on the screen. Each spot's place in its cell, and which of a symbol's few
+   drawings it gets, come from a hash of the cell, so the map is the same every time.
+2. *Zooming in only adds.* A cell of the next finer grid takes its parent's spot if
+   that spot lies inside it, and a spot of its own if not. So no tree moves or goes
+   away as you zoom in: new ones come up between those already there, a few at a
+   time and not all at once.
+3. *A mountain stands for a mountain.* Each kind has a closest spacing (a peak 2.6
+   map units, a mountain 1.6, a hill 0.8, a dune 0.6). Nearer than that the great
+   symbols stop multiplying, and the ground between them is filled with what really
+   lies there: rock, snow, firs, scrub.
+4. *Nearer covers farther.* Symbols are drawn from the top of the page down, each
+   with paper inside its outline, so a peak in front hides the foot of the one behind.
+5. *Not everywhere.* No symbol stands on water, inside a town, or on land known only
+   by rumour.
+
+**Lines and marks.**
+
+- Water and roads are told apart by one rule: *an unbroken single line is water* (a
+  river or a shore), and no road is drawn that way. A double line is an imperial
+  road still kept up, a dotted line one that has grassed over, a heavy broken line a
+  main road, a light broken line a track. (Main roads were first drawn as one firm
+  stroke, and a great river beside one could not be told from it.)
+- Crossings: a bridge is two short strokes with paper between, a ford a row of dots,
+  a ferry a dashed line from bank to bank.
+- Borders: a long stroke and a dot for a realm, with a grey wash along the inside; a
+  line of dots for a province; a finer dotted line where maps give way to hearsay.
+- Places: a star in a ring for a capital, a square for a city, a ring with a dot for
+  a town, a dot for a village, a tower for a fort. Names are ink with a halo of paper.
+
+**Close up.** A field is a plot of clear paper with a pen line round it and the
+furrows of the plough along it. Farms and village houses are solid blocks. A town seen
+from the country is its buildings in solid ink with the main streets left as paper;
+closer, each building is outlined, and the roads of the country stay pen lines up to
+the edge of the town, where its streets begin.
+
+**Town maps and floor plans.** These are not drawn a second time. The same drawing
+runs with the pen turned to ink (`inkPen` in `js/render/ink.js`): every colour the
+drawing asks for is turned into a tone of the one ink by how light it is.
+
+- Dark colours become ink and light ones paper.
+- Greens (grass, leaves) come out almost paper, and blues come out as the water tint.
+- A dark colour used for a *line* becomes full ink, so outlines stay sharp while the
+  fills stay pale.
+- Shop signs are painted once each to a small picture and toned the same way.
+- The yellow ring round what you have chosen, the route, and the home-town overlays
+  keep their colour: they are marks made on the map, not part of it.
+
+**Speed.** A broken or dotted line costs by its length, on the page or off it, and
+close up nearly all of every road and border is off it. In ink there are many more
+such lines than in colour, and at the closest zoom the ink map took about three times
+as long to draw as the colour one. Now only the borders of hexes in view are drawn,
+and only the stretch of a road that is in view, begun at its own place in the dash
+pattern so the dashes stay put as the map moves. The two styles now draw equally fast.
+
+**Three old faults found on the way** (both styles had them).
+
+- The ring round a place's symbol was sized in map units, not pixels, so on zooming
+  in it swelled until the symbol was a black disc. It is a pen line of one width now.
+- The map kept the town plans of only five places, whatever was on the page. Close up
+  near a capital more than five villages are in view at once, so each one built pushed
+  out another still showing, and the map went on building and redrawing them for as
+  long as it sat there (about six redraws a second, measured with nothing touched).
+  Now every place in view is kept, with the town being walked and the five others
+  most lately used; the hexes of the close-up map follow the same rule. The map comes
+  to rest.
+- A link to a building wrote the town's address first and the building's a moment
+  later. A reload between the two opened the town and lost the building. The address
+  is now written once, by the last step.
+
+**Known limits.**
+
+- Fields are drawn over the symbols, so a tree that stands across the edge of a field
+  is cut by it.
+- The kingdoms and peoples tints are still colours when switched on, laid over the
+  ink like hand tinting. They are not yet hatchings.
+- A town map in ink is the colour drawing toned down: roofs are grey washes, not
+  hatched, and nothing was redrawn for the pen.
+- The symbols do not follow the lie of the land. A range is a scatter of peaks, with
+  no ridge line joining them, and a wood has no drawn edge.
+- Sea depth, which the colour map shows by shade, is not shown in ink beyond the
+  three lines along the shore.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

@@ -9,6 +9,7 @@ import { makeSampler } from '../gen/sample.js';
 import { landColor } from './palette.js';
 import { makeGround, makeSpline } from '../gen/ground.js';
 import { makeTarns } from '../gen/tarns.js';
+import { PAPER, WATER, paperAt, grain } from './ink.js';
 
 export const TILE = 32; // map units per tile side
 
@@ -64,6 +65,21 @@ export function makeWater(T, seed) {
   };
 }
 
+// What the land is at a spot, by the same numbers the close-up tiles colour it from, for
+// anything else that has to agree with them (the ink map's symbols). Returns
+// (u, v) => { wet, w } on water, or { wet: false, w, e, rain, temp, flats } on land.
+export function makeLand(T, seed) {
+  const nz2 = makeNoise(makeRng(`${seed}:detail2`));
+  const sampler = makeSampler(T), wetness = makeWater(T, seed), ground = makeGround(T, seed);
+  const flats = T.salt ? Uint8Array.from(T.salt, (v) => (v === 2 ? 1 : 0)) : null;
+  return (u, v) => {
+    const S = sampler(u, v), w = wetness(u, v, S);
+    if (w > 0.5) return { wet: true, w };
+    const e0 = S(T.elev), e = Math.max(0.001, e0 + ground.relief(u, v, e0));
+    return { wet: false, w, e, rain: S(T.rain) + (nz2.fbm(u / 4, v / 4, 3) - 0.5) * 0.1, temp: S(T.temp) + (nz2.noise(u / 5 + 9, v / 5) - 0.5) * 0.04, flats: flats ? S(flats) : 0 };
+  };
+}
+
 export function makeTiler(T, seed) {
   const { W, H, CS } = T;
   const sea = seaDepthField(T);
@@ -74,8 +90,22 @@ export function makeTiler(T, seed) {
   // Salt lakes and the white flats round them, as masks that blend at their edges.
   const brine = T.salt ? Uint8Array.from(T.salt, (v) => (v === 1 ? 1 : 0)) : null, flats = T.salt ? Uint8Array.from(T.salt, (v) => (v === 2 ? 1 : 0)) : null;
 
+  // The same tile for the ink map: bare paper, and a pale wash of ink over the water
+  // that fades in across a pixel at the shore. (The shoreline itself, and everything on
+  // the land, is drawn over the tiles as lines and symbols.)
+  function inkTile(ix, iy, res) {
+    const n = TILE * res, u0 = ix * TILE, v0 = iy * TILE, out = new Uint8ClampedArray(n * n * 4), soft = 2 * res;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = u0 + (x + 0.5) / res, v = v0 + (y + 0.5) / res, o = (y * n + x) * 4;
+      const a = Math.max(0, Math.min(1, (wetness(u, v, null, res < 5) - 0.5) * soft + 0.5)), p = paperAt(u, v), gr = grain(ix * n + x, iy * n + y);
+      out[o] = (PAPER[0] + (WATER[0] - PAPER[0]) * a) * p + gr; out[o + 1] = (PAPER[1] + (WATER[1] - PAPER[1]) * a) * p + gr; out[o + 2] = (PAPER[2] + (WATER[2] - PAPER[2]) * a) * p + gr; out[o + 3] = 255;
+    }
+    return { n, data: out };
+  }
+
   // Render one tile: ix, iy are tile indices; res is pixels per map unit.
-  return function renderTile(ix, iy, res) {
+  return function renderTile(ix, iy, res, inked) {
+    if (inked) return inkTile(ix, iy, res);
     const n = TILE * res, n2 = n + 2;
     const u0 = ix * TILE, v0 = iy * TILE;
     // First pass on a grid one pixel wider all round, for shading and coast edges.

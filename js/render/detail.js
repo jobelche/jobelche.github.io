@@ -1,9 +1,10 @@
 // Close-up detail for the world map: tiles at screen resolution, made on demand and
 // cached, drawn over the base relief image once you zoom past what it can show. Rivers
 // are drawn as smoothed vector lines on top so they stay sharp.
-import { TILE, makeTiler } from './detailtile.js';
+import { TILE, makeTiler, makeWater } from './detailtile.js';
 import { riverColor } from './palette.js';
 import { riverLines } from '../gen/riverlines.js';
+import { theme, ink, css, WATER } from './ink.js';
 
 // Tile cache budget. Phones get far less: Safari on iPhone blanks canvases once the page
 // uses more canvas memory than it allows.
@@ -51,19 +52,42 @@ export function makeDetail(world, onReady) {
     if (!queue.length) return;
     if (!local) local = makeTiler(T, world.seed);
     const job = queue.shift();
-    const { n, data } = local(job.ix, job.iy, job.res);
+    const { n, data } = local(job.ix, job.iy, job.res, job.ink);
     store(job.key, n, data);
     if (queue.length) setTimeout(pumpLocal, 0);
   }
+  // (An ink tile's key begins with 'i', so the two styles never share a tile.)
   function request(ix, iy, res, key) {
     if (pending.has(key)) return;
     pending.add(key);
-    if (worker) worker.postMessage({ type: 'tile', key, gen, ix, iy, res });
-    else { queue.push({ ix, iy, res, key }); if (queue.length === 1) setTimeout(pumpLocal, 0); }
+    const inked = key[0] === 'i';
+    if (worker) worker.postMessage({ type: 'tile', key, gen, ix, iy, res, ink: inked });
+    else { queue.push({ ix, iy, res, key, ink: inked }); if (queue.length === 1) setTimeout(pumpLocal, 0); }
   }
 
   // Rivers as continuous smoothed lines, built once.
   const rivers = buildRivers(world);
+  // For the ink map: the stretches of a river's line that run over dry land, each cut
+  // off exactly at the waterline where it reaches the sea or a lake (pts), and the same
+  // carried a little way on into the water (wash).
+  let wet = null;
+  function dryRuns(pts) {
+    if (!wet) wet = makeWater(T, world.seed);
+    const w = pts.map(([x, y]) => wet(x, y)), runs = [];
+    const cut = (a, b) => { const t = (0.5 - w[a]) / (w[b] - w[a] || 1); return [pts[a][0] + (pts[b][0] - pts[a][0]) * t, pts[a][1] + (pts[b][1] - pts[a][1]) * t]; };
+    let k = 0;
+    while (k < pts.length) {
+      if (w[k] > 0.5) { k++; continue; }
+      let e = k;
+      while (e + 1 < pts.length && w[e + 1] <= 0.5) e++;
+      const line = pts.slice(k, e + 1), wash = line.slice();
+      if (k > 0) { line.unshift(cut(k, k - 1)); wash.unshift(pts[k - 1]); if (k > 1) wash.unshift(pts[k - 2]); }
+      if (e + 1 < pts.length) { line.push(cut(e, e + 1)); wash.push(pts[e + 1]); if (e + 2 < pts.length) wash.push(pts[e + 2]); }
+      if (line.length > 1) runs.push({ pts: line, wash });
+      k = e + 1;
+    }
+    return runs;
+  }
 
   return {
     // Pixels per map unit at which the base image stops being enough.
@@ -88,29 +112,54 @@ export function makeDetail(world, onReady) {
       // Drop queued work that has scrolled out of view.
       if (queue.length) queue = queue.filter((j) => j.ix >= ix0 - 1 && j.ix <= ix1 + 1 && j.iy >= iy0 - 1 && j.iy <= iy1 + 1 && j.res === res);
       ctx.imageSmoothingEnabled = true;
+      const pre = theme.ink ? 'i' : '';
       for (let iy = iy0; iy <= Math.min(iy1, maxY - 1); iy++) for (let ix = ix0; ix <= Math.min(ix1, maxX - 1); ix++) {
-        const key = `${res}:${ix}:${iy}`;
+        const key = `${pre}${res}:${ix}:${iy}`;
         let c = cache.get(key);
         if (c) { cache.delete(key); cache.set(key, c); } // most recently used
         else {
           request(ix, iy, res, key);
           // Meanwhile show whatever version of this tile is cached, finer or coarser,
           // rather than dropping back to the blurry base map.
-          for (const r of [res * 2, res / 2, res * 4, res / 4]) { c = cache.get(`${r}:${ix}:${iy}`); if (c) break; }
+          for (const r of [res * 2, res / 2, res * 4, res / 4]) { c = cache.get(`${pre}${r}:${ix}:${iy}`); if (c) break; }
         }
         if (c) ctx.drawImage(c, ix * TILE, iy * TILE, TILE + 0.02, TILE + 0.02);
       }
-      // Sharp rivers over the tiles.
+      // Sharp rivers over the tiles. (On the ink map they are drawn later, with the
+      // shoreline: see rivers().)
+      if (!theme.ink) this.rivers(ctx, cam, view);
+      return true;
+    },
+    // The rivers in view. In colour, blue lines. In ink (see drawWorld for the order):
+    // pen lines that stop at the shore of the sea or a lake, heavier for a greater river;
+    // one wide enough on the page to have two banks is drawn as both, and the wash that
+    // goes between them is laid afterwards by riverWash, over the shoreline at its mouth.
+    rivers(ctx, cam, view) {
+      const x0 = cam.x - view.w / 2 / cam.s, x1 = cam.x + view.w / 2 / cam.s;
+      const y0 = cam.y - view.h / 2 / cam.s, y1 = cam.y + view.h / 2 / cam.s, px = 1 / cam.s;
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const path = (pts) => { ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
+      const wide = [];
       for (const r of rivers) {
         if (r.x1 < x0 || r.x0 > x1 || r.y1 < y0 || r.y0 > y1) continue;
         // True width (a great river is a few hundred yards across), but never thinner
         // on screen than its importance deserves.
-        ctx.strokeStyle = riverColor((r.minPx - 0.6) / 3.4 * 1.2);
-        ctx.lineWidth = Math.max(r.real, r.minPx / cam.s);
-        ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        const w = Math.max(r.real, r.minPx / cam.s);
+        if (!theme.ink) { ctx.strokeStyle = riverColor((r.minPx - 0.6) / 3.4 * 1.2); ctx.lineWidth = w; path(r.pts); ctx.stroke(); continue; }
+        if (!r.runs) r.runs = dryRuns(r.pts);
+        ctx.strokeStyle = ink(0.92);
+        const two = w * cam.s >= 4.5;
+        ctx.lineWidth = two ? w + 1.5 * px : Math.max(0.55 * px, w * 0.62);
+        for (const run of r.runs) { path(run.pts); ctx.stroke(); if (two) wide.push([run, w]); }
       }
-      return true;
+      return wide;
+    },
+    riverWash(ctx, cam, wide) {
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = css(WATER);
+      for (const [run, w] of wide) {
+        ctx.lineWidth = Math.max(0.3 / cam.s, w - 0.3 / cam.s);
+        ctx.beginPath(); run.wash.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+      }
     },
     prefetch(cam, view, res) {
       const x0 = cam.x - view.w / 2 / cam.s, x1 = cam.x + view.w / 2 / cam.s;
@@ -118,7 +167,7 @@ export function makeDetail(world, onReady) {
       const maxX = Math.ceil(T.W * T.CS / TILE), maxY = Math.ceil(T.H * T.CS / TILE);
       for (let iy = Math.max(0, Math.floor(y0 / TILE)); iy <= Math.min(maxY - 1, Math.floor(y1 / TILE)); iy++)
         for (let ix = Math.max(0, Math.floor(x0 / TILE)); ix <= Math.min(maxX - 1, Math.floor(x1 / TILE)); ix++) {
-          const key = `${res}:${ix}:${iy}`;
+          const key = `${theme.ink ? 'i' : ''}${res}:${ix}:${iy}`;
           if (!cache.has(key)) request(ix, iy, res, key);
         }
     },

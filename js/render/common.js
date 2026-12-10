@@ -1,5 +1,6 @@
 // Shared drawing helpers.
 import { CORNERS } from '../gen/hexgrid.js';
+import { theme, ink, paper } from './ink.js';
 
 export function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
@@ -22,9 +23,9 @@ export function label(ctx, text, x, y, size, opts = {}) {
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = size * 0.28;
-  ctx.strokeStyle = opts.halo || 'rgba(244,236,216,0.9)';
+  ctx.strokeStyle = theme.ink ? paper(0.9) : opts.halo || 'rgba(244,236,216,0.9)';
   ctx.strokeText(text, x, y);
-  ctx.fillStyle = opts.color || '#2e2419';
+  ctx.fillStyle = theme.ink ? ink() : opts.color || '#2e2419';
   ctx.fillText(text, x, y);
 }
 

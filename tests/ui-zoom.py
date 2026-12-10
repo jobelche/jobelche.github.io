@@ -26,7 +26,7 @@ async def run(b, device, tag, p):
         await pg.wait_for_timeout(40)
         l = lvl(await pg.evaluate('location.hash'))
         if l != seq[-1]: seq.append(l)
-    print(tag, 'wheel out:', ' > '.join(seq), errs[:2])
+    print(tag, 'wheel out:', ' > '.join(seq), errs[:2]); assert seq == ['building', 'town', 'map'] and not errs
     # a real two-finger pinch out of a building
     if device:
         await pg.goto('http://localhost:8000/#seed=test&town=5&b=16'); await pg.reload(); await ready(pg)

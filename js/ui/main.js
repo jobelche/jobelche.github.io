@@ -18,7 +18,8 @@ import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
 import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown } from '../places/townsite.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
-import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, LEGEND, TRUST_COL } from './maptools.js';
+import { theme, inkPen } from '../render/ink.js';
+import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, legendHtml, TRUST_COL } from './maptools.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
@@ -82,6 +83,7 @@ function requestDraw() { if (!pending) { pending = true; requestAnimationFrame(d
 function draw() {
   pending = false;
   if (!st.world) return;
+  placesInView.clear(); hexesInView.clear(); // (filled again by whatever this drawing shows)
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.save();
@@ -90,10 +92,14 @@ function draw() {
   ctx.translate(-st.cam.x, -st.cam.y);
   if (st.view === 'world' && (st.terrain._lost || st.fog._lost)) checkWorldImages();
   try {
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.tiles, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null });
+  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.tiles, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null, redraw: requestDraw });
   if (st.view === 'world') drawOverlays(ctx, st.world, st.cam, overlayOpts());
   else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
-  else drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom });
+  else {
+    // (A floor plan in ink: the same drawing with the pen turned to ink.)
+    if (theme.ink) inkPen(ctx, true);
+    try { drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom }); } finally { if (theme.ink) inkPen(ctx, false); }
+  }
   } catch (err) { console.error('draw failed', err); }
   ctx.restore();
   if (st.view === 'world') drawFurniture(ctx, { w: W, h: H }, st.cam, DPR, 1 / MI);
@@ -230,6 +236,18 @@ function watch(c) {
   c.addEventListener?.('contextlost', () => { c._lost = true; requestDraw(); });
   return c;
 }
+// Ink or colour: every picture kept of the land is in one style, so all are made again.
+function setInk(on) {
+  theme.ink = on;
+  document.body.classList.toggle('ink', on);
+  if (!st.world) return;
+  for (const c of [st.terrain, st.fog]) if (c) c.width = c.height = 0;
+  makeWorldImages();
+  for (const e of st.hexCache.values()) if (e.img) { e.img.width = e.img.height = 0; e.img = null; }
+  for (const c of st.cityCache.values()) if (c._relief) { c._relief.width = c._relief.height = 0; c._relief = null; }
+  if (st.view === 'world' && st.selHex < 0 && !st.route) renderPanel(); // (the world's panel says how the map is drawn)
+  requestDraw();
+}
 function makeWorldImages() {
   st.terrain = watch(prerenderWorld(st.world));
   st.fog = watch(prerenderFog(st.world));
@@ -241,10 +259,6 @@ function checkWorldImages() {
 }
 // A phone may also drop canvas pixels while the app is in the background.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && st.view === 'world') { checkWorldImages(); requestDraw(); } });
-// Keep only a few hexes and towns in memory, newest last; release the pictures of the rest.
-function keepRecent(map, n, free) {
-  while (map.size > n) { const k = map.keys().next().value; free(map.get(k)); map.delete(k); }
-}
 
 // Hex detail is built the first time a hex is opened, then kept for a while.
 // Its picture is only made when a town needs the land around it as a backdrop.
@@ -252,8 +266,22 @@ function hexData(i) {
   let e = st.hexCache.get(i);
   if (!e) e = { hm: generateHexMap(st.world, i), img: null };
   st.hexCache.delete(i); st.hexCache.set(i, e);
-  keepRecent(st.hexCache, 18, (x) => { if (x.img) x.img.width = x.img.height = 0; });
+  trimHexes();
   return e;
+}
+// Kept: every hex the close-up map is showing now, and the ten others most lately used.
+// (The same rule as for places, below: with a fixed number kept, a screen wide enough to
+// show more hexes than that would have each new one push out another still on the page.)
+const hexesInView = new Set();
+function trimHexes() {
+  let spare = 0;
+  for (const i of st.hexCache.keys()) if (!hexesInView.has(i)) spare++;
+  for (const [i, e] of st.hexCache) {
+    if (spare <= 10) break;
+    if (hexesInView.has(i)) continue;
+    if (e.img) e.img.width = e.img.height = 0;
+    st.hexCache.delete(i); spare--;
+  }
 }
 function getHexMap(i) {
   const e = hexData(i);
@@ -278,6 +306,7 @@ const hexLayer = {
       const rx = W / 2 / cam.s + HEX, ry = H / 2 / cam.s + HEX;
       for (const h of w.hexes) {
         if (h.water || h.know < 0.08 || Math.abs(h.x - cam.x) > rx || Math.abs(h.y - cam.y) > ry) continue;
+        hexesInView.add(h.i);
         const e = st.hexCache.get(h.i);
         if (e) { this.hexes.add(h.i); this.list.push([h, e.hm]); }
         else if (!hexQueue.includes(h.i)) hexQueue.push(h.i);
@@ -317,8 +346,24 @@ function getCity(id) {
   }
   const c = st.cityCache.get(id);
   st.cityCache.delete(id); st.cityCache.set(id, c);
-  keepRecent(st.cityCache, 5, (x) => { if (x._relief) x._relief.width = x._relief.height = 0; });
+  trimPlaces();
   return c;
+}
+// Kept: every place the map is showing now, the town being walked, and the five others
+// most lately used. (A hex seen close up can show a dozen villages at once. When only
+// five places were kept whatever was in view, each new one pushed out another that was
+// still on the page, and the map went on building them, over and over, for as long as
+// it was open there.)
+const placesInView = new Set();
+function trimPlaces() {
+  let spare = 0;
+  for (const [id, c] of st.cityCache) if (!placesInView.has(id) && c !== st.city) spare++;
+  for (const [id, c] of st.cityCache) {
+    if (spare <= 5) break;
+    if (placesInView.has(id) || c === st.city) continue;
+    if (c._relief) c._relief.width = c._relief.height = 0;
+    st.cityCache.delete(id); spare--;
+  }
 }
 // Towns and villages drawn inside the hex map are built when first seen, one at a time.
 const M_PER_MI = 1609.34;
@@ -327,6 +372,7 @@ let pumping = false;
 function placeFor(hexId) {
   return (it) => {
     const id = it.kind === 'main' ? it.sid : `h${hexId}:${it.idx}`;
+    placesInView.add(id);
     if (st.cityCache.has(id)) return st.cityCache.get(id);
     if (!placeQueue.includes(id)) placeQueue.push(id);
     if (!pumping) { pumping = true; setTimeout(pumpPlaces, 0); }
@@ -334,7 +380,8 @@ function placeFor(hexId) {
   };
 }
 function pumpPlaces() {
-  const id = placeQueue.shift();
+  let id = placeQueue.shift();
+  while (id != null && !placesInView.has(id)) id = placeQueue.shift(); // (gone from view: not worth building)
   if (id != null && st.world) { getCity(id); requestDraw(); }
   if (placeQueue.length) setTimeout(pumpPlaces, 0); else pumping = false;
 }
@@ -370,14 +417,15 @@ function goWorld(push = true) {
   if (st.savedCams.world) st.cam = { ...st.savedCams.world };
   writeHash(push); renderPanel(); requestDraw();
 }
-function goCity(id, push = true) {
+function goCity(id, push = true, write = true) {
   if (st.view === 'world') st.savedCams.world = { ...st.cam };
   if (st.tiles) st.tiles.trim(2e6);
   st.view = 'city'; st.cityId = id; st.city = getCity(id); st.building = null; st.selBuilding = null; st.selRoom = null;
   st.selHex = st.city.settlement.hex;
   fit();
   if (st.savedCams.cityId === id && st.savedCams.city) st.cam = { ...st.savedCams.city };
-  writeHash(push); renderPanel(); requestDraw();
+  if (write) writeHash(push);
+  renderPanel(); requestDraw();
 }
 function goBuilding(bid, push = true) {
   if (st.view === 'city') { st.savedCams.city = { ...st.cam }; st.savedCams.cityId = st.cityId; }
@@ -402,12 +450,14 @@ async function applyHash() {
   st.company = co ? co.split('|').filter(Boolean).map((x) => { const [name, bg] = x.split('~'); return { name, bg }; }) : [];
   const town = p.get('town'), b = p.get('b'), hex = p.get('hex'), place = p.get('place');
   if (hex !== null && place !== null && st.world.hexes[+hex]) {
+    // (The address is written once, by the last step: a link to a building must never
+    // pass through its town's address on the way, or a reload at that moment loses it.)
     const id = `h${+hex}:${+place}`;
-    if (st.view !== 'city' || st.cityId !== id || b === null) goCity(id, false);
-    if (b !== null && st.city.buildings[+b]) goBuilding(+b, false);
+    if (st.view !== 'city' || st.cityId !== id || b === null) goCity(id, false, false);
+    if (b !== null && st.city.buildings[+b]) goBuilding(+b, false); else writeHash(false);
   } else if (town !== null && st.world.settlements[+town]) {
-    if (st.view !== 'city' || st.cityId !== +town || b === null) goCity(+town, false);
-    if (b !== null && st.city.buildings[+b]) goBuilding(+b, false);
+    if (st.view !== 'city' || st.cityId !== +town || b === null) goCity(+town, false, false);
+    if (b !== null && st.city.buildings[+b]) goBuilding(+b, false); else writeHash(false);
   } else if (hex !== null && st.world.hexes[+hex]) goHex(+hex, false);
   else goWorld(false);
 }
@@ -549,9 +599,9 @@ function worldPanel() {
   <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— ${r.provinces.length} province${r.provinces.length === 1 ? '' : 's'}, founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
   <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(CULTURES[c].name)}</strong> <span class="sub">— ${esc(CULTURES[c].about.split('. ')[0])}.</span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
-  <p class="sub">Grey roads on the map are imperial roads, laid out straight by the old empires: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land. Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide. Places that stand on the sea, on a lake, or on a river wide enough for boats keep boats there: a harbour with piers at a town, a wharf along the bank of a river town, a landing or a jetty at a village.</p>
+  <p class="sub">${theme.ink ? 'The map is drawn in black ink on bleached parchment, with a symbol for each kind of land: trees for forest, tufts for grass, reeds for marsh, dots for sand, peaks for mountains (🔑 the map key shows them all). The old map in colour is still there, under 🗺️ map layers. Every unbroken line is water: a river, or a shore. A double line is an imperial road, laid out straight by the old empires, and a dotted line is one that has grassed over. A heavy broken line is a newer road, which follows the lie of the land, and a light broken line is a track.' : 'Grey roads on the map are imperial roads, laid out straight by the old empires: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land.'} Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide. Places that stand on the sea, on a lake, or on a river wide enough for boats keep boats there: a harbour with piers at a town, a wharf along the bank of a river town, a landing or a jetty at a village.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
-  <p class="sub">The tools on the left: 🗺️ map layers (kingdoms, peoples, roads, names, and with a home town set, how well you are known and days' walk from home), 🔍 find a place, 📏 plan a route, 🔑 the map key, ⬇️ save a picture. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
+  <p class="sub">The tools on the left: 🗺️ map layers (ink or colour, kingdoms, peoples, roads, names, and with a home town set, how well you are known and days' walk from home), 🔍 find a place, 📏 plan a route, 🔑 the map key, ⬇️ save a picture. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
 
 let lastRoll = null;
@@ -1034,8 +1084,13 @@ function zoomOutOf() {
 document.getElementById('zoomFit').onclick = () => { fit(); requestDraw(); };
 // ---------- map tools ----------
 function loadLayers() {
-  const def = { political: false, culture: false, roads: true, borders: true, grid: true, labels: true, trust: false, rings: false };
-  try { return { ...def, ...JSON.parse(localStorage.getItem('layers') || '{}') }; } catch (e) { return def; }
+  const def = { political: false, culture: false, roads: true, borders: true, grid: true, labels: true, trust: false, rings: false, colour: false };
+  let L = def;
+  try { L = { ...def, ...JSON.parse(localStorage.getItem('layers') || '{}') }; } catch (e) { /* keep the defaults */ }
+  // The map is drawn in ink on parchment unless colour has been asked for.
+  theme.ink = !L.colour;
+  document.body.classList.toggle('ink', theme.ink);
+  return L;
 }
 function loadNotes(seed) {
   const set = new Set();
@@ -1052,9 +1107,9 @@ const pop = document.getElementById('pop'), tip = document.getElementById('tip')
 let popKind = null;
 function openPop(kind, html) {
   if (popKind === kind && !pop.hidden) { pop.hidden = true; popKind = null; return; }
-  popKind = kind; pop.innerHTML = html; pop.hidden = false;
+  popKind = kind; pop.innerHTML = html; pop.hidden = false; pop.scrollTop = 0;
 }
-const LAYER_NAMES = [['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
+const LAYER_NAMES = [['colour', 'In colour, not in ink'], ['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
 function layersHtml() {
   const noHome = st.home < 0;
   return `<h3>Map layers</h3>${LAYER_NAMES.map(([k, n]) => {
@@ -1069,6 +1124,7 @@ pop.addEventListener('change', (e) => {
   st.layers[k] = e.target.checked;
   if (k === 'political' && e.target.checked) st.layers.culture = false;
   if (k === 'culture' && e.target.checked) st.layers.political = false;
+  if (k === 'colour') setInk(!e.target.checked);
   try { localStorage.setItem('layers', JSON.stringify(st.layers)); } catch (err) { /* ignore */ }
   pop.innerHTML = layersHtml();
   requestDraw();
@@ -1114,7 +1170,7 @@ document.getElementById('routeBtn').onclick = () => {
   flash('Tap where the journey starts');
   renderPanel(); requestDraw();
 };
-document.getElementById('legendBtn').onclick = () => openPop('legend', `<h3>Map key</h3>${LEGEND}
+document.getElementById('legendBtn').onclick = () => openPop('legend', `<h3>Map key</h3>${legendHtml()}
   <h3 style="margin-top:10px">How well you are known</h3><div class="trustkey">${TRUST.map((t, k) => `<div><span style="background:${TRUST_COL[k]}"></span>${t.label}</div>`).join('')}</div>
   <p class="sub">Green contour lines mark each day's walk from home, every fifth stronger. The dashed red line is a planned route, with a dot at each day's end.</p>`);
 document.getElementById('exportBtn').onclick = () => {

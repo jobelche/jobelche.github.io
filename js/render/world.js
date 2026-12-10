@@ -6,6 +6,9 @@ import { hexPath, label } from './common.js';
 import { seaDepthField } from './detailtile.js';
 import { landColor, riverColor } from './palette.js';
 import { drawLabels } from './labels.js';
+import { theme, ink, paper, css, PAPER, WATER, UNKNOWN, paperAt, grain, shoreField, SHORE_LINES, trace } from './ink.js';
+import { makeInkLines } from './inklines.js';
+import { makeInkSymbols } from './inksymbols.js';
 
 // Where roads cross rivers, and what stands there: worked out with the roads themselves
 // (gen/roadlines.js), by what the traffic over each crossing will pay for.
@@ -21,7 +24,68 @@ const VEG = {
 };
 const PARCHMENT = [232, 220, 192];
 
+// The ink map's own layers for a world, made when first wanted: the shoreline traced
+// close up (inklines.js), the land's symbols (inksymbols.js), and the shoreline of the
+// whole map as the terrain grid has it, for when the map is seen from far off.
+const inkOf = new WeakMap();
+function inkLayers(world, redraw) {
+  let K = inkOf.get(world);
+  if (!K) {
+    const T = world.terrain, { W, H, CS } = T, far = new Map(), PIECE = 128;
+    trace(T.water, W - 1, H - 1, 0.5, CS / 2, CS / 2, CS, (x1, y1, x2, y2) => {
+      const key = `${Math.floor((x1 + x2) / 2 / PIECE)}:${Math.floor((y1 + y2) / 2 / PIECE)}`;
+      let p = far.get(key);
+      if (!p) { p = { path: new Path2D(), x: Math.floor((x1 + x2) / 2 / PIECE) * PIECE, y: Math.floor((y1 + y2) / 2 / PIECE) * PIECE }; far.set(key, p); }
+      p.path.moveTo(x1, y1); p.path.lineTo(x2, y2);
+    });
+    K = { lines: makeInkLines(world, () => K.redraw && K.redraw()), symbols: makeInkSymbols(world), far: [...far.values()], PIECE, redraw };
+    inkOf.set(world, K);
+  }
+  K.redraw = redraw;
+  return K;
+}
+
+// The whole map in ink, for seeing from far off: the bare sheet, a pale wash on the
+// water, the fine lines round every shore, and the rivers. (The shoreline itself and the
+// land's symbols are drawn fresh at each zoom, so that they keep their weight.)
+function prerenderInk(world) {
+  const T = world.terrain, { W, H, CS } = T;
+  const small = document.createElement('canvas');
+  small.width = W; small.height = H;
+  const sctx = small.getContext('2d'), img = sctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = y * W + x, c = T.water[k] ? WATER : PAPER, p = paperAt((x + 0.5) * CS, (y + 0.5) * CS), gr = grain(x, y);
+    img.data[k * 4] = c[0] * p + gr; img.data[k * 4 + 1] = c[1] * p + gr; img.data[k * 4 + 2] = c[2] * p + gr; img.data[k * 4 + 3] = 255;
+  }
+  sctx.putImageData(img, 0, 0);
+  const big = document.createElement('canvas');
+  big.width = Math.ceil(MAP_W * RES); big.height = Math.ceil(MAP_H * RES);
+  const ctx = big.getContext('2d');
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(small, 0, 0, W * CS * RES, H * CS * RES);
+  ctx.scale(RES, RES);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const d = shoreField(T);
+  for (const [level, a] of SHORE_LINES) {
+    ctx.strokeStyle = ink(a); ctx.lineWidth = 0.4;
+    ctx.beginPath();
+    trace(d, W - 1, H - 1, level, CS / 2, CS / 2, CS, (x1, y1, x2, y2) => { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); });
+    ctx.stroke();
+  }
+  // Rivers: a hairline for a brook, a bold stroke for a great river; none across a lake.
+  ctx.strokeStyle = ink(0.92);
+  const wetAt = (x, y) => T.water[Math.min(H - 1, Math.max(0, Math.floor(y / CS))) * W + Math.min(W - 1, Math.max(0, Math.floor(x / CS)))];
+  for (const [x1, y1, x2, y2, a] of T.rivers) {
+    if (wetAt(x1, y1) && wetAt(x2, y2)) continue;
+    ctx.lineWidth = (0.2 + Math.min(2.8, Math.pow(a, 0.6) * 0.25)) * 0.8;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  small.width = small.height = 0;
+  return big;
+}
+
 export function prerenderWorld(world) {
+  if (theme.ink) return prerenderInk(world);
   const T = world.terrain;
   const { W, H, CS } = T;
   // 1. Relief image at raster resolution.
@@ -139,37 +203,102 @@ export function prerenderFog(world) {
   c.width = fw; c.height = fh;
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(fw, fh);
-  const WASH = [214, 222, 218];
+  // (On the ink map the unknown is the sheet left unbleached, a shade darker and warmer
+  // than the mapped land.)
+  const WASH = theme.ink ? WATER.map((v, j) => (v + UNKNOWN[j]) / 2) : [214, 222, 218], BLANK = theme.ink ? UNKNOWN : PARCHMENT;
   for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
     const i = y * fw + x, a = Math.min(1, alpha[i] * 1.08);
     // The sea shows as a pale wash only near the known world; deep in the unknown it is
     // plain parchment like the land, so the fog gives no coastline away.
     const far = Math.max(0, Math.min(1, (a - 0.5) / 0.35));
-    let col = sea[i] ? WASH.map((v, j) => v + (PARCHMENT[j] - v) * far) : PARCHMENT, aa = a;
-    // Faint pen hatching in the band where the known world gives out.
-    if (a > 0.35 && a < 0.85 && (x + y) % 9 === 0) { col = col.map((v) => v * 0.86); aa = Math.min(1, a + 0.08); }
+    let col = sea[i] ? WASH.map((v, j) => v + (BLANK[j] - v) * far) : BLANK, aa = a;
+    // Faint pen hatching in the band where the known world gives out. (On the ink map
+    // the hatching is real pen lines, drawn over the fog: see below.)
+    if (!theme.ink && a > 0.35 && a < 0.85 && (x + y) % 9 === 0) { col = col.map((v) => v * 0.86); aa = Math.min(1, a + 0.08); }
     img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2];
     img.data[i * 4 + 3] = Math.round(aa * 255);
   }
   ctx.putImageData(img, 0, 0);
+  if (theme.ink) {
+    // The same band, hatched with the pen: slanting strokes where the fog is thick but
+    // not yet blank (farther out than the colour map's band, so that they cross few of
+    // the land's symbols), kept as one path that is drawn fine at any zoom.
+    const hatch = new Path2D(), at = (x, y) => alpha[y * fw + x] > 0.55 && alpha[y * fw + x] < 0.9;
+    for (let d = 0; d < fw + fh - 1; d += 9) {
+      let from = -1;
+      const xa = Math.max(0, d - fh + 1), xb = Math.min(fw - 1, d);
+      for (let x = xa; x <= xb + 1; x++) {
+        const on = x <= xb && at(x, d - x);
+        if (on && from < 0) from = x;
+        else if (!on && from >= 0) {
+          if (x - from > 2) { hatch.moveTo((from + 0.5) * FS, (d - from + 0.5) * FS); hatch.lineTo((x - 0.5) * FS, (d - x + 1.5) * FS); }
+          from = -1;
+        }
+      }
+    }
+    c._hatch = hatch;
+  }
   return c;
+}
+
+// A road's line with what is needed to draw only the part of it in view: the box it lies
+// in, and how far along the road each point is.
+const ROADS = new WeakMap();
+function roadGeom(world, r) {
+  const src = r.pts || r.path;
+  let G = ROADS.get(r);
+  if (!G || G.src !== src) {
+    const pts = r.pts || r.path.map((i) => [world.hexes[i].x, world.hexes[i].y]);
+    const far = new Float32Array(pts.length), box = [Infinity, Infinity, -Infinity, -Infinity];
+    pts.forEach(([x, y], k) => {
+      if (k) far[k] = far[k - 1] + Math.hypot(x - pts[k - 1][0], y - pts[k - 1][1]);
+      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+    });
+    ROADS.set(r, (G = { src, pts, far, box }));
+  }
+  return G;
 }
 
 export function drawWorld(ctx, world, cam, view, opts) {
   const s = cam.s, px = 1 / s;
   const L = { roads: true, borders: true, grid: true, labels: true, political: false, culture: false, ...(opts.layers || {}) };
-  ctx.fillStyle = `rgb(${PARCHMENT.join(',')})`;
+  const inked = theme.ink;
+  // What is in view, with two hexes to spare: nothing outside it need be drawn. (It
+  // matters most for broken and dotted lines, which cost by their length whether they
+  // are on the page or off it, and close up nearly all of every line is off it.)
+  const vx0 = cam.x - view.w / 2 / s - HEX * 2, vx1 = cam.x + view.w / 2 / s + HEX * 2;
+  const vy0 = cam.y - view.h / 2 / s - HEX * 2, vy1 = cam.y + view.h / 2 / s + HEX * 2;
+  const vis = (h) => h.x >= vx0 && h.x <= vx1 && h.y >= vy0 && h.y <= vy1;
+  ctx.fillStyle = inked ? css(UNKNOWN) : `rgb(${PARCHMENT.join(',')})`;
   ctx.fillRect(-MAP_W, -MAP_H, MAP_W * 3, MAP_H * 3);
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(opts.terrain, 0, 0, MAP_W, MAP_H);
   // Close up, redraw what is in view at screen resolution.
-  if (opts.detail) opts.detail.draw(ctx, cam, view, opts.dpr || 1);
+  const close = opts.detail ? opts.detail.draw(ctx, cam, view, opts.dpr || 1) : false;
+  if (inked) {
+    // In ink the water's edge and the land's symbols are pen work, drawn at the size
+    // of the page: lines round the shore, rivers down to it, the shoreline over their
+    // ends, the wash of a broad river over the shoreline at its mouth; then the land.
+    const K = inkLayers(world, opts.redraw);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (close) {
+      const shown = K.lines.draw(ctx, cam, view, opts.dpr || 1);
+      const wide = opts.detail.rivers(ctx, cam, view);
+      K.lines.coast(ctx, cam, shown);
+      opts.detail.riverWash(ctx, cam, wide);
+    } else {
+      const rx = view.w / 2 / s + K.PIECE, ry = view.h / 2 / s + K.PIECE;
+      ctx.strokeStyle = ink(1); ctx.lineWidth = 1.1 * px;
+      for (const piece of K.far) if (Math.abs(piece.x + K.PIECE / 2 - cam.x) < rx && Math.abs(piece.y + K.PIECE / 2 - cam.y) < ry) ctx.stroke(piece.path);
+    }
+    K.symbols.draw(ctx, cam, view, opts.dpr || 1);
+  }
 
   // Political layer
   if (L.political) {
     ctx.globalAlpha = 0.14;
     for (const h of world.hexes) {
-      if (h.realm < 0 || h.water) continue;
+      if (h.realm < 0 || h.water || !vis(h)) continue;
       ctx.fillStyle = world.realms[h.realm].color;
       ctx.beginPath(); hexPath(ctx, h.x, h.y, HEX + 0.5); ctx.fill();
     }
@@ -180,7 +309,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     const hexRGB = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
     ctx.globalAlpha = 0.5;
     for (const h of world.hexes) {
-      if (h.water || !h.cultureMix || !h.cultureMix.length) continue;
+      if (h.water || !h.cultureMix || !h.cultureMix.length || !vis(h)) continue;
       const rgb = [0, 0, 0];
       for (const [c, w] of h.cultureMix) { const v = hexRGB(opts.cultureColors[c] || '#888888'); rgb[0] += v[0] * w; rgb[1] += v[1] * w; rgb[2] += v[2] * w; }
       ctx.fillStyle = `rgb(${rgb.map(Math.round).join(',')})`;
@@ -190,12 +319,12 @@ export function drawWorld(ctx, world, cam, view, opts) {
   }
   // Province borders, faint and dotted, when the political layer is on or when zoomed in
   if (L.borders && (L.political || s > opts.fitS * 1.8)) {
-    ctx.strokeStyle = 'rgba(95,70,50,0.35)';
-    ctx.lineWidth = Math.max(0.5, 0.8 * px);
-    ctx.setLineDash([1 * px + 0.6, 2.5 * px + 1]);
+    ctx.strokeStyle = inked ? ink(0.5) : 'rgba(95,70,50,0.35)';
+    ctx.lineWidth = inked ? 1.2 * px : Math.max(0.5, 0.8 * px);
+    ctx.setLineDash(inked ? [0.01 * px, 3.4 * px] : [1 * px + 0.6, 2.5 * px + 1]); // (in ink, a line of dots)
     ctx.beginPath();
     for (const h of world.hexes) {
-      if (h.water || h.province < 0) continue;
+      if (h.water || h.province < 0 || !vis(h)) continue;
       neighbors(h.i).forEach((n, d) => {
         if (n < 0 || n < h.i) return;
         const o = world.hexes[n];
@@ -213,13 +342,14 @@ export function drawWorld(ctx, world, cam, view, opts) {
   const rib = Math.min(HEX * 0.42, 7 * px);
   if (L.borders) {
   ctx.lineCap = 'butt';
-  ctx.globalAlpha = L.political ? 0.6 : 0.42;
+  ctx.globalAlpha = inked ? (L.political ? 0.2 : 0.11) : L.political ? 0.6 : 0.42;
   ctx.lineWidth = rib;
   for (const realm of world.realms) {
-    ctx.strokeStyle = realm.color;
+    // (In ink every realm's ribbon is the same grey wash; its name tells them apart.)
+    ctx.strokeStyle = inked ? ink(1) : realm.color;
     ctx.beginPath();
     for (const h of world.hexes) {
-      if (h.water || h.realm !== realm.id) continue;
+      if (h.water || h.realm !== realm.id || !vis(h)) continue;
       neighbors(h.i).forEach((n, d) => {
         const o = n >= 0 ? world.hexes[n] : null;
         if (!o || o.water || o.realm === h.realm) return;
@@ -234,11 +364,12 @@ export function drawWorld(ctx, world, cam, view, opts) {
   }
   ctx.globalAlpha = 1;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(80,40,30,0.75)';
+  ctx.strokeStyle = inked ? ink(0.8) : 'rgba(80,40,30,0.75)';
   ctx.lineWidth = Math.max(0.7, 1.1 * px);
+  if (inked) ctx.setLineDash([5 * px, 2.2 * px, 0.01 * px, 2.2 * px]); // a long stroke and a dot
   ctx.beginPath();
   for (const h of world.hexes) {
-    if (h.water || h.realm < 0) continue;
+    if (h.water || h.realm < 0 || !vis(h)) continue;
     neighbors(h.i).forEach((n, d) => {
       if (n < 0 || n < h.i) return;
       const o = world.hexes[n];
@@ -249,6 +380,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     });
   }
   ctx.stroke();
+  ctx.setLineDash([]);
   }
 
   // Close enough to see the countryside: each hex's fields under the roads...
@@ -257,19 +389,37 @@ export function drawWorld(ctx, world, cam, view, opts) {
 
   // Roads, along their lines on the land. Main roads are cased (a dark edge with a pale
   // middle), imperial roads grey and paved, overgrown ones dotted, tracks thin and brown.
+  // (In ink: imperial roads a double line, main roads a heavy broken line, tracks a light
+  // broken line, overgrown roads dotted.)
+  // Only the stretches of a road that are in view are drawn, each begun at its own place
+  // in the pattern of a broken line, so the dashes stay put as the map moves.
+  const inView = (p) => p[0] >= vx0 && p[0] <= vx1 && p[1] >= vy0 && p[1] <= vy1;
   const line = (r) => {
-    ctx.beginPath();
-    if (r.pts) r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    else r.path.forEach((i, k) => { const h = world.hexes[i]; k ? ctx.lineTo(h.x, h.y) : ctx.moveTo(h.x, h.y); });
+    const G = roadGeom(world, r), B = G.box, P = G.pts, n = P.length;
+    if (B[0] > vx1 || B[2] < vx0 || B[1] > vy1 || B[3] < vy0) return;
+    const whole = B[0] >= vx0 && B[2] <= vx1 && B[1] >= vy0 && B[3] <= vy1;
+    let k = 0;
+    while (k < n) {
+      if (!whole && !inView(P[k])) { k++; continue; }
+      const a = Math.max(0, k - 1);
+      while (k < n && (whole || inView(P[k]))) k++;
+      const b = Math.min(n - 1, k);
+      ctx.lineDashOffset = G.far[a];
+      ctx.beginPath(); ctx.moveTo(P[a][0], P[a][1]);
+      for (let j = a + 1; j <= b; j++) ctx.lineTo(P[j][0], P[j][1]);
+      ctx.stroke();
+    }
+    ctx.lineDashOffset = 0;
   };
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const z = Math.min(1.8, Math.max(1, Math.pow(s / opts.fitS, 0.35)));
   for (const r of L.roads ? world.roads : []) { // tracks and overgrown roads underneath
     if (r.ancient && r.kept) continue;
     if (!r.ancient && r.long) continue;
-    if (r.ancient) { ctx.strokeStyle = 'rgba(95,88,78,0.55)'; ctx.lineWidth = 1.1 * px * z; ctx.setLineDash([1.2 * px * z, 2.6 * px * z]); }
+    if (r.ancient) { ctx.strokeStyle = inked ? ink(0.55) : 'rgba(95,88,78,0.55)'; ctx.lineWidth = 1.1 * px * z; ctx.setLineDash([1.2 * px * z, 2.6 * px * z]); }
+    else if (inked) { ctx.strokeStyle = ink(0.75); ctx.lineWidth = (r.link ? 0.95 : 0.8) * px * z; ctx.setLineDash(r.link ? [3.4 * px * z, 2.2 * px * z] : [1.8 * px * z, 1.8 * px * z]); } // tracks are broken lines
     else { ctx.strokeStyle = r.link ? 'rgba(120,82,48,0.75)' : 'rgba(120,82,48,0.6)'; ctx.lineWidth = (r.link ? 1.1 : 0.8) * px * z; ctx.setLineDash(r.link ? [3 * px * z, 2 * px * z] : []); }
-    line(r); ctx.stroke();
+    line(r);
   }
   ctx.setLineDash([]);
   for (const pass of [0, 1]) { // main roads: casing, then the road itself
@@ -277,9 +427,19 @@ export function drawWorld(ctx, world, cam, view, opts) {
       const imperial = r.ancient && r.kept, main = !r.ancient && r.long;
       if (!imperial && !main) continue;
       const w = (imperial ? 2.2 : 1.8) * px * z;
-      ctx.strokeStyle = pass === 0 ? (imperial ? 'rgba(60,56,52,0.85)' : 'rgba(92,58,32,0.85)') : imperial ? '#d8d2c4' : '#e6cf9c';
-      ctx.lineWidth = pass === 0 ? w + 1.4 * px * z : w * 0.55;
-      line(r); ctx.stroke();
+      if (inked) {
+        // In ink: an imperial road is a double line, a main road a heavy broken one.
+        // (No road is a single unbroken line: on this map that is a river or a shore.)
+        if (pass === 1 && !imperial) continue;
+        ctx.strokeStyle = pass === 0 ? ink(0.95) : paper();
+        ctx.lineWidth = pass === 0 ? (imperial ? w + 1.3 * px * z : 1.5 * px * z) : w * 0.62;
+        if (!imperial) { ctx.setLineDash([6.5 * px * z, 2.3 * px * z]); ctx.lineCap = 'butt'; }
+      } else {
+        ctx.strokeStyle = pass === 0 ? (imperial ? 'rgba(60,56,52,0.85)' : 'rgba(92,58,32,0.85)') : imperial ? '#d8d2c4' : '#e6cf9c';
+        ctx.lineWidth = pass === 0 ? w + 1.4 * px * z : w * 0.55;
+      }
+      line(r);
+      if (inked && !imperial) { ctx.setLineDash([]); ctx.lineCap = 'round'; }
     }
   }
 
@@ -295,11 +455,11 @@ export function drawWorld(ctx, world, cam, view, opts) {
       if (c.kind === 'ruin') {
         // A fallen bridge: a stub of the old roadway left on either bank.
         const stub = Math.min(len * 0.3, 4 * px);
-        ctx.fillStyle = 'rgba(150,146,138,.95)'; ctx.strokeStyle = 'rgba(60,56,52,.9)'; ctx.lineWidth = 0.8 * px;
+        ctx.fillStyle = inked ? paper() : 'rgba(150,146,138,.95)'; ctx.strokeStyle = inked ? ink(0.9) : 'rgba(60,56,52,.9)'; ctx.lineWidth = 0.8 * px;
         for (const sgn of [-1, 1]) { ctx.fillRect(sgn > 0 ? len / 2 - stub : -len / 2, -wid / 2, stub, wid); ctx.strokeRect(sgn > 0 ? len / 2 - stub : -len / 2, -wid / 2, stub, wid); }
       } else if (c.kind === 'bridge') {
-        ctx.fillStyle = '#ece4d0'; ctx.fillRect(-len / 2, -wid / 2, len, wid);
-        ctx.strokeStyle = 'rgba(48,38,28,.95)'; ctx.lineWidth = 1.1 * px;
+        ctx.fillStyle = inked ? paper() : '#ece4d0'; ctx.fillRect(-len / 2, -wid / 2, len, wid);
+        ctx.strokeStyle = inked ? ink() : 'rgba(48,38,28,.95)'; ctx.lineWidth = 1.1 * px;
         const e = 2.2 * px;
         ctx.beginPath();
         for (const sgn of [-1, 1]) {
@@ -309,8 +469,8 @@ export function drawWorld(ctx, world, cam, view, opts) {
         ctx.stroke();
       } else {
         // A ford is a row of stepping stones; a ferry a dashed line from bank to bank.
-        ctx.strokeStyle = c.kind === 'ford' ? 'rgba(236,228,208,.95)' : 'rgba(60,45,30,.9)';
-        ctx.lineWidth = (c.kind === 'ford' ? 2.4 : 1.2) * px; ctx.lineCap = c.kind === 'ford' ? 'round' : 'butt';
+        ctx.strokeStyle = inked ? ink(0.95) : c.kind === 'ford' ? 'rgba(236,228,208,.95)' : 'rgba(60,45,30,.9)';
+        ctx.lineWidth = (c.kind === 'ford' ? (inked ? 1.9 : 2.4) : 1.2) * px; ctx.lineCap = c.kind === 'ford' ? 'round' : 'butt';
         ctx.setLineDash(c.kind === 'ford' ? [0.01 * px, 4 * px] : [3 * px, 2.5 * px]);
         ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len / 2, 0); ctx.stroke();
         ctx.setLineDash([]); ctx.lineCap = 'round';
@@ -327,7 +487,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     if (layer && layer.hexes.has(r.hex)) continue; // the hex detail has them where they stand
     const h = world.hexes[r.hex];
     const z = Math.max(px * 4, 2.2);
-    ctx.strokeStyle = 'rgba(70,60,50,0.9)'; ctx.lineWidth = Math.max(px * 1.2, 0.5);
+    ctx.strokeStyle = inked ? ink(0.9) : 'rgba(70,60,50,0.9)'; ctx.lineWidth = Math.max(px * 1.2, 0.5);
     ctx.beginPath();
     ctx.moveTo(h.x - z, h.y + z * 0.2); ctx.lineTo(h.x - z, h.y - z); ctx.lineTo(h.x + z * 0.2, h.y - z);
     ctx.moveTo(h.x + z * 0.5, h.y - z); ctx.lineTo(h.x + z, h.y - z); ctx.lineTo(h.x + z, h.y + z); ctx.lineTo(h.x - z * 0.4, h.y + z);
@@ -336,13 +496,14 @@ export function drawWorld(ctx, world, cam, view, opts) {
 
   // Fog over the unknown
   ctx.drawImage(opts.fog, 0, 0, MAP_W, MAP_H);
+  if (inked && opts.fog._hatch) { ctx.strokeStyle = ink(0.26); ctx.lineWidth = 0.7 * px; ctx.stroke(opts.fog._hatch); }
   // Where trustworthy maps end and hearsay begins: a fine dotted line.
-  ctx.strokeStyle = 'rgba(110,80,50,0.45)';
+  ctx.strokeStyle = inked ? ink(0.5) : 'rgba(110,80,50,0.45)';
   ctx.lineWidth = Math.max(0.5, 0.9 * px);
   ctx.setLineDash([0.6 * px + 0.3, 2.4 * px + 0.8]);
   ctx.beginPath();
   for (const h of world.hexes) {
-    if (h.water || h.know < 0.4) continue;
+    if (h.water || h.know < 0.4 || !vis(h)) continue;
     neighbors(h.i).forEach((n, d) => {
       const o = n >= 0 ? world.hexes[n] : null;
       if (!o || o.water || o.know >= 0.4 || o.know < 0.08) return;
@@ -357,9 +518,6 @@ export function drawWorld(ctx, world, cam, view, opts) {
   // Hex grid, only when zoomed in
   const hexPx = HEX * s;
   if (L.grid && hexPx > 13) {
-    const vx0 = cam.x - view.w / 2 / s - HEX * 2, vx1 = cam.x + view.w / 2 / s + HEX * 2;
-    const vy0 = cam.y - view.h / 2 / s - HEX * 2, vy1 = cam.y + view.h / 2 / s + HEX * 2;
-    const vis = (h) => h.x >= vx0 && h.x <= vx1 && h.y >= vy0 && h.y <= vy1;
     ctx.strokeStyle = `rgba(40,30,20,${Math.min(0.16, (hexPx - 13) / 60)})`;
     ctx.lineWidth = 0.8 * px;
     ctx.beginPath();
@@ -408,26 +566,27 @@ function settlementSymbol(ctx, st, x, y, px) {
   const unit = px * 1.6;
   const grow = Math.max(0.8, Math.min(1.6, 0.6 + Math.log10(Math.max(50, st.pop)) * 0.22));
   const kind = st.kind || '';
-  ctx.lineWidth = Math.max(px, 0.6); ctx.strokeStyle = '#2e2419';
+  const dark = theme.ink ? ink() : '#2e2419', light = theme.ink ? paper() : '#fff';
+  ctx.lineWidth = px * (theme.ink ? 1.4 : 1.1); ctx.strokeStyle = dark; // (a pen line, the same at every zoom)
   ctx.beginPath();
   let r;
   if (st.tier === 'capital') {
     r = 5 * unit * grow;
-    ctx.fillStyle = '#fff'; ctx.arc(x, y, r * 1.15, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.fillStyle = '#b03a2e';
+    ctx.fillStyle = light; ctx.arc(x, y, r * 1.15, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.fillStyle = theme.ink ? dark : '#b03a2e';
     for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.42 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
     ctx.closePath(); ctx.fill();
   } else if (st.tier === 'city') {
     r = 4 * unit * grow;
-    ctx.fillStyle = '#2e2419'; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill();
-    ctx.beginPath(); ctx.fillStyle = '#fff'; ctx.rect(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9); ctx.fill();
+    ctx.fillStyle = dark; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill();
+    ctx.beginPath(); ctx.fillStyle = light; ctx.rect(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9); ctx.fill();
   } else if (st.tier === 'town') {
     r = 3.2 * unit * grow;
-    ctx.fillStyle = '#fff'; ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.fillStyle = '#2e2419'; ctx.arc(x, y, r * 0.38, 0, 7); ctx.fill();
+    ctx.fillStyle = light; ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.fillStyle = dark; ctx.arc(x, y, r * 0.38, 0, 7); ctx.fill();
   } else if (st.tier === 'fort') {
     r = (kind === 'guard post' ? 2.2 : 3) * unit;
-    ctx.fillStyle = '#7a4a2a';
+    ctx.fillStyle = theme.ink ? dark : '#7a4a2a';
     if (kind === 'guard post') { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); }
     else { // a small tower with battlements
       ctx.moveTo(x - r, y + r); ctx.lineTo(x - r, y - r); ctx.lineTo(x - r * 0.5, y - r); ctx.lineTo(x - r * 0.5, y - r * 0.6); ctx.lineTo(x, y - r * 0.6); ctx.lineTo(x, y - r);
@@ -435,13 +594,13 @@ function settlementSymbol(ctx, st, x, y, px) {
     }
     ctx.fill(); ctx.stroke();
   } else if (kind === 'mining camp') {
-    r = 2.2 * unit; ctx.fillStyle = '#3d3a36';
+    r = 2.2 * unit; ctx.fillStyle = theme.ink ? dark : '#3d3a36';
     ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill();
   } else if (kind === 'estate') {
-    r = 1.9 * unit; ctx.fillStyle = '#e9dcc0'; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
+    r = 1.9 * unit; ctx.fillStyle = theme.ink ? light : '#e9dcc0'; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
   } else {
     r = (kind === 'crossroads hamlet' ? 1.5 : 2) * unit * grow;
-    ctx.fillStyle = '#2e2419'; ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = dark; ctx.arc(x, y, r, 0, 7); ctx.fill();
   }
   return r;
 }
