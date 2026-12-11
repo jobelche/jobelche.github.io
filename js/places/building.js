@@ -1,4 +1,5 @@
 // Details for a single building: floor plan, residents, menu or inventory, and plot hooks.
+import { CULTURES } from '../gen/culture.js';
 import { makeRng } from '../gen/rng.js';
 import { TYPES } from './types.js';
 import { personName, firstName } from '../gen/names.js';
@@ -158,7 +159,7 @@ export function generateBuilding(b, city, world) {
   const family = { manor: [2, 5], house: [1, 5], hovel: [0, 4], farmhouse: [2, 6], shop: [0, 3], keep: [2, 4] }[b.type] || [0, 2];
   const last = b.owner.split(' ').slice(-1)[0];
   for (let k = rng.int(family[0], family[1]); k > 0; k--) {
-    const fam = b.culture && b.culture !== 'hearth' && b.culture !== 'thalassa';
+    const fam = b.culture && CULTURES[b.culture] && !CULTURES[b.culture].generic;
     let role = rng.pick(['spouse', 'child', 'child', 'parent', 'sibling', 'cousin']);
     if (role === 'spouse' && people.some((q) => q.role === 'spouse')) role = 'child';
     if (role === 'parent' && people.filter((q) => q.role === 'parent').length >= 2) role = 'child';
@@ -184,7 +185,7 @@ export function generateBuilding(b, city, world) {
   const fill = (t) => t.replaceAll('{o}', b.owner).replaceAll('{village}', ctxNames.village).replaceAll('{far}', ctxNames.far).replaceAll('{lord}', ctxNames.lord);
   if (rng.chance(0.1)) out.trouble = fill(rng.pick(TROUBLES));
   if (b.type === 'tavern' || b.type === 'inn') {
-    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply, b.culture);
+    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply, b.culture, s.style && s.style.traits);
     out.gossip = rng.shuffle(GOSSIP.slice()).slice(0, rng.int(1, 2)).map(fill);
     out.atmosphere = tavernDescription(rng);
     out.patrons = rng.int(3, 25);

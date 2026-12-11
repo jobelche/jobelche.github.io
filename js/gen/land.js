@@ -1,4 +1,6 @@
 // Land classes and what the land produces.
+import { TABLES, byKey } from './tables.js';
+import { landTraits, draw, allowed } from './traits.js';
 export const BIOMES = {
   deep: { name: 'Deep Ocean', color: '#2a4d74', water: true },
   ocean: { name: 'Ocean', color: '#3a6a98', water: true },
@@ -16,27 +18,24 @@ export const BIOMES = {
   tundra: { name: 'Tundra', color: '#c4ccbd', move: 2 },
 };
 
-export const PRODUCE = {
-  grain: { cat: 'farming', label: 'Grain' }, cattle: { cat: 'farming', label: 'Cattle & dairy' }, sheep: { cat: 'farming', label: 'Sheep & wool' },
-  apples: { cat: 'farming', label: 'Apples & cider' }, honey: { cat: 'farming', label: 'Honey & wax' }, goats: { cat: 'farming', label: 'Goats' },
-  pigs: { cat: 'farming', label: 'Pigs' }, timber: { cat: 'forestry', label: 'Timber' }, charcoal: { cat: 'forestry', label: 'Charcoal' },
-  game: { cat: 'forestry', label: 'Game & hides' }, furs: { cat: 'forestry', label: 'Furs' }, fish: { cat: 'fishing', label: 'Fish' },
-  salt: { cat: 'fishing', label: 'Salt' }, eels: { cat: 'fishing', label: 'Eels & reeds' }, iron: { cat: 'mining', label: 'Iron ore' },
-  copper: { cat: 'mining', label: 'Copper' }, stone: { cat: 'mining', label: 'Quarried stone' }, peat: { cat: 'mining', label: 'Peat' },
-};
-export const PRODUCE_BY_BIOME = {
-  plains: ['grain', 'grain', 'cattle', 'pigs', 'apples'], grass: ['cattle', 'sheep', 'grain', 'honey'],
-  forest: ['timber', 'charcoal', 'game', 'pigs', 'honey'], hills: ['sheep', 'iron', 'copper', 'stone', 'goats'],
-  swamp: ['eels', 'peat'], desert: ['salt', 'goats'], tundra: ['furs', 'peat', 'game'], beach: ['fish', 'salt'],
-};
+// What the land yields (data/produce.json): crops, herds, timber, fish and ores, each
+// with the land it needs. A village's produce is drawn from those that make sense where
+// it stands (gen/traits.js): rice wants warmth and water, dates a desert with a river,
+// coconuts a hot wet shore, furs the cold; so none of them turns up where it could not
+// grow. Each entry also says what a village living by it is built of ("homes"), and
+// whether it is milled, brewed, mined from a pit or fished from boats.
+export const PRODUCE = byKey(TABLES.produce);
+// What a mining camp digs: two of the ores and stones its ground can hold.
+export function minedAt(hx, rng) {
+  const ctx = landTraits(hx);
+  let pool = TABLES.produce.filter((e) => e.pit && allowed(e, ctx));
+  if (!pool.length) pool = TABLES.produce.filter((e) => e.pit);
+  return rng.shuffle(pool.map((e) => e.key)).slice(0, 2);
+}
 export function produceFor(hx, rng) {
-  const pool = (PRODUCE_BY_BIOME[hx.biome] || ['grain']).slice();
-  if (hx.coastal) pool.push('fish', 'fish');
-  if (hx.river) pool.push('grain', 'eels');
-  const a = rng.pick(pool);
-  let b = rng.pick(pool);
-  for (let k = 0; k < 4 && b === a; k++) b = rng.pick(pool);
-  return a === b ? [a] : [a, b];
+  const ctx = landTraits(hx);
+  const a = draw(rng, TABLES.produce, ctx), b = draw(rng, TABLES.produce, ctx);
+  return a === b ? [a.key] : [a.key, b.key];
 }
 
 

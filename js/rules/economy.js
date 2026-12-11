@@ -1,7 +1,10 @@
 // Shops, inventories, tavern menus and prices. Prices are stored in copper pieces (cp).
 // Base prices follow the 5e SRD equipment lists; local wealth and industry adjust them.
-import { FSG } from '../places/data/fsg.js';
+import { TABLES } from '../gen/tables.js';
 import { CULTURES } from '../gen/culture.js';
+import { allowed } from '../gen/traits.js';
+
+const FSG = TABLES.fsg; // the settlement tables (data/fsg.json)
 
 export function formatPrice(cp) {
   cp = Math.max(1, Math.round(cp));
@@ -175,7 +178,7 @@ const LODGING = [
   ['Comfortable room (night)', sp(8)], ['Fine suite (night)', gp(2)], ['Stabling (night)', sp(5)], ['Bath', 3],
 ];
 
-export function tavernMenu(rng, profile, isInn, ward, supply = [], culture = null) {
+export function tavernMenu(rng, profile, isInn, ward, supply = [], culture = null, traits = null) {
   const wealthIdx = profile.wealth.level; // 1 best .. 5 worst
   const mult = WEALTH_MULT[wealthIdx] * rng.range(0.9, 1.15) * (ward === 'noble' ? 1.3 : ward === 'slums' ? 0.75 : 1);
   const all = FSG.tavern_menu.map((r) => ({ name: r.key.replace(/\s*\([^)]*\)\.?\s*$/, ''), price: parsePrice(r.key) })).filter((r) => r.price);
@@ -184,12 +187,15 @@ export function tavernMenu(rng, profile, isInn, ward, supply = [], culture = nul
   const third = Math.floor(sorted.length / 3);
   const pool = wealthIdx >= 4 ? sorted.slice(0, third * 2) : wealthIdx <= 2 ? sorted.slice(third) : sorted;
   // Each people eats its own food; the western menus from the FSG tables suit only some.
+  // Only what the country can put on the table, though: a dish that says what it needs
+  // (the sea, a warm land) is served only where that is to be had (gen/traits.js).
   const C = culture && CULTURES[culture];
-  const own = C ? C.food.map(([name, price]) => ({ name, price })) : [];
-  const western = !C || culture === 'hearth' || culture === 'thalassa';
+  const served = (item) => !item[2] || !traits || allowed(item[2], traits);
+  const own = C ? C.food.filter(served).map(([name, price]) => ({ name, price })) : [];
+  const western = !C || !!C.generic;
   const base = western ? rng.shuffle(pool.slice()).slice(0, own.length ? 3 : rng.int(5, 8)) : [];
   const food = rng.shuffle(own.slice()).slice(0, rng.int(4, 6)).concat(base).map((f) => ({ ...f, price: Math.round(f.price * mult) }));
-  const drinkPool = C ? C.drinks.map(([n, p]) => [n, p]).concat(western ? rng.shuffle(DRINKS.slice()).slice(0, 3) : []) : DRINKS;
+  const drinkPool = C ? C.drinks.filter(served).map(([n, p]) => [n, p]).concat(western ? rng.shuffle(DRINKS.slice()).slice(0, 3) : []) : DRINKS;
   const drinks = rng.shuffle(drinkPool.slice()).slice(0, rng.int(4, 7)).map(([name, base, tag]) => ({
     name, price: Math.round(base * mult * (tag && supply.includes(tag) ? 0.8 : tag ? 1.3 : 1)),
   }));

@@ -1,7 +1,10 @@
-// Settlement profile built from the FSG data tables (government, wealth, age, districts, taverns...).
+// Settlement profile built from the FSG data tables (government, wealth, age, districts, taverns...):
+// data/fsg.json, the tables of the Python generator this project grew from.
 import { makeRng } from '../gen/rng.js';
-import { FSG } from './data/fsg.js';
+import { TABLES } from '../gen/tables.js';
 import { ageLabel } from '../gen/history.js';
+
+const FSG = TABLES.fsg; // (data/fsg.json)
 
 const weighted = (rng, rows) => rng.weighted(rows.map((r) => [r, r.weight || 1]));
 
@@ -47,9 +50,10 @@ export function settlementProfile(s) {
   races.sort((a, b) => b.pct - a.pct);
 
   const districtCount = Math.min(8, 1 + Math.floor(s.pop / 4000));
-  const districtNames = rng.shuffle(FSG.district_names.map((r) => r.key)).slice(0, districtCount);
+  // (What kind of quarter each is; its name is given where the town is laid out, in
+  // the way its people name things: places/city.js.)
   const districtTraits = uniqueWeighted(rng, FSG.district_trait, districtCount);
-  const districts = districtNames.map((name, k) => ({ name, trait: districtTraits[k % districtTraits.length] }));
+  const districts = districtTraits.map((trait) => ({ name: null, trait }));
 
   const flavor = s.tier !== 'fort' && !s.kind && rng.chance(0.6) ? weighted(rng, FSG.background_flavor) : null;
   const military = FSG.settlement_government.find((r) => /military/i.test(r.key));

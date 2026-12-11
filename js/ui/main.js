@@ -6,7 +6,9 @@ import { generateCity } from '../places/city.js';
 import { generateBuilding } from '../places/building.js';
 import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
 import { PATTERNS } from '../gen/population.js';
-import { CULTURES } from '../gen/culture.js';
+import { CULTURES, registerPeoples } from '../gen/culture.js';
+import { PACKS, WALLS } from '../gen/styles.js';
+import { NAMING } from '../gen/naming.js';
 import { randomSeed } from '../gen/rng.js';
 import { loadSavedWorld, saveWorld, lastSeed, rememberSeed } from './store.js';
 import { TYPES, WARDS } from '../places/types.js';
@@ -19,7 +21,7 @@ import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown } fr
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
 import { theme, inkPen } from '../render/ink.js';
-import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, legendHtml, TRUST_COL } from './maptools.js';
+import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, legendHtml, wallKeyHtml, TRUST_COL } from './maptools.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
@@ -197,6 +199,7 @@ async function loadWorld(seed) {
   rememberSeed(seed);
   showProgress(1, 'Drawing the map');
   await new Promise((r) => setTimeout(r, 20));
+  registerPeoples(world.peoples); // (a world's peoples are its own: gen/culture.js)
   st.world = world;
   makeWorldImages();
   // (The map's close-up tiles are kept apart from st.detail, which is the inside of the
@@ -504,23 +507,37 @@ function peopleText(s) {
   return `About ${nf(s.hinterland)} people farm the country that feeds ${s.name}: its own fields, ${below.length} village district${below.length === 1 ? '' : 's'}${deep ? ` and ${deep} daughter settlement${deep === 1 ? '' : 's'} beyond them` : ''}. Roughly one person in ten can live off the work of others, which is what keeps a town of ${nf(s.pop)} fed.${s.fieldWorkers >= 0.3 ? ` Even so, many townsfolk still walk out to the fields each morning.` : ''}${s.boom ? ' As a boom town, it also buys food from far away at painful prices.' : ''}`;
 }
 
-const CULTURE_COLORS = { hearth: '#4f7d5a', qasr: '#c98b3a', liang: '#b4433a', tengri: '#4f86b8', thalassa: '#e2d7c2', varuni: '#d0663a' };
-const SHAPE_WORDS = { round: 'round houses', long: 'long halls', rect: 'rectangular houses', square: 'square flat-roofed houses', courtyard: 'courtyard houses', dome: 'domed buildings', ring: 'stone circles', pagoda: 'pagodas', tower: 'temple towers', colonnade: 'colonnaded temples' };
+// The colour a people is tinted on the map: its family's (data/families.json).
+const CULTURE_COLORS = new Proxy({}, { get: (_, k) => (CULTURES[k] && CULTURES[k].color) || '#888888' });
+const SHAPE_WORDS = { round: 'round houses', long: 'long halls', rect: 'rectangular houses', square: 'square houses', courtyard: 'courtyard houses' };
+// Who lives here: the people and their kin, how they live, how they build, what they
+// believe and how they name things. All of it is this world's own (gen/culture.js).
 function cultureHtml(s) {
   const C = CULTURES[s.culture];
   if (!C) return '';
-  const mix = (s.cultureMix || []).filter(([c]) => c !== s.culture && CULTURES[c]);
+  const W = st.world, P = (W.peoples || {})[s.culture];
   const city = st.city && st.city.settlement === s ? st.city : null;
+  const faith = (s.style && s.style.faith) || (P && W.faiths ? W.faiths[P.faith] : null);
+  const prov = s.province >= 0 ? W.provinces[s.province] : null;
+  const pack = PACKS[(s.style && s.style.pack) || (prov && prov.culture === s.culture && prov.pack) || (P && P.pack)];
+  const wall = city && city.wall ? WALLS[city.wall.material] : null, habit = NAMING[C.habit];
+  const mix = (s.cultureMix || []).filter(([c]) => c !== s.culture && CULTURES[c]);
   let shapes = '';
   if (city) {
     const n = {};
-    for (const b of city.buildings) n[b.shape] = (n[b.shape] || 0) + 1;
-    shapes = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${v} ${SHAPE_WORDS[k] || k}`).join(', ');
+    for (const b of city.buildings) if (SHAPE_WORDS[b.shape]) n[b.shape] = (n[b.shape] || 0) + 1;
+    shapes = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${v} ${SHAPE_WORDS[k]}`).join(', ');
   }
   return `<h3>People and customs</h3>
-  <p><strong>${esc(C.name)}.</strong> ${esc(C.about)}</p>
-  <p>They worship ${esc(C.faith)}.${mix.length ? ` Being near other peoples, the town also shows ${mix.map(([c, w]) => `${CULTURES[c].adjective} ways (${Math.round(w * 100)}%)`).join(' and ')}: in its buildings, its names and its food.` : ''}${s.oldCulture && CULTURES[s.oldCulture] ? ` Its oldest quarter still stands in the ${CULTURES[s.oldCulture].adjective} style of the empire that founded it.` : ''}</p>
-  ${shapes ? `<p class="sub">Buildings: ${shapes}.</p>` : ''}`;
+  <p><strong>${esc(C.name)}</strong>${C.people ? `, a people of the ${esc(C.kin)}` : ''}. ${esc(C.about)}</p>
+  <dl class="stats">
+    ${C.people ? `<dt>Kin</dt><dd>${esc(C.lore)}</dd>` : ''}
+    ${pack ? `<dt>Building</dt><dd>${esc(pack.name.charAt(0).toUpperCase() + pack.name.slice(1))}. ${esc(pack.desc)}${shapes ? ` <span class="sub">(${shapes})</span>` : ''}</dd>` : ''}
+    ${wall ? `<dt>Town wall</dt><dd>${esc(wall.desc.charAt(0).toUpperCase() + wall.desc.slice(1))}, with ${city.wall.towers.length} towers and ${city.wall.gates.length} gate${city.wall.gates.length === 1 ? '' : 's'}${city.wall.water.length ? `. ${city.wall.water.some((w) => w.kind === 'arches') ? 'Where it meets the river it is carried over on arches, with a grating in each' : city.wall.water.some((w) => w.kind === 'piles') ? 'Across the river it is carried on piles, with a floating log to close the gap' : 'The river is closed by a chain slung between a tower on each bank'}` : ''}.</dd>` : ''}
+    ${faith ? `<dt>Faith</dt><dd>${esc(faith.name.charAt(0).toUpperCase() + faith.name.slice(1))}. They worship ${esc(faith.says)}${faith.where ? `; they gather ${esc(faith.where)}` : ''}.</dd>` : ''}
+    ${habit ? `<dt>Names</dt><dd>${esc(habit.desc)}</dd>` : ''}
+  </dl>
+  ${mix.length || (s.oldCulture && CULTURES[s.oldCulture]) ? `<p>${mix.length ? `Being near other peoples, the town also shows ${mix.map(([c, w]) => `${esc(CULTURES[c].adjective)} ways (${Math.round(w * 100)}%)`).join(' and ')}: in its buildings, its names and its food.` : ''}${s.oldCulture && CULTURES[s.oldCulture] ? ` Its oldest quarter still stands in the ${esc(CULTURES[s.oldCulture].adjective)} style of the empire that founded it.` : ''}</p>` : ''}`;
 }
 
 function companyBgs() {
@@ -597,7 +614,8 @@ function worldPanel() {
   <p>Drag to pan, pinch or scroll to zoom. Zoom in to reveal the 12-mile hex grid, then tap any hex. Tap a town to walk its streets. Set a home town to see how far your company's name carries.</p>
   ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
   <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— ${r.provinces.length} province${r.provinces.length === 1 ? '' : 's'}, founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a></span></li>`).join('')}</ul>
-  <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(CULTURES[c].name)}</strong> <span class="sub">— ${esc(CULTURES[c].about.split('. ')[0])}.</span></li>`).join('')}</ul>
+  <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => { const C = CULTURES[c], P = (w.peoples || {})[c] || {}; return C ? `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(C.name)}</strong> <span class="sub">(${esc(C.kin)}) — ${esc(C.about.split('. ')[0].replace(/\.$/, ''))}. They build in ${esc((PACKS[P.pack] || {}).name || 'their own way')}.</span></li>` : ''; }).join('')}</ul>
+  <h3>Faiths</h3><ul>${(w.faiths || []).map((f) => `<li><strong>${esc(f.name.charAt(0).toUpperCase() + f.name.slice(1))}</strong> <span class="sub">— ${esc(f.label)}s; held by ${esc((w.cultures || []).filter((c) => (w.peoples[c] || {}).faith === f.id && CULTURES[c]).map((c) => CULTURES[c].name).join(', ') || 'few now')}.</span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
   <p class="sub">${theme.ink ? 'The map is drawn in black ink on bleached parchment, with a symbol for each kind of land: trees for forest, tufts for grass, reeds for marsh, dots for sand, peaks for mountains (🔑 the map key shows them all). The old map in colour is still there, under 🗺️ map layers. Every unbroken line is water: a river, or a shore. A double line is an imperial road, laid out straight by the old empires, and a dotted line is one that has grassed over. A heavy broken line is a newer road, which follows the lie of the land, and a light broken line is a track.' : 'Grey roads on the map are imperial roads, laid out straight by the old empires: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land.'} Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide. Places that stand on the sea, on a lake, or on a river wide enough for boats keep boats there: a harbour with piers at a town, a wharf along the bank of a river town, a landing or a jetty at a village.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
@@ -761,7 +779,7 @@ function guardsHtml(c) {
     ['Underworld', u ? `A ${esc(u.kind)} (about ${u.strength} hands) that ${esc(u.reach)}${front ? `; its front is ${link(front.id, front.name)}` : ''}` : 'Nothing to speak of; everyone knows everyone'],
     ['Altars', `${temples ? `${temples} temple${temples > 1 ? 's' : ''}` : 'no temple'}${shrines ? `, ${shrines} shrine${shrines > 1 ? 's' : ''}` : ''}; chiefly ${esc(c.god.name)}`],
     ['Resources', `${produceList(s)}; flour ${esc(flourText(c))}`],
-    ['Defenses', `${c.walled ? `walls with ${s.exits.length} gate${s.exits.length === 1 ? '' : 's'}` : 'no walls'}${n(['keep']) ? ', a keep' : ''}${n(['barracks']) ? `, ${n(['barracks'])} watch house${n(['barracks']) > 1 ? 's' : ''}` : ''}`],
+    ['Defenses', `${c.walled ? `${(WALLS[c.wall.material] || {}).name || 'stone'} walls with ${c.wall.gates.length} gate${c.wall.gates.length === 1 ? '' : 's'}` : 'no walls'}${n(['keep']) ? ', a keep' : ''}${n(['barracks']) ? `, ${n(['barracks'])} watch house${n(['barracks']) > 1 ? 's' : ''}` : ''}`],
     ['Social hubs', `${n(['tavern'])} tavern${n(['tavern']) === 1 ? '' : 's'}, ${n(['inn'])} inn${n(['inn']) === 1 ? '' : 's'}${markets ? `, ${markets} market square${markets > 1 ? 's' : ''}` : ''}; ${n(['shop', 'workshop', 'smithy'])} shops and trades`],
   ];
   return `<h3>At a glance</h3><dl class="stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
@@ -794,13 +812,13 @@ function cityPanel() {
     <dt>Produces</dt><dd>${produceList(s)}</dd>
     ${s.parent >= 0 ? (() => { const p = st.world.settlements[s.parent]; let top = p; while (top.parent >= 0 && top.tier === 'village') top = st.world.settlements[top.parent]; return p.tier === 'village' ? `<dt>Daughter of</dt><dd><a class="link" data-city="${p.id}">${esc(p.name)}</a>, whose market town is <a class="link" data-city="${top.id}">${esc(top.name)}</a></dd>` : `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(p.name)}</a></dd>`; })() : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}, god of ${esc(c.god.domain)}</dd>
-    <dt>Defenses</dt><dd>${c.walled ? `Stone walls, ${s.exits.length} gate${s.exits.length === 1 ? '' : 's'}` : 'No walls'}</dd>
+    <dt>Defenses</dt><dd>${c.walled ? `${((WALLS[c.wall.material] || {}).name || 'stone').replace(/^./, (x) => x.toUpperCase())} walls, ${c.wall.gates.length} gate${c.wall.gates.length === 1 ? '' : 's'}${c.wall.gates.some((g) => g.name) ? ` (${c.wall.gates.map((g) => g.name).filter(Boolean).join(', ')})` : ''}` : 'No walls'}</dd>
     <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
     <dt>Races</dt><dd>${p.races.map((r) => `${cap(r.race)} ${r.pct}%`).join(', ')}</dd></dl>
   ${guardsHtml(c)}
   ${cultureHtml(s)}
-  ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? 'mining camp: ' : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
+  ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? `${esc(v.kind)}: ` : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
   ${companyHtml(s)}
   <h3>Districts</h3>${c.districts.map((d) => `<p><strong>${esc(d.name)}</strong> — ${esc(d.trait.key)}: ${esc(d.trait.desc)}</p>`).join('')}
   ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${b.label || TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;
@@ -1171,6 +1189,7 @@ document.getElementById('routeBtn').onclick = () => {
   renderPanel(); requestDraw();
 };
 document.getElementById('legendBtn').onclick = () => openPop('legend', `<h3>Map key</h3>${legendHtml()}
+  <h3 style="margin-top:10px">Town walls</h3>${wallKeyHtml()}
   <h3 style="margin-top:10px">How well you are known</h3><div class="trustkey">${TRUST.map((t, k) => `<div><span style="background:${TRUST_COL[k]}"></span>${t.label}</div>`).join('')}</div>
   <p class="sub">Green contour lines mark each day's walk from home, every fifth stronger. The dashed red line is a planned route, with a dot at each day's end.</p>`);
 document.getElementById('exportBtn').onclick = () => {

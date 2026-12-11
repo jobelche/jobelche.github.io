@@ -1,6 +1,8 @@
 // Map tools: travel times, routes, trust and notes, drawn as overlays on the world map,
 // plus the scale bar and compass.
-import { theme, ink, paper } from '../render/ink.js';
+import { theme, ink, paper, inkPen } from '../render/ink.js';
+import { drawWall } from '../render/walls.js';
+import { WALLS } from '../gen/styles.js';
 import { symbolImage } from '../render/inksymbols.js';
 import { neighbors, HEX, MILES_PER_HEX, hexAt } from '../gen/hexgrid.js';
 import { exploreHex } from '../gen/hexcrawl.js';
@@ -201,6 +203,26 @@ const LAND_KEY = [
 ];
 // The shore as the map draws it: the waterline, and the fine lines that follow it out.
 const SHORE_KEY = '<svg width="40" height="16" viewBox="0 0 40 16" aria-hidden="true"><g fill="none" stroke="#18140f" stroke-linecap="round"><path d="M1 3.5Q10 1 20 4T39 3.5" stroke-width="1.5"/><path d="M1 7.5Q10 5 20 8T39 7.5" stroke-width=".8" opacity=".6"/><path d="M1 11Q10 8.5 20 11.5T39 11" stroke-width=".8" opacity=".42"/><path d="M1 14.5Q10 12 20 15T39 14.5" stroke-width=".8" opacity=".27"/></g></svg>';
+// Town walls for the key: a short stretch of each kind with one tower, and the three ways
+// a wall crosses water, drawn by the same code as the town maps (render/walls.js), so
+// the key cannot fall out of step with them.
+export function wallKeyHtml() {
+  const S = 2.6, W = 40, H = 24; // (pixels to the metre, and the size of each little picture)
+  const pic = (wall) => {
+    const cv = document.createElement('canvas'); cv.width = W * 2; cv.height = H * 2;
+    const ctx = cv.getContext('2d');
+    ctx.scale(2 * S, 2 * S);
+    if (theme.ink) inkPen(ctx, true);
+    drawWall(ctx, { spurs: [], water: [], towers: [], gates: [], runs: [], cx: W / S / 2, cy: 60, tower: 'round', gate: 'twin', ...wall }, 1 / S, false);
+    return `<img src="${cv.toDataURL()}" width="${W}" height="${H}" alt="">`;
+  };
+  const y = H / S / 2, x1 = W / S;
+  const rows = Object.values(WALLS).map((M) => [pic({ material: M.key, T: Math.min(M.thickness, 4.4), tower: M.tower || (M.draw === 'buttressed' ? 'square' : 'round'), runs: [[[-1, y], [x1 + 1, y]]], towers: [{ x: x1 / 2, y, a: -Math.PI / 2, t: 0, kind: 'mid' }] }), `${M.name.charAt(0).toUpperCase()}${M.name.slice(1)}`]);
+  const over = (kind, material, text) => [pic({ material, T: WALLS[material].thickness, water: [{ ax: 0.5, ay: y, bx: x1 - 0.5, by: y, w: x1 - 1, kind }] }), text];
+  rows.push(over('arches', 'stone', 'Water gate'), over('boom', 'stone', 'Chain or boom'), over('piles', 'timber', 'River piles'));
+  return `<div class="legend land walls">${rows.map(([img, text]) => `<div><span class="pics">${img}</span>${text}</div>`).join('')}</div>`;
+}
+
 // The key. On the ink map it begins with the symbols of the land, two to a row.
 export function legendHtml() {
   if (!theme.ink) return LEGEND;

@@ -20,6 +20,11 @@ import { WARD_SHOPS, shopAllowed } from '../rules/economy.js';
 import { settlementProfile } from './profile.js';
 import { personName, familyName, tavernName, deity } from '../gen/names.js';
 import { CULTURES } from '../gen/culture.js';
+import { nameThing, nameKind } from '../gen/naming.js';
+import { defaultFaith, TEMPLES } from '../gen/faith.js';
+import { PACKS, WALLS } from '../gen/styles.js';
+import { buildWall, wallBlocks } from './walls.js';
+import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
 
 const G = 2; // occupancy grid cell, metres
@@ -277,8 +282,13 @@ export function generateCity(s) {
   }
   // Culture: the ruling people's ways, blended with neighbours' near borders, and an older
   // empire's style surviving in the old core of towns it founded.
-  const ck = CULTURES[s.culture] ? s.culture : 'hearth';
+  const ck = CULTURES[s.culture] ? s.culture : Object.keys(CULTURES)[0];
   const C = CULTURES[ck];
+  // How this place builds and what it believes (gen/styles.js). A town sited in a world
+  // brings its style with it; one built on its own takes its culture's usual ways.
+  const usual = (bc) => { const K = CULTURES[bc] || C; return { pack: (K.packs && K.packs[0]) || Object.keys(PACKS)[0], faith: defaultFaith(bc, CULTURES) }; };
+  const style = s.style || { ...usual(ck), of: {}, tint: { h: 0, l: 0 }, bias: 0, wall: Object.keys(WALLS)[0], traits: {} };
+  const styleFor = (bc) => (bc === ck ? style : style.of[bc] || (style.of[bc] = usual(bc)));
   const mix = s.cultureMix && s.cultureMix.length ? s.cultureMix : [[ck, 1]];
   const planned = C.planned && (s.tier === 'city' || s.tier === 'capital');
   if (planned) {
@@ -297,7 +307,7 @@ export function generateCity(s) {
   const cl = (v, a, b) => Math.max(a, Math.min(b, v));
   const small = village || fort || crossroads || estate || camp;
   const big = s.tier === 'city' || s.tier === 'capital';
-  const fishing = (s.produce || []).some((p) => p === 'fish' || p === 'eels');
+  const fishing = (s.produce || []).some((p) => PRODUCE[p] && PRODUCE[p].boats);
   const quays = [], piers = [], boats = [], ferries = [];
   let harbour = null, dock = null, quayStreet = null;
   // Which way open water lies from a spot near the shore, and the waterline nearest it.
@@ -914,6 +924,12 @@ export function generateCity(s) {
         if (seg.length > 2) addStreet(seg, main ? 10 : 5, main ? 'main' : 'street');
       }
     }
+    // The two great avenues run on through a gate in the middle of each wall, to meet
+    // the roads that come in there.
+    for (const [gx, gy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (inWater(gx * R, gy * R, 8) || inWater(gx * (R * 1.05 + 6), gy * (R * 1.05 + 6), 2)) continue;
+      addStreet([[gx * (R - 4), gy * (R - 4)], [gx * (R * 1.05 + 6), gy * (R * 1.05 + 6)]], 10, 'main');
+    }
   }
   // Streets joining the anchors (they too stop when they meet the network).
   for (let i = 1; i < anchors.length && !planned; i++) {
@@ -1028,8 +1044,24 @@ export function generateCity(s) {
   const buildings = [];
   const god = deity(rng, ck);
   let tavernIdx = 0;
-  const westernTaverns = ck === 'hearth' || ck === 'thalassa';
+  const westernTaverns = !!C.generic;
+  // Names already given to this town's notable buildings (no two alike), and the kinds
+  // of building too ordinary to have a name of their own.
+  const taken = new Set(), PLAIN = new Set(['house', 'hovel', 'farmhouse', 'fisherhut']);
   const nextTavernName = () => (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, ck);
+  // A building is named the way its people name things (gen/naming.js): after its owner,
+  // a patron, a god, a painted sign, a lucky phrase. What it is called as a kind of
+  // building ("Fire Temple", "Merchants' Khan") is its people's word for it; a temple's
+  // is its faith's. (Also used whenever a building is later put to another use.)
+  const rename = (bd) => {
+    const bc = bd.culture, type = bd.type, F = styleFor(bc).faith;
+    const word = type === 'temple' ? F.label : type === 'shrine' ? F.shrineLabel : CULTURES[bc].labels[type] || TYPES[type].label;
+    if (type === 'tavern' || type === 'inn') bd.name = nextTavernName();
+    else if (PLAIN.has(type)) bd.name = `${word} of ${bd.owner}`;
+    else if (type === 'shop') bd.name = bd.shop ? nameThing(rng, bc, 'shop', { owner: bd.owner, trade: bd.shop, town: s.name }) : `${word} of ${bd.owner}`;
+    else bd.name = nameThing(rng, bc, nameKind(type), { owner: bd.owner, town: s.name, label: word, taken, god: type === 'temple' || type === 'shrine' ? (F.oneGod ? F.god : type === 'temple' ? god.name : null) : null });
+    if (word !== TYPES[type].label) bd.label = word; else delete bd.label;
+  };
   const addBuilding = (r, type, ward, b) => {
     const id = buildings.length;
     const bd = { id, cx: r.cx, cy: r.cy, w: r.w, h: r.h, rot: r.rot || 0, x: r.cx - r.w / 2, y: r.cy - r.h / 2, ward, type, district: b.district, seed: `${s.seed}:b${id}` };
@@ -1037,19 +1069,9 @@ export function generateCity(s) {
     bd.culture = bc;
     const owner = personName(rng, bc);
     bd.owner = owner;
-    if (type === 'shop') {
-      const kinds = (WARD_SHOPS[ward] || WARD_SHOPS.residential).filter((k) => shopAllowed(k, s.tier));
-      bd.shop = rng.pick(kinds);
-      bd.name = rng.chance(0.5) ? `${owner.split(' ')[0]}'s ${bd.shop}` : `${familyName(rng)} ${bd.shop}`;
-    } else if (type === 'tavern' || type === 'inn') bd.name = nextTavernName();
-    else if (type === 'temple') bd.name = `Temple of ${god.name}`;
-    else if (type === 'shrine') bd.name = `${CULTURES[bc].labels.shrine || 'Shrine'} of ${deity(rng, bc).name}`;
-    else if (type === 'manor') bd.name = `${owner.split(' ').slice(-1)[0]} Manor`;
-    else if (type === 'keep') bd.name = `${C.labels.keep || 'Keep'} of ${s.name}`;
-    else if (type === 'guildhall') bd.name = `${['Merchants', 'Masons', 'Weavers', 'Smiths', 'Brewers', 'Millers', 'Shipwrights'][rng.int(0, 6)]}' Guildhall`;
-    else bd.name = `${CULTURES[bc].labels[type] || TYPES[type].label} of ${owner}`;
-    if (CULTURES[bc].labels[type]) bd.label = CULTURES[bc].labels[type];
-    if (CULTURES[bc].labels[type]) bd.label = CULTURES[bc].labels[type];
+    if (type === 'shop') bd.shop = rng.pick((WARD_SHOPS[ward] || WARD_SHOPS.residential).filter((k) => shopAllowed(k, s.tier)));
+    rename(bd);
+    if (styleFor(bc).pack !== style.pack) bd.pack = styleFor(bc).pack;
     bd.shape = r.shape || 'rect';
     if (r.pen) bd.pen = r.pen;
     if (r.terrace) bd.terrace = true;
@@ -1059,12 +1081,19 @@ export function generateCity(s) {
   // Building shape by culture and setting; round and square shapes are made square-ish.
   const HALLS = new Set(['manor', 'keep', 'guildhall', 'inn']);
   const shapeFor = (type, bc, rural) => {
+    // A temple has the shape its faith builds in this world (gen/faith.js).
+    if (type === 'temple') return styleFor(bc).faith.form;
+    if (type === 'shrine') return styleFor(bc).faith.shrine;
     const S = CULTURES[bc].shapes;
     const cat = type === 'temple' || type === 'shrine' ? 'temple' : HALLS.has(type) ? 'hall' : rural ? 'rural' : 'urban';
     return rng.weighted(S[cat]);
   };
   const fitShape = (c, shape) => {
-    if (['round', 'dome', 'ring', 'pagoda', 'tower'].includes(shape)) { const d = Math.max(6, Math.min(c.w, c.h) * 1.05); return { ...c, w: d, h: d, shape }; }
+    const T = TEMPLES[shape];
+    if (shape === 'cairn') { const d = Math.max(4, Math.min(c.w, c.h) * 0.6); return { ...c, w: d, h: d, shape }; }
+    if (shape === 'round' || (T && T.plan === 'round')) { const d = Math.max(T ? 8 : 6, Math.min(c.w, c.h) * 1.05); return { ...c, w: d, h: d, shape }; }
+    if (T && T.plan === 'court') return { ...c, w: Math.max(12, c.w * 1.25), h: Math.max(12, c.h * 1.15), shape };
+    if (T && T.plan === 'long') return { ...c, w: Math.max(c.w, c.h) * 1.3, h: Math.max(7, Math.min(c.w, c.h) * 0.85), shape };
     if (shape === 'square') { const d = Math.max(6, (c.w + c.h) / 2); return { ...c, w: d, h: d, shape }; }
     if (shape === 'long') return { ...c, w: Math.max(c.w, c.h) * 1.5, h: Math.max(5, Math.min(c.w, c.h) * 0.75), shape };
     if (shape === 'courtyard') return { ...c, w: Math.max(10, c.w * 1.2), h: Math.max(10, c.h * 1.1), shape };
@@ -1091,6 +1120,19 @@ export function generateCity(s) {
     const a = rng.range(0, Math.PI * 2), r = R * rng.range(0.5, 1.1);
     return { ...d, x: first.x + Math.cos(a) * r, y: first.y + Math.sin(a) * r };
   });
+  // A quarter is named the way its people name things (gen/naming.js): for the trade
+  // carried on in it, for what stands there, for the family that founded it or the god
+  // whose house it holds, or for the side of town it lies on. What kind of quarter it
+  // is says which trades and places there are to name it after (data/fsg.json).
+  for (const d of districts) {
+    if (d.name) continue;
+    const dx = d.x - first.x, dy = d.y - first.y, T = d.trait || {};
+    const dir = Math.hypot(dx, dy) > R * 0.3 ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'East' : 'West') : dy > 0 ? 'South' : 'North') : null;
+    d.name = nameThing(rng, ck, 'district', {
+      dir, trades: T.trades ? rng.pick(T.trades) : null, place: T.places ? rng.pick(T.places) : null,
+      owner: personName(rng, ck), god: god.name, town: s.name, label: C.labels.quarter || 'Quarter', taken,
+    });
+  }
   const districtOf = (x, y) => {
     let best = 0, bd = Infinity;
     districts.forEach((p, k) => { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = k; } });
@@ -1124,21 +1166,15 @@ export function generateCity(s) {
       const bc = a.old && s.oldCulture ? s.oldCulture : ck;
       const shaped = fitShape({ cx: a.x, cy: a.y, w: sz[0], h: sz[1], rot }, shapeFor(type, bc, false));
       const bd = addBuilding({ ...shaped, culture: bc }, type, 'market', { district: districtOf(a.x, a.y) });
-      if (a.type === 'manor') { bd.name = `${bd.owner.split(' ').slice(-1)[0]} ${rng.pick(['Villa', 'Hall', 'House', 'Court'])}`; bd.estateHouse = true; }
+      if (a.type === 'manor') { bd.name = nameThing(rng, bd.culture, 'estate', { owner: bd.owner, town: s.name, taken }); bd.estateHouse = true; }
     }
   }
-  // Village buildings follow what the village produces.
-  const VT = {
-    grain: [['farmhouse', 30], ['granary', 4]], cattle: [['farmhouse', 30]], pigs: [['farmhouse', 25]], goats: [['farmhouse', 20]],
-    sheep: [['farmhouse', 25]], apples: [['farmhouse', 25]], honey: [['farmhouse', 20]],
-    timber: [['woodcutter', 25]], charcoal: [['woodcutter', 25]], game: [['woodcutter', 12], ['farmhouse', 8]], furs: [['woodcutter', 15]],
-    fish: [['fisherhut', 30]], salt: [['fisherhut', 20]], eels: [['fisherhut', 20]],
-    iron: [['house', 15]], copper: [['house', 15]], stone: [['house', 15]], peat: [['house', 10], ['farmhouse', 10]],
-  };
+  // Village buildings follow what the village produces (each kind of produce lists the
+  // homes of those who live by it, in data/produce.json).
   const villageWeights = [['house', 20], ['smithy', 2]];
-  for (const p of s.produce || []) villageWeights.push(...VT[p]);
+  for (const p of s.produce || []) villageWeights.push(...((PRODUCE[p] && PRODUCE[p].homes) || [['farmhouse', 20]]));
   // A village with boats has people who live by them.
-  if (harbour && harbour.kind !== 'mooring' && !(s.produce || []).some((p) => ['fish', 'salt', 'eels'].includes(p))) villageWeights.push(['fisherhut', harbour.water === 'river' ? 5 : 12]);
+  if (harbour && harbour.kind !== 'mooring' && !(s.produce || []).some((p) => PRODUCE[p] && PRODUCE[p].cat === 'fishing')) villageWeights.push(['fisherhut', harbour.water === 'river' ? 5 : 12]);
   const nearAnchor = (x, y) => {
     let best = anchors[0], bd = Infinity;
     for (const a of anchors) { const d = Math.hypot(a.x - x, a.y - y) / a.sigma; if (d < bd) { bd = d; best = a; } }
@@ -1210,16 +1246,14 @@ export function generateCity(s) {
     for (let k = have; k < n && cs.length; k++) {
       const bd = cs.splice(rng.int(0, cs.length - 1), 1)[0];
       bd.type = type;
-      bd.name = type === 'tavern' || type === 'inn' ? nextTavernName()
-        : type === 'barracks' ? (s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office")
-        : type === 'mill' ? `${s.name} Mill` : `${TYPES[type].label} of ${bd.owner}`;
+      if (type === 'barracks') bd.name = s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; else rename(bd);
     }
   };
   for (const bd of buildings) if (bd.type === 'barracks') bd.name = rng.chance(0.5) ? 'Watch House' : 'Guard Post';
   ensure('tavern', s.boom ? 6 : 1, ['house', 'farmhouse', 'fisherhut', 'woodcutter', 'hovel'].concat(fort ? ['warehouse', 'smithy', 'granary', 'shrine'] : []), village || fort ? 12 : 50);
   if (s.boom) {
     const gh = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60).slice(0, 2);
-    for (const bd of gh) { bd.type = 'shop'; bd.shop = 'Gambling House'; bd.name = `${bd.owner.split(' ')[0]}'s Gambling House`; }
+    for (const bd of gh) { bd.type = 'shop'; bd.shop = 'Gambling House'; rename(bd); }
   }
   if (!village && !fort) { ensure('inn', 1, ['house', 'shop'], 50); ensure('barracks', 1, ['house', 'shop', 'workshop'], 60); }
   if (fort) ensure('barracks', 2, ['house', 'warehouse', 'granary'], 20);
@@ -1232,7 +1266,7 @@ export function generateCity(s) {
   if (sheriff && !village) { sheriff.name = fort ? "Commander's Hall" : s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; sheriff.chief = true; }
   const prod = s.produce || [];
   if (village) {
-    if (prod.some((p) => ['iron', 'copper', 'stone'].includes(p))) ensure('minehead', 1, ['house', 'farmhouse'], 25);
+    if (prod.some((p) => PRODUCE[p] && PRODUCE[p].pit)) ensure('minehead', 1, ['house', 'farmhouse'], 25);
     if (rng.chance(0.6) && !estate) ensure('shrine', 1, ['house'], 25);
     if (crossroads) {
       const order = ['tavern', 'smithy', 'shop', 'shrine'];
@@ -1241,8 +1275,8 @@ export function generateCity(s) {
         const bd = near[k];
         if (!bd) return;
         bd.type = type;
-        bd.name = type === 'tavern' ? nextTavernName() : type === 'shop' ? `${bd.owner.split(' ')[0]}'s General Store` : type === 'shrine' ? `Shrine of ${deity(rng).name}` : `Smithy of ${bd.owner}`;
         if (type === 'shop') bd.shop = 'General Store';
+        rename(bd);
       });
       for (const bd of near.slice(order.length)) { bd.type = 'house'; bd.name = `House of ${bd.owner}`; }
     } else if (estate) {
@@ -1306,10 +1340,10 @@ export function generateCity(s) {
     const has = (k) => rng.chance(Math.min(0.95, (T[k] || 0) * tierK));
     const dry = ['desert', 'plains', 'grass', 'hills'].includes(s.biome);
     const open = !['forest', 'swamp'].includes(s.biome);
-    const grain = prod.includes('grain') || !village;
+    const grain = prod.some((p) => PRODUCE[p] && PRODUCE[p].milled) || !village;
     const put = (type, x, y, w, h, rot, shape, name) => {
       const bd = addBuilding({ cx: x, cy: y, w, h, rot, shape }, type, 'craft', { district: null });
-      bd.name = name;
+      if (name && PLAIN.has(type)) bd.name = name;
       markRect(x, y, w + 2, h + 2, rot, 2);
       return bd;
     };
@@ -1358,7 +1392,7 @@ export function generateCity(s) {
         .sort((a, b) => (near ? Math.hypot(a.cx - near[0], a.cy - near[1]) - Math.hypot(b.cx - near[0], b.cy - near[1]) : Math.abs(density(a.cx, a.cy) - 0.5) - Math.abs(density(b.cx, b.cy) - 0.5)));
       const bd = pool[near ? 0 : rng.int(0, Math.min(6, pool.length - 1))];
       if (!bd) return null;
-      bd.type = type; bd.name = name;
+      bd.type = type; rename(bd);
       if (shape) { bd.shape = shape; const m = Math.min(bd.w, bd.h); if (shape === 'round') { bd.w = bd.h = m; } }
       return bd;
     };
@@ -1438,7 +1472,7 @@ export function generateCity(s) {
       if (!fc) continue;
       markRect(fc.cx, fc.cy, fc.w, fc.h, fc.rot);
       const bd = addBuilding({ ...fc, culture: ck }, 'farmhouse', 'village', { district: 0 });
-      bd.name = `${bd.owner.split(' ').slice(-1)[0]} Farm`;
+      bd.name = nameThing(rng, ck, 'farm', { owner: bd.owner });
       bd.homestead = true;
     }
   } else {
@@ -1498,6 +1532,7 @@ export function generateCity(s) {
   }
 
   // ---- 6. Walls around the dense core.
+  const WALL_SPARES = new Set(['temple', 'keep', 'manor', 'guildhall', 'barracks', 'boatyard', 'watermill', 'tidemill', 'noria', 'cistern', 'stepwell', 'minehead']);
   const walled = !s.boom && !village && (planned || fort || (s.tier === 'town' ? rng.chance(0.6) : true) || (s.founded < -600 && rng.chance(0.8)));
   let wall = null;
   if (walled) {
@@ -1519,31 +1554,61 @@ export function generateCity(s) {
       for (let k = 0; k < BINS; k++) sm[k] = Math.max(rad[k] * 0.98, (rad[(k + 1) % BINS] + rad[k] * 2 + rad[(k + BINS - 1) % BINS]) / 4);
       rad.set(sm);
     }
-    const minR = Math.max(...rad) * 0.45;
-    if (planned) {
-      const L = R + 8, pts = [];
-      for (const [ax, ay, bx, by] of [[-L, -L, L, -L], [L, -L, L, L], [L, L, -L, L], [-L, L, -L, -L]]) for (let t = 0; t < 1; t += 1 / 18) pts.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
-      for (let k = 0; k < BINS; k++) rad[k] = 0;
-      wall = { pts, cx: 0, cy: 0 };
-    } else wall = { pts: [...rad].map((r, k) => { const a = (k / BINS) * Math.PI * 2, rr = Math.max(r, minR); return [wc[0] + Math.cos(a) * rr, wc[1] + Math.sin(a) * rr]; }), cx: wc[0], cy: wc[1] };
-    // Gates: where main roads cross the wall line.
-    wall.gates = [];
-    const n = wall.pts.length;
-    for (const st of streets.filter((x) => x.kind === 'main')) {
-      for (let i = 1; i < st.pts.length; i++) {
-        const [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i];
-        for (let k = 0; k < n; k++) {
-          const [cx, cy] = wall.pts[k], [dx, dy] = wall.pts[(k + 1) % n];
-          const den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
-          if (Math.abs(den) < 1e-9) continue;
-          const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den, u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den;
-          if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
-            const gx = ax + (bx - ax) * t, gy = ay + (by - ay) * t;
-            if (!inWater(gx, gy, 2) && !inSea(gx, gy, 34) && !wall.gates.some((g) => Math.hypot(g.x - gx, g.y - gy) < 20)) wall.gates.push({ x: gx, y: gy, a: Math.atan2(by - ay, bx - ax), w: st.w });
-          }
-        }
-      }
+    // What the wall is built of was settled with the town's style: what its people
+    // build with, what the country round it offers, and what the town can afford.
+    const M = WALLS[style.wall] || Object.values(WALLS)[0], P = PACKS[style.pack] || {};
+    // However the line was smoothed, it stays clear of every building it was drawn
+    // round, by the wall's own thickness and the strip kept free behind it.
+    const room = M.thickness / 2 + (M.clear ?? 2.5) + 1.5;
+    const goRound = (b, within = Infinity) => {
+      const d = Math.hypot(b.cx - wc[0], b.cy - wc[1]), half = Math.hypot(b.w, b.h) / 2, a = Math.atan2(b.cy - wc[1], b.cx - wc[0]);
+      const span = Math.atan2(half + room, Math.max(1, d)) / (2 * Math.PI) * BINS, at = (a / (2 * Math.PI)) * BINS, need = d + half + room;
+      if (need > rad[((Math.round(at) % BINS) + BINS) % BINS] + within) return false;
+      for (let k = Math.floor(at - span); k <= Math.ceil(at + span); k++) { const kk = ((k % BINS) + BINS) % BINS; rad[kk] = Math.max(rad[kk], need); }
+      return true;
+    };
+    for (const b of core) goRound(b);
+    // The wall itself (places/walls.js): straight stretches between towers, gates where
+    // the main roads go out, and water gates, booms and shore towers where it meets
+    // water.
+    const L = R + 8, square = [];
+    if (planned) for (const [ax, ay, bx, by] of [[-L, -L, L, -L], [L, -L, L, L], [L, L, -L, L], [-L, L, -L, -L]]) for (let t = 0; t < 1; t += 1 / 18) square.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+    const raise = (named) => {
+      const minR = Math.max(...rad) * 0.45;
+      const line = planned ? { pts: square, cx: 0, cy: 0, corners: [[-L, -L], [L, -L], [L, L], [-L, L]] }
+        : { pts: [...rad].map((r, k) => { const a = (k / BINS) * Math.PI * 2, rr = Math.max(r, minR); return [wc[0] + Math.cos(a) * rr, wc[1] + Math.sin(a) * rr]; }), cx: wc[0], cy: wc[1] };
+      return buildWall({
+        ring: line.pts, cx: line.cx, cy: line.cy, corners: line.corners, mains: streets.filter((x) => x.kind === 'main'), inRiver, inSea, seaAt: seaD ? seaAt : null,
+        // (Towers and gates in the builders' own fashion, unless the material allows one kind only.)
+        material: M.key, T: M.thickness, every: M.towerEvery, towerSize: M.towerSize, tower: M.tower || style.tower || P.tower || 'round', gate: M.gate || style.gate || P.gate || 'twin', exitRoads,
+        nameGate: named ? (ctx) => nameThing(rng, ck, 'gate', { ...ctx, town: s.name, taken }) : null,
+      });
+    };
+    // A wall is laid out to take in the houses standing just outside its first line
+    // rather than pull them down: twice over, the line is moved out round whatever it
+    // would have run through, if that is near.
+    for (let pass = 0; pass < 3 && !planned; pass++) {
+      const trial = wallBlocks(raise(false), M);
+      let moved = false;
+      for (const b of buildings) if (trial.rect(b.cx, b.cy, b.w, b.h, b.rot) && goRound(b, 26)) moved = true;
+      if (!moved) break;
     }
+    wall = raise(true);
+    // Nothing is built into a town wall: the houses, sheds, pens and trees that stood on
+    // its line or hard against it were cleared when it went up. (The town's great
+    // buildings were there first, and stay.)
+    const blocks = wallBlocks(wall, M), front = underworld && underworld.front >= 0 ? buildings[underworld.front] : null;
+    const stays = (b) => b === front || b.estateHouse || WALL_SPARES.has(b.type) || !blocks.rect(b.cx, b.cy, b.w, b.h, b.rot);
+    const kept = buildings.filter(stays);
+    if (kept.length < buildings.length) {
+      wall.cleared = buildings.length - kept.length;
+      buildings.splice(0, buildings.length, ...kept);
+      buildings.forEach((b, k) => { b.id = k; });
+      if (front) underworld.front = front.id;
+    }
+    for (const b of buildings) if (b.pen && blocks.disc(b.pen.x, b.pen.y, b.pen.r)) delete b.pen;
+    const standing = trees.filter(([x, y, r]) => !blocks.disc(x, y, r * 0.6));
+    trees.splice(0, trees.length, ...standing);
   }
 
   // Old ruins beside the town.

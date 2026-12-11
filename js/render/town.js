@@ -6,6 +6,9 @@ import { SHOPS } from '../rules/economy.js';
 import { label } from './common.js';
 import { CULTURES } from '../gen/culture.js';
 import { riverColor, FIELD_TINTS } from './palette.js';
+import { PACKS } from '../gen/styles.js';
+import { roofLook, drawShape, NO_SHADOW, ROUND } from './roofs.js';
+import { drawWall } from './walls.js';
 
 const GROUND = { desert: '#dcc896', tundra: '#cfd5c6', swamp: '#8fa06f', forest: '#93b06e', snow: '#e8ecee', mountain: '#b9b39f', hills: '#b9bb88' };
 const FIELD_COLORS = ['#c9c27a', '#b4c57a', '#d6c58b', '#a8bf6e', '#8f887c'];
@@ -16,56 +19,17 @@ const HOMES = new Set(['house', 'hovel', 'farmhouse', 'fisherhut', 'woodcutter',
 const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'boatyard', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor', 'watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
 const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', boatyard: '⚓', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡', watermill: '💧', windmill: '🌬️', horsemill: '🐂', tidemill: '🌊', noria: '🎡', cistern: '🚰', stepwell: '🪜' };
 
-// Roofs vary a little from house to house; some peoples use several roof materials.
-function roofOf(K, b) {
-  let h = 0;
-  for (const ch of String(b.seed || b.id)) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  const list = K.palette.roofs || [K.palette.roof];
-  const base = list[Math.abs(h) % list.length];
-  const amt = (((h >>> 8) & 15) - 7.5) / 90; // about ±8%
-  return shadeHex(base, amt);
-}
-// Any CSS colour we use ('#rrggbb' or 'rgb(r,g,b)') lightened (amt > 0) or darkened.
-function shade(col, amt) {
-  let r, g, b;
-  if (col[0] === '#') { const n = parseInt(col.slice(1, 7), 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
-  else { const m = col.match(/[\d.]+/g) || [128, 128, 128]; [r, g, b] = m.map(Number); }
-  const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
-  return `rgb(${f(r)},${f(g)},${f(b)})`;
-}
-const LIGHT = [-0.62, -0.62, 0.48]; // sun from the north-west, fairly high
-// A pitched roof seen from above: a ridge along the long side (gable), or hips all round
-// when the building is nearly square; each slope shaded by how it faces the sun.
-function pitchedRoof(ctx, b, fill, hip) {
-  const c = Math.cos(b.rot), sn = Math.sin(b.rot);
-  const long = b.w >= b.h, L = (long ? b.w : b.h) / 2, S = (long ? b.h : b.w) / 2;
-  const ridge = hip ? Math.max(0, L - S) : L;
-  // Local axes: a along the ridge, n across it.
-  const ax = long ? c : -sn, ay = long ? sn : c, nx = -ay, ny = ax;
-  const P = (u, v) => [b.cx + ax * u + nx * v, b.cy + ay * u + ny * v];
-  const faces = [
-    { pts: [P(-L, -S), P(L, -S), P(ridge, 0), P(-ridge, 0)], n: [-nx, -ny] },
-    { pts: [P(-L, S), P(L, S), P(ridge, 0), P(-ridge, 0)], n: [nx, ny] },
-  ];
-  if (hip) faces.push({ pts: [P(L, -S), P(L, S), P(ridge, 0)], n: [ax, ay] }, { pts: [P(-L, -S), P(-L, S), P(-ridge, 0)], n: [-ax, -ay] });
-  for (const f of faces) {
-    const lit = (f.n[0] * LIGHT[0] + f.n[1] * LIGHT[1]) * 0.7 + LIGHT[2] * 0.5 - 0.24;
-    ctx.fillStyle = shade(fill, lit > 0 ? lit * 0.5 : lit * 0.7);
-    ctx.beginPath(); f.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill();
-  }
-  ctx.strokeStyle = 'rgba(40,28,18,.35)'; ctx.lineWidth *= 0.7;
-  ctx.beginPath();
-  const [r0, r1] = [P(-ridge, 0), P(ridge, 0)];
-  ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r1[0], r1[1]);
-  if (hip) for (const [u, v] of [[L, -S], [L, S]]) { const q = P(u, v); ctx.moveTo(q[0], q[1]); ctx.lineTo(r1[0], r1[1]); }
-  if (hip) for (const [u, v] of [[-L, -S], [-L, S]]) { const q = P(u, v); ctx.moveTo(q[0], q[1]); ctx.lineTo(r0[0], r0[1]); }
-  ctx.stroke();
+// How a town builds: the style it brought with it from its world (gen/styles.js), or,
+// for a town built on its own, its culture's usual pack.
+function styleOfCity(city) {
+  const s = city.settlement;
+  return s.style || city._style || (city._style = { pack: ((CULTURES[s.culture] || {}).packs || [])[0] || Object.keys(PACKS)[0], tint: { h: 0, l: 0 }, bias: 0 });
 }
 // A soft shadow cast to the south-east by each building.
 function buildingShadow(ctx, b, off) {
-  if (b.shape === 'ring') return;
+  if (NO_SHADOW.has(b.shape)) return;
   ctx.beginPath();
-  if (b.shape === 'round') ctx.arc(b.cx + off, b.cy + off, Math.min(b.w, b.h) / 2, 0, 7);
+  if (ROUND.has(b.shape)) ctx.arc(b.cx + off, b.cy + off, Math.min(b.w, b.h) / 2, 0, 7);
   else rotRect(ctx, b.cx + off, b.cy + off, b.w, b.h, b.rot);
   ctx.fill();
 }
@@ -128,11 +92,6 @@ function grain(ctx) {
     grainPat = ctx.createPattern(c, 'repeat');
   }
   return grainPat;
-}
-function shadeHex(hex, amt) {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (c) => Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt)));
-  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
 // A shop's sign is a little coloured picture (an emoji). For the ink map each is drawn
@@ -274,9 +233,6 @@ function seaPath(city) {
   }
   return (city._sea = P);
 }
-// Where a town's wall is not built: in the water, and along the shore of the sea or a
-// lake, where the town lies open to its harbour.
-const wallGap = (city, x, y) => city.inWater(x, y, 1) || city.inSea(x, y, 34);
 
 // The waterfront: quays and wharves along the water's edge, piers and jetties run out
 // from them, the boats tied up alongside or drawn up on the shore, and the ferries.
@@ -537,48 +493,32 @@ function drawCityIn(ctx, city, cam, view, opts) {
     ctx.setLineDash([]);
   }
   ctx.fillStyle = 'rgba(35,28,18,.28)';
-  for (const b of city.buildings) buildingShadow(ctx, b, Math.min(2.2, 0.8 + Math.min(b.w, b.h) * 0.08));
-  for (const b of city.buildings) {
-    const K = CULTURES[b.culture] || CULTURES.hearth;
-    const fill = HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color;
-    drawShape(ctx, b, fill, K, lw);
+  // Only what is in view is drawn; close up that is a small part of a big town.
+  const style = styleOfCity(city), vw = view.w / 2 / cam.s + 40, vh = view.h / 2 / cam.s + 40;
+  const seen = city.buildings.filter((b) => Math.abs(b.cx - cam.x) < vw && Math.abs(b.cy - cam.y) < vh);
+  for (const b of seen) buildingShadow(ctx, b, Math.min(2.2, 0.8 + Math.min(b.w, b.h) * 0.08));
+  for (const b of seen) {
+    // The roof is the people's; a special kind of building leans toward its own colour.
+    drawShape(ctx, b, roofLook(b, style, HOMES.has(b.type) ? null : TYPES[b.type].color), lw, Math.min(b.w, b.h) > 15 * px);
     if (WORKS_DRAWN.has(b.type)) drawWorks(ctx, b, px);
   }
   drawTrees(ctx, city.trees, px);
 
-  // Walls and gates
-  if (city.wall) {
-    const pts = city.wall.pts, n = pts.length;
-    ctx.strokeStyle = '#5d554b'; ctx.lineWidth = 4;
-    ctx.beginPath();
-    let pen = false;
-    for (let k = 0; k <= n; k++) {
-      const [x, y] = pts[k % n];
-      if (wallGap(city, x, y)) { pen = false; continue; }
-      pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
-    }
-    ctx.stroke();
-    ctx.fillStyle = '#5d554b';
-    pts.forEach(([x, y], k) => { if (k % 6 === 0 && !wallGap(city, x, y)) { ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); } });
-    for (const g of city.wall.gates) {
-      ctx.fillStyle = '#c2a77a';
-      ctx.beginPath(); ctx.arc(g.x, g.y, Math.max(5, g.w * 0.7), 0, 7); ctx.fill();
-      ctx.fillStyle = '#4a433b';
-      const nx = -Math.sin(g.a), ny = Math.cos(g.a), off = Math.max(7, g.w * 0.9);
-      ctx.fillRect(g.x + nx * off - 3.5, g.y + ny * off - 3.5, 7, 7);
-      ctx.fillRect(g.x - nx * off - 3.5, g.y - ny * off - 3.5, 7, 7);
-    }
-  }
+  // Walls, towers and gates, and what closes the river (render/walls.js).
+  drawWall(ctx, city.wall, px, false);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
 
   if (sel) {
     ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
     ctx.beginPath();
-    if (['round', 'ring'].includes(sel.shape)) ctx.arc(sel.cx, sel.cy, sel.w / 2 + px * 2, 0, 7); else rotRect(ctx, sel.cx, sel.cy, sel.w + px * 4, sel.h + px * 4, sel.rot);
+    if (ROUND.has(sel.shape)) ctx.arc(sel.cx, sel.cy, sel.w / 2 + px * 2, 0, 7); else rotRect(ctx, sel.cx, sel.cy, sel.w + px * 4, sel.h + px * 4, sel.rot);
     ctx.stroke();
   }
 
   // Labels and icons
   const zoom = cam.s / opts.fitS;
+  // Each gate by its name, once there is room to read it.
+  if (city.wall && zoom > 1.3) for (const g of city.wall.gates) if (g.name) label(ctx, g.name, g.x, g.y - 13 * px - Math.max(5, g.w), 10.5 * px, { serif: true, color: 'rgba(60,45,30,.95)' });
   if (zoom > 1.6) {
     const fs = 12 * px;
     for (const b of city.buildings) {
@@ -611,83 +551,6 @@ function drawCityIn(ctx, city, cam, view, opts) {
 }
 
 const WORKS_DRAWN = new Set(['watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
-function drawShape(ctx, b, fill, K, lw) {
-  const c = Math.cos(b.rot), s = Math.sin(b.rot), r = Math.min(b.w, b.h) / 2;
-  ctx.lineWidth = lw;
-  ctx.strokeStyle = 'rgba(40,30,20,.85)';
-  ctx.fillStyle = fill;
-  switch (b.shape) {
-    case 'round': {
-      const g = ctx.createLinearGradient(b.cx - r * 0.7, b.cy - r * 0.7, b.cx + r * 0.7, b.cy + r * 0.7);
-      g.addColorStop(0, shade(fill, 0.22)); g.addColorStop(1, shade(fill, -0.28));
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
-      // Conical roof: lines to the peak.
-      ctx.strokeStyle = 'rgba(0,0,0,.22)';
-      ctx.beginPath();
-      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + b.rot; ctx.moveTo(b.cx, b.cy); ctx.lineTo(b.cx + Math.cos(a) * r, b.cy + Math.sin(a) * r); }
-      ctx.stroke();
-      return;
-    }
-    case 'ring': {
-      // Stone circle: standing stones around a grassy ring.
-      ctx.fillStyle = '#9fb77a'; ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill();
-      ctx.fillStyle = '#8b857a';
-      for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; ctx.beginPath(); ctx.arc(b.cx + Math.cos(a) * r * 0.85, b.cy + Math.sin(a) * r * 0.85, Math.max(0.8, r * 0.09), 0, 7); ctx.fill(); }
-      return;
-    }
-    case 'dome': {
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
-      const g = ctx.createRadialGradient(b.cx - r * 0.25, b.cy - r * 0.25, r * 0.1, b.cx, b.cy, r * 0.75);
-      g.addColorStop(0, '#f3ead8'); g.addColorStop(1, K === undefined ? '#bba' : '#9fb3b8');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.cx, b.cy, r * 0.7, 0, 7); ctx.fill(); ctx.stroke();
-      return;
-    }
-    case 'pagoda': case 'tower': {
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(0,0,0,.3)';
-      for (const f of [0.72, 0.46, 0.22]) {
-        ctx.beginPath();
-        if (b.shape === 'pagoda') rotRect(ctx, b.cx, b.cy, b.w * f, b.h * f, b.rot);
-        else rotRect(ctx, b.cx, b.cy, b.w * f, b.h * f, b.rot + Math.PI / 4);
-        ctx.stroke();
-      }
-      return;
-    }
-    case 'courtyard': {
-      pitchedRoof(ctx, b, fill, true);
-      ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(40,30,20,.85)';
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.stroke();
-      ctx.fillStyle = '#d9cba8';
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.45, b.h * 0.45, b.rot); ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
-      return;
-    }
-    case 'colonnade': {
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(90,80,70,.7)';
-      const nx = 6, ny = 4;
-      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
-        if (i > 0 && i < nx && j > 0 && j < ny) continue;
-        const u = -b.w / 2 + (b.w * i) / nx, v = -b.h / 2 + (b.h * j) / ny;
-        ctx.beginPath(); ctx.arc(b.cx + u * c - v * s, b.cy + u * s + v * c, Math.max(0.5, b.w * 0.025), 0, 7); ctx.fill();
-      }
-      return;
-    }
-    default: {
-      // Long buildings get a gable roof, squarish ones a hipped roof.
-      const asp = Math.max(b.w, b.h) / Math.min(b.w, b.h);
-      pitchedRoof(ctx, b, fill, asp < 1.45 || (b.seed && String(b.seed).length % 3 === 0));
-      ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(40,30,20,.85)';
-      ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.stroke();
-      if (b.type === 'temple' || b.type === 'keep') {
-        ctx.fillStyle = b.type === 'temple' ? '#b9ad94' : '#5f5c57';
-        ctx.beginPath(); rotRect(ctx, b.cx, b.cy, b.w * 0.35, b.h * 0.35, b.rot); ctx.fill();
-      }
-    }
-  }
-}
-
 export function cityHit(city, x, y) {
   let best = null, bd = 6;
   for (const b of city.buildings) {
@@ -778,7 +641,7 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
     ctx.fillStyle = ink(0.8);
     ctx.beginPath();
     for (const b of city.buildings) {
-      if (b.shape === 'round' || b.shape === 'ring') { ctx.moveTo(b.cx + b.w / 2, b.cy); ctx.arc(b.cx, b.cy, b.w / 2, 0, 7); } else rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot);
+      if (ROUND.has(b.shape)) { ctx.moveTo(b.cx + b.w / 2, b.cy); ctx.arc(b.cx, b.cy, b.w / 2, 0, 7); } else rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot);
     }
     ctx.fill();
     // ...and the main streets are cut back through them, so the plan of the town shows
@@ -791,25 +654,14 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
     }
   } else {
   if (pxPerMetre > 0.2) { ctx.fillStyle = 'rgba(35,28,18,.25)'; for (const b of city.buildings) buildingShadow(ctx, b, 1.4); }
+  const style = styleOfCity(city);
   for (const b of city.buildings) {
-    const K = CULTURES[b.culture] || CULTURES.hearth;
-    drawShape(ctx, b, HOMES.has(b.type) ? roofOf(K, b) : TYPES[b.type].color, K, lw);
+    drawShape(ctx, b, roofLook(b, style, HOMES.has(b.type) ? null : TYPES[b.type].color), lw, false);
     if (WORKS_DRAWN.has(b.type) && pxPerMetre > 0.25) drawWorks(ctx, b, 1 / pxPerMetre);
   }
   }
   drawWaterfront(ctx, city, 1 / pxPerMetre, pxPerMetre > 0.3);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (pxPerMetre > 0.15) drawTrees(ctx, city.trees, 1 / pxPerMetre);
-  if (city.wall) {
-    const pts = city.wall.pts, n = pts.length;
-    ctx.strokeStyle = '#5d554b'; ctx.lineWidth = Math.max(3, 1.5 / pxPerMetre);
-    ctx.beginPath();
-    let pen = false;
-    for (let k = 0; k <= n; k++) {
-      const [x, y] = pts[k % n];
-      if (wallGap(city, x, y)) { pen = false; continue; }
-      pen ? ctx.lineTo(x, y) : ctx.moveTo(x, y); pen = true;
-    }
-    ctx.stroke();
-  }
+  drawWall(ctx, city.wall, 1 / pxPerMetre, pxPerMetre < 0.9);
 }

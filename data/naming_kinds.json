@@ -1,0 +1,74 @@
+[
+ {
+  "key": "smithy",
+  "named": "craft"
+ },
+ {
+  "key": "workshop",
+  "named": "craft"
+ },
+ {
+  "key": "bakery",
+  "named": "craft"
+ },
+ {
+  "key": "fishmonger",
+  "named": "craft"
+ },
+ {
+  "key": "boatyard",
+  "named": "craft"
+ },
+ {
+  "key": "minehead",
+  "named": "craft"
+ },
+ {
+  "key": "woodcutter",
+  "named": "craft"
+ },
+ {
+  "key": "mill",
+  "named": "mill"
+ },
+ {
+  "key": "watermill",
+  "named": "mill"
+ },
+ {
+  "key": "windmill",
+  "named": "mill"
+ },
+ {
+  "key": "horsemill",
+  "named": "mill"
+ },
+ {
+  "key": "tidemill",
+  "named": "mill"
+ },
+ {
+  "key": "warehouse",
+  "named": "store"
+ },
+ {
+  "key": "granary",
+  "named": "store"
+ },
+ {
+  "key": "barracks",
+  "named": "store"
+ },
+ {
+  "key": "noria",
+  "named": "works"
+ },
+ {
+  "key": "cistern",
+  "named": "works"
+ },
+ {
+  "key": "stepwell",
+  "named": "works"
+ }
+]

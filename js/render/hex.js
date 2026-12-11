@@ -2,6 +2,9 @@
 // Units are miles.
 import { HEX_R, inHex } from '../places/hexmap.js';
 import { CULTURES } from '../gen/culture.js';
+import { PACKS } from '../gen/styles.js';
+// A people's roofs seen from far off: the first colour of the pack it builds in.
+const roofOf = (K) => (PACKS[K.packs && K.packs[0]] ? PACKS[K.packs[0]].roofs[0] : K.palette.roof);
 import { label } from './common.js';
 import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS } from './palette.js';
@@ -190,10 +193,10 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   for (const it of hm.items) {
     if (drawn.has(it) || it === skip || (phase && it.kind === 'main')) continue; // the continent map marks the town
     const scale = Math.max(1, 6 * px / 0.06);
-    if (it.kind === 'farm') house(it.x, it.y, 0.05 * scale, roundFolk, K.palette.roof);
-    else if (it.kind === 'hamlet') for (let k = 0; k < 3; k++) house(it.x + (k - 1) * 0.07 * scale, it.y + ((k % 2) * 0.06) * scale, 0.05 * scale, roundFolk, K.palette.roof);
+    if (it.kind === 'farm') house(it.x, it.y, 0.05 * scale, roundFolk, roofOf(K));
+    else if (it.kind === 'hamlet') for (let k = 0; k < 3; k++) house(it.x + (k - 1) * 0.07 * scale, it.y + ((k % 2) * 0.06) * scale, 0.05 * scale, roundFolk, roofOf(K));
     else if (it.kind === 'village') {
-      for (let k = 0; k < 7; k++) { const a = k * 0.9, r = (k ? 0.06 : 0) * scale; house(it.x + Math.cos(a) * r, it.y + Math.sin(a) * r, 0.045 * scale, roundFolk, K.palette.roof); }
+      for (let k = 0; k < 7; k++) { const a = k * 0.9, r = (k ? 0.06 : 0) * scale; house(it.x + Math.cos(a) * r, it.y + Math.sin(a) * r, 0.045 * scale, roundFolk, roofOf(K)); }
     } else if (it.kind === 'estate') {
       ctx.fillStyle = K.palette.wall; ctx.strokeStyle = '#3b2f25'; ctx.lineWidth = Math.max(0.006, 0.7 * px);
       const s = 0.09 * scale;
@@ -289,7 +292,7 @@ function farmstead(ctx, it, culture) {
   ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(rot); ctx.scale(1 / M, 1 / M);
   ctx.fillStyle = 'rgba(190,170,120,.6)'; ctx.fillRect(-18, -14, 36, 28); // yard
   ctx.strokeStyle = 'rgba(40,30,20,.8)'; ctx.lineWidth = 0.8;
-  ctx.fillStyle = K.palette.roof;
+  ctx.fillStyle = roofOf(K);
   ctx.beginPath();
   if (round) ctx.arc(-6, -3, 6, 0, 7); else ctx.rect(-14, -9, 14, 9);
   ctx.fill(); ctx.stroke();

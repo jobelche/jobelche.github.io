@@ -2,10 +2,16 @@
 // the detail of the place's hex, so every level shows the same rivers, shore, roads,
 // fields and slopes. The app and the tests both build towns through these functions.
 import { makeRng } from '../gen/rng.js';
-import { placeName, familyName } from '../gen/names.js';
+import { placeName, personName } from '../gen/names.js';
 import { produceFor } from '../gen/land.js';
 import { hexPlacePop, hexPlaceKind, townSize } from './size.js';
 import { neighbors, HEX } from '../gen/hexgrid.js';
+import { CULTURES } from '../gen/culture.js';
+import { styleOf } from '../gen/styles.js';
+import { defaultFaith } from '../gen/faith.js';
+import { nameThing } from '../gen/naming.js';
+// How a place builds, what it believes and what is known of its land (gen/styles.js).
+const styleFor = (world, s) => styleOf(world, s, CULTURES, (ck) => defaultFaith(ck, CULTURES));
 
 const M = 1609.34; // metres in a mile
 const RELIEF_M = 2400; // metres for one unit of world height
@@ -136,7 +142,9 @@ export function reliefFor(hm, cx, cy) {
 export function hexPlaceName(world, i, it) {
   if (it.name) return it.name;
   const r = makeRng(it.seed), c = world.hexes[i].culture;
-  return it.kind === 'farm' ? `${familyName(r, c)} farm` : it.kind === 'estate' ? `${placeName(r, c)} estate` : placeName(r, c);
+  // A farm or an estate is named the way its people name such things (gen/naming.js).
+  if (it.kind === 'farm' || it.kind === 'estate') return nameThing(r, c, it.kind, { owner: personName(r, c) });
+  return placeName(r, c);
 }
 
 // A village, hamlet, estate or farm inside a hex, as a settlement a town map can be built for.
@@ -149,7 +157,7 @@ export function hexPlace(world, hm, i, idx, getHex) {
   const produce = produceFor(hx, r);
   const rivers = localRivers(hm, it.x, it.y);
   const size = { tier: 'village', kind: hexPlaceKind(it), pop: hexPlacePop(it) };
-  return {
+  const place = {
     id: `h${i}:${idx}`, synthetic: true, hexItem: it, ...size,
     name: hexPlaceName(world, i, it), hex: i,
     wet: wetFor(hm, it.x, it.y, size),
@@ -163,6 +171,8 @@ export function hexPlace(world, hm, i, idx, getHex) {
     seed: it.seed, villages: [], founded: parent && parent.founded != null ? Math.min(-5, parent.founded + r.int(20, 300)) : -r.int(50, 400),
     exits: it.trackDir != null ? [{ angle: it.trackDir, kind: 'cart track', to: parent ? [parentId] : [], toNames: parent ? [parent.name] : [] }] : [],
   };
+  place.style = styleFor(world, place);
+  return place;
 }
 
 // A town of the world map takes its land from its hex: the rivers themselves, the shore on
@@ -198,5 +208,6 @@ export function siteTown(s, hm, world, getHex) {
     s._exitsSited = true;
   }
   s.relief = reliefFor(hm, m.x, m.y);
+  if (world) s.style = styleFor(world, s);
   return s;
 }

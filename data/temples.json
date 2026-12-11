@@ -1,0 +1,117 @@
+[
+ {
+  "key": "ring",
+  "weight": 3,
+  "label": "Stone Circle",
+  "desc": "in rings of standing stones under the open sky",
+  "plan": "round",
+  "likes": { "high": 0.5, "grass": 0.3 }
+ },
+ {
+  "key": "grove",
+  "weight": 3,
+  "label": "Sacred Grove",
+  "desc": "in fenced groves of old trees, with an altar stone at the centre",
+  "plan": "round",
+  "not": ["desert"],
+  "likes": { "forest": 1 }
+ },
+ {
+  "key": "hall",
+  "weight": 3,
+  "label": "Temple Hall",
+  "desc": "in long timber halls with a tiered roof and the god's image at the far end",
+  "plan": "long",
+  "not": ["desert", "build:tent"],
+  "likes": { "build:timber": 1.5, "forest": 0.5 }
+ },
+ {
+  "key": "dome",
+  "weight": 3,
+  "label": "Domed Temple",
+  "desc": "under a great dome raised on a square hall",
+  "plan": "round",
+  "likes": { "build:mud": 0.8, "build:brick": 1.2, "build:stone": 0.8 }
+ },
+ {
+  "key": "mound",
+  "weight": 3,
+  "label": "Relic Mound",
+  "desc": "at great round mounds faced with stone, walked around and never entered",
+  "plan": "round"
+ },
+ {
+  "key": "pagoda",
+  "weight": 3,
+  "label": "Pagoda",
+  "desc": "at towers of stacked roofs, each storey smaller than the one below",
+  "plan": "round",
+  "not": ["build:tent"],
+  "likes": { "build:timber": 1.2, "build:brick": 0.8 }
+ },
+ {
+  "key": "tower",
+  "weight": 3,
+  "label": "Temple Tower",
+  "desc": "at carved stone towers that rise over the image of the god like a mountain",
+  "plan": "round",
+  "likes": { "build:stone": 1.2, "build:brick": 1 }
+ },
+ {
+  "key": "colonnade",
+  "weight": 3,
+  "label": "Colonnaded Temple",
+  "desc": "in temples ringed with stone columns, on a stepped platform",
+  "plan": "long",
+  "not": ["build:tent"],
+  "likes": { "build:stone": 1.5 }
+ },
+ {
+  "key": "basilica",
+  "weight": 3,
+  "label": "Basilica",
+  "desc": "in long aisled halls with a rounded end, where the whole town can stand together",
+  "plan": "long",
+  "likes": { "build:stone": 1, "build:brick": 1, "townsfolk": 0.5 }
+ },
+ {
+  "key": "cross",
+  "weight": 3,
+  "label": "Minster",
+  "desc": "in temples built in the shape of a cross, with a cupola over the crossing",
+  "plan": "round",
+  "likes": { "build:timber": 0.8, "build:stone": 0.8 }
+ },
+ {
+  "key": "rotunda",
+  "weight": 3,
+  "label": "Round Temple",
+  "desc": "in round temples with a ring of columns and a hole in the roof for the sky",
+  "plan": "round",
+  "likes": { "build:stone": 1.2 }
+ },
+ {
+  "key": "stepped",
+  "weight": 3,
+  "label": "Step Pyramid",
+  "desc": "on the tops of stepped pyramids, up a stair too steep to climb without thinking about it",
+  "plan": "round",
+  "likes": { "build:stone": 1.2, "build:mud": 1.2, "masonry": 0.6 }
+ },
+ {
+  "key": "pylon",
+  "weight": 3,
+  "label": "Gateway Temple",
+  "desc": "in temples entered between two great sloping towers, court after court, darker toward the god",
+  "plan": "long",
+  "likes": { "build:mud": 1.5, "build:stone": 0.8, "dry": 0.5 }
+ },
+ {
+  "key": "court",
+  "weight": 3,
+  "label": "Court Temple",
+  "desc": "in a wide walled court with a covered hall on one side and a tower to call from",
+  "plan": "court",
+  "likes": { "build:mud": 1.2, "build:brick": 0.8, "dry": 0.4 }
+ }
+]

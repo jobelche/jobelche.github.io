@@ -30,9 +30,27 @@ const DEITY_B = ['anis', 'ethra', 'iel', 'oros', 'una', 'adon', 'ith', 'ara', 'e
 const DOMAINS = ['the Dawn', 'the Harvest', 'the Deep', 'the Forge', 'Storms', 'the Hearth', 'Mercy',
   'the Hunt', 'Secrets', 'the Moon', 'Justice', 'the Road', 'the Sea', 'the Dead', 'Wisdom'];
 
+// Some peoples name places after their founders or their gods (Gunnarby, Faridabad,
+// Bogdanovo, Per-Rahor): how often, and with what endings, is the family's `eponym`
+// (data/families.json).
+export function eponymOf(rng, ck, who) {
+  const C = CULTURES[ck], E = C && C.eponym;
+  if (!E) return null;
+  const name = who || (E.gods && rng.chance(E.gods) ? rng.pick(C.names.gods) : rng.pick(C.names.first));
+  if (E.pre) return `${E.pre}${name}`;
+  const end = rng.pick(E.ends);
+  // A final vowel gives way to an ending that begins with one (Darya + ino = Daryino).
+  const stem = /^[aeiou]/.test(end) ? name.replace(/[aeiou]+s?$/, '') || name : name;
+  return stem + end;
+}
+
 export function placeName(rng, ck) {
   const n = cn(ck);
-  if (n) { const x = rng.pick(n.start) + rng.pick(n.mid) + rng.pick(n.end); return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase(); }
+  if (n) {
+    const E = CULTURES[ck].eponym;
+    if (E && rng.chance(E.p)) return eponymOf(rng, ck);
+    const x = rng.pick(n.start) + rng.pick(n.mid) + rng.pick(n.end); return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  }
   const s = rng.pick(P_START) + rng.pick(P_MID) + rng.pick(P_END);
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
@@ -50,15 +68,24 @@ export function worldName(rng) {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
+// A surname written "his form|her form" in the tables (son of Koli|daughter of Koli,
+// Borisov|Borisova) is taken in the form that suits the given name; a family's women's
+// names are listed beside its given names.
+const formOf = (n, family, first) => (family.includes('|') ? family.split('|')[n.women && n.women.includes(first) ? 1 : 0] : family);
+
 export function familyName(rng, ck) {
   const n = cn(ck);
-  if (n) return rng.pick(n.family);
+  if (n) return formOf(n, rng.pick(n.family), null);
   return rng.pick(L_START) + rng.pick(L_END);
 }
 
 export function personName(rng, ck) {
   const n = cn(ck);
-  if (n) return n.familyFirst ? `${rng.pick(n.family)} ${rng.pick(n.first)}` : `${rng.pick(n.first)} ${rng.pick(n.family)}`;
+  if (n) {
+    if (n.familyFirst) { const family = rng.pick(n.family), first = rng.pick(n.first); return `${formOf(n, family, first)} ${first}`; }
+    const first = rng.pick(n.first), family = rng.pick(n.family);
+    return `${first} ${formOf(n, family, first)}`;
+  }
   return `${rng.pick(FIRST)} ${familyName(rng)}`;
 }
 

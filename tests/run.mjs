@@ -13,6 +13,13 @@ import { crossingKind } from '../js/gen/roadlines.js';
 import { HEX, neighbors } from '../js/gen/hexgrid.js';
 import { makeTarns } from '../js/gen/tarns.js';
 import { makeWater } from '../js/render/detailtile.js';
+import { CULTURES } from '../js/gen/culture.js';
+import { TABLES, byKey } from '../js/gen/tables.js';
+import { landTraits, allowed, plus } from '../js/gen/traits.js';
+import { PRODUCE } from '../js/gen/land.js';
+import { PACKS, WALLS } from '../js/gen/styles.js';
+import { TEMPLES } from '../js/gen/faith.js';
+import { wallBlocks } from '../js/places/walls.js';
 
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.log('  FAIL', msg); } };
@@ -31,6 +38,62 @@ const toLine = (x, y, pts) => {
 };
 const rect = (b) => ({ x: b.cx, y: b.cy, w: b.w, h: b.h, rot: b.rot });
 const ON_WATER = new Set(['watermill', 'noria', 'tidemill']); // these stand at the water's edge on purpose
+// ---- Peoples, produce, names and walls come out of the tables under the rule of
+// traits (DESIGN.md 10d, 10e): nothing may turn up where its table says it cannot.
+const WAYS = byKey(TABLES.ways);
+function checkPeoples(seed, w) {
+  check(w.cultures.length >= 4, `${seed}: only ${w.cultures.length} peoples`);
+  const names = new Set(), ways = new Set();
+  for (const [key, p] of Object.entries(w.peoples)) {
+    const C = CULTURES[key];
+    check(C && C.name === p.name, `${seed}: people ${key} is not registered`);
+    check(!names.has(p.name) && !ways.has(p.way), `${seed}: ${p.name} repeats a name or a way of life`);
+    names.add(p.name); ways.add(p.way);
+    check(WAYS[p.way] && PACKS[p.pack] && TABLES.naming.some((h) => h.key === p.habit), `${seed}: ${p.name} has a way, pack or habit that is in no table`);
+    check(TABLES.families.find((f) => f.key === p.family).packs.includes(p.pack), `${seed}: ${p.name} builds in ${p.pack}, which its family does not know`);
+    // A tent town needs a nomad people.
+    if (PACKS[p.pack].gives.includes('build:tent')) check((WAYS[p.way].gives || []).includes('nomad'), `${seed}: ${p.name} live in tents but are no nomads`);
+  }
+  for (const f of w.faiths) check(TEMPLES[f.form] && f.name && f.label, `${seed}: faith ${f.name} has no temple form`);
+  for (const s of w.settlements) {
+    const hx = w.hexes[s.hex], ctx = landTraits(hx);
+    for (const k of s.produce || []) {
+      const e = PRODUCE[k];
+      check(!!e, `${seed}: ${s.name} produces ${k}, which is in no table`);
+      // (Forts and posts are given goats or game whatever the land; mining camps dig.)
+      if (e && s.tier !== 'fort' && !s.kind) check(allowed(e, ctx), `${seed}: ${s.name} (${hx.biome}, t ${hx.t.toFixed(2)}, m ${hx.m.toFixed(2)}) produces ${k}, which cannot grow there`);
+    }
+    check(CULTURES[s.culture] && w.peoples[s.culture], `${seed}: ${s.name} belongs to no people of this world`);
+  }
+}
+const BAD_NAME = /Nameless|undefined|null|\{|\}|\|/;
+function checkNames(tag, c) {
+  for (const b of c.buildings) check(b.name && !BAD_NAME.test(b.name), `${tag}: a ${b.type} is called "${b.name}"`);
+  for (const d of c.districts) check(d.name && !BAD_NAME.test(d.name), `${tag}: a district is called "${d.name}"`);
+  check(new Set(c.districts.map((d) => d.name)).size === c.districts.length, `${tag}: two districts share a name`);
+  c.buildings.forEach((b, k) => check(b.id === k, `${tag}: building ${k} has id ${b.id}`));
+  if (c.underworld && c.underworld.front >= 0) check(!!c.buildings[c.underworld.front], `${tag}: the underworld's front is a building that is not there`);
+  // A guild house is never named for the trade inside it.
+  for (const b of c.buildings) if (b.type === 'guildhall') check(!/Bards|Thieves|Mages|Assassins/.test(b.name), `${tag}: guild house named "${b.name}"`);
+}
+const WALL_SPARES = new Set(['temple', 'keep', 'manor', 'guildhall', 'barracks', 'boatyard', 'watermill', 'tidemill', 'noria', 'cistern', 'stepwell', 'minehead']);
+function checkWall(tag, c) {
+  const W = c.wall;
+  if (!W) return;
+  const M = WALLS[W.material];
+  check(!!M, `${tag}: wall of ${W.material}, which is in no table`);
+  if (!M) return;
+  check(W.runs.length > 0 && W.towers.length >= 2, `${tag}: wall with ${W.runs.length} stretches and ${W.towers.length} towers`);
+  for (const g of W.gates) check(g.name && !BAD_NAME.test(g.name), `${tag}: a gate is called "${g.name}"`);
+  check(M.key !== 'timber' || W.water.every((x) => x.kind === 'piles'), `${tag}: a palisade crosses water on something other than piles`);
+  for (const x of W.water) check(x.kind !== 'arches' || x.w <= 46.5, `${tag}: arches ${x.w.toFixed(0)} m long`);
+  // Nothing but the town's great buildings stands in the wall's way.
+  const front = c.underworld && c.underworld.front >= 0 ? c.buildings[c.underworld.front] : null;
+  const bl = wallBlocks(W, M), inWay = c.buildings.filter((b) => b !== front && !b.estateHouse && !WALL_SPARES.has(b.type) && bl.rect(b.cx, b.cy, b.w, b.h, b.rot));
+  check(!inWay.length, `${tag}: ${inWay.length} buildings stand in the wall (${inWay.slice(0, 3).map((b) => b.type).join(', ')})`);
+  check((W.cleared || 0) <= Math.max(12, c.buildings.length * 0.08), `${tag}: ${W.cleared} of ${c.buildings.length + (W.cleared || 0)} buildings cleared for the wall`);
+}
+
 // A town or village map against its hex: (hx0, hy0) is where the place stands in the hex, in miles.
 function checkTown(tag, c, hm, hx0, hy0) {
   let wetB = 0, fieldB = 0, wetF = 0, stackF = 0;
@@ -200,6 +263,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const ms = Date.now() - t0;
   const S = w.settlements;
   for (const pr of w.check.problems) check(false, `${seed}: ${pr}`);
+  checkPeoples(seed, w);
   if (w.check.fixed.length) console.log(`  mended: ${w.check.fixed.join('; ')}`);
   for (const s of S) {
     const hx = w.hexes[s.hex];
@@ -212,6 +276,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     check(Array.isArray(s.supply) && s.supply.length > 0, `${seed}: ${s.name} has no supply`);
   }
   let buildings = 0, jobs = 0, places = 0;
+  const walls = {};
   const hexes = new Map(), getHex = (j) => { if (!hexes.has(j)) hexes.set(j, generateHexMap(w, j)); return hexes.get(j); };
   for (const s of S) {
     // Towns are built the way the app builds them: on the land of their hex.
@@ -224,6 +289,9 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, hm.main.x, hm.main.y);
     checkDocks(`${seed}: ${s.name}`, c);
+    checkNames(`${seed}: ${s.name}`, c);
+    checkWall(`${seed}: ${s.name}`, c);
+    walls[c.wall ? c.wall.material : 'none'] = (walls[c.wall ? c.wall.material : 'none'] || 0) + 1;
     // A place with water for boats has what its size calls for: a town a harbour or a
     // wharf on the water the world says it has, a village of any size its landing.
     if (s.harbour && s.tier !== 'village' && s.tier !== 'fort') check(c.harbour && (c.harbour.kind === 'harbour' || c.harbour.kind === 'wharf') && (c.harbour.water === s.harbour || (s.river && c.harbour.water === 'river')), `${seed}: ${s.name} (${s.tier}) stands on the ${s.harbour} and has no ${s.harbour === 'river' ? 'wharf' : 'harbour'}`);
@@ -280,6 +348,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
   console.log(`${seed}: docks ${JSON.stringify(docks)}; ports ${S.filter((x) => x.harbour === 'sea').length} sea, ${S.filter((x) => x.harbour === 'lake').length} lake, ${S.filter((x) => x.harbour === 'river').length} river`);
   for (const k of Object.keys(docks)) docks[k] = 0;
+  console.log(`${seed}: peoples ${w.cultures.map((k) => `${CULTURES[k].name} (${w.peoples[k].pack})`).join(', ')}; faiths ${w.faiths.map((f) => `${f.kind}/${f.form}`).join(', ')}; walls ${JSON.stringify(walls)}`);
   console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving; ${lakes.length} lakes (${briny.length} salt), ${tarns.list.length} tarns`);
 }
 console.log(failures ? `${failures} failures` : 'all checks passed');

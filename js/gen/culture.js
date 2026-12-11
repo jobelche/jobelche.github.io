@@ -1,256 +1,212 @@
 // Cultures: how a people names things, builds, worships, eats and lays out its towns.
 //
-// Each is drawn loosely from real traditions, mixed and renamed so that none is a copy:
-//   Hearthfolk  - northern Europe: Celtic roundhouses, Norse longhouses and mead halls
-//   Qasrani     - the Near East: Persian and Mesopotamian courtyard houses, domes,
-//                 bazaars, caravanserais, fire temples, qanats
-//   Liang       - East Asia: Chinese and Korean walled grid cities, courtyard compounds,
-//                 tiled halls, pagodas, teahouses
-//   Tengri      - the steppe: Turkic and Mongol felt tents, great livestock pens,
-//                 sky-worship, horse culture
-//   Thalassan   - the Mediterranean: Greek and Roman atrium houses, colonnaded temples,
-//                 agoras, villas
-//   Varuni      - South Asia: Indian brick towns, temple tanks and stepwells,
-//                 walled compounds, spice markets
+// Nothing about any culture is written here. It all comes from the tables in /data
+// (gen/tables.js), drawn under the rules in gen/traits.js:
+//   A FAMILY is a language and its household ways: how names sound, what is eaten, the
+//   gods' names, the shapes of house. There are twelve (data/families.json), each drawn
+//   loosely from real traditions, mixed and renamed so that none is a copy.
+//   A PEOPLE is a family's kin living one way in one kind of country. It is put together
+//   afresh in every world from separate tables: a name (people_names), a way of life
+//   (ways: the "about"), a style of building (styles), a faith and its temple (faiths,
+//   temples) and a habit of naming things (naming). The same name can therefore go with
+//   another way of life in another world, and no two worlds have the same peoples.
+// Each choice must suit what is already known (a way of life needs its land, a name must
+// fit the country, a temple must be buildable in the people's materials), and each adds
+// to what is known for the choices after it.
 //
-// Building shapes are part of a culture. Rectangles are common where land is scarce and
-// boundaries matter (dense towns); round houses with round animal pens are common in the
-// countryside of the north and the steppe; courtyards turn houses inward in hot, crowded
-// places.
+// CULTURES is the register the rest of the program reads: one entry per family, under
+// its key ('hearth'), and one per people of the world now open, under 'family.name'
+// ('hearth.wealdmen'), which is what a settlement's `culture` holds.
 import { makeRng } from './rng.js';
-import { neighbors } from './hexgrid.js';
+import { neighbors, hexDistance } from './hexgrid.js';
+import { TABLES, byKey } from './tables.js';
+import { landTraits, plus, blend, fit, allowed, best, draw, offers } from './traits.js';
+import { PACKS, packForLand } from './styles.js';
+import { makeFaiths } from './faith.js';
 
-export const CULTURES = {
-  hearth: {
-    name: 'Hearthfolk', adjective: 'Hearthfolk',
-    about: 'A northern people of timber, thatch and turf. Country folk live in round houses with conical thatched roofs, each with its round stock pen; lords and chieftains feast in long timber halls. They honour their gods at stone circles and holy groves.',
-    climate: { cold: 2, wet: 1.5, forest: 1.5 },
-    shapes: {
-      rural: [['round', 70], ['long', 20], ['rect', 10]],
-      urban: [['rect', 65], ['long', 25], ['round', 10]],
-      hall: [['long', 100]],
-      temple: [['ring', 60], ['round', 40]],
-    },
-    // Chances of each kind of works (raised in bigger places; only where the site allows).
-    tech: { watermill: 0.6, windmill: 0.12, horsemill: 0.2, tidemill: 0.3 },
-    pens: 0.65, planned: false,
-    palette: { roof: '#a88f57', wall: '#8b6b4a', accent: '#6e5a40' },
-    labels: { tavern: 'Alehouse', inn: 'Mead Hall', temple: 'Stone Circle', shrine: 'Holy Grove', market: 'Market Green', keep: 'Hillfort Hall' },
-    faith: 'the old gods of hearth, harvest and storm',
-    names: {
-      start: ['Ash', 'Bryn', 'Carn', 'Dun', 'Elm', 'Fen', 'Garth', 'Holm', 'Ing', 'Kel', 'Lind', 'Mor', 'Nor', 'Os', 'Ravn', 'Skar', 'Thor', 'Ulf', 'Wyn', 'Ygg'],
-      mid: ['a', 'e', 'i', 'o', '', '', 'en', 'ar'],
-      end: ['by', 'dale', 'holm', 'thorp', 'wick', 'stead', 'garth', 'fell', 'ness', 'mere', 'tun', 'dun', 'lyn'],
-      first: ['Bryn', 'Eira', 'Gunnar', 'Hild', 'Ivar', 'Kari', 'Leif', 'Morwen', 'Rhys', 'Sigrun', 'Tove', 'Ulla', 'Wenna', 'Ysolde', 'Aled', 'Brann', 'Freya', 'Osric'],
-      family: ['ap Rhun', 'Haldorsson', 'Ingrid\'s-kin', 'of the Ford', 'Ravnsdottir', 'Ashborn', 'Ulfsson', 'Mac Bryn', 'Tegid', 'of Holm'],
-      realm: ['High Kingdom of {n}', '{n} Jarldom', 'Clans of {n}', 'Kingdom of {n}'],
-      tavern: ['The {a} {b}'], ta: ['Smoking', 'Golden', 'Drowned', 'Laughing', 'Grey', 'Antlered', 'Salted'], tb: ['Boar', 'Raven', 'Horn', 'Hearth', 'Stag', 'Longship', 'Wolf', 'Anvil'],
-      gods: ['Tarran', 'Brigha', 'Odric', 'Morrow', 'Lugh', 'Freyne', 'Cernos'], domains: ['the Hearth', 'the Harvest', 'Storms', 'the Hunt', 'the Dead', 'the Sea'],
-    },
-    food: [['Barley bread and dripping', 3], ['Mutton stew', 6], ['Smoked herring', 4], ['Oatcakes and honey', 3], ['Roast pork and apples', 12], ['Blood sausage', 5], ['Venison pie', 15], ['Cheese and pickled onions', 4]],
-    drinks: [['Mead (horn)', 6], ['Dark ale (mug)', 4], ['Cider (mug)', 3], ['Heather ale (mug)', 5], ['Birch wine (cup)', 8]],
-  },
-  qasr: {
-    name: 'Qasrani', adjective: 'Qasrani',
-    about: 'A people of the dry lands and great rivers. Houses of sun-dried brick turn blank walls to the street and open onto shaded courtyards; flat roofs are for sleeping on hot nights. Domes cap their bathhouses and temples, covered bazaars run between the gates, and caravanserais shelter travellers and their beasts around great square yards. Water is brought from the hills in tunnels.',
-    climate: { warm: 2, dry: 2, desert: 2 },
-    shapes: {
-      rural: [['courtyard', 45], ['square', 40], ['dome', 15]],
-      urban: [['courtyard', 55], ['square', 40], ['dome', 5]],
-      hall: [['courtyard', 100]],
-      temple: [['dome', 100]],
-    },
-    // Chances of each kind of works (raised in bigger places; only where the site allows).
-    tech: { watermill: 0.25, windmill: 0.45, horsemill: 0.4, noria: 0.55, qanat: 0.6, cistern: 0.55 },
-    pens: 0.2, planned: false,
-    palette: { roof: '#d9be8f', wall: '#c9a574', accent: '#b5895a' },
-    labels: { tavern: 'Coffeehouse', inn: 'Caravanserai', temple: 'Fire Temple', shrine: 'Saint\'s Tomb', market: 'Bazaar', keep: 'Citadel', guildhall: 'Merchants\' Khan' },
-    faith: 'the eternal fire and the struggle of light against darkness',
-    names: {
-      start: ['Qal', 'Zar', 'Bah', 'Nis', 'Kerm', 'Tab', 'Isfa', 'Mar', 'Sam', 'Herat', 'Kash', 'Yaz', 'Shir', 'Dam', 'Ard', 'Fars'],
-      mid: ['a', 'i', 'u', 'an', 'ar', '', ''],
-      end: ['abad', 'qand', 'shahr', 'stan', 'gird', 'van', 'dar', 'kent', 'jan', 'is'],
-      first: ['Darius', 'Leyla', 'Farid', 'Shirin', 'Kaveh', 'Yasmin', 'Rostam', 'Parisa', 'Bahram', 'Nasrin', 'Tariq', 'Zahra', 'Omid', 'Soraya', 'Arash', 'Mina'],
-      family: ['ibn Farid', 'of Isfa', 'al-Zarani', 'son of Kaveh', 'bint Omid', 'the Weaver', 'of the Seven Wells', 'Tabari', 'al-Kashi', 'Yazdi'],
-      realm: ['Sultanate of {n}', 'Satrapy of {n}', 'Shahdom of {n}', 'Emirate of {n}'],
-      tavern: ['Caravanserai of the {a} {b}', 'The {a} {b} Coffeehouse'], ta: ['Seven', 'Blue', 'Golden', 'Silent', 'Dancing', 'Copper'], tb: ['Wells', 'Camel', 'Lamp', 'Pomegranate', 'Star', 'Peacock', 'Date Palm'],
-      gods: ['Ahurvan', 'Mithra', 'Anahid', 'Atar', 'Verethra'], domains: ['the Sacred Fire', 'Waters', 'Oaths', 'Victory', 'the Sun'],
-    },
-    food: [['Flatbread and yoghurt', 2], ['Lamb kebab', 8], ['Rice with saffron and barberries', 10], ['Lentil soup', 3], ['Dates and almonds', 4], ['Stuffed vine leaves', 6], ['Pomegranate stew with chicken', 14], ['Honey pastries', 5]],
-    drinks: [['Coffee (cup)', 4], ['Mint tea (pot)', 3], ['Sherbet (cup)', 5], ['Date wine (cup)', 8], ['Ayran (cup)', 2]],
-  },
-  liang: {
-    name: 'Liang', adjective: 'Liang',
-    about: 'An old and orderly people. Great towns are laid out by plan: square walls facing the four directions, a grid of streets, the governor\'s yamen at the centre. Families live in walled courtyard compounds of tiled halls; temples rise in stacked pagodas; travellers rest in teahouses. Ancestors are honoured in every household.',
-    climate: { wet: 1.5, warm: 1, river: 1.5 },
-    shapes: {
-      rural: [['rect', 50], ['courtyard', 35], ['long', 15]],
-      urban: [['courtyard', 55], ['rect', 45]],
-      hall: [['courtyard', 100]],
-      temple: [['pagoda', 100]],
-    },
-    // Chances of each kind of works (raised in bigger places; only where the site allows).
-    tech: { watermill: 0.75, windmill: 0.05, horsemill: 0.3, noria: 0.45 },
-    pens: 0.15, planned: true,
-    palette: { roof: '#6c7277', wall: '#9b3b2e', accent: '#4e5357', roofs: ['#6c7277', '#5f676d', '#7b6a5c', '#8c5a43', '#727a70'] },
-    labels: { tavern: 'Teahouse', inn: 'Post House', temple: 'Pagoda', shrine: 'Ancestral Hall', market: 'Market Square', keep: 'Yamen', barracks: 'Magistrate\'s Yamen', guildhall: 'Guild Hall' },
-    faith: 'Heaven, the ancestors and the thousand spirits of place',
-    names: {
-      start: ['Lin', 'Shan', 'Hai', 'Jing', 'Wu', 'Yan', 'Qing', 'Huai', 'Song', 'Lu', 'Han', 'Ning', 'Bai', 'Feng'],
-      mid: ['', '', ''],
-      end: ['zhou', 'an', 'yang', 'cheng', 'ling', 'kou', 'tan', 'du', 'shan', 'he'],
-      first: ['Wei', 'Mei', 'Jun', 'Lian', 'Hao', 'Xiu', 'Bo', 'Yue', 'Tao', 'Lan', 'Kang', 'Ying', 'Ren', 'Zhi'],
-      family: ['Zhao', 'Lin', 'Wang', 'Chen', 'Song', 'Han', 'Lu', 'Qiao', 'Bai', 'Xu'],
-      familyFirst: true,
-      realm: ['Empire of {n}', '{n} Kingdom', 'Middle Realm of {n}', 'Dynasty of {n}'],
-      tavern: ['{a} {b} Teahouse', 'House of the {a} {b}'], ta: ['Jade', 'Plum', 'Silver', 'Lotus', 'Red', 'Willow'], tb: ['Crane', 'Moon', 'Bridge', 'Pavilion', 'Dragon', 'Carp'],
-      gods: ['the Jade Sovereign', 'Guanyu', 'the Kitchen God', 'the River Lord', 'Mazu'], domains: ['Heaven', 'Mercy', 'the Household', 'Rivers', 'Seafarers'],
-    },
-    food: [['Rice and pickles', 2], ['Noodle soup', 4], ['Steamed buns', 3], ['Braised pork belly', 12], ['River fish with ginger', 10], ['Dumplings (dozen)', 5], ['Roast duck', 25], ['Tofu and greens', 4]],
-    drinks: [['Green tea (pot)', 2], ['Rice wine (cup)', 6], ['Millet beer (bowl)', 3], ['Plum wine (cup)', 10], ['Fine aged tea (pot)', 20]],
-  },
-  tengri: {
-    name: 'Tengri', adjective: 'Tengri',
-    about: 'Horse people of the open grasslands. Most live in round felt tents that can be taken down in an hour, beside great round pens for their herds; even in towns, many families keep a tent in the yard. They worship the Eternal Blue Sky and the Earth Mother at cairns of piled stones on high places.',
-    climate: { grass: 2.5, dry: 1, cold: 0.8 },
-    shapes: {
-      rural: [['round', 85], ['rect', 15]],
-      urban: [['round', 40], ['rect', 45], ['square', 15]],
-      hall: [['round', 100]],
-      temple: [['round', 100]],
-    },
-    // Chances of each kind of works (raised in bigger places; only where the site allows).
-    tech: { watermill: 0.06, windmill: 0.04, horsemill: 0.15 },
-    pens: 0.9, planned: false, bigPens: true,
-    palette: { roof: '#e6dccb', wall: '#c9b89c', accent: '#8a6f4f' },
-    labels: { tavern: 'Kumis Tent', inn: 'Great Tent', temple: 'Sky Cairn', shrine: 'Ovoo', market: 'Horse Fair', keep: 'Khan\'s Camp' },
-    faith: 'the Eternal Blue Sky and the Earth Mother',
-    names: {
-      start: ['Kara', 'Ak', 'Temur', 'Bat', 'Sar', 'Ordu', 'Kyz', 'Altan', 'Bor', 'Ulan', 'Tal', 'Erd'],
-      mid: ['a', 'u', 'i', '', ''],
-      end: ['tai', 'kol', 'tag', 'su', 'bulak', 'kent', 'tur', 'gol', 'orda'],
-      first: ['Temur', 'Aisulu', 'Batu', 'Khulan', 'Arslan', 'Saran', 'Bolad', 'Tuya', 'Erden', 'Altani', 'Kutlu', 'Odval'],
-      family: ['of the Kara clan', 'son of Batu', 'of the White Horse', 'daughter of Arslan', 'of the Blue Wolf clan', 'Bolad-kin'],
-      realm: ['Horde of {n}', 'Khaganate of {n}', '{n} Confederacy', 'Ulus of {n}'],
-      tavern: ['The {a} {b} Tent'], ta: ['Grey', 'White', 'Swift', 'Blue', 'Old'], tb: ['Mare', 'Falcon', 'Wolf', 'Saddle', 'Sky'],
-      gods: ['Tengri', 'Umay', 'Erlik', 'Kayra'], domains: ['the Sky', 'Mothers', 'the Underworld', 'Winds'],
-    },
-    food: [['Boiled mutton', 5], ['Dried curd', 2], ['Meat dumplings', 4], ['Horse sausage', 6], ['Millet porridge with butter', 2], ['Roast lamb', 14]],
-    drinks: [['Kumis (bowl)', 3], ['Salt milk tea (bowl)', 1], ['Milk spirit (cup)', 5], ['Airag (skin)', 15]],
-  },
-  thalassa: {
-    name: 'Thalassan', adjective: 'Thalassan',
-    about: 'A seafaring people of the warm coasts. Townsfolk live in whitewashed houses built around an open atrium, with tiled roofs sloping inward to catch the rain; the rich keep villas in the country. Temples stand on colonnades of stone, and every town has its agora where citizens argue and trade.',
-    climate: { warm: 1.5, coast: 2 },
-    shapes: {
-      rural: [['rect', 60], ['courtyard', 30], ['round', 10]],
-      urban: [['courtyard', 45], ['rect', 55]],
-      hall: [['courtyard', 100]],
-      temple: [['colonnade', 100]],
-    },
-    // Chances of each kind of works (raised in bigger places; only where the site allows).
-    tech: { watermill: 0.45, windmill: 0.25, horsemill: 0.55, tidemill: 0.1, aqueduct: 0.5, cistern: 0.4 },
-    pens: 0.25, planned: false,
-    palette: { roof: '#c0643c', wall: '#ece6da', accent: '#a9542f' },
-    labels: { tavern: 'Taverna', inn: 'Pandocheion', temple: 'Temple', shrine: 'Herm Shrine', market: 'Agora', keep: 'Acropolis' },
-    faith: 'the twelve gods of sea and sky',
-    names: {
-      start: ['Nea', 'Thal', 'Kor', 'Myr', 'Agr', 'Pel', 'Lys', 'Ther', 'Kal', 'Ast', 'Hel', 'Phos'],
-      mid: ['a', 'o', 'i', 'e', ''],
-      end: ['polis', 'os', 'ion', 'ia', 'nos', 'sa', 'kos', 'eum', 'ene'],
-      first: ['Andros', 'Thalia', 'Kleon', 'Ione', 'Lysander', 'Phaedra', 'Nikos', 'Kassia', 'Demos', 'Melia', 'Aurelius', 'Livia'],
-      family: ['of Neapolis', 'son of Kleon', 'Thalassios', 'daughter of Nikos', 'Corvinus', 'of the Agora'],
-      realm: ['League of {n}', 'Republic of {n}', 'Tyranny of {n}', 'Dominate of {n}'],
-      tavern: ['The {a} {b}'], ta: ['Wine-Dark', 'Laughing', 'Golden', 'Salted', 'Olive'], tb: ['Dolphin', 'Amphora', 'Trireme', 'Owl', 'Satyr'],
-      gods: ['Thalassa', 'Phoros', 'Hestiane', 'Aresthes', 'Kore'], domains: ['the Sea', 'Travellers', 'the Hearth', 'War', 'Spring'],
-    },
-    food: [['Bread, olives and cheese', 3], ['Grilled octopus', 10], ['Lentil and onion stew', 3], ['Figs and honey', 4], ['Roast kid with herbs', 16], ['Fish sauce and barley', 2], ['Stuffed squid', 12]],
-    drinks: [['Watered wine (cup)', 2], ['Retsina (jug)', 6], ['Fine island wine (bottle)', 300], ['Posca (cup)', 1]],
-  },
-  varuni: {
-    name: 'Varuni', adjective: 'Varuni',
-    about: 'A people of monsoon rivers and spice. Brick houses cluster in walled family compounds around a shared well; every town has its temple tank, where stone steps lead down to the water, and deep stepwells keep water through the dry season. Temples rise in carved towers, and the market smells of pepper and cardamom.',
-    climate: { warm: 2, wet: 1.5, river: 1 },
-    shapes: {
-      rural: [['rect', 50], ['courtyard', 30], ['round', 20]],
-      urban: [['courtyard', 50], ['rect', 50]],
-      hall: [['courtyard', 100]],
-      temple: [['tower', 100]],
-    },
-    // Chances of each kind of works (raised in bigger places; only where the site allows).
-    tech: { watermill: 0.2, windmill: 0.06, horsemill: 0.4, noria: 0.35, stepwell: 0.6 },
-    pens: 0.35, planned: false, tank: true,
-    palette: { roof: '#b7704a', wall: '#d79a63', accent: '#8f4d2e' },
-    labels: { tavern: 'Toddy Shop', inn: 'Dharamshala', temple: 'Temple Tower', shrine: 'Wayside Shrine', market: 'Spice Market', keep: 'Fort Palace' },
-    faith: 'the many-armed gods of rain, river and rebirth',
-    names: {
-      start: ['Ved', 'Raj', 'Sur', 'Mal', 'Kan', 'Har', 'Dev', 'Ind', 'Pra', 'Chan', 'Vis', 'Nag'],
-      mid: ['a', 'i', 'u', ''],
-      end: ['pur', 'abad', 'garh', 'nagar', 'kot', 'wal', 'vati', 'pura', 'ghat'],
-      first: ['Arjun', 'Priya', 'Vikram', 'Lakshmi', 'Rohan', 'Ananya', 'Dev', 'Kavya', 'Sanjay', 'Meera', 'Ravi', 'Asha'],
-      family: ['of Vedapur', 'Malhotra', 'son of Ravi', 'Chandra', 'Devgarh', 'daughter of Vikram'],
-      realm: ['Raj of {n}', 'Kingdom of {n}', 'Maharajya of {n}', 'Princely State of {n}'],
-      tavern: ['The {a} {b}'], ta: ['Peacock', 'Lotus', 'Monsoon', 'Saffron', 'Elephant'], tb: ['Garden', 'Well', 'Gate', 'Ghat', 'Pavilion'],
-      gods: ['Varun', 'Indrani', 'Suryadev', 'Gangaur', 'Nagaraja'], domains: ['Rain', 'Thunder', 'the Sun', 'Rivers', 'Serpents'],
-    },
-    food: [['Rice and dal', 2], ['Flatbread and pickle', 2], ['Spiced vegetable curry', 4], ['Lamb curry with rice', 10], ['Fried pastries', 3], ['Mango and sweet rice', 5], ['Fish in coconut', 9]],
-    drinks: [['Spiced milk tea (cup)', 1], ['Toddy (pot)', 3], ['Lassi (cup)', 2], ['Arrack (cup)', 6]],
-  },
+const FAM = byKey(TABLES.families), WAYS = byKey(TABLES.ways), NAMES = byKey(TABLES.peopleNames);
+export const FAMILY_KEYS = TABLES.families.map((f) => f.key);
+export const CULTURES = {};
+for (const F of TABLES.families) {
+  CULTURES[F.key] = { ...F, family: F.key, kin: F.name, adjective: F.name, about: F.desc, lore: F.desc, habit: F.habits[0][0], traits: [] };
+}
+export const familyOf = (ck) => (CULTURES[ck] ? CULTURES[ck].family : FAMILY_KEYS[0]);
+
+// A way of life can favour a shape of house (herders their long houses, riders their
+// round tents): the family's own mix, leaned that way.
+const lean = (list, prefers, k = 1) => {
+  const out = list.map(([s, w]) => [s, w * (1 + ((prefers[s] || 1) - 1) * k)]);
+  for (const [s, f] of Object.entries(prefers)) if (!out.some(([x]) => x === s)) out.push([s, 12 * f * k]);
+  return out;
 };
-export const CULTURE_KEYS = Object.keys(CULTURES);
-
-// How well a culture's homeland fits a place.
-function fit(c, hx, coastal) {
-  const k = CULTURES[c].climate;
-  let s = 0;
-  if (k.cold) s += k.cold * Math.max(0, 0.5 - hx.t) * 2;
-  if (k.warm) s += k.warm * Math.max(0, hx.t - 0.5) * 2;
-  if (k.wet) s += k.wet * Math.max(0, hx.m - 0.5) * 2;
-  if (k.dry) s += k.dry * Math.max(0, 0.45 - hx.m) * 2;
-  if (k.desert && hx.biome === 'desert') s += k.desert;
-  if (k.forest && hx.biome === 'forest') s += k.forest;
-  if (k.grass && (hx.biome === 'grass' || hx.biome === 'plains')) s += k.grass * 0.6;
-  if (k.river && hx.river) s += k.river;
-  if (k.coast && coastal) s += k.coast;
-  return s;
+// One people as a culture: its family's ways, with its own name, its own account of
+// itself, its own turn of place-name, and what its way of life changes.
+function compose(key, rec) {
+  const F = CULTURES[rec.family], W = WAYS[rec.way] || {};
+  return {
+    ...F,
+    ...(W.prefers ? { shapes: { ...F.shapes, rural: lean(F.shapes.rural, W.prefers), urban: lean(F.shapes.urban, W.prefers, 0.5) } } : {}),
+    ...(W.pens != null ? { pens: W.pens } : {}),
+    ...(W.planned != null ? { planned: W.planned } : {}),
+    name: rec.name, adjective: rec.name.replace(/s$/, ''), about: W.desc || F.about, people: key, way: rec.way,
+    packs: rec.pack ? [rec.pack] : F.packs, habit: rec.habit || F.habit, traits: rec.traits || W.gives || [],
+    names: { ...F.names, end: rec.ends && rec.ends.length ? [...rec.ends, ...rec.ends, ...F.names.end] : F.names.end },
+  };
+}
+// Make a world's peoples known to the register. (Called as a world is made, and again
+// whenever a saved world is opened: its peoples are its own.)
+export function registerPeoples(peoples) {
+  for (const [key, rec] of Object.entries(peoples || {})) CULTURES[key] = compose(key, rec);
 }
 
-// Each world uses three or four cultures. Every realm and empire takes the culture that
-// best fits its homeland (with some chance), and its towns and villages take its culture;
-// towns an empire founded keep an old quarter in the empire's style.
-export function assignCultures({ seed, hexes, settlements, realms, empires }) {
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// A world's peoples.
+//  1. Four or five of the families live in a world: those whose homelands best suit the
+//     country round its towns, with some luck in it.
+//  2. Each realm is ruled by the family that best fits its capital, and its ruling
+//     people is made for the land there.
+//  3. Each province is settled by a people of the ruling family: the ruling people
+//     itself near the capital, another already in the world if one suits the land, or a
+//     new one made for it. A far province may instead be home to a subject people of
+//     another family altogether.
+//  4. Fallen empires were often other peoples than those who rule the land now; towns
+//     an empire founded keep an old quarter in its style.
+export function assignCultures({ seed, hexes, settlements, realms, empires, provinces }) {
   const rng = makeRng(`${seed}:culture`);
-  const pool = rng.shuffle(CULTURE_KEYS.slice()).slice(0, rng.int(3, 4));
-  // Peoples differ: a culture already chosen is less likely to be chosen again.
+  const land = (i) => landTraits(hexes[i]);
+  const seats = provinces.map((p) => land(settlements[p.seat].hex));
+  const left = TABLES.families.slice(), pool = [];
+  // How well a family suits a land, on one scale for all of them (a family whose table
+  // lists many likings is not thereby at home everywhere).
+  const suit = (f, ctx) => (fit(f.likes, ctx) / Math.max(1, Object.values(f.likes || {}).reduce((a, v) => a + Math.abs(v), 0))) * 4;
+  for (let want = rng.int(4, 5); pool.length < want && left.length;) {
+    const pick = rng.weighted(left.map((f) => [f, f.weight * (1 + 0.6 * seats.reduce((a, c) => a + suit(f, c), 0) / Math.max(1, seats.length))]));
+    pool.push(pick); left.splice(left.indexOf(pick), 1);
+  }
+  // Peoples differ: a family already chosen is less likely to be chosen again.
   const used = {};
-  const choose = (hex, spread = 1.6) => {
-    const hx = hexes[hex];
-    const scored = pool.map((c) => [c, fit(c, hx, hx.coastal) + rng.next() * 1.2 - (used[c] || 0) * spread]);
-    scored.sort((a, b) => b[1] - a[1]);
+  const family = (ctx, spread = 1.6, among = pool) => {
+    const scored = among.map((f) => [f.key, suit(f, ctx) + rng.next() * 1.5 - (used[f.key] || 0) * spread]).sort((a, b) => b[1] - a[1]);
     used[scored[0][0]] = (used[scored[0][0]] || 0) + 1;
     return scored[0][0];
   };
-  for (const r of realms) r.culture = choose(settlements[r.capital].hex);
-  // Old empires were often other peoples than those who rule the land now.
-  for (const e of empires) e.culture = choose(e.center, 0.8);
-  // The wilds belong to whichever people best fit them.
+
+  const peoples = {}, lands = {}, namesTaken = new Set(), waysTaken = new Set();
+  // A name and a way of life must be about the same country. Each is tied to the kinds
+  // of land it needs or strongly likes (a shore, a forest, the hills ...); if both are
+  // tied to some and share none, they do not go together: no "Coast" people of upland
+  // millet farmers, however near the sea their hills are. (Names that imply a way of
+  // life, the Horse clans or the Boat People, ask for it in the table itself.)
+  const LANDS = { coast: 1, river: 1, lake: 1, swamp: 1, forest: 1, grass: 1, hills: 1, high: 'hills', mountain: 'hills', desert: 1 };
+  const landsOf = (e) => {
+    const out = new Set(), add = (k) => { if (LANDS[k]) out.add(LANDS[k] === 1 ? k : LANDS[k]); };
+    for (const [k, v] of Object.entries(e.likes || {})) if (v >= 1) add(k);
+    for (const k of (e.needs || []).flat()) add(k);
+    return out;
+  };
+  const agree = (a, b) => { const A = landsOf(a), B = landsOf(b); return !A.size || !B.size || [...A].some((k) => B.has(k)); };
+  // A new people for this family in this land: a way of life the land allows, then a
+  // name that fits both. (Neither is used twice in one world.)
+  const invent = (fam, ctx) => {
+    const F = FAM[fam], c = plus(ctx, F.gives);
+    const way = best(rng, TABLES.ways, c, { skip: (e) => waysTaken.has(e.key), luck: 6, pull: 0.6 });
+    const c2 = plus(c, way.gives), called = (e) => e.key.replace('{kin}', F.name);
+    const nm = best(rng, TABLES.peopleNames, c2, { skip: (e) => namesTaken.has(called(e)) || !agree(e, way), luck: 8, pull: 0.5 });
+    const likes = { ...(way.likes || {}) };
+    for (const [k, v] of Object.entries(nm.likes || {})) likes[k] = Math.max(likes[k] || 0, v);
+    // Its place-names take the endings the family uses for the land it likes most.
+    const top = Object.entries(likes).filter(([k]) => F.landEnds && F.landEnds[k]).sort((a, b) => b[1] - a[1])[0];
+    return { key: `${fam}.${slug(called(nm))}`, family: fam, name: called(nm), way: way.key, nameKey: nm.key, likes, ends: top ? F.landEnds[top[0]] : [] };
+  };
+  const suits = (p, ctx) => { const c = plus(ctx, FAM[p.family].gives); return allowed(WAYS[p.way], c) && allowed(NAMES[p.nameKey], c); };
+  const people = (fam, ctx, pull = {}) => {
+    const fresh = invent(fam, ctx), kin = Object.values(peoples).filter((p) => p.family === fam);
+    // A people already in the world is taken if it suits this land about as well as a
+    // new one would: new peoples are not made without need.
+    let pick = null, ps = fit(fresh.likes, ctx) - 1 - 0.35 * kin.length;
+    for (const p of kin) {
+      if (!suits(p, ctx)) continue;
+      const sc = fit(p.likes, ctx) + (pull[p.key] || 0) + rng.next() * 0.5;
+      if (sc > ps) { ps = sc; pick = p; }
+    }
+    if (!pick) { pick = fresh; peoples[fresh.key] = fresh; namesTaken.add(fresh.name); waysTaken.add(fresh.way); }
+    (lands[pick.key] = lands[pick.key] || []).push(ctx);
+    return pick.key;
+  };
+
+  const ruling = {};
+  for (const r of realms) {
+    const cap = settlements[r.capital];
+    r.family = family(land(cap.hex));
+    r.culture = people(r.family, land(cap.hex), ruling); // (two realms of one family are seldom the same people)
+    ruling[r.culture] = -1.5;
+    const subjects = rng.shuffle(pool.filter((f) => f.key !== r.family)).slice(0, rng.weighted([[0, 2], [1, 5], [2, 3]]));
+    for (const pid of r.provinces) {
+      const p = provinces[pid], seat = settlements[p.seat], ctx = land(seat.hex);
+      if (seat.id === r.capital) { p.culture = r.culture; continue; }
+      const d = hexDistance(seat.hex, cap.hex);
+      if (subjects.length && d >= 5 && rng.chance(Math.min(0.6, 0.15 + (d - 5) * 0.05))) {
+        const fam = subjects.map((f) => [f.key, suit(f, ctx) + rng.next() * 0.8]).sort((a, b) => b[1] - a[1])[0][0];
+        p.culture = people(fam, ctx);
+      } else p.culture = people(r.family, ctx, { [r.culture]: d < 6 ? 0.9 : 0.2 });
+    }
+  }
+  for (const e of empires) e.culture = people(family(land(e.center), 0.8), land(e.center));
+  const at = (hx) => (hx.province >= 0 ? provinces[hx.province].culture : hx.realm >= 0 ? realms[hx.realm].culture : null);
   for (const s of settlements) {
-    const r = s.realm >= 0 ? realms[s.realm] : null;
-    s.culture = r ? r.culture : choose(s.hex);
+    const hx = hexes[s.hex];
+    s.culture = at(hx) || people(family(land(s.hex)), land(s.hex)); // (the wilds belong to whichever people best fit them)
     if (s.foundedBy != null) {
       const ec = empires[s.foundedBy].culture;
       if (ec !== s.culture) s.oldCulture = ec;
     }
   }
-  for (const hx of hexes) hx.culture = hx.realm >= 0 ? realms[hx.realm].culture : null;
-  return pool;
+  for (const hx of hexes) hx.culture = at(hx);
+  const cultures = [];
+  const add = (k) => { if (k && !cultures.includes(k)) cultures.push(k); };
+  realms.forEach((r) => add(r.culture)); provinces.forEach((p) => add(p.culture)); settlements.forEach((s) => add(s.culture)); empires.forEach((e) => add(e.culture));
+  // What is kept of each people: the table entries it is made of.
+  const kept = {}, homes = {};
+  for (const k of cultures) { const p = peoples[k]; kept[k] = { family: p.family, name: p.name, way: p.way, ends: p.ends }; homes[k] = blend(lands[k]); }
+  registerPeoples(kept);
+  return { cultures, peoples: kept, homes };
 }
 
-// Cultures fade and mix with distance. Each hex gets a blend: its own realm's culture
-// strongest, neighbouring realms' cultures leaking in near the borders, and the culture of
-// any old empire whose heartland it was surviving as an older layer underneath (like
-// Roman stones in a Turkish town).
-export function blendCultures({ hexes, settlements, realms, empires }) {
+// How each people of this world builds, names things and believes, drawn from the seed
+// under what is known of it (its homeland, its family, its way of life): a style pack of
+// those its family's builders know, a habit of naming, and a faith with the shape of its
+// temples. Then each province takes the pack that suits its own land.
+export function settleStyles({ seed, hexes, settlements, provinces, cultures, peoples, homes }) {
+  const rng = makeRng(`${seed}:style`), known = {}, built = {};
+  for (const k of cultures) {
+    const rec = peoples[k], F = FAM[rec.family], W = WAYS[rec.way];
+    let ctx = plus(plus(homes[k] || {}, F.gives), W.gives);
+    // The pack: land first, then the family's habit (its packs are listed most usual
+    // first). A way of building another people of this world has already taken is much
+    // less likely, so that the peoples of one map do not all build alike.
+    const among = offers(TABLES.styles.filter((p) => F.packs.includes(p.key)), ctx, { base: 0.35, bonus: (p) => [2.4, 1.2, 0.6][F.packs.indexOf(p.key)] || 0.2 });
+    const pack = rng.weighted(among.map(([p, w]) => [p, w * 0.3 ** (built[p.key] || 0)]));
+    built[pack.key] = (built[pack.key] || 0) + 1;
+    rec.pack = pack.key; ctx = plus(ctx, pack.gives);
+    // Its habit of naming: one of those its family knows, that suits how it lives.
+    const habits = F.habits.filter(([h]) => { const e = TABLES.naming.find((x) => x.key === h); return e && allowed(e, ctx); });
+    rec.habit = rng.weighted(habits.length ? habits : F.habits);
+    rec.traits = [...(W.gives || []), ...(pack.gives || [])];
+    known[k] = ctx;
+  }
+  registerPeoples(peoples);
+  const F = makeFaiths(seed, cultures, CULTURES, known);
+  for (const k of cultures) peoples[k].faith = F.of[k];
+  for (const p of provinces) p.pack = packForLand(FAM[peoples[p.culture].family].packs, peoples[p.culture].pack, hexes[settlements[p.seat].hex], `${seed}:${p.id}`);
+  return { faiths: F.faiths };
+}
+
+// Cultures fade and mix with distance. Each hex gets a blend: its own province's people
+// strongest, neighbouring peoples leaking in near the borders, and the culture of any old
+// empire whose heartland it was surviving as an older layer underneath (like Roman
+// stones in a Turkish town).
+export function blendCultures({ hexes, settlements, empires }) {
   const N = hexes.length;
   const dist = (sources) => {
     const d = new Float32Array(N).fill(1e9);
@@ -262,12 +218,9 @@ export function blendCultures({ hexes, settlements, realms, empires }) {
     }
     return d;
   };
-  const layers = [];
-  for (const r of realms) {
-    const src = [];
-    hexes.forEach((h, i) => { if (h.realm === r.id) src.push(i); });
-    layers.push({ culture: r.culture, d: dist(src), scale: 3.5, w: 1 });
-  }
+  const layers = [], homelands = {};
+  hexes.forEach((h, i) => { if (h.culture && !h.water) (homelands[h.culture] = homelands[h.culture] || []).push(i); });
+  for (const [culture, src] of Object.entries(homelands)) layers.push({ culture, d: dist(src), scale: 3.5, w: 1 });
   for (const e of empires) {
     layers.push({ culture: e.culture, d: dist([e.center]), scale: e.radius * 0.6, w: 0.35, old: true, empire: e.id });
   }
@@ -288,7 +241,7 @@ export function blendCultures({ hexes, settlements, realms, empires }) {
   for (const s of settlements) {
     const hx = hexes[s.hex];
     const mix = (hx.cultureMix || [[s.culture, 1]]).slice();
-    // The ruling culture dominates in its own towns even near a border.
+    // The people of the place dominate in their own towns even near a border.
     const own = mix.find(([c]) => c === s.culture);
     if (own) own[1] = Math.max(own[1], 0.55); else mix.unshift([s.culture, 0.55]);
     const tot = mix.reduce((a, [, w]) => a + w, 0);

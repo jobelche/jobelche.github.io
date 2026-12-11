@@ -339,8 +339,10 @@ top of other fields. Now each town or village map is built from its hex
 
 ## 6. Peoples and cultures
 
-- Six cultures, including eastern and near-eastern ones, each with its own buildings
-  (often not rectangular), town plans, food, names and faith. *(built)*
+- Twelve culture families, each with its own language, food, house shapes and town
+  plans. The peoples of a world are put together from tables (a family, a way of life,
+  a name, a style of building, a habit of naming, a faith), so no two worlds have the
+  same ones: section 10d. *(built)*
 - Cultures fade and mix toward borders. *(built)*
 - **Technology follows culture, and it is a chance, not a rule.** Each people has its own
   odds of building each kind of mill or waterworks. Odds are lower in villages (×0.6)
@@ -352,14 +354,22 @@ top of other fields. Now each town or village map is built from its hex
   aqueducts. A village builds at most one mill, and only if it grows grain. Where there
   is no mill, flour is ground by hand at home, and the town panel says so. *(built)*
 
-  | People | Watermill | Windmill | Animal mill | Tide mill | Water wheel | Qanat | Aqueduct | Cistern | Stepwell |
+  | Family | Watermill | Windmill | Animal mill | Tide mill | Water wheel | Qanat | Aqueduct | Cistern | Stepwell |
   |---|---|---|---|---|---|---|---|---|---|
-  | Hearth | 60% | 12% | 20% | 30% | | | | | |
-  | Qasr | 25% | 45% | 40% | | 55% | 60% | | 55% | |
-  | Liang | 75% | 5% | 30% | | 45% | | | | |
-  | Tengri | 6% | 4% | 15% | | | | | | |
-  | Thalassa | 45% | 25% | 55% | 10% | | | 50% | 40% | |
-  | Varuni | 20% | 6% | 40% | | 35% | | | | 60% |
+  | Hearthfolk | 60% | 12% | 20% | 30% |  |  |  |  |  |
+  | Qasrani | 25% | 45% | 40% |  | 55% | 60% |  | 55% |  |
+  | Liang | 75% | 5% | 30% |  | 45% |  |  |  |  |
+  | Tengri | 6% | 4% | 15% |  |  |  |  |  |  |
+  | Thalassan | 45% | 25% | 55% | 10% |  |  | 50% | 40% |  |
+  | Varuni | 20% | 6% | 40% |  | 35% |  |  |  | 60% |
+  | Borovan | 60% | 30% | 20% |  |  |  |  |  |  |
+  | Iteran | 10% | 10% | 45% |  | 60% |  |  | 35% |  |
+  | Tollani | 5% | 2% | 10% |  |  |  | 40% | 50% |  |
+  | Wagari | 3% | 2% | 15% |  |  |  |  | 30% |  |
+  | Akitsu | 70% | 3% | 15% |  | 30% |  |  |  |  |
+  | Tawani | 10% | 2% | 5% |  |  |  | 55% | 30% |  |
+
+  (The odds are each family's `tech` in `data/families.json`.)
 
 ## 7. Politics *(planned)*
 
@@ -982,6 +992,253 @@ pattern so the dashes stay put as the map moves. The two styles now draw equally
   no ridge line joining them, and a wood has no drawn edge.
 - Sea depth, which the colour map shows by shade, is not shown in ink beyond the
   three lines along the shore.
+
+## 10d. Tables and traits: peoples, styles, faiths and walls *(built 11 December 2026)*
+
+**What was asked.** Better town walls, with something drawn where a wall meets water,
+and walls of different stuff (mud brick, stone, timber). Ten or twelve "texture packs"
+given out by place and culture, so that crossing the map feels like crossing cultures.
+A temple type tied to a religion when a world is made, but not the same one in the next
+world. Far more cultures and sub-cultures than one map can show. Naming as part of a
+culture (section 10e). And two rules for all of it: nothing hard-coded (the tables are
+data, as the old Python generator read its XML: "the name Wealdmen isn't always a
+charcoal burner"), and nothing purely random either (a draw inherits from what is
+already known: "no coconut palm orchards in a cold dry mountain village").
+
+**The tables.** Everything below is data in `/data`, read when the page starts
+(`js/gen/tables.js`). An entry has a `key`, a `weight` and a `desc`, as the Python
+generator's rows did, plus whatever fields its table needs. To change the world, edit a
+table; to add a people's name, a way of life, a crop, a temple or a wall, add an entry.
+
+| File | Entries | What an entry is |
+|---|---|---|
+| `families.json` | 12 | A culture family: its language (name parts, given names with the women's names marked, surnames, gods), its food and drink, house shapes, mills and waterworks, the style packs it builds in and the naming habits it knows, its word for each kind of building |
+| `people_names.json` | 77 | What a people may be called ("River {kin}", "Wealdmen", "People of the Bend"), and the land or the way of life the name asks for |
+| `ways.json` | 50 | A way of life: the "about" of a people, the land it needs, and the traits it gives (herding, seafaring, trading, masonry ...) |
+| `styles.json` | 12 | A style pack: walls, roofs, roof forms and textures, yards, the walls and towers its builders favour |
+| `faiths.json` | 12 | A kind of faith, with the temple forms it may take and its wayside shrine |
+| `temples.json` | 14 | A temple form: its plan, its name, what it likes to be built of |
+| `walls.json` | 5 | A town-wall material: when it is chosen, how thick, how it is drawn |
+| `naming.json` | 12 | A habit of naming (section 10e) |
+| `naming_kinds.json` | 18 | Which list of patterns each kind of building is named from |
+| `produce.json` | 34 | What the land yields: crops, herds, timber, fish, ores, each with the land it needs |
+| `fsg.json` | 20 tables | The settlement tables of the Python generator: wealth, government, kinds of district, tavern menus, background flavour |
+
+**The rule of every draw** (`js/gen/traits.js`). What is known about a place is a set of
+traits, some with amounts. The land gives the first (cold, warm, hot, wet, dry, desert,
+forest, grass, hills, high, mountain, swamp, river, coast, lake). Each choice made adds
+more: the family (`kin:hearth`), the way of life (`herding`, `nomad`, `seafaring`,
+`trading`, `masonry`, `irrigation` ...), the style pack (`build:timber`, `build:stone`,
+`build:mud`, `build:brick`, `build:tent`, and its roof), the faith, and at a town what
+is near (`wood-near`, `stone-near`, `clay-near`), how rich it is, and what it makes.
+An entry of any table can then say:
+
+- `needs`: traits that must be there (a list inside the list means any one of them);
+- `not`: traits that must not be;
+- `likes`: traits that make it likelier, by how much;
+- `kin`: the families it belongs to;
+- `gives`: what choosing it adds to what is known.
+
+A trait counts as there from a quarter of its full amount. Among the entries allowed,
+the chance of each is its weight, raised by what it likes. So a later choice inherits
+every earlier one. Dates need warmth, dry country and water; coconuts a hot wet shore;
+rice warmth and water; reindeer and furs the cold. Palm wine and fish in coconut are on
+a tavern's board only where palms grow. A tent town needs a nomad people. A temple hall
+of timber is not raised by tent-dwellers or in a desert, and a sea-god has no temple
+inland. If nothing in a table is allowed the whole table is offered, so no draw fails.
+
+**Families and peoples** (`js/gen/culture.js`). A *family* is a language and its
+household ways. There are twelve, each loosely after a real tradition: Hearthfolk
+(northern Europe), Borovan (the northern forests), Thalassan (the Mediterranean),
+Qasrani (the Near East), Iteran (the Nile), Wagari (the Sahel), Tengri (the steppe),
+Varuni (India), Liang (China), Akitsu (Japan), Tollani (Mesoamerica) and Tawani (the
+Andes). A *people* is what a traveller meets, and is put together afresh in each world:
+
+1. A world holds four or five of the families, drawn with a lean toward those whose
+   homelands are like the country round its towns.
+2. Each realm is ruled by the family in the world that suits its capital best (with
+   some luck, and less chance for a family that rules already).
+3. A people of that family is made for the land: a way of life the land allows, then a
+   name that fits both. Neither is used twice in a world. A name and a way of life must
+   be about the same country (no "Coast" people of upland millet farmers), and a name
+   that implies a way of life asks for it in the table (the Horse clans ride or herd;
+   the Boat People fish, sail or trade).
+4. The people takes one of its family's style packs (the usual one most often, by
+   what the land likes), one of its family's naming habits, and a faith.
+5. Each province is settled by the ruling people near the capital, by another people of
+   the family where the land is different, or, far from the capital, by a subject
+   people of another family.
+
+Twelve families, fifty ways of life and seventy-seven names make far more peoples than
+a map holds: a world shows seven to eleven of them. "River Iteran" may be cattle-keepers
+of the wooded valleys in one world and canal-diggers in the next.
+
+**What the land yields** (`produce.json`, `js/gen/land.js`). A village's two kinds of
+produce are drawn by the same rule from thirty-four: grain, rice, millet, cattle,
+sheep, goats, pigs, horses, camels, reindeer, apples, grapes, olives, dates, coconuts,
+cotton, flax, tea, spices, honey; timber, charcoal, game, furs, pitch; fish, salt,
+eels; iron, copper, stone, rock salt, peat, clay. Each entry also lists the homes of
+those who live by it, and whether it is milled, brewed, dug from a pit or fished from
+boats, so the village's buildings, its mill, its minehead and its jetty follow from the
+table. A quarry, a timber camp or a clay pit puts that stuff near for the town's
+builders.
+
+**Style packs** (`styles.json`, `js/gen/styles.js`, `js/render/roofs.js`). Twelve ways
+of building, each with its roof colours, roof forms (gable, hip, flat, upturned eaves,
+cone, tent), textures and yards:
+
+| Pack | Looks like | Where |
+|---|---|---|
+| Timber and thatch | wattle walls, steep straw roofs | not desert; wet, wooded or grassy |
+| Field stone and turf | low thick walls, turf roofs | cold, hills |
+| Logs and shingle | notched logs, tall wooden roofs | cold forest |
+| Stone and slate | grey stone, slate roofs, chimneys | hills |
+| Timber frame and clay tile | black frames, white plaster, red tile | wet, wooded, rivers |
+| Whitewash and pantile | low terracotta roofs | warm coasts |
+| Mud brick and flat roofs | mud plaster, flat roofs to sleep on | dry, desert |
+| Limewash and terraces | white cubes stepping up a slope | warm, dry, coasts |
+| Grey tile and courtyards | halls round a court, upturned eaves | rivers, wet |
+| Felt and lattice | round tents | a nomad people on grass, dry or cold land |
+| Fired brick and terracotta | brick, carved doors, verandas | warm rivers |
+| Stilts and palm thatch | houses on posts | wet, swamp or coast; warm |
+
+A people has its pack; a province may drift to a neighbouring pack of the same family
+where the land is different, and has its own slight tint of roof colour and its own
+favourite roof form. A town is built in its province's pack; buildings of a minority
+people in the town are in theirs; an old imperial quarter keeps the empire's.
+
+**Faiths and temples** (`faiths.json`, `temples.json`, `js/gen/faith.js`). Each family
+in a world holds one faith: one of twelve kinds (a court of gods, the thousand spirits,
+the ancestors, the sky, the undying flame, the one god, the way, the mysteries, the
+sun, the honoured dead, the tide, the star-readers), drawn by what the family's peoples
+are (a sea faith needs a coast; the sky faith likes the grass and the nomad). The faith
+then takes a temple form, from the forms its kind allows and by what its people build
+with: stone circle, sacred grove, temple hall, domed temple, relic mound, pagoda,
+temple tower, colonnaded temple, basilica, minster, round temple, step pyramid, gateway
+temple, court temple. So the Sun Cult builds step pyramids in one world and gateway
+temples in another, and every temple of that faith in that world has the same shape.
+Where a family has several peoples, one may break away as a sect with a form of its
+own. Wayside shrines follow the faith too (a cairn, a spirit house, a chapel).
+
+**Town walls** (`walls.json`, `js/places/walls.js`, `js/render/walls.js`).
+
+- *What it is built of.* Stone, fired brick, mud brick, rammed earth or timber. The
+  chance of each is the builders' habit (their pack's) times what the place offers:
+  stone where there are hills or a quarry near and the town is rich; brick where there
+  is clay and money; mud brick where it is dry; an earth rampart where there is little
+  else; a palisade where there is forest and not much money, never in a desert.
+- *Where it runs.* Round the dense core, straight from tower to tower. The line is
+  first moved out round any house it would run through, if the house is near, and
+  never cuts inside what it was drawn round. Whatever still stands on the line (a few
+  houses in a hundred, with their pens and trees) was cleared when the wall went up:
+  a strip is kept free on both sides. The town's great buildings stay.
+- *Towers.* At real corners, at each bank of a river, at the shore, and between,
+  spaced by the material (a palisade's platforms far apart, a mud wall's towers
+  close). Round, half-round, square or bastions by the builders' fashion; timber
+  platforms on a palisade or a rampart. None crowds a gatehouse.
+- *Gates.* Where the main streets go out: twin towers, one gate tower, a barbican, two
+  great pylons, or a timber gate, by fashion and material. Each has a name (10e).
+- *Water.* A river up to 46 m wide is crossed on arches, with pointed piers in the
+  stream and a grating in each arch, between two bank towers: a water gate. A wider
+  one is closed by a chain or a boom of logs on floats between the towers. A palisade
+  is carried across on piles, with a gap for boats closed by a floating log. At the
+  sea or a lake the town lies open to its harbour, and each end of the wall runs down
+  to the water and ends in a tower at its edge.
+- *How it is drawn.* Stone and brick as a band with battlements; mud brick as a thick
+  band with buttresses; an earth rampart as hachures down both slopes with a
+  breastwork along the top and its ditch outside; a palisade as a row of posts on a
+  bank, with its ditch. In ink a wall is the heaviest thing in a town, and what it is
+  made of can be read without colour (stone dark, brick lighter, mud pale, earth
+  hachured, timber dotted). From far off any wall is a firm line with dots for towers.
+  The map key shows each kind, drawn by the same code.
+
+**Still written in the code, not in tables.** Building types and what each ward holds
+(`places/types.js`), shop kinds, stock and prices (`rules/economy.js`), jobs and
+patrons (`rules/jobs.js`), and the land classes themselves. They can move to tables
+under the same rule when wanted.
+
+**Known limit.** Different browsers round a few numbers differently in the last place
+(sines and the like). Now and then that tips a close decision, so the same seed can
+give a town a few houses different, or with or without a wall, on another browser. The
+world map has not been seen to differ. Curing it means replacing the browser's own
+arithmetic for those functions everywhere a world is built.
+
+## 10e. How things are named *(research, and built 11 December 2026)*
+
+**What was asked.** "Part of the culture is how things get named. Some would name a park
+after a person, maybe another culture would name a college after a god, but no one
+would ever name a building like 'bards guild'. It might be the Smith estate, or Loki
+grounds. Maybe the Eagle Roost, or Cityview Tower." And: even a guild house that holds
+a bards' guild "would still seem more likely to just be called a guilds house".
+
+**What real names do.**
+
+- A building is nearly always known by *who* (owner, founder, patron, god) or *where*
+  (what it stands by, where its road leads), seldom by a description of who uses it. A
+  town's one guild house is "the Guildhall".
+- Before houses had numbers, which came in the eighteenth century, town houses in
+  Europe were known by a name and a painted or carved sign: the Golden Lion, the Three
+  Kings. Inns kept the habit.
+- In the Near East a building carries the name of whoever endowed it, or a poet's
+  count of its glories (forty columns, eight paradises).
+- In China names are chosen to be lucky (halls of harmony, gates of lasting peace) or
+  for a view; and a merchants' lodge is named for the home province of the merchants
+  who built it.
+- In Greece and Rome public buildings bear the name of the family that gave them, or
+  of a god. In India the god, or the queen or prince who gave the work; forts by their
+  colour.
+- In Japan a shop takes a house-name, often the founder's home province with "-ya".
+- City gates almost everywhere are named for where the road goes, or for what stands
+  beside them.
+- Quarters are named for a trade (Tanners' Row, Potters' Quarter), for what stands
+  there, for a founding family, for a god's house, or for the side of town.
+
+**The habits** (`naming.json`, `js/gen/naming.js`). A family knows a few habits and a
+people takes one, so two peoples of one language can still name things differently.
+
+| Habit | Known to | Some names it gives |
+|---|---|---|
+| Owner | Hearthfolk, Borovan | Tegid Hall · Bryn the Baker · Rhys's Brewery · the Guildhall · Northgate · Tanners' Row |
+| Patron | Qasrani, Iteran, Varuni, Wagari | Garden of Farid · Forty Columns · Baker of Leyla · Gate of Victories · Quarter of the Weavers |
+| Fortune | Liang, Akitsu | Hall of Lasting Harmony · River-Viewing Tower · Gate of Heavenly Peace · Ward of Bright Prosperity |
+| Colour and beast | Tengri, Tawani, Wagari, Hearthfolk, Qasrani (herders and riders only) | White Mare Camp · Batu's Great Tent · the Grey Gate · Blue Wolf Camp |
+| Donor | Thalassan, Qasrani, Varuni | Stoa of Kleon · House of the Dolphin · At the Sign of the Owl · Potters' Quarter |
+| Giver | Varuni, Qasrani, Iteran | Palace of Winds · the Queen's Stepwell · the Red Fort · Vikram's Bazaar |
+| Plain | Borovan, Hearthfolk, Akitsu, Tengri, Tawani | the Old Kremlin · Granary Gate · the Kilns · New Town |
+| House of | Iteran, Tollani | House of the god · Estate of Senmut · "Hathera Is Satisfied" · District of the Scribes |
+| Houses | Tollani, Tawani | House of the Eagles · Gate of the Jaguar · Place of Reeds |
+| Lineage | Wagari, Tengri | Kondeh Compound · Kondeh Quarter · the Great temple, plainly |
+| Home province | Akitsu | a shop called after another town with "-ya" · Villa of Pure Water · Smiths' Town |
+| Made of | Tawani, Tollani | the Condor's Perch · the Golden Enclosure · Upper and Lower halves of a town |
+
+A habit is a list of patterns for each kind of thing: manor, keep, guildhall, temple,
+shrine, shop, craft, mill, store, waterworks, gate, farm, estate, district. A pattern
+is a phrase with gaps: the owner's given name or family, a god, an emblem or a colour
+from the family's own lists, the people's word for the kind of building, the trade,
+the town, where the gate's road goes, a compass point, another town, and the habit's
+own word lists (virtues, views, numbers and things, praises). Only patterns whose every
+gap can be filled are offered, so a gate with no road to name it after is not
+"somewhere Gate".
+
+**Rules that hold for every habit.**
+
+- A guild house is "the Guildhall" (or the people's word for it: the Stoa, the
+  Merchants' Khan, the House of Scribes), never named for the trade inside.
+- A shop is its keeper: "Parisa the Baker" where the kind names a person, "Parisa's
+  Brewery" where it names a place.
+- Ordinary houses have no name of their own: they are somebody's house.
+- No two notable buildings in a town share a name; a second is the New one, the Lower
+  or the Little.
+- A temple's kind-word is its faith's (Fire Temple, Minster, Sun Pyramid), any other
+  building's is its people's (Kremlin, Citadel, Yamen).
+- A gate is most often named for the town its road leads to.
+- A quarter is named for the trades and places that its kind of district has
+  (`fsg.json`), a founder, a god, or its side of town, in the people's habit, with the
+  people's word for a quarter (Row, End, Ward, Bazaar, Camp, Town, District). The old
+  table of invented district names is gone.
+- A surname that has a man's and a woman's form (son of Koli, daughter of Koli;
+  Borisov, Borisova) follows the given name; as the name of a house it is plain.
+- Places can be named after people where the family does that (`eponym`).
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

@@ -129,6 +129,7 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .legend div { padding: 2px 0; }
 .legend.land { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(60,45,30,.25); font-size: 12px; line-height: 1.15; }
 .legend.land div { display: flex; align-items: center; gap: 5px; min-height: 28px; padding: 0; }
+.legend.land.walls { border-bottom: 0; margin-bottom: 2px; padding-bottom: 0; }
 .legend .pics { display: inline-flex; align-items: flex-end; justify-content: center; gap: 2px; width: 40px; flex: none; }
 .legend .pics img { max-width: 40px; height: auto; }
 body.ink .legend .cap, body.ink .legend .fort, body.ink .legend .post { color: #18140f; }

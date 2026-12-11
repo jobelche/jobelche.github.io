@@ -6,6 +6,7 @@
 import { makeRng } from '../gen/rng.js';
 import { hexDistance } from '../gen/hexgrid.js';
 import { personName } from '../gen/names.js';
+import { PRODUCE } from '../gen/land.js';
 
 // ---------- trust ----------
 export const TRUST = [
@@ -165,7 +166,7 @@ export function jobsFor(world, s, bg) {
       break;
     }
     case 'innkeeper': {
-      const src = own.find((v) => v.produce.some((x) => ['apples', 'grain', 'honey'].includes(x))) || rng.pick(own);
+      const src = own.find((v) => v.produce.some((x) => PRODUCE[x] && PRODUCE[x].brews)) || rng.pick(own);
       if (src) add(src, `Fetch casks from ${src.name}`, `${p} has an arrangement with a brewer there. Bring back what is owed, unbroken.`, 1, [2, 4]);
       const t = rng.pick(towns);
       if (t) add(t, `Carry a letter to an innkeeper in ${t.name}`, `An old friend of ${p}. The letter is personal; the reply may be worth more to you than the pay.`, 0, [3, 5]);

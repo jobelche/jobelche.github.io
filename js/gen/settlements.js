@@ -1,6 +1,6 @@
 // Stages: where civilization sits, and its towns, villages and mines.
 import { neighbors, hexDistance, within } from './hexgrid.js';
-import { PRODUCE, produceFor } from './land.js';
+import { PRODUCE, produceFor, minedAt } from './land.js';
 import { placeName } from './names.js';
 
 const POP = { capital: [8000, 22000], city: [2500, 8000], town: [600, 2500], village: [60, 400], fort: [40, 250] };
@@ -99,7 +99,7 @@ export function placeMines({ rng, hexes, addSettlement, settlements, inCore }) {
 export function assignProduce({ rng, hexes, settlements }) {
   for (const st of settlements) {
     if (st.produce) continue;
-    st.produce = st.kind === 'mining camp' ? rng.shuffle(['iron', 'copper', 'stone']).slice(0, 2) : produceFor(hexes[st.hex], rng);
+    st.produce = st.kind === 'mining camp' ? minedAt(hexes[st.hex], rng) : produceFor(hexes[st.hex], rng);
   }
   for (const st of settlements) {
     const cats = new Set(st.produce.map((p) => PRODUCE[p].cat));

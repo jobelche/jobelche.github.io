@@ -1,0 +1,435 @@
+[
+ {
+  "key": "valley-farmers",
+  "weight": 3,
+  "desc": "Farmers of the sheltered valleys, who judge a man by the straightness of his furrow and settle their quarrels at the headman's hall.",
+  "likes": { "grass": 1, "river": 0.6 },
+  "gives": ["farming"]
+ },
+ {
+  "key": "moor-herders",
+  "weight": 3,
+  "desc": "Herders of the high moors, who winter under one roof with their cattle. Every glen has its clan and its feud.",
+  "needs": ["high"],
+  "likes": { "hills": 2, "cold": 0.8 },
+  "gives": ["herding"],
+  "pens": 0.8,
+  "prefers": { "long": 3 }
+ },
+ {
+  "key": "boat-raiders",
+  "weight": 3,
+  "desc": "Boat-builders and raiders of the open coast. The ship-shed is the biggest building in any village, and a chief is buried in his boat.",
+  "needs": ["coast"],
+  "not": ["hot"],
+  "likes": { "coast": 2, "cold": 1 },
+  "gives": ["seafaring", "fishing"],
+  "pens": 0.3,
+  "prefers": { "long": 3 }
+ },
+ {
+  "key": "charcoal-burners",
+  "weight": 3,
+  "desc": "Charcoal burners, swineherds and carpenters of the deep woods, who distrust anyone that lives where the sky is wide.",
+  "needs": ["forest"],
+  "likes": { "forest": 2 },
+  "gives": ["forestry"]
+ },
+ {
+  "key": "charter-towns",
+  "weight": 3,
+  "desc": "Townsfolk and border lords, who hold written charters for their markets and keep their walls in repair.",
+  "likes": { "river": 0.8, "hills": 0.5 },
+  "gives": ["trading", "townsfolk"],
+  "prefers": { "rect": 2 }
+ },
+ {
+  "key": "spring-gardeners",
+  "weight": 3,
+  "desc": "Gardeners of the desert springs, where every drop of water is counted and shared out by the hour.",
+  "needs": [["desert", "dry"]],
+  "likes": { "desert": 2, "dry": 1 },
+  "gives": ["gardening"]
+ },
+ {
+  "key": "canal-diggers",
+  "weight": 3,
+  "desc": "Canal-diggers of the great river plain, whose towns are old beyond counting, each one standing on the mound of its own ruins.",
+  "needs": ["river"],
+  "likes": { "river": 2, "dry": 0.5 },
+  "gives": ["farming", "irrigation"]
+ },
+ {
+  "key": "orchard-masons",
+  "weight": 3,
+  "desc": "Orchard-keepers and stonemasons of the dry plateau, who winter indoors and summer in their gardens.",
+  "needs": ["high"],
+  "not": ["cold", "wet"],
+  "likes": { "hills": 1.8, "dry": 0.6 },
+  "gives": ["gardening", "masonry"]
+ },
+ {
+  "key": "pearl-divers",
+  "weight": 3,
+  "desc": "Pearl-divers and coasting captains of the hot shore, who know every reef by name.",
+  "needs": ["coast", "warm"],
+  "likes": { "coast": 2, "warm": 1 },
+  "gives": ["seafaring", "trading"]
+ },
+ {
+  "key": "tent-herders",
+  "weight": 3,
+  "desc": "Herders who follow the grass with their flocks, and keep a town only for the winter and the market.",
+  "needs": [["dry", "grass"]],
+  "not": ["wet"],
+  "likes": { "desert": 1, "grass": 1.2, "dry": 1 },
+  "gives": ["herding", "nomad"],
+  "pens": 0.7,
+  "prefers": { "round": 3 }
+ },
+ {
+  "key": "rice-officials",
+  "weight": 3,
+  "desc": "Rice-growers and record-keepers of the great river plain, whose villages each share a single surname.",
+  "needs": ["river", ["warm", "wet"]],
+  "not": ["cold"],
+  "likes": { "river": 2, "wet": 0.5 },
+  "gives": ["farming", "officials"]
+ },
+ {
+  "key": "tea-traders",
+  "weight": 3,
+  "desc": "Tea-growers and river traders of the warm green hills, who build close along the water and go everywhere by boat.",
+  "needs": ["warm", "wet"],
+  "likes": { "warm": 1.5, "wet": 1.5 },
+  "gives": ["trading", "gardening"]
+ },
+ {
+  "key": "cliff-farmers",
+  "weight": 3,
+  "desc": "Millet farmers of the dry uplands, who dig their storerooms into the cliffs and waste nothing.",
+  "needs": ["dry", "high"],
+  "likes": { "dry": 1.5, "hills": 0.8 },
+  "gives": ["farming"]
+ },
+ {
+  "key": "salt-fishers",
+  "weight": 3,
+  "desc": "Fishers, salt-makers and coasting captains, who honour the sea before any governor.",
+  "needs": ["coast"],
+  "likes": { "coast": 2 },
+  "gives": ["fishing", "seafaring"]
+ },
+ {
+  "key": "terrace-farmers",
+  "weight": 3,
+  "desc": "Terrace farmers of the high ranges, who carry soil up the mountain in baskets and count their wealth in walls.",
+  "needs": ["high"],
+  "likes": { "hills": 1.6, "cold": 1 },
+  "gives": ["farming", "masonry"]
+ },
+ {
+  "key": "horse-riders",
+  "weight": 3,
+  "desc": "Riders of the open grass, who count wealth in horses and think a house that cannot move is a kind of grave.",
+  "needs": ["grass"],
+  "not": ["wet"],
+  "likes": { "grass": 2 },
+  "gives": ["herding", "nomad", "riders"],
+  "pens": 0.9,
+  "prefers": { "round": 3 }
+ },
+ {
+  "key": "forest-hunters",
+  "weight": 3,
+  "desc": "Hunters and herders of the cold forest edge, who move with the seasons and keep their stores on posts, out of the bears' reach.",
+  "needs": ["cold", "forest"],
+  "likes": { "forest": 1.5, "cold": 1.5 },
+  "gives": ["hunting", "nomad"]
+ },
+ {
+  "key": "caravan-keepers",
+  "weight": 3,
+  "desc": "Keepers of the market towns on the dry trade roads, who can price anything and remember every debt.",
+  "needs": ["dry"],
+  "likes": { "dry": 1.5, "desert": 0.8 },
+  "gives": ["trading"]
+ },
+ {
+  "key": "river-cattlemen",
+  "weight": 3,
+  "desc": "Fishers and cattle-keepers of the wooded river valleys, who winter in town and summer out on the grass.",
+  "needs": ["river"],
+  "likes": { "river": 1.5, "forest": 0.6 },
+  "gives": ["herding", "fishing"],
+  "pens": 0.6
+ },
+ {
+  "key": "island-sailors",
+  "weight": 3,
+  "desc": "Sailors and divers of the small islands, whose houses climb the hill above the harbour so that every door can watch the boats come in.",
+  "needs": ["coast"],
+  "not": ["cold"],
+  "likes": { "coast": 2, "warm": 1 },
+  "gives": ["seafaring"]
+ },
+ {
+  "key": "old-citizens",
+  "weight": 3,
+  "desc": "Citizens of old cities, proud of their theatres, their law courts and their quarrels.",
+  "likes": { "warm": 1, "river": 0.6 },
+  "gives": ["townsfolk", "trading"]
+ },
+ {
+  "key": "hill-shepherds",
+  "weight": 3,
+  "desc": "Shepherds and orchard keepers of the dry hills, in villages perched where raiders have to climb.",
+  "needs": ["high"],
+  "not": ["cold", "wet"],
+  "likes": { "hills": 1.8, "dry": 0.5 },
+  "gives": ["herding", "gardening"],
+  "pens": 0.5
+ },
+ {
+  "key": "surveyed-colonists",
+  "weight": 3,
+  "desc": "Veterans and settlers of new land, whose towns were pegged out by surveyors before the first house was built.",
+  "likes": { "grass": 0.8, "forest": 0.5 },
+  "gives": ["townsfolk"],
+  "planned": true
+ },
+ {
+  "key": "flood-farmers",
+  "weight": 3,
+  "desc": "Farmers of the drowned lowlands, who build on mounds above the flood and go to market by boat.",
+  "needs": [["swamp", "wet"]],
+  "likes": { "wet": 2, "swamp": 1.5, "river": 1 },
+  "gives": ["farming", "fishing"]
+ },
+ {
+  "key": "plain-brickmakers",
+  "weight": 3,
+  "desc": "Wheat farmers and brick-makers of the wide plain, whose towns are a maze of lanes between walled family yards.",
+  "not": ["high"],
+  "likes": { "river": 1.5, "grass": 0.6 },
+  "gives": ["farming", "brickmaking"]
+ },
+ {
+  "key": "march-warriors",
+  "weight": 3,
+  "desc": "Warriors and caravan masters of the dry marches, who build on hilltops and hold a grudge for seven generations.",
+  "needs": ["dry"],
+  "likes": { "dry": 1.5, "desert": 1.5 },
+  "gives": ["raiding", "trading"]
+ },
+ {
+  "key": "foothill-terracers",
+  "weight": 3,
+  "desc": "Terrace farmers of the green foothills, whose carved balconies are their pride.",
+  "needs": ["high"],
+  "not": ["dry"],
+  "likes": { "hills": 1.8, "wet": 0.8 },
+  "gives": ["farming", "forestry"]
+ },
+ {
+  "key": "spice-traders",
+  "weight": 3,
+  "desc": "Spice growers and sea traders of the warm coast, who have a cousin in every port.",
+  "needs": ["coast", "warm"],
+  "likes": { "coast": 2, "wet": 1 },
+  "gives": ["trading", "seafaring", "gardening"]
+ },
+ {
+  "key": "trappers",
+  "weight": 3,
+  "desc": "Trappers, beekeepers and burn-and-sow farmers of the deep woods, whose villages are a single street.",
+  "needs": ["forest"],
+  "likes": { "forest": 2 },
+  "gives": ["forestry", "hunting"]
+ },
+ {
+  "key": "portage-merchants",
+  "weight": 3,
+  "desc": "Merchants of the river portages, grown rich on what passes through their hands, who meet in the square to argue out the town's business.",
+  "needs": ["river"],
+  "likes": { "river": 2 },
+  "gives": ["trading", "townsfolk"]
+ },
+ {
+  "key": "free-horsemen",
+  "weight": 3,
+  "desc": "Free farmers and horsemen of the forest's edge, with sunflowers at every fence.",
+  "needs": ["grass"],
+  "not": ["cold"],
+  "likes": { "grass": 1.6 },
+  "gives": ["farming", "riders"]
+ },
+ {
+  "key": "north-shore",
+  "weight": 3,
+  "desc": "Fishers, salt boilers and seal hunters of the far northern shore, who keep the barn under the same roof as the house.",
+  "needs": ["coast", "cold"],
+  "likes": { "cold": 1.5, "coast": 1.5 },
+  "gives": ["fishing", "hunting"],
+  "prefers": { "long": 2 }
+ },
+ {
+  "key": "flood-calendar",
+  "weight": 3,
+  "desc": "Farmers of the black flood-land, whose whole year turns on the river's rise.",
+  "needs": ["river"],
+  "likes": { "river": 2 },
+  "gives": ["farming", "irrigation"]
+ },
+ {
+  "key": "marsh-fowlers",
+  "weight": 3,
+  "desc": "Fowlers, herdsmen and reed-cutters of the river's mouths.",
+  "needs": [["swamp", "wet"]],
+  "likes": { "swamp": 2, "wet": 1, "coast": 0.8 },
+  "gives": ["fishing", "hunting"]
+ },
+ {
+  "key": "quarrymen",
+  "weight": 3,
+  "desc": "Quarrymen, boatmen and archers of the narrow valley above the rapids.",
+  "needs": [["high", "river"]],
+  "likes": { "hills": 1, "dry": 1.2, "river": 0.5 },
+  "gives": ["masonry", "mining"]
+ },
+ {
+  "key": "well-keepers",
+  "weight": 3,
+  "desc": "Keepers of the desert wells, who grow dates and guard the caravans for a fee.",
+  "needs": [["desert", "dry"]],
+  "not": ["cold"],
+  "likes": { "desert": 2 },
+  "gives": ["gardening", "trading"]
+ },
+ {
+  "key": "lake-gardeners",
+  "weight": 3,
+  "desc": "Gardeners of the lakes, who build their fields out of mud and reeds on the water and reach their towns by causeway.",
+  "needs": [["lake", "river"]],
+  "likes": { "lake": 2, "river": 1.5 },
+  "gives": ["gardening", "farming"],
+  "planned": true
+ },
+ {
+  "key": "forest-clearers",
+  "weight": 3,
+  "desc": "Farmers of the hot forest, who clear a new field every few years, so that their towns are half garden.",
+  "needs": ["forest", "warm"],
+  "likes": { "forest": 1.8, "warm": 1, "wet": 1 },
+  "gives": ["farming"]
+ },
+ {
+  "key": "valley-potters",
+  "weight": 3,
+  "desc": "Potters and stone-knappers of the dry mountain valleys, where four families share one yard.",
+  "needs": ["high"],
+  "not": ["wet"],
+  "likes": { "hills": 1.8, "dry": 0.6 },
+  "gives": ["crafts"],
+  "prefers": { "courtyard": 2 }
+ },
+ {
+  "key": "gold-and-salt",
+  "weight": 3,
+  "desc": "Boatmen, traders and scholars of the great river, grown rich carrying gold one way and salt the other.",
+  "needs": ["river"],
+  "likes": { "river": 2, "dry": 0.5 },
+  "gives": ["trading"]
+ },
+ {
+  "key": "grain-hunters",
+  "weight": 3,
+  "desc": "Millet farmers and hunters of the open country, each family's houses joined by one wall.",
+  "needs": ["grass"],
+  "likes": { "grass": 2 },
+  "gives": ["farming", "hunting"],
+  "prefers": { "round": 2 }
+ },
+ {
+  "key": "gold-washers",
+  "weight": 3,
+  "desc": "Root growers and gold-washers of the wet woods, with the family shrine in the middle of every yard.",
+  "needs": ["forest", "wet"],
+  "likes": { "forest": 1.5, "wet": 1.2 },
+  "gives": ["farming", "mining"],
+  "pens": 0.2,
+  "prefers": { "courtyard": 2 }
+ },
+ {
+  "key": "salt-carriers",
+  "weight": 3,
+  "desc": "Salt carriers and cattle people of the thorn country, half the year on the move.",
+  "needs": ["dry"],
+  "likes": { "desert": 1.2, "dry": 1.5 },
+  "gives": ["herding", "nomad", "trading"],
+  "pens": 0.7
+ },
+ {
+  "key": "post-road",
+  "weight": 3,
+  "desc": "Farmers and craftsmen of the crowded plains, whose houses front the post roads.",
+  "needs": [["warm", "wet", "river"]],
+  "not": ["cold"],
+  "likes": { "river": 1.2, "grass": 0.6 },
+  "gives": ["farming", "crafts"]
+ },
+ {
+  "key": "snow-valley",
+  "weight": 3,
+  "desc": "Weavers and woodcutters of the high valleys, where the whole village turns out to rebuild one roof in a day.",
+  "needs": ["high"],
+  "likes": { "hills": 1.8, "forest": 0.8 },
+  "gives": ["forestry", "crafts"],
+  "prefers": { "long": 2 }
+ },
+ {
+  "key": "bear-festival",
+  "weight": 3,
+  "desc": "Horse breeders and hunters of the cold north, who came late to the plough and still keep the bear festival.",
+  "needs": ["cold"],
+  "likes": { "cold": 2 },
+  "gives": ["hunting", "riders"]
+ },
+ {
+  "key": "high-plain-herders",
+  "weight": 3,
+  "desc": "Herders and root growers of the cold high plain, with their animals penned at the door.",
+  "needs": ["high", "cold"],
+  "likes": { "hills": 1.5, "cold": 1.5 },
+  "gives": ["herding"],
+  "pens": 0.8
+ },
+ {
+  "key": "channel-keepers",
+  "weight": 3,
+  "desc": "Growers of the sheltered valleys, whose terraces and water channels are older than any story about who built them.",
+  "needs": ["river"],
+  "not": ["cold"],
+  "likes": { "river": 1.2, "hills": 0.8 },
+  "gives": ["farming", "irrigation"]
+ },
+ {
+  "key": "desert-shore",
+  "weight": 3,
+  "desc": "Fishers and cotton growers of the desert shore, where it never rains and nothing rots.",
+  "needs": ["coast", "dry"],
+  "likes": { "coast": 1.5, "desert": 1.5, "dry": 1 },
+  "gives": ["fishing", "farming"],
+  "pens": 0.2
+ },
+ {
+  "key": "ridge-warriors",
+  "weight": 3,
+  "desc": "Warriors of the steep slopes, who live on the ridge tops, above the cloud.",
+  "needs": ["high"],
+  "not": ["dry"],
+  "likes": { "forest": 1.5, "wet": 1.2, "hills": 1 },
+  "gives": ["raiding"],
+  "prefers": { "round": 3 }
+ }
+]

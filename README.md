@@ -10,6 +10,8 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 - The older map is one switch away (map layers, "In colour, not in ink"): atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
 - Roads joined by a proximity network on travel cost (after Galin et al. 2011) and laid along the land (after Galin et al. 2010): they keep to one bank of a river, go round hills, and join the roads already there. Imperial roads run straight; everything else wanders. A bridge stands only where the traffic pays for one, otherwise a ford or a ferry.
 - Docks wherever there is water for boats: a quay and piers at a town on the sea, jetties on a lake, a wharf along the bank of a river that carries barges, a landing and beached boats at a village, each sized by the people who use it.
+- Peoples that differ from world to world. Each has its own way of building (twelve style packs, from timber and thatch to felt tents and flat-roofed mud brick), its own faith and shape of temple, and its own habit of naming things, so the look of the towns and the names on the map change as you travel.
+- Town walls of stone, brick, mud brick, rammed earth or timber, by what the builders had to hand, with named gates. Where a wall meets a river it crosses on arches as a water gate, or the river is closed by a chain and boom; at the sea it runs down to a tower at the water's edge.
 - Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
 - Fog of war like the edge of an old map, with a dotted line where maps give way to hearsay.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
@@ -46,7 +48,20 @@ Every world is built from a seed, so the same seed always gives the same world. 
 
 ## Data
 
-Settlement profiles come from the data tables of my earlier Python project, *fantasy_settlement_generator*. That includes government, wealth, age, alignment, traits, races, district names and traits, tavern names, descriptions, menus, and background flavor. The converted tables are in `js/data/fsg.js`.
+Nothing about a people, a crop, a temple or a wall is written into the code. It is all in JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
+
+| Table | What it holds |
+| --- | --- |
+| `families.json` | The twelve culture families: language, names, gods, food, house shapes, which style packs and naming habits each knows |
+| `people_names.json`, `ways.json` | What a people may be called, and the ways of life it may have |
+| `styles.json` | The twelve style packs |
+| `faiths.json`, `temples.json` | Kinds of faith and the forms a temple can take |
+| `walls.json` | What a town wall can be built of, and how each is drawn |
+| `naming.json`, `naming_kinds.json` | Habits of naming buildings, gates, farms and quarters |
+| `produce.json` | What the land yields, and the land each crop, herd or ore needs |
+| `fsg.json` | The Python project's own tables: government, wealth, age, alignment, traits, races, kinds of district, tavern names, descriptions and menus, background flavour |
+
+Draws from the tables are not random. An entry can say what it `needs`, what it must `not` have, what it `likes`, and what it `gives`, in terms of traits handed down from the land to the people to the town (`js/gen/traits.js`). So dates grow only where it is warm and dry with water near, a tent town needs a nomad people, and no timber temple is raised in a desert. `DESIGN.md` sections 10d and 10e describe the tables, the rule, and how things are named.
 
 Base equipment prices follow the 5e SRD.
 
@@ -62,7 +77,7 @@ Base equipment prices follow the 5e SRD.
 | Towns and cities | `settlements.js` | A settled core on the richest land. Capitals, cities and towns go on the best-watered, best-fed ground, spaced by rank. |
 | Fallen empires | `history.js` | Empires founded cities on the best sites and paved roads between them. Their cities became ancient towns or ruins, and their roads were kept up or grassed over. |
 | Realms | `realms.js` | Each realm grows out from its capital until terrain and distance stop it. Some are strong, some weak. |
-| Peoples | `culture.js` | Each realm and empire takes the culture that best fits its homeland, so realms differ. Names, buildings, faith, food and town plans follow the culture. Cultures blend toward borders, and an old empire's style survives in the towns it founded. |
+| Peoples | `culture.js`, `styles.js`, `faith.js` | Four or five of the twelve culture families live in a world. Each realm is ruled by the family that best fits its capital, and each province is settled by a people of that family made for its land (a way of life, a name, a style of building, a habit of naming, a faith), or by a subject people of another family. Cultures blend toward borders, and an old empire's style survives in the towns it founded. |
 | Provinces | `realms.js` | Each realm is split into provinces governed from seats: crown lands around the capital, plus the realm's cities and largest towns. |
 | Villages and mines | `settlements.js` | Villages on the farmland around each town. Mines where there is ore, water, and a market town within reach. |
 | Forts | `defense.js` | Garrisons at desert springs, mountain passes, realm borders, and province edges that face the unclaimed wilds. |
@@ -78,16 +93,16 @@ Hexes, towns and buildings are built later, when someone opens them (`places/hex
 
 ### Peoples
 
-There are six cultures, each drawn loosely from real traditions:
+There are twelve culture families, each a language and its household ways, drawn loosely from real traditions:
 
-- **Hearthfolk** (northern Europe): round thatched houses with round stock pens, long halls, stone circles, mead halls.
-- **Qasrani** (Near East): mudbrick courtyard houses, domes, bazaars, caravanserais, fire temples.
-- **Liang** (East Asia): planned square walled cities on a grid, courtyard compounds, pagodas, teahouses.
-- **Tengri** (steppe): round felt tents with large herd pens, sky cairns, kumis tents.
-- **Thalassan** (Mediterranean): atrium houses, colonnaded temples, agoras.
-- **Varuni** (South Asia): brick compounds, temple towers, temple tanks with stepped sides.
+- **Hearthfolk** (northern Europe), **Borovan** (the northern forests), **Thalassan** (the Mediterranean)
+- **Qasrani** (the Near East), **Iteran** (the Nile), **Wagari** (the Sahel)
+- **Tengri** (the steppe), **Varuni** (India), **Liang** (China), **Akitsu** (Japan)
+- **Tollani** (Mesoamerica), **Tawani** (the Andes)
 
-Rectangles are common where land is scarce and boundaries matter. Round houses and pens are common in the countryside of round-house cultures. Each building's style is drawn from the town's blend of cultures, so border towns are mixed and an ancient town's old quarter keeps its founders' style. Round and courtyard buildings get matching floor plans.
+A world holds four or five of them. The peoples a traveller meets are put together for each world from the tables: a family, a way of life the land allows, a name that fits both, one of the family's style packs, one of its naming habits, and a faith whose temples take one form in that world. "River Iteran" may be cattle-keepers of the wooded valleys in one world and canal-diggers in the next, and the Sun Cult may build step pyramids in one and gateway temples in another.
+
+Each building's style is drawn from the town's blend of peoples, so border towns are mixed and an ancient town's old quarter keeps its founders' style. Round and courtyard buildings get matching floor plans. Buildings, gates, farms and quarters are named in the people's own habit: after an owner, a patron, a god, a painted sign, a lucky phrase, or where the road goes.
 
 ### Towns
 
@@ -98,16 +113,17 @@ Towns are grown, not gridded (`js/places/city.js`):
 - **Anchors.** Each town grows from what made it: a harbour, a river crossing or a crossroads market. Larger towns add later anchors, such as a new temple quarter, a castle on high ground or a second market. Each anchor has its own dense core.
 - **Streets.** Main roads come in from the world's roads. Side streets and lanes branch where it is dense, and lots line every street.
 - **Density.** The densest lots fill first, and yards behind them fill in, so towns thin out naturally toward the edges.
-- **Walls.** Walls wrap the dense core, with gates where the roads come in. Suburbs spill outside.
+- **Walls.** Walls wrap the dense core, straight from tower to tower, with named gates where the main streets go out and a strip kept clear on both sides. The material follows the builders and the country (`js/places/walls.js`, `js/render/walls.js`). Suburbs spill outside.
 
 ## Code layout
 
 | Folder | What's in it |
 | --- | --- |
-| `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl |
-| `js/places/` | Settlement contents: town layout, buildings, profiles, building types, FSG data |
+| `data/` | The JSON tables everything is drawn from (see Data) |
+| `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl. `tables.js` reads the tables, `traits.js` is the rule for drawing from them, `culture.js`, `styles.js`, `faith.js` and `naming.js` make the peoples |
+| `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
-| `js/render/` | Drawing only: world map, town map, floor plans. The ink style is in `ink.js` (paper, ink, tones, the ink pen), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up) |
+| `js/render/` | Drawing only: world map, town map, floor plans. Roofs and temple shapes by style pack are in `roofs.js`, walls in `walls.js`. The ink style is in `ink.js` (paper, ink, tones, the ink pen), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up) |
 | `js/ui/` | Screen, panels, navigation, input |
 | `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules; `node tests/roads-diag.mjs` measures the road network |
 

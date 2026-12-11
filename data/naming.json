@@ -1,0 +1,406 @@
+[
+ {
+  "key": "owner",
+  "weight": 3,
+  "desc": "Things are called plainly after whoever owns them. Inns go by their painted signs, and a great man's hall may get a boast for a name.",
+  "kin": ["hearth", "borov"],
+  "lists": {},
+  "patterns": {
+   "manor": [["{house} Hall", 4], ["The {sign}'s Roost", 1.5], ["{first}'s Yard", 2], ["The {look} Hall", 1]],
+   "keep": [["{label} of {town}", 2], ["{town} Castle", 2], ["The {look} Tower", 1], ["The {sign}'s Roost", 1]],
+   "guildhall": [["The {label}", 5], ["The Moot Hall", 2]],
+   "temple": [["{label} of {god}", 4], ["{god}'s Stones", 1]],
+   "shrine": [["{label} of {god}", 3], ["{first}'s Well", 1]],
+   "shop": [
+    ["{first} the {trader}", 4],
+    ["{first}'s {shopword}", 4],
+    ["{house} the {trader}", 1.0],
+    ["{house} {shopword}", 2]
+   ],
+   "craft": [["{first}'s {label}", 4], ["{house} {label}", 2], ["The {look} {label}", 1]],
+   "mill": [["{first}'s Mill", 3], ["The {look} Mill", 2], ["{house} Mill", 1]],
+   "store": [["{house} {label}", 3], ["{first}'s {label}", 2]],
+   "gate": [["{toward} Gate", 4], ["{dir}gate", 2], ["The {look} Gate", 1], ["{sign} Gate", 1]],
+   "farm": [["{house} Farm", 3], ["{first}'s Farm", 2], ["{sign} Hollow", 1]],
+   "estate": [["{house} Estate", 3], ["{house} Hall", 2], ["The {sign}'s Rest", 1]],
+   "district": [
+    ["{trades}' {label}", 4],
+    ["The {place}", 3],
+    ["{dir}gate", 2],
+    ["{god}'s Parish", 1.5],
+    ["{house}'s Land", 1],
+    ["{dir} {label}", 1],
+    ["Old Town", 0.6],
+    ["Newtown", 0.6]
+   ]
+  }
+ },
+ {
+  "key": "patron",
+  "weight": 3,
+  "desc": "A building carries the name of whoever paid for it, or a poet's count of its glories: forty columns, seven wells.",
+  "kin": ["qasr", "iteru", "varuni", "wagar"],
+  "lists": {
+   "nums": ["Seven", "Forty", "Eight", "Thirty-Three", "Twelve", "Hundred"],
+   "things": ["Columns", "Wells", "Paradises", "Arches", "Lamps", "Cypresses", "Fountains"],
+   "virtues": ["Victories", "Mercy", "the Poets", "Felicity", "the Sun", "the Caravans"]
+  },
+  "patterns": {
+   "manor": [["House of {owner}", 3], ["{num} {things}", 2.5], ["Garden of {first}", 2]],
+   "keep": [["{label} of {town}", 3], ["The {look} {label}", 2], ["The High Gate", 1]],
+   "guildhall": [["{label} of {first}", 3], ["The {label}", 3], ["{label} of the {num} {things}", 1]],
+   "temple": [["{label} of {god}", 3], ["The {look} {label}", 2], ["{label} of {first}", 2]],
+   "shrine": [["{label} of {first}", 3], ["{label} of {god}", 2]],
+   "shop": [["{trade} of {first}", 3], ["{first} the {trader}", 2], ["{first}'s {shopword}", 2]],
+   "craft": [["{label} of {owner}", 3], ["{first}'s {label}", 2]],
+   "mill": [["Mill of {first}", 2], ["Mill of the {num} Stones", 1], ["The {look} Mill", 1]],
+   "store": [["{label} of {owner}", 3], ["{label} of the {sign}", 1]],
+   "gate": [["{toward} Gate", 4], ["Gate of {virtue}", 2], ["{god}'s Gate", 1], ["The {look} Gate", 1]],
+   "farm": [["Garden of {first}", 2], ["{house} Orchard", 2], ["{first}'s Well", 1]],
+   "estate": [["Garden of {num} {things}", 2], ["Estate of {owner}", 2], ["{eponym}", 2]],
+   "district": [
+    ["{label} of {first}", 3],
+    ["{label} of the {trades}", 3],
+    ["The {place}", 2],
+    ["{label} of the {num} {things}", 1.5],
+    ["{label} of {god}", 1.5],
+    ["{dir} {label}", 1]
+   ]
+  }
+ },
+ {
+  "key": "fortune",
+  "weight": 3,
+  "desc": "Names are chosen to bring good fortune: halls of harmony, gates of lasting peace, towers named for what can be seen from them. A merchants' lodge is named for the town its members came from.",
+  "kin": ["liang", "akitsu"],
+  "lists": {
+   "virtues": [
+    "Lasting Harmony",
+    "Heavenly Peace",
+    "Abundant Virtue",
+    "Gathered Fragrance",
+    "Bright Prosperity",
+    "Quiet Clouds",
+    "Ten Thousand Springs",
+    "Shared Benevolence",
+    "Eternal Stability"
+   ],
+   "views": ["River-Viewing", "Moon-Watching", "Cloud-Touching", "Rain-Listening", "Crane-Calling"]
+  },
+  "patterns": {
+   "manor": [["{house} Family Compound", 3], ["Garden of {virtue}", 3], ["{view} Pavilion", 1.5]],
+   "keep": [["{label} of {town}", 3], ["Hall of {virtue}", 2], ["{view} Tower", 1.5]],
+   "guildhall": [["{other} Merchants' Lodge", 3], ["Hall of {virtue}", 2], ["The {label}", 2]],
+   "temple": [["{label} of {virtue}", 3], ["{label} of {god}", 3], ["{look} {sign} {label}", 1.5]],
+   "shrine": [["{house} {label}", 3], ["{label} of {god}", 2]],
+   "shop": [["{virtue} {trade}", 3], ["{house} Family {trade}", 3], ["{look} {sign} {trade}", 1]],
+   "craft": [["{house} Family {label}", 3], ["{virtue} {label}", 2]],
+   "mill": [["{house} Family Mill", 2], ["{look} Wheel Mill", 1]],
+   "store": [["{house} Family {label}", 3], ["{label} of {virtue}", 1]],
+   "gate": [["Gate of {virtue}", 4], ["{dir} Gate", 2], ["{sign} Gate", 1], ["{toward} Gate", 1]],
+   "farm": [["{house} Family Farm", 3], ["{look} {sign} Farm", 1]],
+   "estate": [["{house} Family Manor", 3], ["Garden of {virtue}", 2]],
+   "district": [
+    ["{label} of {virtue}", 4],
+    ["{trades}' {label}", 2.5],
+    ["{view} {label}", 1],
+    ["{dir} {label}", 1.5],
+    ["The {place}", 1]
+   ]
+  }
+ },
+ {
+  "key": "colour-beast",
+  "weight": 3,
+  "desc": "A thing is known by its colour, its beast and its master: the White Mare yard, Batu's camp.",
+  "kin": ["tengri", "tawan", "wagar", "hearth", "qasr"],
+  "lists": {},
+  "patterns": {
+   "manor": [["{first}'s Great Tent", 3], ["{look} {sign} Camp", 3]],
+   "keep": [["{label} of {town}", 2], ["The Khan's {look} Tent", 2], ["{look} {sign} Fort", 1.5]],
+   "guildhall": [["The {label}", 3], ["{look} {sign} Yard", 2]],
+   "temple": [["{label} of {god}", 3], ["The {look} {label}", 2]],
+   "shrine": [["{label} of {god}", 2], ["{first}'s {label}", 2], ["{look} {sign} {label}", 1]],
+   "shop": [["{first} the {trader}", 3], ["{first}'s {shopword}", 3], ["{look} {sign} {trade}", 2]],
+   "craft": [["{first}'s {label}", 3], ["{look} {sign} {label}", 1.5]],
+   "mill": [["{first}'s Mill", 2], ["The {look} Mill", 1]],
+   "store": [["{first}'s {label}", 2], ["{look} {sign} {label}", 2]],
+   "gate": [["The {look} Gate", 3], ["{toward} Gate", 3], ["{sign} Gate", 2]],
+   "farm": [["{first}'s Pasture", 3], ["{look} {sign} Wells", 2]],
+   "estate": [["{first}'s Winter Camp", 2], ["{look} {sign} Pastures", 2]],
+   "district": [
+    ["{look} {sign} {label}", 3],
+    ["{trades}' {label}", 2.5],
+    ["The {place}", 2],
+    ["{sign} {label}", 1.5],
+    ["{dir} {label}", 1.5]
+   ]
+  },
+  "needs": [["nomad", "herding", "riders"]]
+ },
+ {
+  "key": "donor",
+  "weight": 3,
+  "desc": "Public buildings bear the name of the family that gave them to the city, or of a god. Private houses are known by a carving or a painting on them.",
+  "kin": ["thalassa", "qasr", "varuni"],
+  "lists": {},
+  "patterns": {
+   "manor": [["House of the {sign}", 3], ["{label} of {owner}", 3], ["House of {first}", 1.5]],
+   "keep": [["{label} of {town}", 3], ["The {look} Tower", 1]],
+   "guildhall": [["{label} of {first}", 3], ["The {look} {label}", 2], ["The {label}", 2]],
+   "temple": [["{label} of {god}", 5], ["The {look} {label}", 1]],
+   "shrine": [["{label} of {god}", 3], ["Altar of {god}", 1.5]],
+   "shop": [["{first} the {trader}", 3], ["{first}'s {shopword}", 3], ["At the Sign of the {sign}", 2]],
+   "craft": [["Workshop of {first}", 2], ["{first}'s {label}", 3]],
+   "mill": [["{first}'s Mill", 2], ["Mill of the {sign}", 1]],
+   "store": [["{label} of {owner}", 2], ["{label} of the {sign}", 2]],
+   "gate": [["{toward} Gate", 3], ["Gate of {god}", 2], ["The {look} Gate", 2]],
+   "farm": [["Farm of {first}", 2], ["{house} Farm", 1], ["{sign} Farm", 1]],
+   "estate": [["{label} of {owner}", 3], ["{label} of the {sign}", 2]],
+   "district": [
+    ["{trades}' {label}", 3],
+    ["The {place}", 2.5],
+    ["{label} of {god}", 2],
+    ["{first}'s Gardens", 1],
+    ["{house} {label}", 1],
+    ["{dir} {label}", 1]
+   ]
+  }
+ },
+ {
+  "key": "giver",
+  "weight": 3,
+  "desc": "Works are named for the god they honour or for the queen or prince who gave them, and forts and palaces by their colour and their airs: the Red Fort, the Palace of Winds.",
+  "kin": ["varuni", "qasr", "iteru"],
+  "lists": {
+   "things": ["Winds", "Mirrors", "Clouds", "Lamps", "Lotuses"],
+   "titles": ["Queen's", "Prince's", "Minister's", "Widow's"]
+  },
+  "patterns": {
+   "manor": [["{house} Mansion", 3], ["Palace of {things}", 2], ["{first}'s Garden House", 1.5]],
+   "keep": [["The {look} Fort", 3], ["{label} of {town}", 3]],
+   "guildhall": [["The {label}", 3], ["{first}'s Hall", 2], ["Hall of {things}", 1]],
+   "temple": [["{god} {label}", 4], ["{label} of {god}", 2], ["The {look} {label}", 1]],
+   "shrine": [["{label} of {god}", 3], ["{first}'s {label}", 1.5]],
+   "shop": [
+    ["{first} the {trader}", 3],
+    ["{first}'s {shopword}", 3],
+    ["{house} the {trader}", 1.0],
+    ["{house} {shopword}", 2],
+    ["{sign} {trade}", 1]
+   ],
+   "craft": [["{first}'s {label}", 3], ["{house} {label}", 2]],
+   "mill": [["{first}'s Mill", 2], ["The {title} Mill", 1]],
+   "store": [["{house} {label}", 3], ["The {title} {label}", 1]],
+   "works": [["The {title} {label}", 3], ["{first}'s {label}", 2], ["{label} of {god}", 1]],
+   "gate": [["{toward} Gate", 4], ["{sign} Gate", 2.5], ["{god} Gate", 1]],
+   "farm": [["{house} Farm", 2], ["{first}'s Grove", 2]],
+   "estate": [["{house} Estate", 2], ["The {title} Garden", 2], ["Garden of {things}", 1]],
+   "district": [
+    ["{first}'s {label}", 3],
+    ["{trades}' {label}", 3],
+    ["The {title} {label}", 2],
+    ["The {place}", 2],
+    ["{label} of {god}", 1.5],
+    ["{dir} {label}", 1]
+   ]
+  }
+ },
+ {
+  "key": "plain",
+  "weight": 3,
+  "desc": "Names are plain and practical: the new rows, the white fort. A gate or a tower takes the name of whatever stands nearest it.",
+  "kin": ["borov", "hearth", "akitsu", "tengri", "tawan"],
+  "lists": { "nears": ["Pine Grove", "Water", "Bath-House", "Market", "Bell", "Ford", "Granary"] },
+  "patterns": {
+   "manor": [["{house} Yard", 3], ["{first}'s Tower House", 2], ["The {look} Yard", 1]],
+   "keep": [["The {look} {label}", 3], ["{label} of {town}", 3]],
+   "guildhall": [["The {look} {label}", 3], ["The {label}", 3]],
+   "temple": [["{label} of {god}", 4], ["The {look} {label}", 1.5], ["{label} by the {near}", 1]],
+   "shrine": [["{label} of {god}", 3], ["{label} by the {near}", 2]],
+   "shop": [
+    ["{first} the {trader}", 3],
+    ["{first}'s {shopword}", 3],
+    ["{house} the {trader}", 1.5],
+    ["{house} {shopword}", 3]
+   ],
+   "craft": [["{first}'s {label}", 3], ["{house} {label}", 2], ["{label} by the {near}", 1]],
+   "mill": [["{first}'s Mill", 2], ["The {look} Mill", 2]],
+   "store": [["{house} {label}", 3], ["The {look} {label}", 1]],
+   "gate": [["{near} Gate", 3], ["{toward} Gate", 3], ["{god}'s Gate", 1]],
+   "farm": [["{eponym}", 3], ["{house} Farmstead", 2]],
+   "estate": [["{eponym}", 3], ["{house} Estate", 2]],
+   "district": [
+    ["The {place}", 4],
+    ["{trades}' {label}", 3],
+    ["{dir} {label}", 2],
+    ["{near} {label}", 1.5],
+    ["Old Town", 1],
+    ["New Town", 1]
+   ]
+  }
+ },
+ {
+  "key": "house-of",
+  "weight": 3,
+  "desc": "Every building is somebody's house: the House of a god, the Mansion of a king. Great works are given a sentence for a name, praising whoever they were built for.",
+  "kin": ["iteru", "tollan"],
+  "lists": { "praises": ["Is Content", "Endures", "Shines", "Is Beloved", "Appears in Glory", "Is Satisfied"] },
+  "patterns": {
+   "manor": [["House of {owner}", 3], ["Estate of {first}", 2], ["{first} {praise}", 1]],
+   "keep": [["The {look} Walls", 3], ["{label} of {town}", 3]],
+   "guildhall": [["The {label}", 4], ["House of Life", 1], ["House of {first}", 1]],
+   "temple": [["House of {god}", 3], ["Mansion of {god}", 2], ["{god} {praise}", 2.5]],
+   "shrine": [["{label} of {god}", 3], ["{label} of {first}", 1]],
+   "shop": [["{trade} of {first}", 3], ["{first} the {trader}", 2], ["{first}'s {shopword}", 2]],
+   "craft": [["{label} of {first}", 3], ["{label} of the House of {god}", 1]],
+   "mill": [["Mill of {first}", 2], ["Mill of the House of {god}", 1]],
+   "store": [["{label} of {god}", 2], ["{label} of {owner}", 2], ["The {look} {label}", 1]],
+   "gate": [["Gate of {god}", 3], ["The {look} Gate", 2], ["{toward} Gate", 2]],
+   "farm": [["Fields of {first}", 3], ["{sign} Fields", 1]],
+   "estate": [["Estate of {owner}", 2], ["Domain of {god}", 2], ["{first} {praise}", 1]],
+   "district": [
+    ["{label} of the {trades}", 3],
+    ["{label} of {god}", 2],
+    ["{dir} {label}", 2],
+    ["The {place}", 2],
+    ["{label} of {first}", 1]
+   ]
+  }
+ },
+ {
+  "key": "houses",
+  "weight": 3,
+  "desc": "Institutions are Houses: the House of Eagles, the House of Song. A palace takes its builder's name, and places are named for what grows or lives there.",
+  "kin": ["tollan", "tawan"],
+  "lists": { "things": ["Reeds", "Flowers", "Song", "Darts", "Mats", "Herons", "Maize"] },
+  "patterns": {
+   "manor": [["Palace of {first}", 3], ["House of the {sign}s", 2.5], ["House of {things}", 1]],
+   "keep": [["{label} of {town}", 3], ["House of the {sign}s", 2]],
+   "guildhall": [["The {label}", 3], ["House of {things}", 2], ["House of the {sign}s", 1]],
+   "temple": [["House of {god}", 3], ["{label} of {god}", 3], ["The {look} {label}", 1]],
+   "shrine": [["{label} of {god}", 3], ["{label} of the {sign}", 1.5]],
+   "shop": [["{first} the {trader}", 3], ["{first}'s {shopword}", 3], ["{trade} of the {sign}", 1.5]],
+   "craft": [["{first}'s {label}", 3], ["{label} of the {look} {sign}", 1]],
+   "mill": [["{first}'s Mill", 1]],
+   "store": [["{label} of the {sign}s", 2], ["{first}'s {label}", 2]],
+   "gate": [["{toward} Causeway Gate", 3], ["Gate of the {sign}", 3], ["The {look} Gate", 1]],
+   "farm": [["Place of {things}", 3], ["{first}'s Fields", 2]],
+   "estate": [["Place of {things}", 2], ["Gardens of {first}", 2]],
+   "district": [
+    ["Place of {things}", 3],
+    ["{label} of the {trades}", 2.5],
+    ["Place of {god}", 1.5],
+    ["The {place}", 1.5],
+    ["{dir} {label}", 1]
+   ]
+  }
+ },
+ {
+  "key": "lineage",
+  "weight": 3,
+  "desc": "A place is its family: the compound, and then the whole quarter, takes the name of the lineage that founded it. What belongs to everyone is simply the Great one.",
+  "kin": ["wagar", "tengri"],
+  "lists": {},
+  "patterns": {
+   "manor": [["{house} Compound", 4], ["{eponym}", 2], ["House of {owner}", 1]],
+   "keep": [["{label} of {town}", 3], ["The {look} Compound", 1.5]],
+   "guildhall": [["The {label}", 4], ["The {look} {label}", 1.5]],
+   "temple": [["The Great {label}", 3], ["{label} of {god}", 2.5], ["{label} of {first}", 1.5]],
+   "shrine": [["{label} of {god}", 2], ["{house} {label}", 2], ["{label} of the {sign}", 1]],
+   "shop": [
+    ["{first} the {trader}", 3],
+    ["{first}'s {shopword}", 3],
+    ["{house} the {trader}", 1.0],
+    ["{house} {shopword}", 2]
+   ],
+   "craft": [["{house} {label}", 3], ["{first}'s {label}", 2]],
+   "mill": [["{first}'s Mill", 1]],
+   "store": [["{house} {label}", 3], ["The {look} {label}", 1]],
+   "gate": [
+    ["{toward} Gate", 3],
+    ["Gate of the {sign}", 2],
+    ["The {look} Gate", 1],
+    ["Salt Gate", 0.7],
+    ["Gold Gate", 0.5]
+   ],
+   "farm": [["{eponym}", 3], ["{house} Fields", 2]],
+   "estate": [["{eponym}", 3], ["{house} Compound", 2]],
+   "district": [
+    ["{house} {label}", 4],
+    ["{label} of {first}'s People", 2],
+    ["{trades}' {label}", 2],
+    ["The {place}", 1.5],
+    ["{dir} {label}", 1]
+   ]
+  }
+ },
+ {
+  "key": "home-province",
+  "weight": 3,
+  "desc": "A shop is named for the province its first owner came from, with \"-ya\" on the end. Temples and gardens take a poetic quality for a name, and a castle a bird's.",
+  "kin": ["akitsu"],
+  "lists": {
+   "virtues": [
+    "Pure Water",
+    "Golden Pavilion",
+    "Quiet Light",
+    "Clear Stream",
+    "Dragon Peace",
+    "Ten Thousand Pines",
+    "Eastern Blessing"
+   ],
+   "views": ["Moon-Viewing", "Sea-Gazing", "Snow-Viewing", "Maple-Viewing"]
+  },
+  "patterns": {
+   "manor": [["{house} Residence", 3], ["Villa of {virtue}", 2], ["{view} Villa", 1]],
+   "keep": [["{look} {sign} Castle", 3], ["{town} Castle", 3]],
+   "guildhall": [["The {label}", 3], ["{other}-ya Guild House", 1.5]],
+   "temple": [["{label} of {virtue}", 3], ["{label} of {god}", 2.5], ["{god} Shrine", 1]],
+   "shrine": [["{god} Shrine", 3], ["{sign} Rock Shrine", 1], ["{label} of {god}", 1.5]],
+   "shop": [["{other}-ya", 4], ["{house}-ya {trade}", 2], ["{sign}-ya", 1]],
+   "craft": [["{other}-ya {label}", 2], ["{house} {label}", 3]],
+   "mill": [["{house} Mill", 2], ["{view} Mill", 0.5]],
+   "store": [["{house} {label}", 3], ["{other}-ya {label}", 1.5]],
+   "gate": [["{sign} Gate", 3], ["{toward} Gate", 2], ["The {look} Gate", 1], ["{dir} Gate", 1]],
+   "farm": [["{house} Homestead", 3], ["{sign} Field", 1]],
+   "estate": [["{house} Residence", 3], ["Villa of {virtue}", 1.5]],
+   "district": [
+    ["{trades}' {label}", 3],
+    ["{other} {label}", 3],
+    ["The {place}", 1.5],
+    ["{label} of {virtue}", 1],
+    ["{dir} {label}", 1]
+   ]
+  }
+ },
+ {
+  "key": "made-of",
+  "weight": 3,
+  "desc": "A name says what a thing is made of or what is done there: the golden yard, the old peak, somebody's rest house.",
+  "kin": ["tawan", "tollan"],
+  "lists": {},
+  "patterns": {
+   "manor": [["{first}'s Hall", 3], ["Hall of the {sign}", 2], ["The {look} Enclosure", 2]],
+   "keep": [["The {sign}'s Perch", 3], ["{label} of {town}", 3], ["The {look} Stronghold", 1]],
+   "guildhall": [["The {label}", 4], ["The {look} Enclosure", 1]],
+   "temple": [["The {look} Enclosure", 2.5], ["{label} of {god}", 3], ["House of {god}", 1.5]],
+   "shrine": [["{label} of {god}", 3], ["{sign}'s Stone", 1.5]],
+   "shop": [["{first} the {trader}", 3], ["{first}'s {shopword}", 3], ["{trade} of the {sign}", 1]],
+   "craft": [["{first}'s {label}", 3], ["The {look} {label}", 1]],
+   "mill": [["{first}'s Mill", 1]],
+   "store": [["{label} of {town}", 2], ["{first}'s {label}", 2], ["The {look} {label}", 1]],
+   "gate": [["{toward} Gate", 3], ["Gate of {god}", 2], ["{sign}'s Gate", 1.5]],
+   "farm": [["{first}'s Terraces", 3], ["The {look} Terraces", 2]],
+   "estate": [["{first}'s Rest House", 2], ["{eponym}", 2], ["The {look} Terraces", 1]],
+   "district": [
+    ["The {place}", 3],
+    ["Upper {town}", 2],
+    ["Lower {town}", 2],
+    ["{trades}' {label}", 2],
+    ["{look} {label}", 1.5],
+    ["{dir} {label}", 1]
+   ]
+  }
+ }
+]

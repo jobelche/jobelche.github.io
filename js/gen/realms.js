@@ -73,9 +73,7 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
       const id = provinces.length;
       const capitalLands = seat.tier === 'capital';
       provinces.push({
-        id, realm: realm.id, seat: seat.id, hexes: 0,
-        name: capitalLands ? `Crown lands of ${seat.name}` : `${rng.pick(PROVINCE_WORDS)} of ${rng.chance(0.6) ? seat.name : placeName(rng, realm.culture)}`,
-        governor: capitalLands ? null : personName(rng, realm.culture),
+        id, realm: realm.id, seat: seat.id, hexes: 0, crown: capitalLands,
         title: capitalLands ? 'ruled directly by the crown' : rng.pick(['governor', 'count', 'baron', 'lord warden', 'reeve-general']),
       });
       realm.provinces.push(id);
@@ -89,4 +87,14 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
     if (s.province >= 0 && provinces[s.province].seat === s.id) s.seat = true;
   }
   return provinces;
+}
+
+// Provinces are named once their peoples are settled and their seats have names. The
+// governor is sent out from the capital, so he bears a name of the ruling people.
+export function nameProvinces({ rng, provinces, realms, settlements }) {
+  for (const p of provinces) {
+    const realm = realms[p.realm], seat = settlements[p.seat];
+    p.name = p.crown ? `Crown lands of ${seat.name}` : `${rng.pick(PROVINCE_WORDS)} of ${rng.chance(0.6) ? seat.name : placeName(rng, p.culture || realm.culture)}`;
+    p.governor = p.crown ? null : personName(rng, realm.culture);
+  }
 }
