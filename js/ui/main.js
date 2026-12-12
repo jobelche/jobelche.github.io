@@ -7,12 +7,12 @@ import { generateBuilding } from '../places/building.js';
 import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
 import { PATTERNS } from '../gen/population.js';
 import { CULTURES, registerPeoples } from '../gen/culture.js';
-import { PACKS, WALLS } from '../gen/styles.js';
+import { PACKS, WALLS, ECONOMIES, STRANGERS, ESTABLISHMENTS } from '../gen/styles.js';
 import { NAMING } from '../gen/naming.js';
 import { randomSeed } from '../gen/rng.js';
 import { loadSavedWorld, saveWorld, lastSeed, rememberSeed } from './store.js';
 import { TYPES, WARDS } from '../places/types.js';
-import { formatPrice } from '../rules/economy.js';
+import { formatPrice, priceText } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
@@ -483,10 +483,34 @@ crumbs.addEventListener('click', (e) => {
 });
 
 // ---------- panel ----------
+// A price as it is asked in the town now open: in coin, on the tally, in the goods that
+// pass for money there, issued from the stores, or as a gift owed (rules/economy.js).
+const civics = () => (st.city && st.city.settlement && st.city.settlement.style) || {};
+const money = (cp) => priceText(cp, civics().pay, civics().money);
+// What defends a town, in words.
+function defenceText(c) {
+  const W = c.wall, gates = (w) => `${w.gates.length} gate${w.gates.length === 1 ? '' : 's'}${w.gates.some((g) => g.name) ? ` (${w.gates.map((g) => g.name).filter(Boolean).join(', ')})` : ''}`;
+  const stuff = (w) => (WALLS[w.material] || {}).name || 'stone';
+  if (!W) return 'No walls';
+  if (W.bars) return `No wall: a ditch, and bars across the roads at ${gates(W)}`;
+  if (W.citadel) return `A citadel alone, walled in ${stuff(W)}, with ${gates(W)}; the town lies open`;
+  const cap = (x) => x.replace(/^./, (y) => y.toUpperCase());
+  return `${cap(stuff(W))} walls, ${gates(W)}${c.innerWall ? `; inside them the old ${stuff(c.innerWall)} wall still stands round the old town, with ${gates(c.innerWall)}` : ''}`;
+}
+// How people pay here and where a stranger sleeps, for the town panel.
+function civicsHtml(c) {
+  const v = civics(), E = ECONOMIES[v.economy], L = STRANGERS[v.lodging];
+  if (!E || !L) return '';
+  const m = v.money || [], small = m.length ? m.slice().sort((a, b) => a.cp - b.cp)[0].plural : 'small things', large = m.length ? m.slice().sort((a, b) => b.cp - a.cp)[0].plural : 'great ones';
+  const inns = c.buildings.filter((b) => b.type === 'inn').length;
+  const none = v.lodging === 'inns' && !inns ? ' There is no inn here, though: ask where drink is sold, or at the biggest house.' : '';
+  return `<dt>How people pay</dt><dd><strong>${esc(E.name)}.</strong> ${esc(E.desc.replace('{small}', small).replace('{large}', large))} ${esc(E.strangers)}</dd>
+    <dt>Strangers</dt><dd>Lodge ${esc(L.name)}. ${esc(L.desc)}${none}</dd>`;
+}
 const priceTable = (rows, showStock, trust = null) => `<table class="price">${rows.map((r) => {
   const refused = trust && !trust.arms && r.arms;
   const price = r.price * (trust ? trust.mult : 1);
-  return `<tr><td>${esc(r.name)}${r.local ? '<span class="tag">local</span>' : ''}${r.imported ? '<span class="tag imp">imported</span>' : ''}</td>${showStock ? `<td class="q">${refused ? 'not to you' : r.stock ? `×${r.stock}` : 'sold out'}</td>` : ''}<td class="p">${refused ? '—' : formatPrice(price)}</td></tr>`;
+  return `<tr><td>${esc(r.name)}${r.local ? '<span class="tag">local</span>' : ''}${r.imported ? '<span class="tag imp">imported</span>' : ''}</td>${showStock ? `<td class="q">${refused ? 'not to you' : r.stock ? `×${r.stock}` : 'sold out'}</td>` : ''}<td class="p">${refused ? '—' : money(price)}</td></tr>`;
 }).join('')}</table>`;
 const nf = (n) => Math.round(n).toLocaleString('en-US');
 function peopleText(s) {
@@ -520,7 +544,7 @@ function cultureHtml(s) {
   const faith = (s.style && s.style.faith) || (P && W.faiths ? W.faiths[P.faith] : null);
   const prov = s.province >= 0 ? W.provinces[s.province] : null;
   const pack = PACKS[(s.style && s.style.pack) || (prov && prov.culture === s.culture && prov.pack) || (P && P.pack)];
-  const wall = city && city.wall ? WALLS[city.wall.material] : null, habit = NAMING[C.habit];
+  const wall = city && city.wall && !city.wall.bars ? WALLS[city.wall.material] : null, habit = NAMING[C.habit];
   const mix = (s.cultureMix || []).filter(([c]) => c !== s.culture && CULTURES[c]);
   let shapes = '';
   if (city) {
@@ -563,7 +587,7 @@ function trustBanner() {
   return `<p class="trust t${t.level}"><strong>${t.label}.</strong> ${t.note}${why}${t.level === 0 ? '' : ` <a class="link" data-act="home">Make this our home instead</a>`}</p>`;
 }
 const produceList = (s) => s.produce.map((p) => PRODUCE[p].label).join(', ');
-const jobHtml = (j, via) => `<p class="job"><strong>${esc(j.title)}</strong><br>${esc(j.detail)}<br><span class="sub">From ${esc(j.from)}${via ? ` (through ${esc(via)})` : ''} · about ${j.days} days there and back · ${formatPrice(j.pay)} each · <a class="link" data-city="${j.target}">${esc(st.world.settlements[j.target].name)}</a></span></p>`;
+const jobHtml = (j, via) => `<p class="job"><strong>${esc(j.title)}</strong><br>${esc(j.detail)}<br><span class="sub">From ${esc(j.from)}${via ? ` (through ${esc(via)})` : ''} · about ${j.days} days there and back · ${money(j.pay)} each · <a class="link" data-city="${j.target}">${esc(st.world.settlements[j.target].name)}</a></span></p>`;
 const KIND_LABEL = { sheriff: 'Law', lord: 'Nobility', merchant: 'Merchants', guild: 'Guilds', faith: 'Faith', innkeeper: 'Inns', smith: 'Smiths', village: 'Villages' };
 
 function companyHtml(s) {
@@ -779,7 +803,7 @@ function guardsHtml(c) {
     ['Underworld', u ? `A ${esc(u.kind)} (about ${u.strength} hands) that ${esc(u.reach)}${front ? `; its front is ${link(front.id, front.name)}` : ''}` : 'Nothing to speak of; everyone knows everyone'],
     ['Altars', `${temples ? `${temples} temple${temples > 1 ? 's' : ''}` : 'no temple'}${shrines ? `, ${shrines} shrine${shrines > 1 ? 's' : ''}` : ''}; chiefly ${esc(c.god.name)}`],
     ['Resources', `${produceList(s)}; flour ${esc(flourText(c))}`],
-    ['Defenses', `${c.walled ? `${(WALLS[c.wall.material] || {}).name || 'stone'} walls with ${c.wall.gates.length} gate${c.wall.gates.length === 1 ? '' : 's'}` : 'no walls'}${n(['keep']) ? ', a keep' : ''}${n(['barracks']) ? `, ${n(['barracks'])} watch house${n(['barracks']) > 1 ? 's' : ''}` : ''}`],
+    ['Defenses', `${c.walled ? `${(WALLS[c.wall.material] || {}).name || 'stone'} walls with ${c.wall.gates.length} gate${c.wall.gates.length === 1 ? '' : 's'}${c.innerWall ? ' and an older wall inside them' : ''}` : c.wall && c.wall.citadel ? 'a walled citadel over an open town' : c.wall && c.wall.bars ? 'no walls, only bars across the roads' : 'no walls'}${n(['keep']) ? ', a keep' : ''}${n(['barracks']) ? `, ${n(['barracks'])} watch house${n(['barracks']) > 1 ? 's' : ''}` : ''}`],
     ['Social hubs', `${n(['tavern'])} tavern${n(['tavern']) === 1 ? '' : 's'}, ${n(['inn'])} inn${n(['inn']) === 1 ? '' : 's'}${markets ? `, ${markets} market square${markets > 1 ? 's' : ''}` : ''}; ${n(['shop', 'workshop', 'smithy'])} shops and trades`],
   ];
   return `<h3>At a glance</h3><dl class="stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
@@ -812,7 +836,8 @@ function cityPanel() {
     <dt>Produces</dt><dd>${produceList(s)}</dd>
     ${s.parent >= 0 ? (() => { const p = st.world.settlements[s.parent]; let top = p; while (top.parent >= 0 && top.tier === 'village') top = st.world.settlements[top.parent]; return p.tier === 'village' ? `<dt>Daughter of</dt><dd><a class="link" data-city="${p.id}">${esc(p.name)}</a>, whose market town is <a class="link" data-city="${top.id}">${esc(top.name)}</a></dd>` : `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(p.name)}</a></dd>`; })() : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}, god of ${esc(c.god.domain)}</dd>
-    <dt>Defenses</dt><dd>${c.walled ? `${((WALLS[c.wall.material] || {}).name || 'stone').replace(/^./, (x) => x.toUpperCase())} walls, ${c.wall.gates.length} gate${c.wall.gates.length === 1 ? '' : 's'}${c.wall.gates.some((g) => g.name) ? ` (${c.wall.gates.map((g) => g.name).filter(Boolean).join(', ')})` : ''}` : 'No walls'}</dd>
+    <dt>Defenses</dt><dd>${esc(defenceText(c))}</dd>
+    ${civicsHtml(c)}
     <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
     <dt>Races</dt><dd>${p.races.map((r) => `${cap(r.race)} ${r.pct}%`).join(', ')}</dd></dl>
@@ -835,7 +860,7 @@ function buildingPreview(b) {
 function buildingPanel() {
   const b = st.building, d = st.detail, c = st.city;
   const trust = currentTrust();
-  let html = `${collapseBtn}<h2>${iconFor(b)} ${esc(d.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : d.label} · ${esc(c.districts[b.district].name)}, ${esc(c.settlement.name)}</div>
+  let html = `${collapseBtn}<h2>${iconFor(b)} ${esc(d.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : d.label} · ${esc(c.districts[b.district].name)}, ${esc(c.settlement.name)}</div>${b.est && ESTABLISHMENTS[b.est] && (ESTABLISHMENTS[b.est].label || ESTABLISHMENTS[b.est].labelKey) ? `<p class="sub">${esc(ESTABLISHMENTS[b.est].desc)}</p>` : ''}
   <div class="tabs">${d.floors.map((f, k) => `<button data-floor="${k}" class="${k === st.floor ? 'on' : ''}">${esc(f.name)}</button>`).join('')}</div>
   ${st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} ${st.selRoom.kind === 'sector' ? '' : `(${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)`}</p>` : ''}
   ${d.atmosphere ? `<p class="flavor">${esc(d.atmosphere)}</p>` : ''}

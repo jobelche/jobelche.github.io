@@ -177,7 +177,7 @@ export function assignCultures({ seed, hexes, settlements, realms, empires, prov
 // under what is known of it (its homeland, its family, its way of life): a style pack of
 // those its family's builders know, a habit of naming, and a faith with the shape of its
 // temples. Then each province takes the pack that suits its own land.
-export function settleStyles({ seed, hexes, settlements, provinces, cultures, peoples, homes }) {
+export function settleStyles({ seed, hexes, settlements, provinces, cultures, peoples, homes, realms }) {
   const rng = makeRng(`${seed}:style`), known = {}, built = {};
   for (const k of cultures) {
     const rec = peoples[k], F = FAM[rec.family], W = WAYS[rec.way];
@@ -196,6 +196,11 @@ export function settleStyles({ seed, hexes, settlements, provinces, cultures, pe
     known[k] = ctx;
   }
   registerPeoples(peoples);
+  // What each realm's treasury holds, by its ruling family's custom: coin, goods that
+  // pass as money, or full storehouses and a roll of labour owed. (An army has to be
+  // paid or fed by somebody; no realm runs on what neighbours remember of each other.)
+  const tr = makeRng(`${seed}:treasury`);
+  for (const r of realms || []) r.treasury = tr.weighted(Object.entries((FAM[r.family] && FAM[r.family].treasury) || { coin: 1 }));
   const F = makeFaiths(seed, cultures, CULTURES, known);
   for (const k of cultures) peoples[k].faith = F.of[k];
   for (const p of provinces) p.pack = packForLand(FAM[peoples[p.culture].family].packs, peoples[p.culture].pack, hexes[settlements[p.seat].hex], `${seed}:${p.id}`);

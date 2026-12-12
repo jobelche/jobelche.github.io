@@ -1023,6 +1023,11 @@ table; to add a people's name, a way of life, a crop, a temple or a wall, add an
 | `naming_kinds.json` | 18 | Which list of patterns each kind of building is named from |
 | `produce.json` | 34 | What the land yields: crops, herds, timber, fish, ores, each with the land it needs |
 | `fsg.json` | 20 tables | The settlement tables of the Python generator: wealth, government, kinds of district, tavern menus, background flavour |
+| `defences.json` | 5 | Open, toll bars, citadel, wall, two walls: what shifts the odds of each (10f) |
+| `economies.json` | 5 | How people pay (10g) |
+| `strangers.json` | 5 | Where a stranger may sleep (10h) |
+| `establishments.json` | 16 | People needed to keep one tavern, inn, bakery, shop ..., by family and economy (10h) |
+| `shops.json` | 41 | Kinds of shop: stock, prices, numbers, who has them (10h) |
 
 **The rule of every draw** (`js/gen/traits.js`). What is known about a place is a set of
 traits, some with amounts. The land gives the first (cold, warm, hot, wet, dry, desert,
@@ -1153,8 +1158,8 @@ own. Wayside shrines follow the faith too (a cairn, a spirit house, a chapel).
   The map key shows each kind, drawn by the same code.
 
 **Still written in the code, not in tables.** Building types and what each ward holds
-(`places/types.js`), shop kinds, stock and prices (`rules/economy.js`), jobs and
-patrons (`rules/jobs.js`), and the land classes themselves. They can move to tables
+(`places/types.js`), jobs and patrons (`rules/jobs.js`), and the land classes
+themselves. (Shops moved to a table with section 10h.) They can move to tables
 under the same rule when wanted.
 
 **Known limit.** Different browsers round a few numbers differently in the last place
@@ -1239,6 +1244,179 @@ gap can be filled are offered, so a gate with no road to name it after is not
 - A surname that has a man's and a woman's form (son of Koli, daughter of Koli;
   Borisov, Borisova) follows the given name; as the name of a house it is plain.
 - Places can be named after people where the family does that (`eponym`).
+
+## 10f. Who has a wall, and how many *(research, and built 11 December 2026)*
+
+**What was asked.** "Find percentages of historic places that would have had a wall and
+why and apply that logic. It is okay to have a randomization: just because a town meets
+the criteria for having a wall, or multiple walls as the city grew, doesn't mean it
+should have walls. There should always be some randomization in everything."
+
+**What the record says.**
+
+- *England and Wales.* Walls were the exception. Counting earthworks and bare gates as
+  defences, no more than about a quarter of English towns and a third of Welsh ones were
+  defended, and fewer in Scotland (Creighton and Higham, *Medieval Town Walls*). Of
+  England's 249 chartered towns, 108 were walled by 1520. Large English towns also
+  lacked the rings within rings of Bruges, Cologne or Paris: London stayed inside its
+  Roman wall.
+- *Why there, and not elsewhere.* Walls cost a great deal. From the 1220s English towns
+  paid for them with murage, a toll on goods coming in, granted by the Crown, which
+  also had to nag boroughs to keep them up; in peace they were let go. Grants cluster
+  where the danger was (the Welsh border), and some were for extending a wall round
+  suburbs. By the late Middle Ages a wall and its gatehouses were as much civic pride
+  and a place to take tolls as a defence.
+- *China.* The word for a city and for its wall is the same. About 80% of cities were
+  walled in the fifteenth century and 95% in the sixteenth; the Mongols had torn many
+  down before that. Walls were bigger where the jurisdiction was more populous and
+  stronger on the frontier, and a new, larger wall was often built when suburbs grew.
+- *Japan.* In a castle town only the lord's castle was fortified; the townspeople's
+  quarters lay open, and were thought of as part of the castle's outworks. A few towns
+  (Sakai) had a moat and bank, and some later castle towns were given an outer line.
+- *Italy and the great continental cities.* Florence counts up to six circuits, Milan
+  and Bologna several: each time the town outgrew a wall it built another.
+- *Mesoamerica and the Andes.* Town walls were unusual (Mayapan's is the famous one,
+  and it also controlled who and what came in); defence was a hilltop stronghold or a
+  walled precinct.
+
+**How it is applied** (`data/defences.json`, each family's `defence` in
+`families.json`, `civicsOf` in `js/gen/styles.js`). A place has one of five things:
+nothing; bars and a ditch (gates where tolls are taken, and no wall); a citadel alone
+with the town open below it; a town wall; or an old wall inside a newer one.
+
+1. *The family's habit.* Each family has, for its capitals, cities, towns and
+   villages, the share that had a wall, a citadel alone, or bars only. These are the
+   historical shares, set by hand from the above and from general reading:
+
+   | Family | Walled capitals / cities / towns / villages | Citadel alone (towns) | Bars only (towns) |
+   |---|---|---|---|
+   | Hearthfolk | 85 / 65 / 28 / 1 % | 20% | 17% |
+   | Borovan | 88 / 75 / 45 / 4 % | 40% | 3% |
+   | Thalassan | 95 / 90 / 70 / 3 % | 8% | 7% |
+   | Qasrani | 95 / 90 / 68 / 15 % | 12% | 5% |
+   | Iteran | 65 / 50 / 25 / 3 % | 18% | 5% |
+   | Wagari | 85 / 75 / 45 / 10 % | 10% | 8% |
+   | Tengri | 40 / 22 / 8 / 0 % | 10% | 3% |
+   | Varuni | 85 / 65 / 30 / 2 % | 22% | 6% |
+   | Liang | 97 / 95 / 78 / 5 % | 2% | 6% |
+   | Akitsu | 15 / 10 / 4 / 1 % | 40% | 6% |
+   | Tollani | 22 / 14 / 5 / 0 % | 15% | 3% |
+   | Tawani | 12 / 8 / 3 / 0 % | 10% | 2% |
+
+2. *The place's situation* shifts those odds: a border with another realm, the unclaimed
+   wild next door, a weak realm, wealth, age and being a seat of government all make a
+   wall likelier; the peaceful interior of a strong realm makes it less likely, and makes
+   toll bars likelier where there is trade.
+3. *Then the dice.* The result is drawn, so a rich old border town may still lie open
+   and a sleepy one may have a wall its grandfathers paid for.
+4. *A second wall.* A walled town may have outgrown its first wall: about one capital
+   in four, one city in seven and one town in thirty, more often if it is old and rich.
+   The old wall still stands round the old town, of whatever the town could afford when
+   it was smaller, with houses built up against it; the new one takes in the suburbs.
+5. Forts are always walled. Boom towns, estates, mining camps and hamlets never are. A
+   village may be (the fortified villages of the dry lands, a stockade on a frontier).
+
+## 10g. How people pay: five economies *(research, and built 11 December 2026)*
+
+**What was asked.** Different economic cultures. A rural settler seldom has cash, and
+may go seasons producing only enough to live on, with a little over for trade among
+friends and family. Not every economy runs on money: a small place can keep in its
+head who owes whom ("if you gave your neighbour an elk hide you might just expect a
+few baskets of apples when the fruit was ripe"). But this should be rare, and no empire
+is built on it: "armies need treasure, while a 200 person fishing community on a
+remote island might not."
+
+**What the record says.**
+
+- *Barter was never the base.* Anthropologists have found no society that ran on plain
+  barter; where there is no money, people deal by credit and gift, and spot exchange is
+  for strangers and those nobody trusts (Humphrey; Graeber, *Debt*).
+- *Villages ran on credit.* In medieval England credit was basic to ordinary villagers,
+  most of it small dealings inside the village, settled from time to time at a
+  "reckoning" where the parties agreed what was owed. Coin was short, so even London
+  merchants worked on bonds and sales on credit.
+- *An empire can run without money, but not without accounts.* The Inca had no money
+  and almost no markets: every household owed labour to the state and drew food, tools
+  and cloth from state storehouses, all recorded by the keepers. That is the opposite
+  of a village's memory: it is a treasury in kind.
+- *Goods can be money.* In Mexico cacao beans were small change and standard cotton
+  cloaks the larger unit (a turkey hen for 100 beans, an avocado for one, in a price
+  list of 1545). Elsewhere cowries, salt, furs, tea bricks, rice and cloth did the same.
+
+**How it is applied** (`data/economies.json`, each family's `treasury` and `money`).
+
+| Economy | Where | How a price is given |
+|---|---|---|
+| Coin and market | capitals, cities, garrisons, most towns, villages on a road | 3 sp |
+| Tally and reckoning | most villages, some towns | 3 sp on the tally (settled after harvest; a stranger gets no tally) |
+| Goods as money | peoples that have such goods, most of all in a realm whose treasury is kept in them | 3 cotton cloaks and 50 cacao beans |
+| Storehouse and labour-service | realms that run on it (Tawani nearly always, Iteran sometimes) | issued; nothing is for sale, there are no shops and no market |
+| Gift and obligation | a few small villages at the end of a track, most often fishers, hunters and herders | a return gift |
+
+- Each realm's treasury is drawn from its ruling family's custom: coin, goods, or
+  storehouse. Capitals, cities and forts always pay in one of those three: armies need
+  treasure.
+- A village is "remote" when it has a single cart track and its market town is a day
+  or more away, and "small" at 300 people or fewer. Only a small remote village can
+  live by gift, and most do not: about one village in thirty.
+- Goods that pass for money are each family's own: squirrel and marten skins and bars
+  of silver; cowries, salt bars and gold dust; cacao beans, cotton cloaks and quills of
+  gold dust; tea bricks, sheep and horses; rice by the measure and the bale; loaves and
+  beer, deben of copper and sacks of grain. Prices everywhere are worked in the game's
+  coin and shown in the local money.
+- This ties to trust (section 8): credit is for the Known. A stranger in a tally
+  village pays in coin or work and pays over the odds; in a gift village he is a guest,
+  and owes a gift; under the storehouse he needs an official's token.
+
+## 10h. Houses of business by the numbers, and where strangers sleep *(research, and built 11 December 2026)*
+
+**What was asked.** How many of each kind of building a settlement would really have,
+more kinds of building, and cultures that differ: not everybody has inns and taverns
+selling ale and cheese; some cities keep foreigners to their own quarter, and some will
+not let a stranger through the gate at all, so that the only bed is outside the walls.
+
+**What the record says.**
+
+- *Numbers.* The Paris tax roll of 1292 lists its tradesmen (70 mercers, 70 coopers, 62
+  bakers, 58 water carriers, 56 wine sellers, 51 saddlers ...), and S. John Ross's
+  "Medieval Demographics Made Easy" turns such counts into the people needed to keep one
+  business: a shoemaker to every 150, a tailor 250, a tavern 400, a baker 800, a butcher
+  1,200, a blacksmith 1,500, a bathhouse 1,900, an inn 2,000. A village of 400 has a
+  fifth of an inn, which is to say one chance in five of having one.
+- *Drink.* England in 1577 had about 24,000 alehouses, one to every 142 people; inns
+  and taverns were a small, grander fraction. Hungerford that year had one inn, one
+  tavern and seven alehouses.
+- *Strangers.* Round the Mediterranean the traveller's lodging was the pandocheion,
+  then the funduq, then the fondaco: hostel, warehouse and customs post in one, a
+  hundred or more in a big trading city, and each foreign nation with its own. Christian
+  Valencia made Muslim traders lodge in theirs. At Canton foreigners were held to a
+  strip of riverbank outside the city wall, could not enter the city, stayed for the
+  season only, and answered to the merchants who housed them.
+
+**How it is applied.**
+
+- *The census* (`data/establishments.json`, in `js/places/city.js`). Each kind of
+  house of business has the number of people it takes to keep one, by family and by
+  economy: a place to drink to every 150 Hearthfolk, 180 Borovan, 220 Iteran, 300 Liang,
+  500 Tollani, 700 Qasrani; no bakery where the staple is rice or maize; a shop to every
+  90 people where there is coin and 260 on the tally. A place too small for a whole one
+  has that chance of one, so a village may have nowhere to drink. Too many of a kind
+  become homes; too few take over houses near the middle.
+- *More kinds.* Caravanserais by the gate in the dry trading lands; pilgrims' guest
+  houses; the state's way-stations; the strangers' lodge; the foreign merchants' house
+  (Funduq, Fondaco, Kontor-like "Steelyard"); schools (Madrasa, Academy, House of Life);
+  the common house of a gift village; the feast hall and the rows of numbered
+  storehouses under the storehouse economy.
+- *Shops* (`data/shops.json`, moved out of the code). Forty-one kinds, each with its
+  stock, the people needed to keep one (so cobblers and tailors are everywhere and
+  locksmiths are few), the wards it is found in, and who has it at all: no stables or
+  saddlers among peoples without horses, tea merchants and carpet weavers only where
+  those are made, furriers in the cold, moneychangers only where there is coin.
+- *Strangers* (`data/strangers.json`). One of five rules, drawn by people and place:
+  lodge at any inn; in the foreign quarter (all the inns are there, with the foreign
+  merchants' house); outside the gate (no inn stands inside the walls; a strangers'
+  lodge stands outside a gate); as a guest in a house (no inn at all); or at the
+  state's way-station, with a pass.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

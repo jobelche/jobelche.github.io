@@ -1,0 +1,69 @@
+[
+ {
+  "key": "coin",
+  "weight": 3,
+  "name": "Coin and market",
+  "pay": "coin",
+  "desc": "Things are bought and sold for coin, at the market and at the shop door. Wages, rents and taxes are paid in it, and so is the garrison.",
+  "strangers": "A stranger's coin is as good as anyone's. Only people who are known here are given credit.",
+  "needs": [["tier:town", "tier:city", "tier:capital", "tier:fort", "road"]],
+  "likes": {
+   "tier:capital": 4,
+   "tier:city": 3,
+   "tier:town": 1.2,
+   "tier:fort": 1.5,
+   "rich": 0.5,
+   "trading": 0.4,
+   "realm:coin": 0.6,
+   "tier:village": -0.25,
+   "remote": -0.2,
+   "realm:goods": -2,
+   "realm:storehouse": -3
+  },
+  "gives": ["econ:coin"]
+ },
+ {
+  "key": "tally",
+  "weight": 3,
+  "name": "Tally and reckoning",
+  "pay": "tally",
+  "desc": "Coin is scarce here and is kept for the rent and the tax. Neighbours deal on the tally: every debt has its price, but it is paid in work, in grain or in a return favour, and the tallies are reckoned up after the harvest.",
+  "strangers": "Nobody gives a tally to someone who will be gone before harvest. A stranger pays in coin, in goods or in work, and pays over the odds.",
+  "not": ["tier:capital", "tier:city", "tier:fort"],
+  "likes": { "tier:village": 2, "tier:town": 0.4, "farming": 0.2 },
+  "gives": ["econ:tally"]
+ },
+ {
+  "key": "goods",
+  "weight": 3,
+  "name": "Goods as money",
+  "pay": "goods",
+  "desc": "There are no coins. Small things are paid for in {small} and great ones in {large}, at rates that everybody knows.",
+  "strangers": "Coin is taken by weight, as metal, and grudgingly. It is wiser to change it for the local goods first.",
+  "needs": ["money:goods"],
+  "likes": { "realm:goods": 3, "tier:village": 0.5, "tier:town": 0.5, "tier:city": 1, "tier:capital": 1 },
+  "gives": ["econ:goods"]
+ },
+ {
+  "key": "storehouse",
+  "weight": 3,
+  "name": "Storehouse and labour-service",
+  "pay": "issue",
+  "desc": "Nothing is bought or sold. Every household owes the state its turn of labour, and draws food, cloth and tools from the storehouses in return; the keepers account for every measure. There are no shops and no market.",
+  "strangers": "A traveller eats and sleeps at the way-station, and only with a token from an official. Without one there is nothing to be had for any money.",
+  "needs": ["realm:storehouse"],
+  "likes": { "realm:storehouse": 6 },
+  "gives": ["econ:storehouse"]
+ },
+ {
+  "key": "gift",
+  "weight": 1.2,
+  "name": "Gift and obligation",
+  "pay": "gift",
+  "desc": "Nobody here has ever paid for a meal. What one household has, another may ask for, and whoever takes is expected to give when they can: a hide now, baskets of apples when the fruit is ripe. Everybody remembers who owes what.",
+  "strangers": "A stranger is fed and housed as a guest, for a few nights. A gift worth keeping is expected at parting, and coin is not much of a gift.",
+  "needs": ["small", "remote", "tier:village"],
+  "likes": { "fishing": 0.8, "hunting": 0.8, "herding": 0.5, "coast": 0.4 },
+  "gives": ["econ:gift"]
+ }
+]

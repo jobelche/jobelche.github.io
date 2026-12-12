@@ -1,0 +1,716 @@
+[
+ {
+  "key": "General Store",
+  "icon": "🧺",
+  "min": "village",
+  "per": 300,
+  "wards": ["market", "residential", "slums", "docks", "fort", "village"],
+  "items": [
+   ["Torch", 1, "forestry"],
+   ["Rations (1 day)", 50, "farming"],
+   ["Waterskin", 20],
+   ["Hempen rope, 50 ft", 100, "farming"],
+   ["Bedroll", 100],
+   ["Backpack", 200],
+   ["Tinderbox", 50],
+   ["Flask of oil", 10],
+   ["Candle", 1],
+   ["Blanket", 50],
+   ["Soap", 2],
+   ["Chalk", 1],
+   ["Sack", 1],
+   ["Iron pot", 200, "mining"],
+   ["Fishing tackle", 100, "fishing"],
+   ["Shovel", 200, "mining"],
+   ["Common clothes", 50],
+   ["Whetstone", 1]
+  ]
+ },
+ {
+  "key": "Outfitter",
+  "icon": "🎒",
+  "min": "town",
+  "per": 2500,
+  "wards": ["market", "docks"],
+  "items": [
+   ["Traveler's pack (bedroll, mess kit, tinderbox, rope)", 800],
+   ["Hooded lantern", 500, "mining"],
+   ["Crowbar", 200, "mining"],
+   ["Grappling hook", 200, "mining"],
+   ["Oilskin cloak", 200],
+   ["Two-person tent", 200],
+   ["Snowshoes", 100, "forestry"],
+   ["Steel mirror", 500, "mining"],
+   ["Hunting trap", 500, "mining"],
+   ["Iron spikes (10)", 100, "mining"],
+   ["Manacles", 200, "mining"],
+   ["Waterskin", 20],
+   ["Trail rations (1 week)", 300, "farming"],
+   ["Spyglass", 100000]
+  ]
+ },
+ {
+  "key": "Weaponsmith",
+  "icon": "⚔️",
+  "min": "town",
+  "per": 1800,
+  "wards": ["market"],
+  "items": [
+   ["Dagger", 200, "mining"],
+   ["Handaxe", 500, "mining"],
+   ["Shortsword", 1000, "mining"],
+   ["Longsword", 1500, "mining"],
+   ["Battleaxe", 1000, "mining"],
+   ["Warhammer", 1500, "mining"],
+   ["Mace", 500, "mining"],
+   ["Rapier", 2500, "mining"],
+   ["Scimitar", 2500, "mining"],
+   ["Greatsword", 5000, "mining"],
+   ["Greataxe", 3000, "mining"],
+   ["Halberd", 2000, "mining"],
+   ["Spear", 100, "forestry"],
+   ["Javelin", 50, "forestry"],
+   ["Flail", 1000, "mining"],
+   ["Morningstar", 1500, "mining"]
+  ]
+ },
+ {
+  "key": "Armorer",
+  "icon": "🛡️",
+  "min": "town",
+  "per": 2500,
+  "wards": ["market"],
+  "items": [
+   ["Padded armor", 500],
+   ["Leather armor", 1000],
+   ["Studded leather", 4500],
+   ["Hide armor", 1000],
+   ["Chain shirt", 5000, "mining"],
+   ["Scale mail", 5000, "mining"],
+   ["Breastplate", 40000, "mining"],
+   ["Ring mail", 3000, "mining"],
+   ["Chain mail", 7500, "mining"],
+   ["Half plate (rare, to order)", 75000, "mining"],
+   ["Splint armor", 20000, "mining"],
+   ["Plate armor (rare, to order)", 150000, "mining"],
+   ["Shield", 1000, "forestry"]
+  ]
+ },
+ {
+  "key": "Blacksmith",
+  "icon": "⚒️",
+  "min": "village",
+  "per": 1500,
+  "wards": ["craft", "fort", "village"],
+  "items": [
+   ["Horseshoes (set)", 40, "mining"],
+   ["Nails (100)", 20, "mining"],
+   ["Iron spikes (10)", 100, "mining"],
+   ["Hammer", 100, "mining"],
+   ["Sickle", 100, "mining"],
+   ["Pick, miner's", 200, "mining"],
+   ["Chain, 10 ft", 500, "mining"],
+   ["Lock", 1000, "mining"],
+   ["Dagger", 200, "mining"],
+   ["Handaxe", 500, "mining"],
+   ["Repair a weapon", 50],
+   ["Repair armor", 200]
+  ]
+ },
+ {
+  "key": "Fletcher",
+  "icon": "🏹",
+  "min": "town",
+  "per": 2000,
+  "wards": ["craft"],
+  "items": [
+   ["Arrows (20)", 100, "forestry"],
+   ["Crossbow bolts (20)", 100, "forestry"],
+   ["Shortbow", 2500, "forestry"],
+   ["Longbow", 5000, "forestry"],
+   ["Light crossbow", 2500, "forestry"],
+   ["Heavy crossbow", 5000, "forestry"],
+   ["Quiver", 100],
+   ["Bowstring", 10],
+   ["Sling", 10],
+   ["Sling bullets (20)", 4, "mining"],
+   ["Blowgun", 1000, "forestry"]
+  ]
+ },
+ {
+  "key": "Herbalist",
+  "icon": "🌿",
+  "min": "village",
+  "per": 1700,
+  "wards": ["market", "residential", "noble", "slums", "fort", "village"],
+  "items": [
+   ["Healing salve", 200],
+   ["Fever tonic", 80],
+   ["Herbal poultice", 50],
+   ["Sleeping draught", 500],
+   ["Snakebite remedy", 500],
+   ["Rat poison", 50],
+   ["Smelling salts", 50],
+   ["Bandages (10)", 30, "farming"],
+   ["Healer's kit", 500],
+   ["Herbalism kit", 500],
+   ["Pipe weed", 20, "farming"],
+   ["Beeswax candle", 2, "farming"]
+  ]
+ },
+ {
+  "key": "Jeweler",
+  "icon": "💍",
+  "min": "town",
+  "per": 400,
+  "wards": ["market", "noble"],
+  "not": ["econ:tally"],
+  "items": [
+   ["Silver ring", 1000, "mining"],
+   ["Gold ring", 2500, "mining"],
+   ["Silver necklace", 2500, "mining"],
+   ["Signet ring", 500],
+   ["Pearl earrings", 10000, "fishing"],
+   ["Gold brooch", 5000, "mining"],
+   ["Small gemstone", 5000, "mining"],
+   ["Jeweled circlet", 25000, "mining"],
+   ["Appraisal", 100]
+  ]
+ },
+ {
+  "key": "Tailor",
+  "icon": "🧵",
+  "min": "village",
+  "per": 250,
+  "wards": ["market", "residential", "noble", "village"],
+  "items": [
+   ["Common clothes", 50, "farming"],
+   ["Traveler's clothes", 200],
+   ["Fine clothes", 1500],
+   ["Costume", 500],
+   ["Robes", 100],
+   ["Cloak", 50],
+   ["Fur cloak", 800],
+   ["Hat", 20],
+   ["Belt pouch", 50],
+   ["Alterations", 30]
+  ]
+ },
+ {
+  "key": "Cobbler",
+  "icon": "👢",
+  "min": "village",
+  "per": 150,
+  "wards": ["market", "residential"],
+  "items": [
+   ["Common shoes", 50],
+   ["Traveling boots", 100],
+   ["Riding boots", 300],
+   ["Fine slippers", 200],
+   ["Resoling", 20],
+   ["Waterproofing", 10]
+  ]
+ },
+ {
+  "key": "Leatherworker",
+  "icon": "🐂",
+  "min": "village",
+  "per": 600,
+  "wards": ["craft"],
+  "items": [
+   ["Leather armor", 1000],
+   ["Saddle, riding", 1000],
+   ["Saddlebags", 400],
+   ["Belt pouch", 50],
+   ["Waterskin", 20],
+   ["Leather gloves", 40],
+   ["Scabbard", 100],
+   ["Leatherworker's tools", 500]
+  ]
+ },
+ {
+  "key": "Baker",
+  "icon": "🍞",
+  "min": "village",
+  "per": 800,
+  "wards": ["residential"],
+  "not": ["kin:liang", "kin:akitsu", "kin:tollan", "kin:tawan", "kin:tengri"],
+  "items": [
+   ["Loaf of bread", 2, "farming"],
+   ["Honey cake", 4, "farming"],
+   ["Meat pie", 6, "farming"],
+   ["Sweet roll", 3, "farming"],
+   ["Hardtack (1 week)", 30, "farming"],
+   ["Wedding cake (to order)", 500]
+  ]
+ },
+ {
+  "key": "Brewery",
+  "icon": "🍺",
+  "min": "village",
+  "per": 1400,
+  "wards": [],
+  "not": ["kin:qasr", "kin:tengri"],
+  "items": [
+   ["Ale, gallon", 20, "farming"],
+   ["Stout, gallon", 30, "farming"],
+   ["Mead, gallon", 50],
+   ["Cider, gallon", 20, "farming"],
+   ["Small keg", 300, "forestry"],
+   ["Barrel of ale", 800]
+  ]
+ },
+ {
+  "key": "Cartographer",
+  "icon": "🗺️",
+  "min": "town",
+  "per": 6000,
+  "wards": ["market", "docks"],
+  "needs": [["trading", "seafaring", "officials", "tier:capital"]],
+  "items": [
+   ["Local area map", 500],
+   ["Regional map", 1500],
+   ["Sea chart", 2500, "fishing"],
+   ["Blank parchment (10)", 100],
+   ["Cartographer's tools", 1500],
+   ["Map case", 100],
+   ["Survey commission (per day)", 500]
+  ]
+ },
+ {
+  "key": "Scribe & Books",
+  "icon": "📜",
+  "min": "town",
+  "per": 2000,
+  "wards": ["market", "noble"],
+  "items": [
+   ["Ink (1 oz)", 1000],
+   ["Ink pen", 2],
+   ["Paper (1 sheet)", 20],
+   ["Parchment (1 sheet)", 10],
+   ["Book (common)", 2500],
+   ["Blank book", 2500],
+   ["Letter written", 20],
+   ["Letter sealed and witnessed", 50],
+   ["Sealing wax", 50]
+  ]
+ },
+ {
+  "key": "Locksmith",
+  "icon": "🔐",
+  "min": "town",
+  "per": 1900,
+  "wards": ["craft"],
+  "items": [
+   ["Lock", 1000, "mining"],
+   ["Good lock", 4000, "mining"],
+   ["Thieves' tools", 2500],
+   ["Padlock", 500, "mining"],
+   ["Manacles", 200, "mining"],
+   ["Lockbox", 800],
+   ["Rekey a lock", 50]
+  ]
+ },
+ {
+  "key": "Glassblower",
+  "icon": "🫙",
+  "min": "town",
+  "per": 2500,
+  "wards": ["market", "craft"],
+  "not": ["kin:tollan", "kin:tawan", "kin:tengri"],
+  "items": [
+   ["Glass bottle", 200],
+   ["Vial", 100],
+   ["Magnifying glass", 10000],
+   ["Hourglass", 2500],
+   ["Glass lantern pane", 50],
+   ["Bead necklace", 80]
+  ]
+ },
+ {
+  "key": "Instrument Maker",
+  "icon": "🎻",
+  "min": "town",
+  "per": 4000,
+  "wards": ["market", "craft", "noble"],
+  "items": [
+   ["Flute", 200, "forestry"],
+   ["Lute", 3500, "forestry"],
+   ["Lyre", 3000, "forestry"],
+   ["Drum", 600],
+   ["Horn", 300],
+   ["Bagpipes", 3000],
+   ["Viol", 3000, "forestry"],
+   ["Pan flute", 1200],
+   ["Restringing", 50]
+  ]
+ },
+ {
+  "key": "Stable",
+  "icon": "🐎",
+  "min": "village",
+  "per": 2300,
+  "wards": ["market", "noble", "fort", "village"],
+  "not": ["kin:tollan", "kin:tawan"],
+  "items": [
+   ["Riding horse", 7500],
+   ["Draft horse", 5000],
+   ["Pony", 3000],
+   ["Mule", 800],
+   ["Warhorse", 40000],
+   ["Feed (per day)", 5, "farming"],
+   ["Stabling (per day)", 50],
+   ["Cart", 1500, "forestry"],
+   ["Wagon", 3500, "forestry"],
+   ["Bit and bridle", 200]
+  ]
+ },
+ {
+  "key": "Carpenter",
+  "icon": "🪚",
+  "min": "village",
+  "per": 550,
+  "wards": ["craft", "docks"],
+  "items": [
+   ["Wooden chest", 500, "forestry"],
+   ["Barrel", 200, "forestry"],
+   ["Ladder, 10 ft", 10, "forestry"],
+   ["Pole, 10 ft", 5, "forestry"],
+   ["Wooden shield", 1000, "forestry"],
+   ["Quarterstaff", 20, "forestry"],
+   ["Club", 10, "forestry"],
+   ["Carpenter's tools", 800]
+  ]
+ },
+ {
+  "key": "Potter",
+  "icon": "🏺",
+  "min": "village",
+  "per": 900,
+  "wards": ["residential", "craft"],
+  "items": [
+   ["Jug", 2],
+   ["Clay pot", 2],
+   ["Crockery set", 50],
+   ["Amphora", 30],
+   ["Potter's tools", 1000]
+  ]
+ },
+ {
+  "key": "Chandler",
+  "icon": "🕯️",
+  "min": "village",
+  "per": 700,
+  "wards": ["residential", "slums", "docks"],
+  "items": [
+   ["Candle", 1, "farming"],
+   ["Candles (dozen)", 10],
+   ["Lamp", 50],
+   ["Flask of oil", 10],
+   ["Soap", 2],
+   ["Incense", 20]
+  ]
+ },
+ {
+  "key": "Tinker",
+  "icon": "⚙️",
+  "min": "village",
+  "per": 1200,
+  "wards": ["craft", "slums"],
+  "items": [
+   ["Pot mending", 5],
+   ["Knife sharpening", 2],
+   ["Tinker's tools", 5000],
+   ["Tin whistle", 3],
+   ["Bell", 100],
+   ["Signal whistle", 5]
+  ]
+ },
+ {
+  "key": "Gambling House",
+  "icon": "🎲",
+  "min": "town",
+  "per": 3000,
+  "wards": ["market", "slums"],
+  "needs": ["econ:coin"],
+  "items": [
+   ["Dice set", 10],
+   ["Playing cards", 50],
+   ["Knucklebones", 2],
+   ["Table stake (minimum)", 10],
+   ["High-stakes table (buy-in)", 5000]
+  ]
+ },
+ {
+  "key": "Fishmonger",
+  "icon": "🐟",
+  "min": "village",
+  "per": 1200,
+  "wards": ["docks"],
+  "needs": [["coast", "river", "lake"]],
+  "items": [
+   ["Fresh fish", 3, "fishing"],
+   ["Salted cod", 5, "fishing"],
+   ["Smoked eel", 8, "fishing"],
+   ["Oysters (dozen)", 10, "fishing"],
+   ["Crab", 4, "fishing"],
+   ["Barrel of herring", 200, "fishing"]
+  ]
+ },
+ {
+  "key": "Farm Gate",
+  "icon": "🥚",
+  "min": "village",
+  "per": 400,
+  "wards": [],
+  "items": [
+   ["Eggs (dozen)", 3, "farming"],
+   ["Wheel of cheese", 40, "farming"],
+   ["Butter (1 lb)", 4, "farming"],
+   ["Milk (jug)", 1, "farming"],
+   ["Fleece", 30, "farming"],
+   ["Apples (sack)", 5, "farming"],
+   ["Side of bacon", 50, "farming"],
+   ["Laying hen", 2, "farming"],
+   ["Pony (old)", 1500],
+   ["Night in the hayloft", 2]
+  ]
+ },
+ {
+  "key": "Miller",
+  "icon": "🌾",
+  "min": "village",
+  "per": 1500,
+  "wards": [],
+  "items": [
+   ["Flour (sack)", 30, "farming"],
+   ["Bran (sack)", 5, "farming"],
+   ["Oats (sack)", 20, "farming"],
+   ["Milling fee (per sack)", 2]
+  ]
+ },
+ {
+  "key": "Woodyard",
+  "icon": "🪵",
+  "min": "village",
+  "per": 2400,
+  "wards": [],
+  "not": ["desert"],
+  "items": [
+   ["Firewood (cartload)", 50, "forestry"],
+   ["Charcoal (sack)", 20, "forestry"],
+   ["Planks (10)", 80, "forestry"],
+   ["Pole, 10 ft", 5, "forestry"],
+   ["Axe handle", 3, "forestry"],
+   ["Pelts", 50, "forestry"]
+  ]
+ },
+ {
+  "key": "Butcher",
+  "icon": "🥩",
+  "min": "village",
+  "per": 1200,
+  "wards": ["market", "residential", "village"],
+  "items": [
+   ["Chunk of meat", 3, "farming"],
+   ["Sausages (string)", 5, "farming"],
+   ["Side of bacon", 50, "farming"],
+   ["Whole chicken", 2, "farming"],
+   ["Salted pork (1 week)", 40, "farming"]
+  ]
+ },
+ {
+  "key": "Bathhouse",
+  "icon": "♨️",
+  "min": "town",
+  "per": 1900,
+  "wards": ["market", "residential", "docks"],
+  "kinPer": { "qasr": 900, "borov": 700, "akitsu": 1200, "tollan": 800, "thalassa": 1400, "iteru": 2500, "hearth": 3500, "tengri": null },
+  "items": [
+   ["A bath", 2],
+   ["Bath, scrub and oil", 10],
+   ["Shave and haircut", 3],
+   ["A private tub for the evening", 50],
+   ["Clean linen", 4],
+   ["Tooth pulled", 20]
+  ]
+ },
+ {
+  "key": "Moneychanger",
+  "icon": "⚖️",
+  "min": "city",
+  "per": 5000,
+  "wards": ["market", "noble", "docks"],
+  "needs": ["econ:coin"],
+  "items": [
+   ["Changing foreign coin (fee on each gold piece)", 5],
+   ["Letter of credit on another city (fee per 100 gp)", 300],
+   ["Strongbox for a month", 200],
+   ["Assay of metal or a gem", 50],
+   ["Loan (interest on each gold piece, per month)", 10]
+  ]
+ },
+ {
+  "key": "Mercer",
+  "icon": "🧵",
+  "min": "town",
+  "per": 700,
+  "wards": ["market", "noble"],
+  "not": ["econ:tally"],
+  "items": [
+   ["Linen, per ell", 30],
+   ["Wool cloth, per ell", 50],
+   ["Fine dyed cloth, per ell", 200],
+   ["Silk, per ell", 1000],
+   ["Ribbon and thread", 3],
+   ["Blanket", 50],
+   ["Fine clothes", 1500],
+   ["Cloak", 100]
+  ]
+ },
+ {
+  "key": "Spice Merchant",
+  "icon": "🌶️",
+  "min": "city",
+  "per": 1400,
+  "wards": ["market", "docks"],
+  "needs": [["trading", "coast", "tier:capital"]],
+  "items": [
+   ["Pepper, 1 oz", 10],
+   ["Cinnamon, 1 oz", 10],
+   ["Ginger, 1 oz", 6],
+   ["Saffron, 1 oz", 100],
+   ["Salt, 1 lb", 5],
+   ["Incense, a stick", 2],
+   ["Dried fruit, 1 lb", 20],
+   ["Sugar loaf", 100]
+  ]
+ },
+ {
+  "key": "Cooper",
+  "icon": "🛢️",
+  "min": "town",
+  "per": 700,
+  "wards": ["craft", "docks"],
+  "not": ["kin:tollan", "kin:tawan", "kin:liang", "kin:akitsu"],
+  "items": [
+   ["Bucket", 5, "forestry"],
+   ["Barrel", 200, "forestry"],
+   ["Small cask", 80, "forestry"],
+   ["Washtub", 60, "forestry"],
+   ["Churn", 80, "forestry"],
+   ["Repair of a stave or hoop", 3]
+  ]
+ },
+ {
+  "key": "Saddler",
+  "icon": "🐎",
+  "min": "town",
+  "per": 1000,
+  "wards": ["craft", "market"],
+  "not": ["kin:tollan", "kin:tawan"],
+  "items": [
+   ["Riding saddle", 1000, "farming"],
+   ["Pack saddle", 500, "farming"],
+   ["Bit and bridle", 200, "farming"],
+   ["Saddlebags", 400, "farming"],
+   ["Harness for a cart", 300, "farming"],
+   ["Girth strap", 50, "farming"]
+  ]
+ },
+ {
+  "key": "Wine Seller",
+  "icon": "🍷",
+  "min": "town",
+  "per": 900,
+  "wards": ["market", "noble", "docks"],
+  "kin": ["thalassa", "hearth", "varuni", "iteru", "liang", "akitsu", "borov"],
+  "items": [
+   ["Common wine, a pitcher", 20, "farming"],
+   ["Common wine, a cask", 400, "farming"],
+   ["Good wine, a bottle", 100],
+   ["Fine wine, a bottle", 1000],
+   ["Vinegar, a jug", 4],
+   ["Strong spirit, a flask", 80]
+  ]
+ },
+ {
+  "key": "Tea Merchant",
+  "icon": "🍵",
+  "min": "town",
+  "per": 1200,
+  "wards": ["market", "residential"],
+  "kin": ["liang", "akitsu", "tengri", "qasr"],
+  "items": [
+   ["Common tea, a brick", 120],
+   ["Leaf tea, 1 oz", 20],
+   ["Fine tea, 1 oz", 100],
+   ["Teapot", 60],
+   ["Set of cups", 40],
+   ["Tin caddy", 80]
+  ]
+ },
+ {
+  "key": "Carpet Weaver",
+  "icon": "🧶",
+  "min": "town",
+  "per": 2000,
+  "wards": ["craft", "market"],
+  "kin": ["qasr", "tengri", "varuni", "tawan"],
+  "items": [
+   ["Felt rug", 80, "farming"],
+   ["Woven mat", 30, "farming"],
+   ["Small knotted rug", 500, "farming"],
+   ["Great carpet", 6000],
+   ["Saddle blanket", 100, "farming"],
+   ["Tent band", 60, "farming"]
+  ]
+ },
+ {
+  "key": "Featherworker",
+  "icon": "🪶",
+  "min": "town",
+  "per": 2500,
+  "wards": ["craft", "noble"],
+  "kin": ["tollan", "tawan"],
+  "items": [
+   ["Feather fan", 100],
+   ["Feathered headband", 300],
+   ["Feather mosaic shield (for show)", 2500],
+   ["Bundle of plain feathers", 40, "forestry"],
+   ["Dancer's cape", 1200]
+  ]
+ },
+ {
+  "key": "Furrier",
+  "icon": "🦊",
+  "min": "town",
+  "per": 250,
+  "wards": ["market", "craft"],
+  "needs": [["cold", "hunting", "forestry"]],
+  "items": [
+   ["Rabbit-skin hood", 40, "forestry"],
+   ["Sheepskin coat", 200, "farming"],
+   ["Fur-lined cloak", 800, "forestry"],
+   ["Fur mittens", 60, "forestry"],
+   ["Fox pelt", 300, "forestry"],
+   ["Winter blanket of pelts", 400, "forestry"]
+  ]
+ },
+ {
+  "key": "Barber-Surgeon",
+  "icon": "💈",
+  "min": "town",
+  "per": 350,
+  "wards": ["market", "residential", "slums"],
+  "items": [
+   ["Shave", 1],
+   ["Haircut", 2],
+   ["Tooth pulled", 20],
+   ["Wound cleaned and stitched", 50],
+   ["Bone set", 100],
+   ["Bleeding or cupping", 30],
+   ["Salve for burns", 20]
+  ]
+ }
+]

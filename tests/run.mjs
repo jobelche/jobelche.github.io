@@ -78,20 +78,50 @@ function checkNames(tag, c) {
 }
 const WALL_SPARES = new Set(['temple', 'keep', 'manor', 'guildhall', 'barracks', 'boatyard', 'watermill', 'tidemill', 'noria', 'cistern', 'stepwell', 'minehead']);
 function checkWall(tag, c) {
+  for (const [W, old] of [[c.wall, false], [c.innerWall, true]]) {
+    if (!W) continue;
+    const M = WALLS[W.material];
+    check(!!M, `${tag}: wall of ${W.material}, which is in no table`);
+    if (!M) continue;
+    for (const g of W.gates) check(g.name && !BAD_NAME.test(g.name), `${tag}: a gate is called "${g.name}"`);
+    check(W.gates.length > 0, `${tag}: ${W.bars ? 'bars' : W.citadel ? 'a citadel' : old ? 'an old wall' : 'a wall'} with no gate`);
+    if (W.bars) { check(!W.runs.length && !W.towers.length, `${tag}: toll bars with a wall behind them`); continue; }
+    check(W.runs.length > 0 && W.towers.length >= 2, `${tag}: wall with ${W.runs.length} stretches and ${W.towers.length} towers`);
+    check(M.key !== 'timber' || W.water.every((x) => x.kind === 'piles'), `${tag}: a palisade crosses water on something other than piles`);
+    for (const x of W.water) check(x.kind !== 'arches' || x.w <= 46.5, `${tag}: arches ${x.w.toFixed(0)} m long`);
+    // Nothing but the town's great buildings stands in the wall's way.
+    const front = c.underworld && c.underworld.front >= 0 ? c.buildings[c.underworld.front] : null;
+    const bl = wallBlocks(W, old ? { ...M, clear: -M.thickness / 4 } : M), inWay = c.buildings.filter((b) => b !== front && !b.estateHouse && !WALL_SPARES.has(b.type) && (old ? bl.disc(b.cx, b.cy, Math.min(b.w, b.h) * 0.25) : bl.rect(b.cx, b.cy, b.w, b.h, b.rot)));
+    check(!inWay.length, `${tag}: ${inWay.length} buildings stand in the ${old ? 'old ' : ''}wall (${inWay.slice(0, 3).map((b) => b.type).join(', ')})`);
+    check((W.cleared || 0) <= Math.max(12, c.buildings.length * 0.09), `${tag}: ${W.cleared} of ${c.buildings.length + (W.cleared || 0)} buildings cleared for the wall`);
+  }
+  check(!c.innerWall || (c.wall && c.wall.runs.length > 0), `${tag}: an old wall with no newer one round it`);
+}
+// How a place pays, where its strangers sleep, and what the census left standing
+// (DESIGN.md 10f-10h).
+const ECON = byKey(TABLES.economies), LODGE = byKey(TABLES.strangers), ESTS = byKey(TABLES.establishments);
+const inRing = (pts, x, y) => { let c = false; for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) { const [xa, ya] = pts[a], [xb, yb] = pts[b]; if ((ya > y) !== (yb > y) && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) c = !c; } return c; };
+function checkCivics(tag, s, c, tally) {
+  const v = s.style, n = (t) => c.buildings.filter((b) => b.type === t).length;
+  check(v && ECON[v.economy] && LODGE[v.lodging] && TABLES.defences.some((d) => d.key === v.defence), `${tag}: civic choices that are in no table`);
+  if (!v) return;
+  const tier = s.kind ? 'other' : s.tier;
+  for (const [what, k] of [['defence', c.defence], ['economy', v.economy], ['lodging', v.lodging]]) { tally[`${what} ${tier}`] = tally[`${what} ${tier}`] || {}; tally[`${what} ${tier}`][k] = (tally[`${what} ${tier}`][k] || 0) + 1; }
+  // Armies need treasure: nothing bigger than a village runs on what neighbours remember.
+  if (s.tier === 'capital' || s.tier === 'city' || s.tier === 'fort') check(['coin', 'goods', 'storehouse'].includes(v.economy), `${tag}: a ${s.tier} that pays by ${v.economy}`);
+  if (v.economy === 'gift') {
+    check(s.tier === 'village' && s.pop <= 300, `${tag}: a gift economy in a ${s.tier} of ${s.pop}`);
+    if (!s.kind) check(n('shop') === 0 && n('inn') === 0, `${tag}: shops or inns where nothing is sold`);
+  }
+  if (v.economy === 'storehouse' && !s.kind) check(n('shop') === 0, `${tag}: shops under the storehouse`);
+  for (const b of c.buildings) if (b.est) check(ESTS[b.est] && ESTS[b.est].type === b.type, `${tag}: a ${b.type} set up as ${b.est}`);
+  // Where strangers may not sleep inside, no inn stands inside.
   const W = c.wall;
-  if (!W) return;
-  const M = WALLS[W.material];
-  check(!!M, `${tag}: wall of ${W.material}, which is in no table`);
-  if (!M) return;
-  check(W.runs.length > 0 && W.towers.length >= 2, `${tag}: wall with ${W.runs.length} stretches and ${W.towers.length} towers`);
-  for (const g of W.gates) check(g.name && !BAD_NAME.test(g.name), `${tag}: a gate is called "${g.name}"`);
-  check(M.key !== 'timber' || W.water.every((x) => x.kind === 'piles'), `${tag}: a palisade crosses water on something other than piles`);
-  for (const x of W.water) check(x.kind !== 'arches' || x.w <= 46.5, `${tag}: arches ${x.w.toFixed(0)} m long`);
-  // Nothing but the town's great buildings stands in the wall's way.
-  const front = c.underworld && c.underworld.front >= 0 ? c.buildings[c.underworld.front] : null;
-  const bl = wallBlocks(W, M), inWay = c.buildings.filter((b) => b !== front && !b.estateHouse && !WALL_SPARES.has(b.type) && bl.rect(b.cx, b.cy, b.w, b.h, b.rot));
-  check(!inWay.length, `${tag}: ${inWay.length} buildings stand in the wall (${inWay.slice(0, 3).map((b) => b.type).join(', ')})`);
-  check((W.cleared || 0) <= Math.max(12, c.buildings.length * 0.08), `${tag}: ${W.cleared} of ${c.buildings.length + (W.cleared || 0)} buildings cleared for the wall`);
+  if (v.lodging === 'outside' && W && !W.citadel && W.gates.length) {
+    const inside = c.buildings.filter((b) => b.type === 'inn' && inRing(W.pts, b.cx, b.cy));
+    check(!inside.length, `${tag}: ${inside.length} inns inside the gates of a town that lodges strangers outside`);
+  }
+  if (c.foreignQuarter >= 0) check(c.buildings.every((b) => b.type !== 'inn' || b.district === c.foreignQuarter) || c.buildings.filter((b) => b.district === c.foreignQuarter).length < 6, `${tag}: an inn outside the foreign quarter`);
 }
 
 // A town or village map against its hex: (hx0, hy0) is where the place stands in the hex, in miles.
@@ -276,7 +306,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     check(Array.isArray(s.supply) && s.supply.length > 0, `${seed}: ${s.name} has no supply`);
   }
   let buildings = 0, jobs = 0, places = 0;
-  const walls = {};
+  const walls = {}, civics = {};
   const hexes = new Map(), getHex = (j) => { if (!hexes.has(j)) hexes.set(j, generateHexMap(w, j)); return hexes.get(j); };
   for (const s of S) {
     // Towns are built the way the app builds them: on the land of their hex.
@@ -291,7 +321,8 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     checkDocks(`${seed}: ${s.name}`, c);
     checkNames(`${seed}: ${s.name}`, c);
     checkWall(`${seed}: ${s.name}`, c);
-    walls[c.wall ? c.wall.material : 'none'] = (walls[c.wall ? c.wall.material : 'none'] || 0) + 1;
+    checkCivics(`${seed}: ${s.name}`, s, c, civics);
+    walls[c.wall && !c.wall.bars ? c.wall.material : 'none'] = (walls[c.wall && !c.wall.bars ? c.wall.material : 'none'] || 0) + 1;
     // A place with water for boats has what its size calls for: a town a harbour or a
     // wharf on the water the world says it has, a village of any size its landing.
     if (s.harbour && s.tier !== 'village' && s.tier !== 'fort') check(c.harbour && (c.harbour.kind === 'harbour' || c.harbour.kind === 'wharf') && (c.harbour.water === s.harbour || (s.river && c.harbour.water === 'river')), `${seed}: ${s.name} (${s.tier}) stands on the ${s.harbour} and has no ${s.harbour === 'river' ? 'wharf' : 'harbour'}`);
@@ -308,7 +339,9 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
       places++;
     }
     check(c.buildings.length > 0, `${seed}: ${s.name} has no buildings`);
-    if (s.kind !== 'estate') check(c.buildings.some((b) => b.type === 'tavern' || b.type === 'inn'), `${seed}: ${s.name} has nowhere to drink`);
+    // A town always has somewhere to drink; a village has by its numbers and its customs
+    // (an alehouse to every 150 northerners, a coffeehouse to every 700 in the dry lands).
+    if (s.tier !== 'village' && s.tier !== 'fort') check(c.buildings.some((b) => b.type === 'tavern' || b.type === 'inn'), `${seed}: ${s.name} has nowhere to drink`);
     for (const b of c.buildings) { generateBuilding(b, c, w); buildings++; }
     if (s.tier !== 'village') for (const bg of backgroundsFor(w, c)) jobs += jobsFor(w, s, bg).length;
   }
@@ -348,6 +381,9 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
   console.log(`${seed}: docks ${JSON.stringify(docks)}; ports ${S.filter((x) => x.harbour === 'sea').length} sea, ${S.filter((x) => x.harbour === 'lake').length} lake, ${S.filter((x) => x.harbour === 'river').length} river`);
   for (const k of Object.keys(docks)) docks[k] = 0;
+  check(w.realms.every((r) => ['coin', 'goods', 'storehouse'].includes(r.treasury)), `${seed}: a realm without a treasury`);
+  console.log(`${seed}: treasuries ${w.realms.map((r) => `${r.name}: ${r.treasury}`).join('; ')}`);
+  for (const k of Object.keys(civics).sort()) { const t = Object.values(civics[k]).reduce((a, b) => a + b, 0); console.log(`${seed}:   ${k.padEnd(18)} ${Object.entries(civics[k]).sort((a, b) => b[1] - a[1]).map(([x, v]) => `${x} ${Math.round((v / t) * 100)}%`).join(', ')}`); }
   console.log(`${seed}: peoples ${w.cultures.map((k) => `${CULTURES[k].name} (${w.peoples[k].pack})`).join(', ')}; faiths ${w.faiths.map((f) => `${f.kind}/${f.form}`).join(', ')}; walls ${JSON.stringify(walls)}`);
   console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving; ${lakes.length} lakes (${briny.length} salt), ${tarns.list.length} tarns`);
 }

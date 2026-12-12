@@ -12,6 +12,9 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 - Docks wherever there is water for boats: a quay and piers at a town on the sea, jetties on a lake, a wharf along the bank of a river that carries barges, a landing and beached boats at a village, each sized by the people who use it.
 - Peoples that differ from world to world. Each has its own way of building (twelve style packs, from timber and thatch to felt tents and flat-roofed mud brick), its own faith and shape of temple, and its own habit of naming things, so the look of the towns and the names on the map change as you travel.
 - Town walls of stone, brick, mud brick, rammed earth or timber, by what the builders had to hand, with named gates. Where a wall meets a river it crosses on arches as a water gate, or the river is closed by a chain and boom; at the sea it runs down to a tower at the water's edge.
+- Not every town has a wall. The share follows what is known of real towns (most Chinese cities, about a quarter of English towns, almost no Japanese ones, which had a castle instead), shifted by borders, wealth, age and peace, and then left to chance. A town that outgrew its first wall keeps it inside a second.
+- Five economies: coin, the village tally, goods that pass for money (cacao beans, cowries, furs), the state's storehouse, and in a few remote villages gift and obligation. Prices are shown the way they are asked locally.
+- Taverns, inns, bakeries and shops in the numbers a place of that size and people would keep, and a rule for strangers in each town: any inn, the foreign quarter, a lodge outside the gate, a host's fire, or the state's way-station.
 - Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
 - Fog of war like the edge of an old map, with a dotted line where maps give way to hearsay.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
@@ -59,6 +62,9 @@ Nothing about a people, a crop, a temple or a wall is written into the code. It 
 | `walls.json` | What a town wall can be built of, and how each is drawn |
 | `naming.json`, `naming_kinds.json` | Habits of naming buildings, gates, farms and quarters |
 | `produce.json` | What the land yields, and the land each crop, herd or ore needs |
+| `defences.json` | Whether a place is open, has toll bars, a citadel, a wall or two walls; each family's historical shares are in `families.json` |
+| `economies.json`, `strangers.json` | How people pay (coin, tally, goods as money, storehouse, gift) and where a stranger may sleep |
+| `establishments.json`, `shops.json` | How many people it takes to keep one tavern, inn, bakery or shop, by family and economy; shop stock and prices |
 | `fsg.json` | The Python project's own tables: government, wealth, age, alignment, traits, races, kinds of district, tavern names, descriptions and menus, background flavour |
 
 Draws from the tables are not random. An entry can say what it `needs`, what it must `not` have, what it `likes`, and what it `gives`, in terms of traits handed down from the land to the people to the town (`js/gen/traits.js`). So dates grow only where it is warm and dry with water near, a tent town needs a nomad people, and no timber temple is raised in a desert. `DESIGN.md` sections 10d and 10e describe the tables, the rule, and how things are named.

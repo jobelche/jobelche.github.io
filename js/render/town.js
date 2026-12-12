@@ -505,6 +505,8 @@ function drawCityIn(ctx, city, cam, view, opts) {
   drawTrees(ctx, city.trees, px);
 
   // Walls, towers and gates, and what closes the river (render/walls.js).
+  // (An older wall, where the town has outgrown one, under the newer.)
+  drawWall(ctx, city.innerWall, px, false);
   drawWall(ctx, city.wall, px, false);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
 
@@ -518,7 +520,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   // Labels and icons
   const zoom = cam.s / opts.fitS;
   // Each gate by its name, once there is room to read it.
-  if (city.wall && zoom > 1.3) for (const g of city.wall.gates) if (g.name) label(ctx, g.name, g.x, g.y - 13 * px - Math.max(5, g.w), 10.5 * px, { serif: true, color: 'rgba(60,45,30,.95)' });
+  if (zoom > 1.3) for (const g of [...((city.wall && city.wall.gates) || []), ...((city.innerWall && city.innerWall.gates) || [])]) if (g.name) label(ctx, g.name, g.x, g.y - 13 * px - Math.max(5, g.w), 10.5 * px, { serif: true, color: 'rgba(60,45,30,.95)' });
   if (zoom > 1.6) {
     const fs = 12 * px;
     for (const b of city.buildings) {
@@ -663,5 +665,6 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
   drawWaterfront(ctx, city, 1 / pxPerMetre, pxPerMetre > 0.3);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (pxPerMetre > 0.15) drawTrees(ctx, city.trees, 1 / pxPerMetre);
+  drawWall(ctx, city.innerWall, 1 / pxPerMetre, pxPerMetre < 0.9);
   drawWall(ctx, city.wall, 1 / pxPerMetre, pxPerMetre < 0.9);
 }

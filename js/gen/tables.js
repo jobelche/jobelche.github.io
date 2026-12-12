@@ -13,12 +13,21 @@
 //   faiths        kinds of faith            temples   the shapes a temple can take
 //   naming        habits of naming buildings, gates and farms
 //   naming_kinds  which pattern list each kind of building is named from
+//   defences      whether a place is open, has toll bars, a wall, two walls or a citadel
+//                 (each family's own shares, by size of place, are in families.json)
+//   economies     how people pay: coin, the tally, goods as money, the state's
+//                 storehouse, or gift and obligation
+//   strangers     where a stranger may sleep: any inn, the foreign quarter, outside the
+//                 gate, as somebody's guest, or at the state's way-station
+//   establishments how many people it takes to keep one tavern, inn, bakery ... by family
+//   shops         kinds of shop: stock, prices, and how many people keep one in business
 // A people is put together from one entry of each (gen/culture.js), under the rules in
 // gen/traits.js, so the same name can go with a different way of life in another world.
 //
 // The files are read when the page starts (and again by the world-building worker), by
 // fetch in a browser and from disk under Node, where the tests run.
-const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg'];
+const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
+  'defences', 'economies', 'strangers', 'establishments', 'shops'];
 async function read(name) {
   const url = new URL(`../../data/${name}.json`, import.meta.url);
   if (url.protocol === 'file:') { const { readFile } = await import('node:fs/promises'); return JSON.parse(await readFile(url, 'utf8')); }
@@ -26,7 +35,7 @@ async function read(name) {
   if (!res.ok) throw new Error(`Could not load the table data/${name}.json (${res.status})`);
   return res.json();
 }
-const [families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg] = await Promise.all(FILES.map(read));
+const [families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg, defences, economies, strangers, establishments, shops] = await Promise.all(FILES.map(read));
 
-export const TABLES = { families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg };
+export const TABLES = { families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg, defences, economies, strangers, establishments, shops };
 export const byKey = (table) => Object.fromEntries(table.map((e) => [e.key, e]));

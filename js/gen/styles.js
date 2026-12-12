@@ -12,10 +12,12 @@
 // A town's wall is a separate choice, made from the pack's habits, what the country
 // round the town can supply, and how rich the town is: a forest town of stone-builders
 // may still have only a palisade, and the capital of the same country a wall of stone.
-import { neighbors } from './hexgrid.js';
+import { neighbors, hexDistance } from './hexgrid.js';
 import { TABLES, byKey } from './tables.js';
 import { landTraits, plus, fit, allowed } from './traits.js';
 import { PRODUCE } from './land.js';
+import { makeRng } from './rng.js';
+import { draw } from './traits.js';
 
 export const PACKS = byKey(TABLES.styles);
 export const WALLS = byKey(TABLES.walls);
@@ -101,12 +103,89 @@ export function styleOf(world, s, CULTURES, defaultFaith) {
   for (const [ck] of s.cultureMix || []) if (!of[ck]) of[ck] = entry(ck);
   if (s.oldCulture && !of[s.oldCulture]) of[s.oldCulture] = entry(s.oldCulture);
   const salt = `${world ? world.seed : ''}:shade:${prov ? prov.id : s.culture}`, h = hashStr(salt);
-  const traits = plus(townTraits(world, s, CULTURES[s.culture]), PACKS[own.pack].gives);
+  const civics = civicsOf(world, s, plus(townTraits(world, s, CULTURES[s.culture]), PACKS[own.pack].gives), CULTURES[s.culture]);
+  const traits = civics.traits;
   return {
     pack: own.pack, faith: own.faith, of, traits,
     // The province's own shade: a few degrees of hue, a little lighter or darker, and one
     // shape of roof it favours.
     tint: { h: ((h & 255) / 255 - 0.5) * 14, l: (((h >>> 8) & 255) / 255 - 0.5) * 0.09 }, bias: (h >>> 16) % 3,
     wall: wallMaterial(traits, own.pack, String(s.seed || s.id)), tower: PACKS[own.pack].tower, gate: PACKS[own.pack].gate,
+    // (An older wall was built when the town was poorer.)
+    wallOld: wallMaterial({ ...traits, rich: (traits.rich || 0) * 0.4 }, own.pack, `${s.seed || s.id}:old`),
+    ...civics,
   };
+}
+
+// ---- Civic choices: defences, how people pay, and where a stranger may sleep.
+//
+// Each is drawn for the place from a table, by what is known of it, and always with
+// chance in it: a town that has every reason for a wall may still have none.
+//  - Defences (data/defences.json). Each family's table says what share of its capitals,
+//    cities, towns and villages had a wall, a citadel alone, or only bars across the
+//    roads (the shares come from what is known of real towns: DESIGN.md 10f). The place's
+//    own situation then shifts the odds: a border, the wild at its back, a weak realm,
+//    wealth, age and rank make a wall likelier; a strong realm's peaceful interior makes
+//    it less likely. A walled town that is old and rich may have outgrown one wall and
+//    built a second.
+//  - Economy (data/economies.json). Coin in towns and wherever the state pays its
+//    soldiers; the tally among neighbours in most villages; goods that pass as money
+//    where a people has them; the state's storehouse where the realm runs on labour-service; and
+//    in a few small places far from any road, gift and obligation with no prices at all.
+//  - Strangers (data/strangers.json). Any inn, a foreign quarter, a lodging outside the
+//    gate, a place by somebody's fire, or the state's way-station.
+const DEFENCES = byKey(TABLES.defences);
+export const ECONOMIES = byKey(TABLES.economies);
+export const STRANGERS = byKey(TABLES.strangers);
+export const ESTABLISHMENTS = byKey(TABLES.establishments);
+// What is known of where a place stands, beyond its land and people.
+export function situation(world, s, traits) {
+  const ctx = { ...traits };
+  const hx = world && world.hexes ? world.hexes[s.hex] : null;
+  const realm = world && world.realms && s.realm >= 0 ? world.realms[s.realm] : null;
+  if (hx) {
+    const near = neighbors(hx.i).filter((n) => n >= 0).map((n) => world.hexes[n]).filter((h) => h && !h.water);
+    if (near.some((h) => h.realm >= 0 && h.realm !== hx.realm)) ctx.border = 1;
+    if (hx.realm < 0 || near.some((h) => h.realm < 0)) ctx.frontier = 1;
+  }
+  const age = s.founded != null ? -s.founded : 0;
+  if (age > 250) ctx.old = Math.min(1, age / 900);
+  const prov = world && world.provinces && s.province >= 0 ? world.provinces[s.province] : null;
+  if (s.tier === 'capital' || (prov && prov.seat === s.id)) ctx.seat = 1;
+  if (realm && realm.order === 'weak') ctx.weak = 1;
+  if (realm && realm.order === 'strong' && !ctx.border && !ctx.frontier) ctx.peace = 1;
+  ctx[`realm:${(realm && realm.treasury) || 'coin'}`] = 1;
+  // On a road that goes somewhere, or at the end of a cart track a day or more from the
+  // market town (which is as remote as a settled country gets).
+  const exits = s.exits || [], through = (e) => /road/.test(e.kind || '') && !/overgrown/.test(e.kind || '');
+  if (exits.some(through)) ctx.road = 1;
+  if ((s.pop || 0) <= 300) ctx.small = 1;
+  const parent = world && world.settlements && s.parent >= 0 ? world.settlements[s.parent] : null;
+  if (s.tier === 'village' && exits.length <= 1 && !ctx.road && (!parent || hexDistance(s.hex, parent.hex) >= 2)) ctx.remote = 1;
+  return ctx;
+}
+export function civicsOf(world, s, traits, C) {
+  const rng = makeRng(`${world ? world.seed : ''}:civics:${s.seed || s.id}`);
+  let ctx = situation(world, s, traits);
+  if (C && C.money && C.money.length) ctx['money:goods'] = 1;
+  // Defences.
+  const tier = s.tier === 'fort' ? 'fort' : s.tier;
+  let defence = 'open';
+  if (tier === 'fort') defence = 'wall';
+  else if (!s.boom && !s.kind) {
+    const share = (C && C.defence && C.defence[tier]) || { wall: 0, citadel: 0, gates: 0 };
+    const odds = (k, base) => [k, Math.max(0, base) * Math.exp(fit(DEFENCES[k].likes, ctx))];
+    defence = rng.weighted([odds('wall', share.wall), odds('citadel', share.citadel), odds('gates', share.gates),
+      odds('open', Math.max(0.02, 1 - share.wall - share.citadel - share.gates))]);
+    const T = DEFENCES['two-walls'];
+    if (defence === 'wall' && rng.chance(Math.min(0.85, ((T.share && T.share[tier]) || 0) * Math.exp(fit(T.likes, ctx))))) defence = 'two-walls';
+  }
+  if (defence !== 'open' && defence !== 'citadel') ctx.gated = 1;
+  if (defence === 'wall' || defence === 'two-walls') ctx.walled = 1;
+  // How people pay, then where strangers sleep (which depends on it).
+  const econ = draw(rng, TABLES.economies, ctx);
+  ctx = plus(ctx, econ.gives);
+  const lodging = draw(rng, TABLES.strangers, ctx);
+  ctx = plus(ctx, lodging.gives);
+  return { defence, economy: econ.key, pay: econ.pay, lodging: lodging.key, money: (C && C.money) || null, traits: ctx };
 }

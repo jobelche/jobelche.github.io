@@ -22,7 +22,11 @@
    "market": "Market Green",
    "keep": "Hillfort Hall",
    "farm": "Steading",
-   "quarter": "Row"
+   "quarter": "Row",
+   "caravanserai": "Drovers' Yard",
+   "factory": "Merchants' Steelyard",
+   "waystation": "Royal Lodge",
+   "school": "Chapter School"
   },
   "faith": "the old gods of hearth, harvest and storm",
   "creeds": [["pantheon", 3], ["spirits", 3], ["sky", 1], ["dead", 1], ["one", 0.7], ["mystery", 0.6]],
@@ -123,7 +127,18 @@
   },
   "gives": ["kin:hearth"],
   "generic": true,
-  "color": "#4f7d5a"
+  "color": "#4f7d5a",
+  "defence": {
+   "capital": { "wall": 0.85, "citadel": 0.1, "gates": 0.03 },
+   "city": { "wall": 0.65, "citadel": 0.18, "gates": 0.1 },
+   "town": { "wall": 0.28, "citadel": 0.2, "gates": 0.17 },
+   "village": { "wall": 0.01, "citadel": 0.02, "gates": 0.01 }
+  },
+  "treasury": { "coin": 4, "goods": 1 },
+  "money": [
+   { "name": "ell of homespun", "plural": "ells of homespun", "cp": 6 },
+   { "name": "ounce of hacksilver", "plural": "ounces of hacksilver", "cp": 40 }
+  ]
  },
  {
   "key": "qasr",
@@ -148,7 +163,11 @@
    "market": "Bazaar",
    "keep": "Citadel",
    "guildhall": "Merchants' Khan",
-   "quarter": "Quarter"
+   "quarter": "Quarter",
+   "caravanserai": "Caravanserai",
+   "factory": "Funduq",
+   "waystation": "Post House",
+   "school": "Madrasa"
   },
   "faith": "the eternal fire and the struggle of light against darkness",
   "creeds": [["fire", 3], ["one", 3], ["stars", 1.5], ["pantheon", 1], ["mystery", 0.8]],
@@ -242,7 +261,14 @@
    "grass": ["qand", "gird", "jan"]
   },
   "gives": ["kin:qasr"],
-  "color": "#c98b3a"
+  "color": "#c98b3a",
+  "defence": {
+   "capital": { "wall": 0.95, "citadel": 0.04, "gates": 0.0 },
+   "city": { "wall": 0.9, "citadel": 0.07, "gates": 0.01 },
+   "town": { "wall": 0.68, "citadel": 0.12, "gates": 0.05 },
+   "village": { "wall": 0.15, "citadel": 0.03, "gates": 0.02 }
+  },
+  "treasury": { "coin": 6 }
  },
  {
   "key": "liang",
@@ -273,7 +299,11 @@
    "keep": "Yamen",
    "barracks": "Magistrate's Yamen",
    "guildhall": "Guild Hall",
-   "quarter": "Ward"
+   "quarter": "Ward",
+   "caravanserai": "Carters' Inn",
+   "factory": "Foreign Merchants' Hall",
+   "waystation": "Courier Station",
+   "school": "Academy"
   },
   "faith": "Heaven, the ancestors and the thousand spirits of place",
   "creeds": [["ancestors", 3.5], ["path", 2.5], ["sky", 1.5], ["spirits", 1.5]],
@@ -322,7 +352,18 @@
    "hills": ["shan", "gol", "ryong"]
   },
   "gives": ["kin:liang"],
-  "color": "#b4433a"
+  "color": "#b4433a",
+  "defence": {
+   "capital": { "wall": 0.97, "citadel": 0.02, "gates": 0.0 },
+   "city": { "wall": 0.95, "citadel": 0.02, "gates": 0.01 },
+   "town": { "wall": 0.78, "citadel": 0.02, "gates": 0.06 },
+   "village": { "wall": 0.05, "citadel": 0.0, "gates": 0.03 }
+  },
+  "treasury": { "coin": 6, "goods": 0.5 },
+  "money": [
+   { "name": "measure of grain", "plural": "measures of grain", "cp": 3 },
+   { "name": "bolt of plain silk", "plural": "bolts of plain silk", "cp": 150 }
+  ]
  },
  {
   "key": "tengri",
@@ -347,7 +388,11 @@
    "shrine": "Ovoo",
    "market": "Horse Fair",
    "keep": "Khan's Camp",
-   "quarter": "Camp"
+   "quarter": "Camp",
+   "caravanserai": "Caravan Camp",
+   "factory": "Merchants' Camp",
+   "waystation": "Relay Station",
+   "school": "Scribes' Tent"
   },
   "faith": "the Eternal Blue Sky and the Earth Mother",
   "creeds": [["sky", 4], ["spirits", 2], ["ancestors", 1.5], ["path", 0.7], ["one", 0.7]],
@@ -407,7 +452,19 @@
    "river": ["su", "gol", "aral"]
   },
   "gives": ["kin:tengri"],
-  "color": "#4f86b8"
+  "color": "#4f86b8",
+  "defence": {
+   "capital": { "wall": 0.4, "citadel": 0.3, "gates": 0.05 },
+   "city": { "wall": 0.22, "citadel": 0.25, "gates": 0.05 },
+   "town": { "wall": 0.08, "citadel": 0.1, "gates": 0.03 },
+   "village": { "wall": 0.0, "citadel": 0.0, "gates": 0.0 }
+  },
+  "treasury": { "goods": 3.5, "coin": 2 },
+  "money": [
+   { "name": "brick of tea", "plural": "bricks of tea", "cp": 12 },
+   { "name": "sheep", "plural": "sheep", "cp": 200 },
+   { "name": "horse", "plural": "horses", "cp": 5000 }
+  ]
  },
  {
   "key": "thalassa",
@@ -433,7 +490,11 @@
    "keep": "Acropolis",
    "guildhall": "Stoa",
    "manor": "Villa",
-   "quarter": "Quarter"
+   "quarter": "Quarter",
+   "caravanserai": "Pandocheion",
+   "factory": "Fondaco",
+   "waystation": "Mansio",
+   "school": "Gymnasium"
   },
   "faith": "the twelve gods of sea and sky",
   "creeds": [["pantheon", 3.5], ["mystery", 2], ["sea", 2], ["one", 1], ["sun", 0.6]],
@@ -500,7 +561,14 @@
   },
   "gives": ["kin:thalassa"],
   "generic": true,
-  "color": "#e2d7c2"
+  "color": "#e2d7c2",
+  "defence": {
+   "capital": { "wall": 0.95, "citadel": 0.03, "gates": 0.0 },
+   "city": { "wall": 0.9, "citadel": 0.05, "gates": 0.02 },
+   "town": { "wall": 0.7, "citadel": 0.08, "gates": 0.07 },
+   "village": { "wall": 0.03, "citadel": 0.02, "gates": 0.01 }
+  },
+  "treasury": { "coin": 6 }
  },
  {
   "key": "varuni",
@@ -525,7 +593,11 @@
    "shrine": "Wayside Shrine",
    "market": "Spice Market",
    "keep": "Fort Palace",
-   "quarter": "Bazaar"
+   "quarter": "Bazaar",
+   "caravanserai": "Sarai",
+   "factory": "Foreign Traders' House",
+   "waystation": "Rest House",
+   "school": "Temple School"
   },
   "faith": "the many-armed gods of rain, river and rebirth",
   "creeds": [["pantheon", 3], ["path", 2.5], ["spirits", 1.2], ["sun", 1], ["dead", 0.5]],
@@ -592,7 +664,18 @@
    "coast": ["patnam", "kara", "ur"]
   },
   "gives": ["kin:varuni"],
-  "color": "#d0663a"
+  "color": "#d0663a",
+  "defence": {
+   "capital": { "wall": 0.85, "citadel": 0.12, "gates": 0.01 },
+   "city": { "wall": 0.65, "citadel": 0.22, "gates": 0.03 },
+   "town": { "wall": 0.3, "citadel": 0.22, "gates": 0.06 },
+   "village": { "wall": 0.02, "citadel": 0.02, "gates": 0.01 }
+  },
+  "treasury": { "coin": 5, "goods": 1 },
+  "money": [
+   { "name": "cowrie", "plural": "cowries", "cp": 0.05 },
+   { "name": "measure of rice", "plural": "measures of rice", "cp": 3 }
+  ]
  },
  {
   "key": "borov",
@@ -615,7 +698,11 @@
    "market": "Trading Rows",
    "keep": "Kremlin",
    "guildhall": "Merchants' Yard",
-   "quarter": "End"
+   "quarter": "End",
+   "caravanserai": "Guest Yard",
+   "factory": "Foreign Merchants' Yard",
+   "waystation": "Post Yard",
+   "school": "Cloister School"
   },
   "faith": "the thunder-lord, the damp mother earth and the spirits of house and forest",
   "creeds": [["spirits", 2.5], ["pantheon", 2.5], ["one", 2.5], ["sun", 1], ["ancestors", 0.8]],
@@ -708,7 +795,19 @@
    "coast": ["pomor", "guba", "nos"]
   },
   "gives": ["kin:borov"],
-  "color": "#7a5c9a"
+  "color": "#7a5c9a",
+  "defence": {
+   "capital": { "wall": 0.88, "citadel": 0.1, "gates": 0.0 },
+   "city": { "wall": 0.75, "citadel": 0.2, "gates": 0.02 },
+   "town": { "wall": 0.45, "citadel": 0.4, "gates": 0.03 },
+   "village": { "wall": 0.04, "citadel": 0.05, "gates": 0.0 }
+  },
+  "treasury": { "coin": 3, "goods": 2 },
+  "money": [
+   { "name": "squirrel skin", "plural": "squirrel skins", "cp": 1 },
+   { "name": "marten skin", "plural": "marten skins", "cp": 12 },
+   { "name": "bar of silver", "plural": "bars of silver", "cp": 600 }
+  ]
  },
  {
   "key": "iteru",
@@ -731,7 +830,11 @@
    "market": "Quay Market",
    "keep": "Governor's House",
    "guildhall": "House of Scribes",
-   "quarter": "District"
+   "quarter": "District",
+   "caravanserai": "Caravan Masters' Yard",
+   "factory": "House of the Foreign Traders",
+   "waystation": "Messengers' House",
+   "school": "House of Life"
   },
   "faith": "the sun in his boat, the river that rises, and the judges of the dead",
   "creeds": [["sun", 3.5], ["dead", 3], ["pantheon", 2], ["stars", 1]],
@@ -802,7 +905,19 @@
    "desert": ["wahet", "siwa", "khem"]
   },
   "gives": ["kin:iteru"],
-  "color": "#d9b23a"
+  "color": "#d9b23a",
+  "defence": {
+   "capital": { "wall": 0.65, "citadel": 0.25, "gates": 0.02 },
+   "city": { "wall": 0.5, "citadel": 0.28, "gates": 0.04 },
+   "town": { "wall": 0.25, "citadel": 0.18, "gates": 0.05 },
+   "village": { "wall": 0.03, "citadel": 0.02, "gates": 0.0 }
+  },
+  "treasury": { "storehouse": 3, "goods": 2, "coin": 1.5 },
+  "money": [
+   { "name": "loaf and jug of beer", "plural": "loaves and jugs of beer", "cp": 1 },
+   { "name": "deben of copper", "plural": "deben of copper", "cp": 12 },
+   { "name": "sack of grain", "plural": "sacks of grain", "cp": 25 }
+  ]
  },
  {
   "key": "tollan",
@@ -825,7 +940,11 @@
    "market": "Great Market",
    "keep": "Palace",
    "guildhall": "Merchants' House",
-   "quarter": "Ward"
+   "quarter": "Ward",
+   "caravanserai": "Porters' House",
+   "factory": "House of the Far Traders",
+   "waystation": "Runners' House",
+   "school": "House of Song"
   },
   "faith": "the feathered wind, the rain-bringer and the sun that must be fed",
   "creeds": [["sun", 3], ["stars", 2.5], ["pantheon", 2], ["dead", 1.5]],
@@ -895,7 +1014,19 @@
    "coast": ["pan", "huac", "nango"]
   },
   "gives": ["kin:tollan"],
-  "color": "#3f9a8f"
+  "color": "#3f9a8f",
+  "defence": {
+   "capital": { "wall": 0.22, "citadel": 0.45, "gates": 0.02 },
+   "city": { "wall": 0.14, "citadel": 0.35, "gates": 0.03 },
+   "town": { "wall": 0.05, "citadel": 0.15, "gates": 0.03 },
+   "village": { "wall": 0.0, "citadel": 0.0, "gates": 0.0 }
+  },
+  "treasury": { "goods": 6, "coin": 0.5 },
+  "money": [
+   { "name": "cacao bean", "plural": "cacao beans", "cp": 0.1 },
+   { "name": "cotton cloak", "plural": "cotton cloaks", "cp": 10 },
+   { "name": "quill of gold dust", "plural": "quills of gold dust", "cp": 150 }
+  ]
  },
  {
   "key": "wagar",
@@ -918,7 +1049,11 @@
    "market": "Salt Market",
    "keep": "King's Compound",
    "guildhall": "Traders' House",
-   "quarter": "Quarter"
+   "quarter": "Quarter",
+   "caravanserai": "Caravan Yard",
+   "factory": "Strangers' Compound",
+   "waystation": "King's Rest House",
+   "school": "House of Learning"
   },
   "faith": "the ancestors, the spirits of the river and the smith who made the world",
   "creeds": [["ancestors", 3], ["spirits", 3], ["one", 2], ["sky", 1]],
@@ -991,7 +1126,19 @@
    "desert": ["ta", "gu", "essuk"]
   },
   "gives": ["kin:wagar"],
-  "color": "#a0522d"
+  "color": "#a0522d",
+  "defence": {
+   "capital": { "wall": 0.85, "citadel": 0.08, "gates": 0.02 },
+   "city": { "wall": 0.75, "citadel": 0.1, "gates": 0.04 },
+   "town": { "wall": 0.45, "citadel": 0.1, "gates": 0.08 },
+   "village": { "wall": 0.1, "citadel": 0.01, "gates": 0.02 }
+  },
+  "treasury": { "goods": 3, "coin": 2.5 },
+  "money": [
+   { "name": "cowrie", "plural": "cowries", "cp": 0.125 },
+   { "name": "bar of salt", "plural": "bars of salt", "cp": 60 },
+   { "name": "mithqal of gold dust", "plural": "mithqals of gold dust", "cp": 120 }
+  ]
  },
  {
   "key": "akitsu",
@@ -1015,7 +1162,11 @@
    "keep": "Castle Keep",
    "guildhall": "Guild House",
    "barracks": "Magistrate's Office",
-   "quarter": "Town"
+   "quarter": "Town",
+   "caravanserai": "Packhorse Inn",
+   "factory": "Foreign Traders' Compound",
+   "waystation": "Post Station",
+   "school": "Temple School"
   },
   "faith": "the eight hundred spirits of rock, tree and waterfall",
   "creeds": [["spirits", 3.5], ["path", 2.5], ["ancestors", 2], ["sun", 1.5]],
@@ -1098,7 +1249,18 @@
    "cold": ["betsu", "nai", "no"]
   },
   "gives": ["kin:akitsu"],
-  "color": "#d47aa0"
+  "color": "#d47aa0",
+  "defence": {
+   "capital": { "wall": 0.15, "citadel": 0.75, "gates": 0.03 },
+   "city": { "wall": 0.1, "citadel": 0.72, "gates": 0.05 },
+   "town": { "wall": 0.04, "citadel": 0.4, "gates": 0.06 },
+   "village": { "wall": 0.01, "citadel": 0.02, "gates": 0.02 }
+  },
+  "treasury": { "coin": 3.5, "goods": 2 },
+  "money": [
+   { "name": "measure of rice", "plural": "measures of rice", "cp": 2 },
+   { "name": "bale of rice", "plural": "bales of rice", "cp": 400 }
+  ]
  },
  {
   "key": "tawan",
@@ -1121,7 +1283,11 @@
    "market": "Barter Ground",
    "keep": "Stone Hall",
    "guildhall": "House of the Knot-Keepers",
-   "quarter": "Quarter"
+   "quarter": "Quarter",
+   "caravanserai": "Llama Yard",
+   "factory": "Strangers' Enclosure",
+   "waystation": "Way-Station",
+   "school": "House of Learning"
   },
   "faith": "the sun, the mountain lords and the mother earth",
   "creeds": [["sun", 3.5], ["spirits", 2], ["ancestors", 2], ["dead", 1], ["stars", 1]],
@@ -1201,6 +1367,17 @@
    "forest": ["llaqta", "pata", "huasi"]
   },
   "gives": ["kin:tawan"],
-  "color": "#8a8f3a"
+  "color": "#8a8f3a",
+  "defence": {
+   "capital": { "wall": 0.12, "citadel": 0.35, "gates": 0.02 },
+   "city": { "wall": 0.08, "citadel": 0.28, "gates": 0.03 },
+   "town": { "wall": 0.03, "citadel": 0.1, "gates": 0.02 },
+   "village": { "wall": 0.0, "citadel": 0.0, "gates": 0.0 }
+  },
+  "treasury": { "storehouse": 7, "goods": 1 },
+  "money": [
+   { "name": "bundle of coca leaf", "plural": "bundles of coca leaf", "cp": 15 },
+   { "name": "length of fine cloth", "plural": "lengths of fine cloth", "cp": 200 }
+  ]
  }
 ]

@@ -1,6 +1,6 @@
 // Shops, inventories, tavern menus and prices. Prices are stored in copper pieces (cp).
 // Base prices follow the 5e SRD equipment lists; local wealth and industry adjust them.
-import { TABLES } from '../gen/tables.js';
+import { TABLES, byKey } from '../gen/tables.js';
 import { CULTURES } from '../gen/culture.js';
 import { allowed } from '../gen/traits.js';
 
@@ -28,117 +28,60 @@ const gp = (n) => n * 100, sp = (n) => n * 10;
 // tag: the raw material behind the item (mining, forestry, farming, fishing).
 // If the town's own villages supply it, it's cheap and plentiful; if not, it has to be
 // brought in over dangerous roads, so it's dear and scarce.
-export const SHOPS = {
-  'General Store': { icon: '🧺', min: 'village', items: [
-    ['Torch', 1, 'forestry'], ['Rations (1 day)', sp(5), 'farming'], ['Waterskin', sp(2)], ['Hempen rope, 50 ft', gp(1), 'farming'],
-    ['Bedroll', gp(1)], ['Backpack', gp(2)], ['Tinderbox', sp(5)], ['Flask of oil', sp(1)], ['Candle', 1],
-    ['Blanket', sp(5)], ['Soap', 2], ['Chalk', 1], ['Sack', 1], ['Iron pot', gp(2), 'mining'], ['Fishing tackle', gp(1), 'fishing'],
-    ['Shovel', gp(2), 'mining'], ['Common clothes', sp(5)], ['Whetstone', 1]] },
-  Outfitter: { icon: '🎒', min: 'town', items: [
-    ["Traveler's pack (bedroll, mess kit, tinderbox, rope)", gp(8)], ['Hooded lantern', gp(5), 'mining'], ['Crowbar', gp(2), 'mining'],
-    ['Grappling hook', gp(2), 'mining'], ['Oilskin cloak', gp(2)], ['Two-person tent', gp(2)], ['Snowshoes', gp(1), 'forestry'],
-    ['Steel mirror', gp(5), 'mining'], ['Hunting trap', gp(5), 'mining'], ['Iron spikes (10)', gp(1), 'mining'], ['Manacles', gp(2), 'mining'],
-    ['Waterskin', sp(2)], ['Trail rations (1 week)', gp(3), 'farming'], ['Spyglass', gp(1000)]] },
-  Weaponsmith: { icon: '⚔️', min: 'town', items: [
-    ['Dagger', gp(2), 'mining'], ['Handaxe', gp(5), 'mining'], ['Shortsword', gp(10), 'mining'], ['Longsword', gp(15), 'mining'],
-    ['Battleaxe', gp(10), 'mining'], ['Warhammer', gp(15), 'mining'], ['Mace', gp(5), 'mining'], ['Rapier', gp(25), 'mining'],
-    ['Scimitar', gp(25), 'mining'], ['Greatsword', gp(50), 'mining'], ['Greataxe', gp(30), 'mining'], ['Halberd', gp(20), 'mining'],
-    ['Spear', gp(1), 'forestry'], ['Javelin', sp(5), 'forestry'], ['Flail', gp(10), 'mining'], ['Morningstar', gp(15), 'mining']] },
-  Armorer: { icon: '🛡️', min: 'town', items: [
-    ['Padded armor', gp(5)], ['Leather armor', gp(10)], ['Studded leather', gp(45)], ['Hide armor', gp(10)],
-    ['Chain shirt', gp(50), 'mining'], ['Scale mail', gp(50), 'mining'], ['Breastplate', gp(400), 'mining'],
-    ['Ring mail', gp(30), 'mining'], ['Chain mail', gp(75), 'mining'], ['Half plate (rare, to order)', gp(750), 'mining'],
-    ['Splint armor', gp(200), 'mining'], ['Plate armor (rare, to order)', gp(1500), 'mining'], ['Shield', gp(10), 'forestry']] },
-  Blacksmith: { icon: '⚒️', min: 'village', items: [
-    ['Horseshoes (set)', sp(4), 'mining'], ['Nails (100)', sp(2), 'mining'], ['Iron spikes (10)', gp(1), 'mining'],
-    ['Hammer', gp(1), 'mining'], ['Sickle', gp(1), 'mining'], ['Pick, miner\'s', gp(2), 'mining'], ['Chain, 10 ft', gp(5), 'mining'],
-    ['Lock', gp(10), 'mining'], ['Dagger', gp(2), 'mining'], ['Handaxe', gp(5), 'mining'], ['Repair a weapon', sp(5)], ['Repair armor', gp(2)]] },
-  Fletcher: { icon: '🏹', min: 'town', items: [
-    ['Arrows (20)', gp(1), 'forestry'], ['Crossbow bolts (20)', gp(1), 'forestry'], ['Shortbow', gp(25), 'forestry'],
-    ['Longbow', gp(50), 'forestry'], ['Light crossbow', gp(25), 'forestry'], ['Heavy crossbow', gp(50), 'forestry'],
-    ['Quiver', gp(1)], ['Bowstring', sp(1)], ['Sling', sp(1)], ['Sling bullets (20)', 4, 'mining'], ['Blowgun', gp(10), 'forestry']] },
-  Herbalist: { icon: '🌿', min: 'village', items: [
-    ['Healing salve', gp(2)], ['Fever tonic', sp(8)], ['Herbal poultice', sp(5)], ['Sleeping draught', gp(5)],
-    ['Snakebite remedy', gp(5)], ['Rat poison', sp(5)], ['Smelling salts', sp(5)], ['Bandages (10)', sp(3), 'farming'],
-    ["Healer's kit", gp(5)], ['Herbalism kit', gp(5)], ['Pipe weed', sp(2), 'farming'], ['Beeswax candle', 2, 'farming']] },
-  Jeweler: { icon: '💍', min: 'town', items: [
-    ['Silver ring', gp(10), 'mining'], ['Gold ring', gp(25), 'mining'], ['Silver necklace', gp(25), 'mining'],
-    ['Signet ring', gp(5)], ['Pearl earrings', gp(100), 'fishing'], ['Gold brooch', gp(50), 'mining'], ['Small gemstone', gp(50), 'mining'],
-    ['Jeweled circlet', gp(250), 'mining'], ['Appraisal', gp(1)]] },
-  Tailor: { icon: '🧵', min: 'village', items: [
-    ['Common clothes', sp(5), 'farming'], ["Traveler's clothes", gp(2)], ['Fine clothes', gp(15)], ['Costume', gp(5)],
-    ['Robes', gp(1)], ['Cloak', sp(5)], ['Fur cloak', gp(8)], ['Hat', sp(2)], ['Belt pouch', sp(5)], ['Alterations', sp(3)]] },
-  Cobbler: { icon: '👢', min: 'village', items: [
-    ['Common shoes', sp(5)], ['Traveling boots', gp(1)], ['Riding boots', gp(3)], ['Fine slippers', gp(2)],
-    ['Resoling', sp(2)], ['Waterproofing', sp(1)]] },
-  Leatherworker: { icon: '🐂', min: 'village', items: [
-    ['Leather armor', gp(10)], ['Saddle, riding', gp(10)], ['Saddlebags', gp(4)], ['Belt pouch', sp(5)],
-    ['Waterskin', sp(2)], ['Leather gloves', sp(4)], ['Scabbard', gp(1)], ["Leatherworker's tools", gp(5)]] },
-  Baker: { icon: '🍞', min: 'village', items: [
-    ['Loaf of bread', 2, 'farming'], ['Honey cake', 4, 'farming'], ['Meat pie', 6, 'farming'], ['Sweet roll', 3, 'farming'],
-    ['Hardtack (1 week)', sp(3), 'farming'], ['Wedding cake (to order)', gp(5)]] },
-  Brewery: { icon: '🍺', min: 'village', items: [
-    ['Ale, gallon', sp(2), 'farming'], ['Stout, gallon', sp(3), 'farming'], ['Mead, gallon', sp(5)], ['Cider, gallon', sp(2), 'farming'],
-    ['Small keg', gp(3), 'forestry'], ['Barrel of ale', gp(8)]] },
-  Cartographer: { icon: '🗺️', min: 'town', items: [
-    ['Local area map', gp(5)], ['Regional map', gp(15)], ['Sea chart', gp(25), 'fishing'], ['Blank parchment (10)', gp(1)],
-    ["Cartographer's tools", gp(15)], ['Map case', gp(1)], ['Survey commission (per day)', gp(5)]] },
-  'Scribe & Books': { icon: '📜', min: 'town', items: [
-    ['Ink (1 oz)', gp(10)], ['Ink pen', 2], ['Paper (1 sheet)', sp(2)], ['Parchment (1 sheet)', sp(1)],
-    ['Book (common)', gp(25)], ['Blank book', gp(25)], ['Letter written', sp(2)], ['Letter sealed and witnessed', sp(5)], ['Sealing wax', sp(5)]] },
-  Locksmith: { icon: '🔐', min: 'town', items: [
-    ['Lock', gp(10), 'mining'], ['Good lock', gp(40), 'mining'], ["Thieves' tools", gp(25)], ['Padlock', gp(5), 'mining'],
-    ['Manacles', gp(2), 'mining'], ['Lockbox', gp(8)], ['Rekey a lock', sp(5)]] },
-  Glassblower: { icon: '🫙', min: 'town', items: [
-    ['Glass bottle', gp(2)], ['Vial', gp(1)], ['Magnifying glass', gp(100)], ['Hourglass', gp(25)], ['Glass lantern pane', sp(5)], ['Bead necklace', sp(8)]] },
-  'Instrument Maker': { icon: '🎻', min: 'town', items: [
-    ['Flute', gp(2), 'forestry'], ['Lute', gp(35), 'forestry'], ['Lyre', gp(30), 'forestry'], ['Drum', gp(6)], ['Horn', gp(3)],
-    ['Bagpipes', gp(30)], ['Viol', gp(30), 'forestry'], ['Pan flute', gp(12)], ['Restringing', sp(5)]] },
-  Stable: { icon: '🐎', min: 'village', items: [
-    ['Riding horse', gp(75)], ['Draft horse', gp(50)], ['Pony', gp(30)], ['Mule', gp(8)], ['Warhorse', gp(400)],
-    ['Feed (per day)', 5, 'farming'], ['Stabling (per day)', sp(5)], ['Cart', gp(15), 'forestry'], ['Wagon', gp(35), 'forestry'], ['Bit and bridle', gp(2)]] },
-  Carpenter: { icon: '🪚', min: 'village', items: [
-    ['Wooden chest', gp(5), 'forestry'], ['Barrel', gp(2), 'forestry'], ['Ladder, 10 ft', sp(1), 'forestry'], ['Pole, 10 ft', 5, 'forestry'],
-    ['Wooden shield', gp(10), 'forestry'], ['Quarterstaff', sp(2), 'forestry'], ['Club', sp(1), 'forestry'], ["Carpenter's tools", gp(8)]] },
-  Potter: { icon: '🏺', min: 'village', items: [
-    ['Jug', 2], ['Clay pot', 2], ['Crockery set', sp(5)], ['Amphora', sp(3)], ["Potter's tools", gp(10)]] },
-  Chandler: { icon: '🕯️', min: 'village', items: [
-    ['Candle', 1, 'farming'], ['Candles (dozen)', sp(1)], ['Lamp', sp(5)], ['Flask of oil', sp(1)], ['Soap', 2], ['Incense', sp(2)]] },
-  Tinker: { icon: '⚙️', min: 'village', items: [
-    ['Pot mending', 5], ['Knife sharpening', 2], ["Tinker's tools", gp(50)], ['Tin whistle', 3], ['Bell', gp(1)], ['Signal whistle', 5]] },
-  'Gambling House': { icon: '🎲', min: 'town', items: [
-    ['Dice set', sp(1)], ['Playing cards', sp(5)], ['Knucklebones', 2], ['Table stake (minimum)', sp(1)], ['High-stakes table (buy-in)', gp(50)]] },
-  Fishmonger: { icon: '🐟', min: 'village', items: [
-    ['Fresh fish', 3, 'fishing'], ['Salted cod', 5, 'fishing'], ['Smoked eel', 8, 'fishing'], ['Oysters (dozen)', sp(1), 'fishing'],
-    ['Crab', 4, 'fishing'], ['Barrel of herring', gp(2), 'fishing']] },
-  'Farm Gate': { icon: '🥚', min: 'village', items: [
-    ['Eggs (dozen)', 3, 'farming'], ['Wheel of cheese', sp(4), 'farming'], ['Butter (1 lb)', 4, 'farming'], ['Milk (jug)', 1, 'farming'],
-    ['Fleece', sp(3), 'farming'], ['Apples (sack)', 5, 'farming'], ['Side of bacon', sp(5), 'farming'], ['Laying hen', 2, 'farming'],
-    ['Pony (old)', gp(15)], ['Night in the hayloft', 2]] },
-  Miller: { icon: '🌾', min: 'village', items: [
-    ['Flour (sack)', sp(3), 'farming'], ['Bran (sack)', 5, 'farming'], ['Oats (sack)', sp(2), 'farming'], ['Milling fee (per sack)', 2]] },
-  Woodyard: { icon: '🪵', min: 'village', items: [
-    ['Firewood (cartload)', sp(5), 'forestry'], ['Charcoal (sack)', sp(2), 'forestry'], ['Planks (10)', sp(8), 'forestry'],
-    ['Pole, 10 ft', 5, 'forestry'], ['Axe handle', 3, 'forestry'], ['Pelts', sp(5), 'forestry']] },
-  Butcher: { icon: '🥩', min: 'village', items: [
-    ['Chunk of meat', 3, 'farming'], ['Sausages (string)', 5, 'farming'], ['Side of bacon', sp(5), 'farming'], ['Whole chicken', 2, 'farming'],
-    ['Salted pork (1 week)', sp(4), 'farming']] },
-};
-
-// Which shop kinds each ward tends to have. Names match SHOPS keys.
-export const WARD_SHOPS = {
-  market: ['General Store', 'Weaponsmith', 'Armorer', 'Herbalist', 'Jeweler', 'Tailor', 'Cobbler', 'Outfitter', 'Cartographer', 'Scribe & Books', 'Butcher', 'Gambling House', 'Glassblower', 'Instrument Maker', 'Stable'],
-  residential: ['General Store', 'Tailor', 'Cobbler', 'Butcher', 'Chandler', 'Herbalist', 'Potter', 'Baker'],
-  craft: ['Blacksmith', 'Leatherworker', 'Carpenter', 'Fletcher', 'Locksmith', 'Glassblower', 'Potter', 'Tinker', 'Instrument Maker'],
-  noble: ['Jeweler', 'Tailor', 'Scribe & Books', 'Instrument Maker', 'Herbalist', 'Stable'],
-  slums: ['General Store', 'Tinker', 'Gambling House', 'Herbalist', 'Chandler'],
-  docks: ['Fishmonger', 'General Store', 'Outfitter', 'Cartographer', 'Chandler', 'Carpenter'],
-  fort: ['General Store', 'Blacksmith', 'Herbalist', 'Stable'],
-  village: ['General Store', 'Blacksmith', 'Tailor', 'Stable', 'Herbalist', 'Butcher'],
-};
+// Kinds of shop (data/shops.json): what each sells and for how much, the smallest place
+// that has one, the wards it is found in, how many people it takes to keep one in
+// business ("per", after the Paris tax roll of 1292 as worked up by S. John Ross), and
+// the conditions under which a people has such a shop at all.
+export const SHOPS = byKey(TABLES.shops);
+// Which shop kinds each ward tends to have.
+export const WARD_SHOPS = {};
+for (const e of TABLES.shops) for (const w of e.wards || []) (WARD_SHOPS[w] = WARD_SHOPS[w] || []).push(e.key);
 
 const TIER_RANK = { village: 0, fort: 0, town: 1, city: 2, capital: 3 };
 export const shopAllowed = (kind, tier) => TIER_RANK[tier] >= TIER_RANK[SHOPS[kind].min];
+// The kinds of shop a ward of this town may have, each with its chance: commoner where
+// fewer people are needed to keep one (a cobbler to every 150 people, a locksmith to
+// every 1,900), and not at all where the people, the land or the way of paying rules
+// it out. `fam` is the culture family, `ctx` what is known of the town.
+export function shopChoices(ward, tier, ctx, fam) {
+  const list = (WARD_SHOPS[ward] || WARD_SHOPS.residential).filter((k) => shopAllowed(k, tier));
+  const out = [];
+  for (const k of list) {
+    const e = SHOPS[k], per = e.kinPer && fam in e.kinPer ? e.kinPer[fam] : e.per;
+    if (!per || (ctx && !allowed(e, ctx))) continue;
+    out.push([k, 1000 / per]);
+  }
+  return out.length ? out : [['General Store', 1]];
+}
+
+// A price as it is asked where the town stands. pay: how people pay here (an economy's
+// "pay" in data/economies.json); money: the family's goods that pass as money.
+//   coin   3 sp
+//   tally  3 sp on the tally
+//   goods  3 cotton cloaks (the largest unit that fits, then the next)
+//   issue  issued from the stores (reckoned at 3 sp)
+//   gift   a gift in return, worth about 3 sp
+export function priceText(cp, pay, money) {
+  const coin = formatPrice(cp);
+  if (pay === 'tally') return `${coin} on the tally`;
+  if (pay === 'issue') return `issued (reckoned at ${coin})`;
+  if (pay === 'gift') return `a return gift (about ${coin})`;
+  if (pay === 'goods' && money && money.length) {
+    const units = money.slice().sort((a, b) => b.cp - a.cp), parts = [];
+    let left = Math.max(cp, units[units.length - 1].cp);
+    for (const u of units) {
+      if (parts.length === 2) break;
+      const last = u === units[units.length - 1] || parts.length === 1;
+      const n = last ? Math.round(left / u.cp) : Math.floor(left / u.cp + 0.05);
+      if (n < 1) continue;
+      parts.push(`${n.toLocaleString('en-US')} ${n === 1 ? u.name : u.plural}`);
+      left -= n * u.cp;
+      if (left < units[units.length - 1].cp * 0.5 || left < cp * 0.08) break;
+    }
+    return parts.join(' and ');
+  }
+  return coin;
+}
 
 // Settlement wealth (from the FSG wealth table: 1 Extravagant .. 5 Slum) → price multiplier
 export const WEALTH_MULT = { 1: 1.5, 2: 1.2, 3: 1.0, 4: 0.85, 5: 0.7 };

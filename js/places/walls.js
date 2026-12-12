@@ -39,7 +39,7 @@ function simplify(ring, tol) {
 }
 
 // `every`: how far apart towers stand (it depends on what the wall is made of).
-export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt, material, tower, gate, T, every, towerSize, exitRoads, nameGate }) {
+export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt, material, tower, gate, T, every, towerSize, exitRoads, nameGate, gateToward }) {
   // 1. The corners, pushed out a little so that cutting them straight costs the town
   //    no ground.
   let V = corners;
@@ -142,6 +142,17 @@ export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt,
         gates.push({ x: gx, y: gy, a: Math.atan2(by - ay, bx - ax), w: st.w, ta: Math.atan2(qy - py, qx - px), tx: (qx - px) / L, ty: (qy - py) / L });
       }
     }
+  }
+  // A wall no main street happens to cross still has a way in: a gate on the side that
+  // faces the middle of the town (a citadel's gate looks down on its town).
+  if (!gates.length && gateToward) {
+    let best = null, bd = Infinity;
+    for (const p of S) {
+      if (p.st !== 'dry' || p.vertex) continue;
+      const d = Math.hypot(p.x - gateToward[0], p.y - gateToward[1]);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (best) gates.push({ x: best.x, y: best.y, a: Math.atan2(best.ny, best.nx), w: 5, ta: Math.atan2(best.ty, best.tx), tx: best.tx, ty: best.ty });
   }
   // A gate is known by where its road goes (or however this people names gates).
   for (const g of gates) {

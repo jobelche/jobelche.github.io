@@ -1,7 +1,7 @@
 // Worlds are kept in the browser's own database (IndexedDB), so a world is built once
 // and opened instantly after that. Each saved world carries the generator version it was
 // built with; when the generator changes, GEN_VERSION goes up and old copies are rebuilt.
-export const GEN_VERSION = '2026-12-11a'; // peoples put together from the tables, with their packs, faiths, names and walls; docks, and coasts that have the sea in them; salt lakes and tarns; lakes; roads by the lie of the land
+export const GEN_VERSION = '2026-12-11b'; // peoples put together from the tables, with their packs, faiths, names and walls; docks, and coasts that have the sea in them; salt lakes and tarns; lakes; roads by the lie of the land
 const DB = 'fantasy-worlds', STORE = 'worlds', KEEP = 6; // keep the six most recent worlds
 
 function open() {

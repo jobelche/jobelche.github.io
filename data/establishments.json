@@ -1,0 +1,178 @@
+[
+ {
+  "key": "tavern",
+  "type": "tavern",
+  "per": 400,
+  "desc": "A house that sells drink, and food to go with it.",
+  "kinPer": {
+   "hearth": 150,
+   "borov": 180,
+   "iteru": 220,
+   "wagar": 260,
+   "liang": 300,
+   "tawan": 350,
+   "thalassa": 350,
+   "akitsu": 400,
+   "varuni": 450,
+   "tollan": 500,
+   "tengri": 500,
+   "qasr": 700
+  },
+  "not": ["econ:gift", "econ:storehouse"]
+ },
+ {
+  "key": "commonhouse",
+  "type": "tavern",
+  "label": "Common House",
+  "plain": true,
+  "per": 120,
+  "min": 1,
+  "max": 1,
+  "desc": "The one big roof in the place, where everybody eats together when there is something to share and sits out the bad weather.",
+  "needs": ["econ:gift"]
+ },
+ {
+  "key": "feasthall",
+  "type": "tavern",
+  "label": "Feast Hall",
+  "plain": true,
+  "per": 2500,
+  "min": 1,
+  "desc": "Where those doing their turn of labour are fed and given drink at the state's cost.",
+  "needs": ["econ:storehouse"]
+ },
+ {
+  "key": "inn",
+  "type": "inn",
+  "per": 2000,
+  "minTown": 1,
+  "desc": "Beds, stabling and a meal for travellers who can pay.",
+  "kinPer": { "tengri": 6000, "tawan": 6000 },
+  "needs": [["lodging:inns", "lodging:quarter", "lodging:outside"]],
+  "not": ["econ:gift", "econ:storehouse"]
+ },
+ {
+  "key": "caravanserai",
+  "type": "inn",
+  "labelKey": "caravanserai",
+  "plain": true,
+  "per": 5000,
+  "place": "gate",
+  "desc": "A walled yard by the road with stalls for the beasts below and rooms for their masters above.",
+  "kin": ["qasr", "wagar", "varuni", "tengri", "iteru", "tawan", "tollan"],
+  "needs": [["trading", "dry", "desert", "nomad"], ["lodging:inns", "lodging:quarter", "lodging:outside"]],
+  "not": ["econ:gift", "econ:storehouse"]
+ },
+ {
+  "key": "strangers",
+  "type": "inn",
+  "label": "Strangers' Lodge",
+  "plain": true,
+  "per": 3000,
+  "min": 1,
+  "place": "outside",
+  "desc": "The house outside the gate where those not allowed to sleep in the town must lodge.",
+  "needs": ["lodging:outside"]
+ },
+ {
+  "key": "waystation",
+  "type": "inn",
+  "labelKey": "waystation",
+  "plain": true,
+  "per": 6000,
+  "minTown": 1,
+  "desc": "The state's house on the road: beds, fresh runners or horses, and stores, for those who travel on its business.",
+  "needs": ["lodging:state"]
+ },
+ {
+  "key": "guesthouse",
+  "type": "inn",
+  "label": "Guest House",
+  "plain": true,
+  "per": 5000,
+  "desc": "Kept by the temple: pilgrims and the poor are lodged for nothing, and for three nights at most.",
+  "needs": [["tier:town", "tier:city", "tier:capital"]],
+  "not": ["econ:gift"]
+ },
+ {
+  "key": "factory",
+  "type": "guildhall",
+  "labelKey": "factory",
+  "plain": true,
+  "per": 9000,
+  "minTown": 1,
+  "place": "quarter",
+  "desc": "The foreign merchants' own house: lodging, warehouse and counting room under one roof, locked at night from outside.",
+  "needs": ["lodging:quarter", ["tier:city", "tier:capital"]]
+ },
+ {
+  "key": "guildhall",
+  "type": "guildhall",
+  "per": 4500,
+  "desc": "Where the masters of the town's trades meet.",
+  "not": ["econ:gift", "econ:storehouse", "tier:village"]
+ },
+ {
+  "key": "school",
+  "type": "guildhall",
+  "labelKey": "school",
+  "plain": true,
+  "per": 7000,
+  "desc": "Where the sons of those who can spare them are taught letters, law and the gods.",
+  "needs": [["tier:city", "tier:capital"]],
+  "not": ["econ:gift"]
+ },
+ {
+  "key": "bakery",
+  "type": "bakery",
+  "per": 800,
+  "desc": "An oven that bakes for the street.",
+  "kinPer": {
+   "thalassa": 600,
+   "qasr": 500,
+   "iteru": 450,
+   "borov": 900,
+   "hearth": 800,
+   "wagar": 3000,
+   "varuni": 4000,
+   "liang": null,
+   "akitsu": null,
+   "tollan": null,
+   "tawan": null,
+   "tengri": null
+  },
+  "not": ["econ:gift"]
+ },
+ {
+  "key": "storehouse",
+  "type": "granary",
+  "label": "Storehouse",
+  "per": 160,
+  "min": 2,
+  "desc": "One of the state's storehouses: grain, dried meat, cloth, sandals and weapons, all counted.",
+  "needs": ["econ:storehouse"],
+  "adds": true
+ },
+ {
+  "key": "shop",
+  "type": "shop",
+  "per": 90,
+  "desc": "A craftsman or a dealer with goods to sell from the front of the house.",
+  "kinPer": {},
+  "econPer": { "tally": 260, "goods": 120, "gift": null, "storehouse": null }
+ },
+ {
+  "key": "workshop",
+  "type": "workshop",
+  "per": 110,
+  "desc": "A craftsman working to order: weaver, turner, cooper, dyer, joiner.",
+  "econPer": { "tally": 300, "gift": 350, "storehouse": 200 }
+ },
+ {
+  "key": "smithy",
+  "type": "smithy",
+  "per": 500,
+  "desc": "A forge.",
+  "kinPer": { "tollan": 2500, "tawan": 2500 }
+ }
+]

@@ -1,0 +1,48 @@
+[
+ {
+  "key": "open",
+  "weight": 3,
+  "name": "no defences",
+  "desc": "The town lies open to the fields: nobody has ever found the money or the need for a wall.",
+  "likes": { "peace": 0.5, "border": -0.6, "frontier": -0.6, "rich": -0.3, "seat": -0.3 }
+ },
+ {
+  "key": "gates",
+  "weight": 3,
+  "name": "bars and a ditch",
+  "desc": "There is no wall, only a ditch and bars across the roads where the tolls are taken and the gates are shut at night.",
+  "likes": { "trading": 0.5, "peace": 0.3, "border": -0.3 }
+ },
+ {
+  "key": "citadel",
+  "weight": 3,
+  "name": "a citadel alone",
+  "desc": "Only the lord's stronghold is walled. The town lies open below it, and its people run for the gate when there is trouble.",
+  "likes": { "seat": 0.4, "frontier": 0.3, "weak": 0.2 }
+ },
+ {
+  "key": "wall",
+  "weight": 3,
+  "name": "a town wall",
+  "desc": "A wall runs right round the town.",
+  "likes": {
+   "border": 0.7,
+   "frontier": 0.6,
+   "rich": 0.5,
+   "old": 0.4,
+   "seat": 0.4,
+   "coast": 0.2,
+   "weak": 0.4,
+   "peace": -0.5
+  }
+ },
+ {
+  "key": "two-walls",
+  "weight": 3,
+  "name": "an old wall inside a new one",
+  "of": "wall",
+  "desc": "The town outgrew its first wall, which still stands round the old town, and built a second round the suburbs.",
+  "share": { "capital": 0.22, "city": 0.14, "town": 0.03 },
+  "likes": { "old": 0.6, "rich": 0.2 }
+ }
+]

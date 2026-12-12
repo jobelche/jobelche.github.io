@@ -40,7 +40,7 @@ export const habitOf = (ck) => { const C = CULTURES[ck] || CULTURES[Object.keys(
 const LISTS = { sign: 'signs', look: 'looks', virtue: 'virtues', view: 'views', num: 'nums', things: 'things', praise: 'praises', near: 'nears', title: 'titles' };
 
 // (A shop's kind that names a person, going by its last word: Baker, Instrument Maker.)
-const TRADER = /(er|or|ist|smith|wright|monger|man|ian)$/;
+const TRADER = /(er|or|ist|smith|wright|monger|man|ian|ant|eon)$/;
 // The owner's given name and family out of a full name, whichever way round this people
 // writes it. A family that is a phrase ("of the Ford") is no use in a name like
 // "... Hall", so the given name stands in for it.

@@ -187,7 +187,10 @@ export function generateBuilding(b, city, world) {
   if (b.type === 'tavern' || b.type === 'inn') {
     out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply, b.culture, s.style && s.style.traits);
     out.gossip = rng.shuffle(GOSSIP.slice()).slice(0, rng.int(1, 2)).map(fill);
-    out.atmosphere = tavernDescription(rng);
+    // (The stock descriptions are of western taverns: timber, ale and a dragon's skull
+    // over the hearth. They are kept for the peoples they suit and for plain taverns.)
+    const stock = tavernDescription(rng), C = b.culture && CULTURES[b.culture];
+    if (C && C.generic && (!b.est || b.est === 'tavern' || b.est === 'inn')) out.atmosphere = stock;
     out.patrons = rng.int(3, 25);
   }
   if (b.type === 'shop') out.shop = shopInventory(rng, b.shop, profile, s.tier, s.supply);
