@@ -8,6 +8,7 @@ import { neighbors, HEX, MILES_PER_HEX, hexAt } from '../gen/hexgrid.js';
 import { exploreHex } from '../gen/hexcrawl.js';
 import { trustLevel, TRUST } from '../rules/jobs.js';
 import { hexPath } from '../render/common.js';
+import { SEA } from '../gen/sea.js';
 
 // Hours on foot to cross each hex (the hex crawl's own figure).
 function hoursOf(world) {
@@ -189,6 +190,7 @@ export const LEGEND = `
   <div><span class="ln main"></span> Main road</div>
   <div><span class="ln track"></span> Track · <span class="ln old"></span> overgrown road</div>
   <div><span class="ln river"></span> River</div>
+  <div><span class="ln lane"></span> ${SEA.words.key}</div>
   <div><span class="ln border"></span> Realm border · <span class="ln prov"></span> province</div>
   <div><span class="ln hear"></span> Where maps give way to hearsay</div>
   <div><span class="sym ruin">⌐</span> Ruins</div>

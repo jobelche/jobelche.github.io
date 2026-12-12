@@ -50,5 +50,9 @@
   },
   "members": { "great": 120, "other": 300 },
   "secret": "The {kind} works out of here."
+ },
+ "rivers": {
+  "about": "Said on a town's page where more than one river runs through its map and the wharf is on the lesser.",
+  "greater": "a greater river, {w} m wide, runs past the town as well"
  }
 }

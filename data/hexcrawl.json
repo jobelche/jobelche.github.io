@@ -195,7 +195,7 @@
   { "text": "Snow falling", "needs": ["frost"], "not": ["desert"], "likes": { "wet": 0.5, "high": 0.5 } }
  ],
  "seasons": {
-  "about": "The year turns through four seasons of equal length, beginning with spring. Each shifts how warm a hex is for the day's weather: a hex is in 'heat' when its warmth with the season's shift is high, and in 'frost' when it is low.",
+  "about": "The year turns through four seasons, beginning with spring; which days belong to which is the calendar's to say (data/calendar.json: a month's season). Each shifts how warm a hex is for the day's weather: a hex is in 'heat' when its warmth with the season's shift is high, and in 'frost' when it is low.",
   "names": ["spring", "summer", "autumn", "winter"],
   "shift": { "spring": 0, "summer": 0.15, "autumn": 0, "winter": -0.2 },
   "heat": 0.68,

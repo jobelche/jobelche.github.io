@@ -7,7 +7,7 @@ import { makeRng } from './rng.js';
 import { HEX } from './hexgrid.js';
 
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
-const cache = new WeakMap();
+const cache = new WeakMap(), plains = new WeakMap();
 
 // How wide a river is, in metres, from its flow (in multiples of the smallest river's):
 // a brook of a dozen metres, a great river a few hundred. Width grows a little faster
@@ -24,7 +24,15 @@ function chaikin(p, n) {
 }
 
 // Each line: { pts, w (width in metres), a (largest flow), x0, y0, x1, y1 }.
-export function riverLines(T, seed) {
+export function riverLines(T, seed) { return build(T, seed, cache, false); }
+
+// The rivers as the farmland was measured along them (gen/fertility.js): each stretch as
+// wide as the river is at the end of its course, which is how far its flood plain was
+// taken to reach when the land's farmland was balanced. Kept so that the farmland of
+// every world, and so its towns and their names, stays what it was; nothing else uses it.
+export function floodLines(T, seed) { return build(T, seed, plains, true); }
+
+function build(T, seed, cache, creep) {
   if (cache.has(T)) return cache.get(T);
   const nz = makeNoise(makeRng(`${seed}:meander`));
   const segs = T.rivers.map(([x1, y1, x2, y2, a]) => ({ x1, y1, x2, y2, a }));
@@ -43,8 +51,11 @@ export function riverLines(T, seed) {
     if (used.has(h)) continue;
     const chain = [];
     for (let s = h; s && !used.has(s); s = byStart.get(key(s.x2, s.y2))) { used.add(s); chain.push(s); }
-    // Split long chains where the width changes a lot, so lines widen downstream.
-    let pts = [[chain[0].x1, chain[0].y1]], w = 0, a = 0;
+    // Split long chains wherever the river has grown a quarter wider than it was at the
+    // head of the stretch, so every stretch is drawn (and is, in the towns on it) about as
+    // wide as the water in it makes it: a river that gathers its water little by little
+    // widens little by little, and is not as wide at its head as at its mouth.
+    let pts = [[chain[0].x1, chain[0].y1]], w = 0, a = 0, w0 = 0;
     const flush = () => {
       if (pts.length < 2) return;
       const p = chaikin(pts, 3);
@@ -53,7 +64,9 @@ export function riverLines(T, seed) {
     };
     for (const s of chain) {
       const sw = riverWidthM(s.a);
-      if (pts.length > 1 && sw > w * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; a = 0; }
+      if (creep) { if (pts.length > 1 && sw > w * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; a = 0; } }
+      else if (pts.length > 1 && sw > w0 * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; a = 0; w = 0; w0 = sw; }
+      if (!w0) w0 = sw;
       w = Math.max(w, sw); a = Math.max(a, s.a);
       for (let k = 1; k < 4; k++) pts.push(bend(s, k / 4));
       pts.push([s.x2, s.y2]);

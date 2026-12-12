@@ -4,14 +4,30 @@
   "words": ["Empire", "Imperium", "Dominion", "Hegemony", "Kingdom", "Thalassocracy", "League"]
  },
  "booms": {
+  "about": "Why a boom town sprang up, by what it lives on; each reason is one its own ground allows (gen/traits.js). 'told' is how its history reads: with the road that has reached it, or the track that has not.",
   "mining": [
-   "a silver strike in the hills",
-   "a rich new copper seam",
-   "gold found in the river gravel",
-   "a vein of good iron"
+   {"text": "a silver strike in the hills", "needs": [["hills", "mountain"]]},
+   {"text": "a rich new copper seam"},
+   {"text": "gold found in the river gravel", "needs": ["river"]},
+   {"text": "gold found in the dry washes", "needs": [["desert", "dry"]], "not": ["river"]},
+   {"text": "a vein of good iron"}
   ],
-  "forestry": ["the great timber cutting", "demand for ship timber"],
-  "fishing": ["the herring shoals moving inshore", "a new deep-water harbor"],
-  "farming": ["newly drained marshland", "a lord granting free land to settlers"]
+  "forestry": [
+   {"text": "the great timber cutting"},
+   {"text": "demand for ship timber", "needs": [["coast", "river"]]}
+  ],
+  "fishing": [
+   {"text": "the herring shoals moving inshore", "needs": ["coast"]},
+   {"text": "a new deep-water harbor", "needs": ["coast"]},
+   {"text": "new fishing grounds found on the lake", "needs": ["lake"], "not": ["coast"]},
+   {"text": "the eel fishery on the river", "needs": ["river"], "not": ["coast"]}
+  ],
+  "farming": [
+   {"text": "newly drained marshland", "needs": [["wet", "swamp", "river"]]},
+   {"text": "free land granted to settlers"}
+  ],
+  "told": "A boom town, founded only {years} ago after {reason}.",
+  "track": "Money pours in faster than roads can be built: the only way here is a rough track.",
+  "road": "Money pours in, and the road is thick with carts going both ways."
  }
 }

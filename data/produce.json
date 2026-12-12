@@ -88,7 +88,7 @@
   "label": "Apples & cider",
   "desc": "orchards of apples and pears, and the cider pressed from them",
   "needs": [["grass", "forest", "hills"]],
-  "not": ["hot", "desert", "swamp"],
+  "not": ["hot", "warm", "desert", "swamp"],
   "likes": { "wet": 0.5, "cold": 0.4 },
   "homes": [["farmhouse", 25]],
   "brews": true

@@ -2049,7 +2049,8 @@ A caution on what zero means. Several checks ask a table whether its own conditi
 condition is the right one. That is still for a reader: the journals are where new flaws
 will show.
 
-Still counted, in every one of the ten worlds unless said:
+Still counted after this round, in every one of the ten worlds unless said (all mended in
+section 10n):
 - Realms claim land far beyond any place of their own, and some provinces are huge.
 - No chronicle: no wars, no fall of empires, no migrations; blank centuries (5 worlds).
 - Tundra within a few days of desert.
@@ -2059,7 +2060,7 @@ Still counted, in every one of the ten worlds unless said:
 - A river narrower at one town than at another with less water (7 worlds).
 - A fort fed through a rival realm (4 worlds).
 
-Not yet touched from the list of 10l: a calendar with named months; walls and roofs from
+Not yet touched from the list of 10l (all taken up in section 10n): a calendar with named months; walls and roofs from
 the people's style; menus by what the town can get; household traits by age and role (the
 child who is a "retired adventurer"), and priests inside a barrow that is "never entered";
 bynames that cite places not on the map; province words and titles by culture; peoples set
@@ -2067,6 +2068,153 @@ against their own descriptions; two faiths of different families with one name.
 
 One finding withdrawn: a capital that grinds flour by hand is not a flaw. Which mills a
 people builds is in its culture's table, by design.
+
+## 10n. The rest of the traveller's list *(built 12 December 2026)*
+
+Section 10m left nine counted contradictions and a list of ten things not yet counted. This
+round mends all of them, and gives each a check of its own, so that the sojourner now makes
+64 checks. Across ten worlds none of them counts anything, and `tests/run.mjs` fails if any
+does.
+
+The rule is the same as before: nothing hard coded, every new choice drawn from a table
+under what is already true, with chance left in it. Three new tables (`sea.json`,
+`chronicle.json`, `calendar.json`) bring the count to 39.
+
+**Keeping a world what it was.** A world's towns, villages, roads and names all come off
+one run of dice, so anything that makes an early step throw once more, or once less, renames
+every town after it. Two mends did that at first and were redone:
+- River widths feed the measure of farmland, which feeds where towns stand. The first
+  version turned Tekako into Sosouko and 106 settlements into 115. So the farmland is still
+  measured along the rivers as they were (`floodLines`), and only what is drawn and built
+  on takes the new widths.
+- A people's way of life is chosen by a step that throws once for every way on offer, so
+  ruling ways in or out moved the dice. The check of a way against its people's own state
+  is now a last pass with dice of its own.
+
+For "dune" the result, against the world as it was before this round: all 106 settlements
+have the names and hexes they had; 7 villages differ in how many people they hold and 1
+in kind (a village's kind follows how near the realm's edge is); realms, faiths, empires, ruins and rivers keep their
+names; 14 of 18 provinces are renamed (their words are now their people's own); there is
+one more road (125 to 126), and 8 of the river crossings changed kind with the rivers'
+widths. The generator's version went up, so saved worlds are rebuilt.
+
+### What was still counted
+
+- **What a realm holds** (`holdClaims` in `gen/realms.js`; `realms.json`, `claims`). A
+  realm grew over all the land its capital could reach, people or no people. That land is
+  now its sphere: the country that looks to its capital, and that its villages are founded
+  in. What it holds is the land within so many hexes of a place of its own, by the place's
+  rank (a capital or city 6, a town 5, a fort 4, a village 3, a guard post 2; one place in
+  three or so holds a hex less), over land, and never beyond the sphere. The rest is
+  nobody's. In "dune" the three realms held 604, 1,038 and 374 hexes and now hold 519, 181
+  and 184; no province is over 90 hexes, where one had 718. A village's kind and the
+  words "border" and "frontier" follow the land held.
+- **How a fort is fed** (`supplyForts`). Where the only road from a fort to its market
+  town ran through another realm's land, the fort now looks to another town of its own
+  realm at the end of a road, or a track is cut round (one in "dune", six hexes long). A
+  fort set to watch a border watches the wilds instead if no other realm holds land within
+  six hexes of it.
+- **Tundra beside desert.** In four worlds measured, the tundra nearest a desert was 84 to
+  108 miles from it and stood at a height of 0.46 to 0.61 (hills begin at 0.38): cold by
+  height, as the Pamirs are over the Taklamakan, not by the north. Lowland tundra (under
+  0.25) was 0 to 7 hexes a world, and none of it within 240 miles of a desert. So nothing
+  about the land was changed. Cold bare land at 0.3 and over is now called what it is,
+  "High fells" (`land.json`, `high`; `landName` in `gen/land.js`), and the check counts
+  lowland tundra only.
+- **A river as wide as its water** (`gen/riverlines.js`). A river is drawn in stretches of
+  one width. A new stretch began only when the river had grown a quarter wider than the
+  widest part so far, which a river that gathers its water little by little never does: so
+  it kept its mouth's width up to its head. A stretch now ends when the river is a quarter
+  wider than at the head of that stretch. The Nebakhem is 45 m wide at Tekako, 83 m at
+  Bamaba and 104 m at Dobriov, where it was 104 m at all three. Where two rivers run
+  through one town and its wharf is on the lesser, the page says so (`town_words.json`).
+  The check now measures the water inside the town's own map.
+- **Ways by sea and lake** (`gen/sea.js`, `sea.json`). Places that keep boats on open
+  water are joined over water only, keeping to the coast where they can: on each sea the
+  towns with harbours by the fewest legs that link them all, none too long to sail, with
+  now and then one more; villages and forts with boats are called at by the coasters of
+  the nearest port. Each leg has its miles, its days under sail, and whether ice shuts it
+  in winter. Legs are drawn on the map as lines of dots, listed on the town's page ("By
+  sea"), named in a sea hex's panel, and talked of at the bar. A port with none says why.
+  The ten worlds have 0 to 9 legs each.
+- **A chronicle** (`gen/chronicle.js`, `chronicle.json`). Each old empire has how it rose,
+  why it fell (a cause its own country allows) and what the years after are called. Each
+  people living where an empire of other kin once ruled has when it came, never later than
+  its own oldest place there, and never after an empire of its own kin rose. Each realm has
+  who founded it and where: in a town that stood then, so a realm older than its capital
+  is told as ruled from an older seat until the court moved (Tekako's realm was 350 years
+  old and Tekako 71). A crown has its reigns, unbroken from the founder to the ruler who
+  sits now. Realms whose countries meet have their wars, never before both were founded,
+  each with a field on the border named for a place that stood at the time; a ruler may
+  fall there, a town be burned and built again, a fort be raised afterwards if its date
+  allows. Each realm has its hard years and great works, of kinds its capital allows
+  (walls raised only where there are walls). Towns' foundings are entered, and any stretch
+  of more than 250 years with nothing in it is named as an age. A world has 28 to 53
+  entries. It is shown in the world's panel; a burned town's history says so; the field of
+  a battle is what its hex shows; tavern talk names the last war.
+- **A calendar** (`gen/calendar.js`, `calendar.json`). The year is twelve months of thirty
+  days, three to a season, and five days over; the season of a day is its month's. Each
+  people names its months for the work and weather of its own homeland, and counts its
+  years from its realm's founding, the fall of the last empire over its country, or the
+  founding of its oldest town. The sojourner dates his journal by his own people's.
+- **Homes for the people** (`places/city.js`; `households.json`, `census`). A town's map
+  has room for fewer houses than it has households, so the houses were short by half and
+  more. Now every kept building holds its keeper's household, and the rest of the people
+  live in the houses: one household to a house, then more, the middle of the town first,
+  as far as the floors allow (6 m² of floor a person, with the house built to its full
+  height) and custom (8 households under one roof in a capital, 5 in a town, 2 in a
+  village). Whoever is left lives beyond the plan, and the page says how many. Per-Sobkar
+  reads "186 houses for about 717 households; most shared by 4". A shared house's page
+  names the heads of the other households, and is as tall as the count assumed.
+
+### What was not yet counted
+
+- **Titles by people.** A province's word and its governor's title are its realm's ruling
+  people's own (`realms.json`, `kin`): a Kafu under a kafu-tigi, a Voivodeship under a
+  voivode, a Commandery under a grand administrator.
+- **Bynames from the map.** "Of {place}" in a family's names is filled with a town where
+  people of that family live; for a ruler of the past, with a town that stood in his day.
+  It costs no throw of the dice.
+- **Faith names.** Two faiths of one name are told apart by whose they are.
+- **Peoples that fit their seats** (`ways.json`, `unless` and `only`). Riders who hold a
+  fixed house to be a kind of grave do not rule from a city; wood-dwellers who distrust
+  the open sky hold no port; nobody lives by raiding with no one in reach. In six worlds,
+  3 peoples of 47 changed their way (the Steppe Iteran of "dune" from riders to free
+  horsemen), keeping their names.
+- **Walls and roofs.** Each building style has its own, from the poorest house to the
+  richest (`styles.json`, `built`): mud brick and a flat roof stay mud brick and a flat
+  roof.
+- **Menus.** More dishes say what they need. A dish its country cannot grow is still
+  served where it is brought in (a trading town, a port with a way by sea, a city), at the
+  price of an import; where too little of a people's own cooking can be had, the land's
+  plain fare fills the board (`prices.json`, `fare`).
+- **Traits by age and town.** A trait may say the least age it is said of and what the
+  town must be: nobody is very old at thirty, and a spy is found where there is something
+  to spy on.
+- **Temples that are no building.** A mound that is never entered is told from outside,
+  with its keepers living beside it; so are a grove and a ring of stones.
+- **Smaller.** Farmland is said by measure (how much of the land round a place is good to
+  plough), so the dry plains round a desert spring are "some farmland", not "rich". A boom
+  town's cause is one its ground has (no river gold without a river), and its history
+  speaks of a road where the map has one. Apples do not grow where it is warm enough for
+  olives.
+
+### The sojourner's record
+
+It still says `sojourner/1`, with more in it: the chronicle and the ways by water; the
+traveller's calendar and the date of each stop; for a town its ways by water, how its
+people are housed and its widest river; for a house its style, storeys, households and its
+people's ages. He now looks into two plain houses in each town as well, since they are
+where shared roofs are.
+
+The caution of 10m stands. About half the checks ask a table whether its own condition
+holds, which catches code that ignores the table and says nothing of whether the condition
+is right. The chronicle, the calendar and the ways by sea are new text and new rules; what
+is wrong with them will show in the journals, not in the counts.
+
+Not done, and not counted: the sojourner goes on foot and takes no ship; a war moves no
+border on the map; a shared house's page tells only its first household in full; there are
+no feast days in the calendar; goods do not yet travel the sea lanes.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
@@ -2151,8 +2299,9 @@ our own words.
 5. Consistency, from the traveller's book (section 10l). Done in section 10m: conditions
    on the town profile, the legends and the hex-crawl tables; one set of gods for each
    family of faiths; peoples decided once for the setting; seasons, and weather drawn from
-   climate; named rulers. Next: realm claims that stop where the people do; a short
-   chronicle of rulers, wars and migrations; a calendar with months; sea routes; a fort
-   supplied inside its own realm; a river's width from its flow; homes for the people a
-   town has; household traits by age and role. The sojourner (`tools/sojourner.mjs`, or
-   `#sojourner` on the site) gives the counts to bring down.
+   climate; named rulers. Done in section 10n: realm claims that stop where the people
+   do; a chronicle of rulers, wars and migrations; a calendar with months; ways by sea; a
+   fort supplied by its own realm's ways; a river's width from its flow; homes for the
+   people a town has; traits by age; and the rest of the list. The sojourner
+   (`tools/sojourner.mjs`, or `#sojourner` on the site) now counts nothing in ten worlds;
+   it is the way to find what is wrong next.

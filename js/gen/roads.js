@@ -9,7 +9,8 @@ import { BIOMES } from './land.js';
 // are cheaper to follow. The path carries its cost.
 export function makePathfinder(hexes) {
   const stepCost = (hx) => (hx.road ? 0.5 : hx.oldRoad ? 0.7 : BIOMES[hx.biome].move || 1);
-  return function findPath(a, b, limit = 6000) {
+  // (`toll`, if given, adds to the cost of entering a hex; a hex it prices at Infinity is shut.)
+  return function findPath(a, b, limit = 6000, toll = null) {
     const g = new Map([[a, 0]]), from = new Map(), closed = new Set();
     const heap = [[hexDistance(a, b) * 0.5, a]];
     const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -28,7 +29,9 @@ export function makePathfinder(hexes) {
       }
       for (const n of neighbors(cur)) {
         if (n < 0 || hexes[n].water || closed.has(n)) continue;
-        const ng = g.get(cur) + stepCost(hexes[n]);
+        const extra = toll ? toll(hexes[n]) : 0;
+        if (extra === Infinity) continue;
+        const ng = g.get(cur) + stepCost(hexes[n]) + extra;
         if (ng < (g.has(n) ? g.get(n) : Infinity)) { g.set(n, ng); from.set(n, cur); push(ng + hexDistance(n, b) * 0.5, n); }
       }
       if (closed.size > limit) break;

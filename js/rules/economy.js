@@ -2,7 +2,7 @@
 // Base prices follow the 5e SRD equipment lists; local wealth and industry adjust them.
 import { TABLES, byKey } from '../gen/tables.js';
 import { CULTURES } from '../gen/culture.js';
-import { allowed } from '../gen/traits.js';
+import { allowed, has } from '../gen/traits.js';
 
 const FSG = TABLES.fsg; // the settlement tables (data/fsg.json)
 
@@ -115,6 +115,7 @@ export function shopInventory(rng, kind, profile, tier, supply) {
 }
 
 const DRINKS = PRICES.drinks.map((d) => (d.from ? [d.name, d.cp, d.from] : [d.name, d.cp]));
+const FARE = PRICES.fare; // what any country puts on the table (data/prices.json)
 
 const LODGING = PRICES.lodging.map((d) => [d.name, d.cp]);
 
@@ -130,12 +131,21 @@ export function tavernMenu(rng, profile, isInn, ward, supply = [], culture = nul
   // Only what the country can put on the table, though: a dish that says what it needs
   // (the sea, a warm land) is served only where that is to be had (gen/traits.js).
   const C = culture && CULTURES[culture];
-  const served = (item) => !item[2] || !traits || allowed(item[2], traits);
-  const own = C ? C.food.filter(served).map(([name, price]) => ({ name, price })) : [];
+  // (What the country cannot grow is still served where it is brought in, at a price: a
+  // dish's "or" names where: a trading town, a port with a way by sea, a city.)
+  const grown = (item) => !item[2] || !traits || allowed(item[2], traits);
+  const brought = (item) => !!(item[2] && item[2].or && traits && item[2].or.some((k) => has(traits, k)));
+  const served = (item) => grown(item) || brought(item);
+  const cost = (item) => (grown(item) ? item[1] : Math.round(item[1] * PRICES.imported));
+  const own = C ? C.food.filter(served).map((item) => ({ name: item[0], price: cost(item) })) : [];
+  // Where too little of a people's own cooking can be had, the land's plain fare fills the board.
+  if (C && own.length < 3) for (const item of FARE.food) if (grown(item) && !own.some((o) => o.name === item[0])) own.push({ name: item[0], price: item[1] });
   const western = !C || !!C.generic;
   const base = western ? rng.shuffle(pool.slice()).slice(0, own.length ? 3 : rng.int(5, 8)) : [];
   const food = rng.shuffle(own.slice()).slice(0, rng.int(4, 6)).concat(base).map((f) => ({ ...f, price: Math.round(f.price * mult) }));
-  const drinkPool = C ? C.drinks.filter(served).map(([n, p]) => [n, p]).concat(western ? rng.shuffle(DRINKS.slice()).slice(0, 3) : []) : DRINKS;
+  const ownDrinks = C ? C.drinks.filter(served).map((item) => [item[0], cost(item)]) : [];
+  if (C && !western && ownDrinks.length < 2) for (const item of FARE.drinks) if (grown(item)) ownDrinks.push([item[0], item[1]]);
+  const drinkPool = C ? ownDrinks.concat(western ? rng.shuffle(DRINKS.slice()).slice(0, 3) : []) : DRINKS;
   const drinks = rng.shuffle(drinkPool.slice()).slice(0, rng.int(4, 7)).map(([name, base, tag]) => ({
     name, price: Math.round(base * mult * (tag && supply.includes(tag) ? 0.8 : tag ? 1.3 : 1)),
   }));

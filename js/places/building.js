@@ -8,6 +8,8 @@ import { tavernDescription, npcFirstName } from './profile.js';
 import { TABLES } from '../gen/tables.js';
 import { allowed } from '../gen/traits.js';
 import { hexDistance } from '../gen/hexgrid.js';
+import { PACKS } from '../gen/styles.js';
+import { TEMPLES } from '../gen/faith.js';
 
 // What a household is like is data (data/households.json): people's traits, how they are
 // related, what the house is built and roofed with by how well off it is, what a visitor
@@ -61,7 +63,11 @@ function placeContext(rng, s, world, salt) {
   const distant = others.filter((o) => hexDistance(o.hex, home.hex) >= FAR_HEXES);
   const farTown = distant.length ? (drawn && distant.includes(drawn) ? drawn : distant[Math.floor(side.next() * distant.length)]) : others.slice().sort(byWay).pop() || null;
   const lord = home.tier === 'town' ? 'reeve' : 'lord';
-  return { village, near: nearTown ? nearTown.name : 'the coast', far: farTown ? farTown.name : 'the coast', lord };
+  // The last war this place's realm fought, and where its boats go (gen/chronicle.js, gen/sea.js).
+  const wars = (world.chronicle || []).filter((e) => e.kind === 'war' && s.realm >= 0 && e.realms.includes(s.realm)), last = wars[wars.length - 1] || null;
+  const foe = last ? world.realms[last.realms.find((id) => id !== s.realm)].name : '';
+  const port = s.byWater && s.byWater.length ? all[s.byWater[0].to].name : '';
+  return { village, near: nearTown ? nearTown.name : 'the coast', far: farTown ? farTown.name : 'the coast', lord, war: last ? last.name : '', foe, port };
 }
 const FAR_HEXES = 12; // twelve hexes is six days on a good road
 
@@ -100,13 +106,18 @@ export function generateBuilding(b, city, world) {
   const rng = makeRng(b.seed);
   const T = TYPES[b.type];
   const s = city.settlement, profile = city.profile;
-  const floorsN = rng.int(T.floors[0], T.floors[1]);
+  // (A house that several households share is built to its full height: places/city.js.)
+  const floorsDrawn = rng.int(T.floors[0], T.floors[1]), floorsN = b.households > 1 ? T.floors[1] : floorsDrawn;
   const W = Math.round(b.w * 2) / 2, H = Math.round(b.h * 2) / 2;
   const maxRooms = Math.max(1, Math.floor((W * H) / 14));
   const floors = [];
+  // A temple's form may say what stands in place of rooms, who keeps it, and that nobody
+  // lives or goes inside (data/temples.json: a mound that is never entered has no priests in it).
+  const form = b.type === 'temple' ? TEMPLES[b.shape] || null : null;
   const makeFloor = (name, base) => {
     let labels = base.slice(0, 1).concat(rng.shuffle(base.slice(1)));
-    if (floorsN > 1 || name === 'Cellar') labels.splice(1, 0, 'Stairs');
+    if (form && form.rooms) labels = form.rooms.slice();
+    if ((floorsN > 1 || name === 'Cellar') && !(form && form.rooms)) labels.splice(1, 0, 'Stairs');
     labels = labels.slice(0, Math.max(1, maxRooms));
     const rooms = [];
     const shape = b.shape || 'rect';
@@ -118,7 +129,7 @@ export function generateBuilding(b, city, world) {
   for (let f = 0; f < floorsN; f++) {
     makeFloor(f === 0 ? 'Ground floor' : `Floor ${f + 1}`, f === 0 || !T.upper.length ? T.ground : T.upper);
   }
-  if (T.cellar && rng.chance(0.7)) makeFloor('Cellar', HOME.cellar);
+  if (T.cellar && rng.chance(0.7) && !(form && form.rooms)) makeFloor('Cellar', HOME.cellar);
 
   // People. Ages follow from how each person is related to the owner, and are shown as a
   // stage of life rather than a number.
@@ -134,8 +145,17 @@ export function generateBuilding(b, city, world) {
       default: return /apprentice|stable|pot ?boy|serving|scullery|errand|page/i.test(role) ? r(12, 20) : r(18, 60);
     }
   };
-  const traitFor = (age) => (age < 12 ? rng.pick(YOUNG_TRAITS) : rng.pick(TRAITS));
-  const owner = { name: b.owner, role: b.type === 'shop' ? `owner (${b.shop.toLowerCase()})` : rng.pick(T.occ), age: ownerAge, trait: rng.pick(TRAITS) };
+  // What each is like: a trait said of that age, and of a town like this one
+  // (data/households.json, "traits": nobody is very old at thirty).
+  const townIs = (s.style && s.style.traits) || SETTING_GIVES;
+  const said1 = (e, age) => typeof e === 'string' || ((e.min == null || age >= e.min) && (e.max == null || age <= e.max) && allowed(e, townIs));
+  const traitFor = (age) => {
+    const pool = (age < 12 ? YOUNG_TRAITS : TRAITS).filter((e) => said1(e, age));
+    const e = rng.weighted((pool.length ? pool : YOUNG_TRAITS).map((x) => [x, typeof x === 'string' ? 1 : x.weight ?? 1]));
+    return typeof e === 'string' ? e : e.text;
+  };
+  const occ = b.type === 'shop' ? null : rng.pick(T.occ);
+  const owner = { name: b.owner, role: b.type === 'shop' ? `owner (${b.shop.toLowerCase()})` : occ, age: ownerAge, trait: traitFor(ownerAge) };
   const people = [owner];
   const family = T.family || HOME.family;
   const last = b.owner.split(' ').slice(-1)[0];
@@ -150,21 +170,39 @@ export function generateBuilding(b, city, world) {
   const staffPool = T.staff || [];
   const staffN = staffPool.length ? rng.int(1, Math.min(6, staffPool.length + 2)) : 0;
   for (let k = 0; k < staffN; k++) { const role = rng.pick(staffPool), age = ageFor(role); people.push({ name: personName(rng, b.culture), role, age, trait: traitFor(age) }); }
+  if (form && form.keeper) people[0].role = form.keeper;
   for (const q of people) q.stage = lifeStage(q.age);
   const garrison = T.garrison ? rng.int(T.garrison[0], T.garrison[1]) : 0;
 
   const w = Math.min(5, Math.max(0, T.wealth + (5 - profile.wealth.level - 2) + (b.ward === 'noble' ? 1 : b.ward === 'slums' ? -1 : 0)));
   const state = rng.pick(CONDITION[w]); // ("An imposing ...", not "A imposing ...")
-  const desc = `${/^[aeiou]/i.test(state) ? 'An' : 'A'} ${state} ${MATERIAL[w]} building with a ${rng.pick(ROOF[w])} roof, ${floorsN} ${floorsN > 1 ? 'storeys' : 'storey'} tall. Inside you notice ${noticed(rng, b.type, (s.style && s.style.traits) || SETTING_GIVES)}.`;
+  // Walls and roof are those of the style its builders keep (data/styles.json, "built"):
+  // each style has its own, from the poorest house to the richest. (The plain lists in
+  // data/households.json are for a building with no style to follow.)
+  const pack = PACKS[b.pack || (s.style && s.style.pack)], built = pack && pack.built ? pack.built : { walls: MATERIAL, roofs: ROOF };
+  const walls = built.walls[w], roof = rng.pick(built.roofs[w]);
+  const an = /^[aeiou]/i.test(state) ? 'An' : 'A', seen = noticed(rng, b.type, (s.style && s.style.traits) || SETTING_GIVES);
+  // (A temple that is no building, a mound or a grove or a ring of stones, is told as what it is.)
+  const desc = form && form.note ? `${an} ${state} ${form.label.toLowerCase()}. ${form.note}`
+    : `${an} ${state} ${walls} building with a ${roof} roof, ${floorsN} ${floorsN > 1 ? 'storeys' : 'storey'} tall. Inside you notice ${seen}.`;
 
   const out = {
-    name: b.name, type: b.type, label: b.label || T.label, shape: b.shape, culture: b.culture, floors, people, garrison, desc,
+    name: b.name, type: b.type, label: b.label || T.label, shape: b.shape, culture: b.culture, floors, people, garrison, desc, built: { walls, roof, pack: pack ? pack.key : null },
     size: `${W} × ${H} m (about ${Math.round(W * 3.28)} × ${Math.round(H * 3.28)} ft)`,
     trouble: null,
   };
+  if (form && form.note) out.entered = form.entered !== false;
+  // A house that more than one household shares (the town's census: places/city.js): the
+  // page tells of the first, and names the heads of the others.
+  if (b.households > 1) {
+    const K = HOME.census.words, more = makeRng(`${b.seed}:under`), heads = [];
+    for (let k = 1; k < b.households; k++) heads.push(personName(more, b.culture));
+    const list = heads.length > 1 ? `${heads.slice(0, -1).join(', ')} and ${heads[heads.length - 1]}` : heads[0];
+    out.sharing = { households: b.households, heads, text: `${(city.settlement.kind === 'estate' || city.settlement.kind === 'mining camp' ? K.quarters : K.under).replace('{n}', b.households)} ${K.others.replace('{heads}', list)}` };
+  }
   // Names of real places nearby, so talk refers to the map.
   const ctxNames = placeContext(rng, s, world, b.seed);
-  const fill = (t) => t.replaceAll('{o}', b.owner).replaceAll('{village}', ctxNames.village).replaceAll('{near}', ctxNames.near).replaceAll('{far}', ctxNames.far).replaceAll('{lord}', ctxNames.lord);
+  const fill = (t) => t.replaceAll('{o}', b.owner).replaceAll('{village}', ctxNames.village).replaceAll('{near}', ctxNames.near).replaceAll('{far}', ctxNames.far).replaceAll('{lord}', ctxNames.lord).replaceAll('{war}', ctxNames.war).replaceAll('{foe}', ctxNames.foe).replaceAll('{port}', ctxNames.port);
   // What is said only where it makes sense (data/households.json).
   const known = (s.style && s.style.traits) || {}, said = (e) => typeof e === 'string' || allowed(e, known), textOf = (e) => (typeof e === 'string' ? e : e.text);
   if (rng.chance(0.1)) out.trouble = fill(rng.pick(TROUBLES));

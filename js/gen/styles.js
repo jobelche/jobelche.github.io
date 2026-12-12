@@ -136,6 +136,9 @@ export function standing(world, s, traits, faith, civics) {
   if (s.ruinBeside) set('ruin');
   if (s.kind) set(`kind:${{ estate: 'estate', 'mining camp': 'camp', 'crossroads hamlet': 'crossroads' }[s.kind] || s.kind}`);
   if (s.harbour) set('harbour');
+  if (s.byWater && s.byWater.length) set('searoute');
+  // (A war its realm fought within three generations is still talked of: gen/chronicle.js.)
+  if (world && world.chronicle && s.realm >= 0 && world.chronicle.some((e) => e.kind === 'war' && e.realms.includes(s.realm) && e.to >= -90)) set('warred');
   if (s.spring) set('spring');
   if (s.cistern && !s.river && !s.spring && !s.lakeside && !s.coastal) set('cistern');
   if ((s.cultureMix || []).filter(([c]) => c !== s.culture).reduce((a, [, w]) => a + w, 0) >= 0.3) set('mixed');

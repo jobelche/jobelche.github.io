@@ -15,8 +15,9 @@
 // contradictions (audit.js). The same code runs in the browser, in a worker, and under
 // Node.
 import { exploreHex, rollEntry, seasonOf } from '../gen/hexcrawl.js';
+import { YEAR_DAYS, calendarOf, dateOf } from '../gen/calendar.js';
 import { hexDistance, neighbors, MILES_PER_HEX, COLS, ROWS } from '../gen/hexgrid.js';
-import { PRODUCE } from '../gen/land.js';
+import { PRODUCE, isHigh } from '../gen/land.js';
 import { generateHexMap } from '../places/hexmap.js';
 import { siteTown } from '../places/townsite.js';
 import { generateCity } from '../places/city.js';
@@ -25,7 +26,7 @@ import { ruinText } from '../gen/history.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { countryLabel } from '../gen/population.js';
 import { makeRng } from '../gen/rng.js';
-import { personOf } from '../gen/names.js';
+import { personOf, registerPlaces } from '../gen/names.js';
 import { TABLES } from '../gen/tables.js';
 import { CULTURES, registerPeoples } from '../gen/culture.js';
 import { PACKS } from '../gen/styles.js';
@@ -119,7 +120,7 @@ function worldFacts(world) {
   return {
     name: world.name, hexes: [COLS, ROWS], milesPerHex: MILES_PER_HEX, land: world.hexes.filter((h) => !h.water).length, places: tiers,
     realms: world.realms.map((r) => ({
-      name: r.name, ruledBy: r.ruler || null, ruler: r.rulerName || null, rule: r.rule || null, age: yrs(r.founded), hexes: r.hexes, order: r.order || null, treasury: r.treasury || null,
+      name: r.name, ruledBy: r.ruler || null, ruler: r.rulerName || null, rule: r.rule || null, age: yrs(r.founded), hexes: r.hexes, order: r.order || null, treasury: r.treasury || null, founder: r.founder || null, rulers: (r.rulers || []).length, firstSeat: r.firstSeat != null ? world.settlements[r.firstSeat].name : null,
       capital: world.settlements[r.capital].name, people: CULTURES[r.culture] ? CULTURES[r.culture].name : r.culture,
       provinces: world.provinces.filter((p) => p.realm === r.id).map((p) => ({ name: p.name, seat: world.settlements[p.seat].name, title: p.title, governor: p.governor || null, hexes: p.hexes })),
     })),
@@ -134,14 +135,17 @@ function worldFacts(world) {
         : { name: world.settlements[c.living].name, ruin: false, built: yrs(world.settlements[c.living].founded) })),
     })),
     named: Object.fromEntries(Object.entries(world.features || {}).map(([k, v]) => [k, v.map((f) => f.name)])),
+    chronicle: (world.chronicle || []).map((e) => ({ year: e.year, kind: e.kind, text: e.text })),
+    waterways: (world.seaRoutes || []).map((r) => ({ from: world.settlements[r.a].name, to: world.settlements[r.b].name, water: r.water, kind: r.kind, miles: r.miles, days: r.days, ice: r.ice, foreign: r.foreign })),
   };
 }
 
 export function sojourn(world, opts = {}, onProgress = () => {}) {
   registerPeoples(world.peoples);
+  registerPlaces(world);
   const S = { ...((TABLES.setting && TABLES.setting.sojourner) || {}), ...opts };
   const H = world.hexes, rng = makeRng(`${world.seed}:sojourner`);
-  const hoursADay = S.hoursADay || 8, budget = (S.years || 2) * (S.daysInYear || 365);
+  const hoursADay = S.hoursADay || 8, budget = (S.years || 2) * YEAR_DAYS;
   onProgress(0.01, 'Reckoning the roads');
   const hours = H.map((h) => (h.water ? Infinity : exploreHex(world, h).travelHours));
   const roadOf = roadKinds(world);
@@ -240,13 +244,14 @@ export function sojourn(world, opts = {}, onProgress = () => {}) {
   };
 
   // ---- The walk.
+  const cal = calendarOf(world, home.culture); // days are written in the reckoning of the traveller's own people
   const stops = [], legs = [], seenNames = new Set(), passed = new Set();
   let day = 0, miles = 0, onRoad = 0, hexCount = 0;
   const totalTowns = kinds.filter((x) => x.kind === 'town' || x.kind === 'home').length;
   let townsDone = 0;
   const arrive = (k) => {
     const x = kinds[k], i = stopHexes[k], hx = H[i];
-    const stop = { kind: x.kind, at: [hx.col, hx.row], day: round1(day), season: seasonOf(day) };
+    const stop = { kind: x.kind, at: [hx.col, hx.row], day: round1(day), season: seasonOf(day), date: dateOf(cal, day).text };
     if (x.s) { stop.name = x.s.name; stop.id = x.s.id; stop.tier = x.s.tier; }
     if (x.ruin) { stop.name = x.ruin.name; stop.says = ruinText(world, x.ruin); }
     if (x.kind === 'town' || (x.kind === 'home' && k === 0)) {
@@ -264,6 +269,7 @@ export function sojourn(world, opts = {}, onProgress = () => {}) {
       const hx = H[p[j]], cross = (hours[p[j - 1]] + hours[p[j]]) / 2;
       day += cross / hoursADay; leg.hours += cross; hexCount++;
       const e = exploreHex(world, hx, day), rec = { at: [hx.col, hx.row], land: hx.biome, hours: round1(cross), day: round1(day), sky: e.weather };
+      if (isHigh(hx)) rec.high = true;
       const way = roadOf(hx);
       if (way) { rec.way = way; leg.road++; onRoad++; }
       if (hx.river) rec.river = true;
@@ -298,10 +304,10 @@ export function sojourn(world, opts = {}, onProgress = () => {}) {
   return {
     format: FORMAT, seed: world.seed,
     world: worldFacts(world),
-    traveller: { name: who.name, home: home.name, people: CULTURES[home.culture] ? CULTURES[home.culture].name : null },
+    traveller: { name: who.name, home: home.name, people: CULTURES[home.culture] ? CULTURES[home.culture].name : null, calendar: { months: cal.months, over: cal.over, era: cal.era, days: cal.days } },
     plan: {
       eastEnd: [H[east].col, H[east].row], westEnd: [H[west].col, H[west].row], unreached,
-      rules: { hoursADay, years: S.years || 2, daysInYear: S.daysInYear || 365, stay: STAY, stretch: round1(stretch) },
+      rules: { hoursADay, years: S.years || 2, daysInYear: YEAR_DAYS, stay: STAY, stretch: round1(stretch) },
     },
     totals: {
       miles, hexes: hexCount, hexesOnRoad: onRoad, walkingDays: round1(walkHours / hoursADay), days: round1(day),

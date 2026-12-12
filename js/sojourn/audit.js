@@ -12,13 +12,17 @@
 // `visited` is the list of town records the sojourner copied out (places/facts.js), for
 // the checks that need a town's buildings; without it those checks are left out.
 import { exploreHex, hexTraits, nearestPlace } from '../gen/hexcrawl.js';
-import { hexDistance, neighbors, MILES_PER_HEX } from '../gen/hexgrid.js';
+import { hexDistance, neighbors, within, MILES_PER_HEX } from '../gen/hexgrid.js';
 import { settlementProfile } from '../places/profile.js';
 import { styleOf } from '../gen/styles.js';
-import { CULTURES } from '../gen/culture.js';
+import { CULTURES, wayOf, wayFits, peopleState } from '../gen/culture.js';
 import { defaultFaith, patronOf } from '../gen/faith.js';
 import { allowed } from '../gen/traits.js';
 import { TABLES } from '../gen/tables.js';
+import { isHigh } from '../gen/land.js';
+import { fallFits } from '../gen/chronicle.js';
+import { provinceTitles } from '../gen/realms.js';
+import { calendarOf, unfitMonths, YEAR_DAYS } from '../gen/calendar.js';
 import { PATTERNS, THIN_FOLK, countryNote } from '../gen/population.js';
 
 const FSG = TABLES.fsg, X = TABLES.hexcrawl, REALMS = TABLES.realms, SETTING = TABLES.setting || {};
@@ -53,8 +57,10 @@ export function auditWorld(world, visited = null) {
     add('names.empire-off-map', 'Names and offices', 'Old empires named for a place that is not on the map', lostEmpires, (world.empires || []).length);
     const clash = world.provinces.filter((p) => !p.crown && p.place && byName.has(p.place) && byName.get(p.place).id !== p.seat).map((p) => `${p.name}, which is governed from ${S[p.seat].name}`);
     add('names.province-is-a-town-elsewhere', 'Names and offices', 'Provinces bearing the name of a town that lies elsewhere', clash, world.provinces.length);
-    const titles = (REALMS.provinces && REALMS.provinces.titles) || {};
-    const wrong = world.provinces.filter((p) => !p.crown && p.word && titles[p.word] && titles[p.word] !== p.title).map((p) => `${p.name} under a ${p.title}`);
+    const titlesOf = (p) => provinceTitles(world.realms[p.realm].family);
+    const wrong = world.provinces.filter((p) => !p.crown && p.word && titlesOf(p)[p.word] && titlesOf(p)[p.word] !== p.title).map((p) => `${p.name} under a ${p.title}`);
+    const foreign = world.provinces.filter((p) => !p.crown && p.word && !titlesOf(p)[p.word]).map((p) => `${p.name}, in the ${world.realms[p.realm].name}`);
+    add('office.province-word-of-another-people', 'Names and offices', "Provinces called by a word that is not their realm's people's own", foreign, world.provinces.length);
     add('office.title-does-not-fit', 'Names and offices', 'Provinces whose ruler bears the title of another kind of province', wrong, world.provinces.length);
     const held = {};
     for (const r of world.realms) if (r.rulerName) (held[r.rulerName] = held[r.rulerName] || []).push(`${r.ruler} of the ${r.name}`);
@@ -66,11 +72,66 @@ export function auditWorld(world, visited = null) {
   {
     const late = S.filter((s) => s.oldCulture && s.foundedBy == null && !s.ruinBeside).map((s) => `${s.name} (founded ${-s.founded} years ago)`);
     add('history.old-quarter-without-builders', 'History', 'Towns with a quarter in the style of an empire that neither founded them nor left a ruin beside them', late, S.filter((s) => s.oldCulture).length);
-    if ((world.empires || []).length) {
-      const gap = Math.min(...world.realms.map((r) => r.founded)) - Math.max(...world.empires.map((e) => e.end));
-      add('history.blank-years', 'History', 'Centuries between the last empire and the oldest realm of which nothing is told', gap > 300 ? [`${gap} years`] : [], 1, { years: gap });
+    // What the chronicle tells (gen/chronicle.js), against the dates the world already had.
+    const CH = world.chronicle || [], R = world.realms, told = CH.filter((e) => e.kind !== 'age').map((e) => e.year).sort((a, b) => a - b), ages = CH.filter((e) => e.kind === 'age');
+    const blank = [];
+    for (let k = 0; k < told.length; k++) {
+      const next = k + 1 < told.length ? told[k + 1] : 0, gap = next - told[k];
+      if (gap > 300 && !ages.some((a) => a.from <= told[k] && a.to >= next)) blank.push(`${gap} years, from ${-told[k]} to ${-next} years ago`);
     }
-    add('history.no-chronicle', 'History', 'Realms with no remembered event (a war, a founding, a ruler before this one)', world.realms.filter((r) => !r.chronicle).map((r) => r.name), world.realms.length);
+    if (!CH.length && (world.empires || []).length) blank.push('no chronicle at all');
+    add('history.blank-years', 'History', 'Stretches of more than 300 years of which nothing is told', blank, 1);
+    add('history.no-chronicle', 'History', 'Realms with no remembered event (a founding, a ruler, a war)', R.filter((r) => !(r.chronicle && r.chronicle.length)).map((r) => r.name), R.length);
+    const wars = CH.filter((e) => e.kind === 'war');
+    add('history.war-before-realm', 'History', 'Wars fought by a realm that was not yet founded', wars.filter((w) => w.realms.some((id) => R[id].founded > w.year)).map((w) => `${w.name}, ${-w.year} years ago`), wars.length);
+    add('history.battle-at-unbuilt-place', 'History', 'Battles named for a place that was not yet founded', wars.filter((w) => w.place != null && S[w.place].founded > w.year).map((w) => `${w.name}: ${S[w.place].name}`), wars.length);
+    add('history.town-burned-before-it-stood', 'History', 'Towns said to have been burned in a war before they were founded', S.filter((s) => s.sacked && s.founded > s.sacked.year).map((s) => s.name), S.filter((s) => s.sacked).length);
+    const crowns = R.filter((r) => r.rule === 'crown');
+    const broken = crowns.filter((r) => {
+      const L = r.rulers || [];
+      if (!L.length || L[0].from !== r.founded || L[L.length - 1].to !== 0 || L[L.length - 1].name !== r.rulerName || L[0].name !== r.founder) return true;
+      for (let k = 0; k < L.length; k++) if (L[k].to <= L[k].from || (k && L[k].from !== L[k - 1].to)) return true;
+      return false;
+    });
+    add('history.reigns-do-not-add-up', 'History', 'Realms whose reigns do not run unbroken from the founder to the ruler who sits now', broken.map((r) => r.name), crowns.length);
+    const seatless = R.filter((r) => (S[r.capital].founded > r.founded && !CH.some((e) => e.realm === r.id && e.moved)) || (r.firstSeat != null && S[r.firstSeat].founded > r.founded));
+    add('history.capital-younger-than-realm', 'History', 'Realms older than their capital, with nothing told of where they were ruled from before it', seatless.map((r) => `${r.name}: ${-r.founded} years old, ${S[r.capital].name} ${-S[r.capital].founded}`), R.length);
+    add('history.fall-unfit', 'History', 'Empires said to have fallen by something their country could not have suffered', (world.empires || []).filter((e) => !fallFits(world, e)).map((e) => `${e.name}: ${e.fall}`), (world.empires || []).length);
+    const came = CH.filter((e) => e.kind === 'people' && !e.before);
+    const lateFolk = came.filter((e) => S.some((s) => s.culture === e.people && s.foundedBy == null && s.founded < e.year));
+    add('history.people-arrive-after-their-towns', 'History', 'Peoples said to have come into a country after their own oldest place in it was founded', lateFolk.map((e) => CULTURES[e.people] ? CULTURES[e.people].name : e.people), came.length);
+  }
+  // ---- Peoples, and what people are called.
+  {
+    const unfit = [];
+    for (const ck of world.cultures || []) {
+      const way = wayOf((world.peoples || {})[ck]);
+      if (way && CULTURES[ck] && !wayFits(way, peopleState(world, ck))) unfit.push(`${CULTURES[ck].name}: ${way.key}`);
+    }
+    add('people.way-unfit', 'Peoples', 'Peoples whose way of life their own seats contradict (those who scorn a fixed house, ruling from a city)', unfit, (world.cultures || []).length);
+    // A byname "of X" cites a town on the map; for someone of the past, one that stood then.
+    const TOWN = new Set(['capital', 'city', 'town']), towns = new Map(S.filter((s) => TOWN.has(s.tier)).map((s) => [s.name, s])), free = TABLES.names.byname.noPlace;
+    const cited = (name) => { const m = / of ([A-Z][^ ]*(?: [A-Z][^ ]*)?)$/.exec(name || ''); return m && !/(son|daughter) of [^ ]+$/.test(name) ? m[1] : null; };
+    const living = [...world.realms.map((r) => r.rulerName), ...world.provinces.map((p) => p.governor)].filter(Boolean);
+    const past = world.realms.flatMap((r) => (r.rulers || []).slice(0, -1).map((q) => ({ name: q.name, year: q.from })).concat(r.founder && r.founder !== r.rulerName ? [{ name: r.founder, year: r.founded }] : []));
+    const offMap = [...living, ...past.map((q) => q.name)].filter((n) => cited(n) && cited(n) !== free && !towns.has(cited(n)));
+    add('names.byname-off-map', 'Names and offices', 'Office-holders, now or in the past, called after a place that is not on the map', [...new Set(offMap)], living.length + past.length);
+    const early = past.filter((q) => towns.has(cited(q.name)) && towns.get(cited(q.name)).founded > q.year).map((q) => `${q.name}, ${-q.year} years ago`);
+    add('names.byname-before-its-town', 'Names and offices', 'Rulers of the past called after a town that was not yet founded in their day', early, past.length);
+    const faithNames = (world.faiths || []).map((f) => f.name);
+    add('gods.two-faiths-one-name', 'Gods', 'Two faiths of one name', [...new Set(faithNames.filter((n, k) => faithNames.indexOf(n) !== k))], faithNames.length);
+  }
+  // ---- The calendar.
+  {
+    const peoples = [...new Set(S.map((s) => s.culture))].filter((ck) => CULTURES[ck]), bad = [], twice = [];
+    for (const ck of peoples) {
+      const cal = calendarOf(world, ck), names = [...cal.months.map((m) => m.name), cal.over.name];
+      if (new Set(names).size !== names.length || cal.months.reduce((a, m) => a + m.days, 0) + cal.over.days !== YEAR_DAYS) twice.push(CULTURES[ck].name);
+      const u = unfitMonths(world, ck);
+      if (u.length) bad.push(`${CULTURES[ck].name}: ${u.join(', ')}`);
+    }
+    add('calendar.month-unfit', 'Calendar', "Months named for work or weather their people's country does not have", bad, peoples.length);
+    add('calendar.broken', 'Calendar', 'Calendars with two months of one name, or whose days do not make a year', twice, peoples.length);
   }
   // ---- The open country.
   {
@@ -112,10 +173,11 @@ export function auditWorld(world, visited = null) {
   }
   // ---- Climate.
   {
-    const tundra = land.filter((h) => h.biome === 'tundra'), desert = land.filter((h) => h.biome === 'desert');
+    // (Cold high ground may stand over a desert, as the Pamirs do; the tundra of the north cannot.)
+    const tundra = land.filter((h) => h.biome === 'tundra' && !isHigh(h)), desert = land.filter((h) => h.biome === 'desert');
     let close = Infinity;
     for (const a of tundra) for (const b of desert) close = Math.min(close, hexDistance(a.i, b.i));
-    if (isFinite(close)) add('climate.tundra-beside-desert', 'Climate', 'Tundra and desert closer than 200 miles', close * MILES_PER_HEX < 200 ? [`${close * MILES_PER_HEX} miles apart`] : [], 1, { miles: close * MILES_PER_HEX });
+    add('climate.tundra-beside-desert', 'Climate', 'Lowland tundra and desert closer than 200 miles', close * MILES_PER_HEX < 200 ? [`${close * MILES_PER_HEX} miles apart`] : [], 1, { miles: isFinite(close) ? close * MILES_PER_HEX : null });
   }
   // ---- Every place's profile, asked of the tables again.
   {
@@ -182,46 +244,124 @@ export function auditWorld(world, visited = null) {
       for (let k = 0; k < q.length && !found; k++) {
         for (const nb of neighbors(q[k])) {
           if (nb < 0 || seen.has(nb) || !H[nb].road || H[nb].water) continue;
-          if (H[nb].realm !== f.realm && nb !== goal) continue;
+          if (H[nb].realm >= 0 && H[nb].realm !== f.realm && nb !== goal) continue;
           if (nb === goal) { found = true; break; }
           seen.add(nb); q.push(nb);
         }
       }
       if (!found) bad.push(`${f.name}, fed from ${S[f.parent].name}`);
     }
-    add('fort.fed-through-another-realm', 'Forts', "Forts with no road to their market town that stays inside their own realm", bad, forts.length);
+    add('fort.fed-through-another-realm', 'Forts', "Forts whose only road to their market town runs through another realm's land", bad, forts.length);
   }
-  // ---- Harbours with nowhere to sail.
+  // ---- The sea: ports with nowhere to sail, and ways by water that go overland.
   {
-    const ports = S.filter((s) => s.harbour === 'sea');
-    add('sea.harbours-without-sea-routes', 'The sea', 'Sea harbours in a world with no sea routes between them', world.seaRoutes && world.seaRoutes.length ? [] : ports.length > 1 ? ports.map((s) => s.name) : [], ports.length);
+    const TOWN = new Set(['capital', 'city', 'town']), R = world.seaRoutes || [];
+    const ports = S.filter((s) => s.harbour === 'sea' && TOWN.has(s.tier));
+    // The sea each port is on (a port is on the sea of the water hexes round it).
+    const sea = new Map(), label = new Int32Array(H.length).fill(-1);
+    let seas = 0;
+    for (const h of H) {
+      if (!h.water || h.lakeHex || label[h.i] >= 0) continue;
+      const q = [h.i]; label[h.i] = seas;
+      for (let k = 0; k < q.length; k++) for (const n of neighbors(q[k])) if (n >= 0 && label[n] < 0 && H[n].water && !H[n].lakeHex) { label[n] = seas; q.push(n); }
+      seas++;
+    }
+    for (const p of ports) sea.set(p.id, new Set(neighbors(p.hex).filter((n) => n >= 0 && label[n] >= 0).map((n) => label[n])));
+    const sailing = new Set(R.flatMap((r) => [r.a, r.b]));
+    // A port with no way by water, though another port stands on its sea within 300 miles.
+    const idle = ports.filter((p) => !sailing.has(p.id) && ports.some((o) => o !== p && hexDistance(o.hex, p.hex) * MILES_PER_HEX <= 300 && [...sea.get(o.id)].some((x) => sea.get(p.id).has(x))));
+    add('sea.harbours-without-sea-routes', 'The sea', 'Ports with no way by sea, though another port stands on the same sea within 300 miles', idle.map((s) => s.name), ports.length);
+    // A way by water crosses water: at most three hexes of shore at each end.
+    const dry = R.filter((r) => r.path.slice(4, -4).some((i) => !H[i].water) || r.path.filter((i) => H[i].water).length === 0)
+      .map((r) => `${S[r.a].name} to ${S[r.b].name}`);
+    add('sea.route-over-land', 'The sea', 'Ways by water that cross land', dry, R.length);
+    const wrong = R.filter((r) => S[r.a].harbour !== r.water || S[r.b].harbour !== r.water).map((r) => `${S[r.a].name} to ${S[r.b].name}`);
+    add('sea.route-without-harbour', 'The sea', 'Ways by water that end where no boats are kept', wrong, R.length);
+  }
+  // ---- What a place is said to stand in.
+  {
+    const L = TABLES.sites.land, poor = [];
+    let said = 0;
+    for (const s of S) {
+      if (typeof s.site !== 'string' || !s.site.includes(L.farmRich)) continue;
+      said++;
+      const around = [...within(s.hex, 2)].map(([i]) => H[i]).filter((h) => !h.water), mean = around.reduce((a, h) => a + (h.fertile || 0), 0) / Math.max(1, around.length);
+      if (mean < L.someAt) poor.push(`${s.name}: ${(mean * 100).toFixed(0)}% of the land round it is good to plough`);
+    }
+    add('site.rich-farmland-on-poor-land', 'Towns', 'Places said to have rich farmland all around, where little of the land is good to plough', poor, said);
+    // A boom town's reason is one its ground allows (no gold in the river gravel without a river).
+    const booms = S.filter((s) => s.boom), gravel = booms.filter((s) => /river/.test(s.boom.reason) && !s.river && !H[s.hex].river).map((s) => `${s.name}: ${s.boom.reason}`);
+    add('site.boom-without-its-cause', 'Towns', 'Boom towns whose cause their ground does not have (river gold with no river)', gravel, booms.length);
   }
   // ---- What only a town's own page can show.
   if (visited && visited.length) {
     const byId = new Map(visited.map((t) => [t.id, t]));
     const priests = [], shops = [], crowded = [], rivers = [], gossip = [], outside = [];
+    // The houses looked into: built in their people's own style, kept by people whose
+    // traits suit their years, with nobody inside a temple that is never entered, and
+    // nothing on the board that the town could neither grow nor bring in.
+    const style = [], years = [], sealed = [], board = [], cramped = [];
+    let nHouses = 0, nPeople = 0, nTemples = 0, nDishes = 0, nShared = 0;
+    const PACK = Object.fromEntries(TABLES.styles.map((p) => [p.key, p])), TRAIT = Object.fromEntries(TABLES.households.traits.filter((e) => typeof e !== 'string').map((e) => [e.text, e]));
+    const dishes = new Map();
+    for (const F of TABLES.families) for (const item of [...(F.food || []), ...(F.drinks || [])]) if (item[2] && !dishes.has(item[0])) dishes.set(item[0], item[2]);
+    for (const item of [...TABLES.prices.fare.food, ...TABLES.prices.fare.drinks]) if (item[2] && !dishes.has(item[0])) dishes.set(item[0], item[2]);
+    const K = TABLES.households.census;
     for (const t of visited) {
+      const known = styleOf(world, S[t.id], CULTURES, (ck) => defaultFaith(ck, CULTURES)).traits;
+      for (const h of t.houses || []) {
+        nHouses++;
+        const P = h.built && PACK[h.built.pack];
+        if (P && P.built && (!P.built.walls.includes(h.built.walls) || !P.built.roofs.some((r) => r.includes(h.built.roof))) && h.entered !== false) style.push(`${h.name} in ${t.name}: ${h.built.walls}, ${h.built.roof}`);
+        for (const q of h.people || []) {
+          nPeople++;
+          const row = TRAIT[q.trait];
+          if (row && ((row.min != null && q.age < row.min) || !allowed(row, known))) years.push(`${q.name} of ${t.name}, ${q.stage}: ${q.trait}`);
+        }
+        if (h.type === 'temple') { nTemples++; if (h.entered === false && /Inside you notice/.test(h.looks || '')) sealed.push(`${h.name} in ${t.name}`); }
+        for (const line of [...((h.menu && h.menu.food) || []), ...((h.menu && h.menu.drink) || [])]) {
+          nDishes++;
+          const name = line.replace(/ \([^()]*\)$/, ''), cond = dishes.get(name);
+          if (cond && !allowed(cond, known) && !(cond.or || []).some((k) => known[k])) board.push(`${name} in ${t.name}`);
+        }
+        if (h.households > 1) { nShared++; const m = /^([\d.]+) × ([\d.]+) m/.exec(h.size || ''); if (m && (Number(m[1]) * Number(m[2]) * h.storeys) / (h.households * K.household) < K.room * 0.9) cramped.push(`${h.name} in ${t.name}: ${h.households} households in ${h.size.split(' (')[0]}, ${h.storeys} storeys`); }
+      }
       if (/theocrat/i.test(t.ruledBy.who) && !t.counts.temples) priests.push(t.name);
       if (t.pays && (t.pays.key === 'storehouse' || t.pays.key === 'gift') && t.counts.shops) shops.push(`${t.name}: ${t.counts.shops} shops where ${t.pays.key === 'gift' ? 'nothing has a price' : 'nothing is bought or sold'}`);
-      if (t.counts.homes && t.pop / t.counts.homes > 12) crowded.push(`${t.name}: ${t.pop} people in ${t.counts.homes} homes`);
+      // The people of a town are housed: its households (at so many people each), its
+      // soldiers and those beyond the plan come to its people, give or take a tenth; and
+      // not more than a quarter of them live beyond the plan.
+      if (t.housing && t.counts.households != null) {
+        const housed = t.counts.households * t.housing.household + (t.counts.soldiers || 0) + t.housing.beyond;
+        if (Math.abs(housed - t.pop) > t.pop * 0.1 + 15) crowded.push(`${t.name}: ${t.pop} people, ${housed} housed`);
+        else if (t.housing.beyond > t.pop * 0.25) crowded.push(`${t.name}: ${t.housing.beyond} of ${t.pop} live beyond the plan`);
+      } else if (t.counts.homes && t.pop / t.counts.homes > 12) crowded.push(`${t.name}: ${t.pop} people in ${t.counts.homes} homes`);
       if (t.faith && t.faith.gods.length && !t.faith.gods.some((g) => g.name === t.patron.name)) outside.push(`${t.name}: ${t.patron.name}`);
       for (const h of t.houses || []) for (const line of h.talk || []) {
         const m = /people of ([^.]+?) speak against us\. Nobody here has ever been/.exec(line), other = m && byName.get(m[1]);
         if (other && hexDistance(other.hex, S[t.id].hex) <= 4) gossip.push(`${t.name}, of ${other.name}, ${hexDistance(other.hex, S[t.id].hex) * MILES_PER_HEX} miles off`);
       }
     }
-    // A river is no narrower where it carries more water.
-    const flowAt = (s) => Math.max(0, ...(world.rivers || []).filter((r) => Math.hypot(r[0] - s.x, r[1] - s.y) < 14 || Math.hypot(r[2] - s.x, r[3] - s.y) < 14).map((r) => r[4]));
-    const onRiver = visited.filter((t) => t.river && t.river.width).map((t) => ({ t, flow: flowAt(S[t.id]) })).filter((x) => x.flow > 0);
+    // A river is no narrower where it carries more water. (The water is what flows within
+    // the town's own map, a mile and a half each way; the width is that of the widest river
+    // the town's page tells of.)
+    const NEAR = 3; // map units: the town's own map is a square a mile and a half each way from its middle, and a stretch of river is about a unit long
+    const flowAt = (s) => Math.max(0, ...(world.rivers || []).filter((r) => Math.abs((r[0] + r[2]) / 2 - s.x) < NEAR && Math.abs((r[1] + r[3]) / 2 - s.y) < NEAR).map((r) => r[4]));
+    const onRiver = visited.filter((t) => t.river && t.river.width).map((t) => ({ t, w: t.river.widest || t.river.width, flow: flowAt(S[t.id]) })).filter((x) => x.flow > 0);
     // (Counted by town: each town whose river is narrower than that of some town with less water, said with the plainest case.)
     for (const a of onRiver) {
-      const b = onRiver.filter((x) => a.flow >= x.flow * 1.5 && a.t.river.width < x.t.river.width * 0.7).sort((x, y) => x.flow - y.flow)[0];
-      if (b) rivers.push(`${a.t.name}: ${a.t.river.width} m wide with flow ${a.flow.toFixed(1)}; ${b.t.name}: ${b.t.river.width} m with flow ${b.flow.toFixed(1)}`);
+      const b = onRiver.filter((x) => a.flow >= x.flow * 1.5 && a.w < x.w * 0.7).sort((x, y) => x.flow - y.flow)[0];
+      if (b) rivers.push(`${a.t.name}: ${a.w} m wide with flow ${a.flow.toFixed(1)}; ${b.t.name}: ${b.w} m with flow ${b.flow.toFixed(1)}`);
     }
     add('rule.priests-without-a-temple', 'Towns', 'Towns ruled by priests that have no temple', priests, visited.length);
     add('trade.shops-where-nothing-is-sold', 'Towns', 'Shops in towns where nothing is bought or sold', shops, visited.length);
-    add('homes.too-few-for-the-people', 'Towns', 'Towns with more than twelve people to a home', crowded, visited.length);
+    add('homes.too-few-for-the-people', 'Towns', 'Towns whose houses, households and soldiers do not come to their people', crowded, visited.length);
     add('river.narrower-with-more-water', 'Towns', 'A town with a narrower river than another that has less water in it', rivers, onRiver.length);
+    add('houses.built-in-another-style', 'Houses', "Houses whose walls or roof are not of their builders' style", style, nHouses);
+    add('houses.trait-against-age-or-town', 'Houses', 'People with a trait their years or their town do not allow (very old at thirty)', years, nPeople);
+    add('houses.inside-a-sealed-temple', 'Houses', 'Temples that are never entered, told from the inside', sealed, nTemples);
+    add('houses.dish-the-town-cannot-get', 'Houses', 'Dishes or drinks on a board that the town can neither grow nor bring in', board, nDishes);
+    add('houses.too-many-under-one-roof', 'Houses', 'Shared houses with less floor than their households need', cramped, nShared);
     add('talk.nobody-has-been-next-door', 'Towns', '"Nobody here has ever been" said of a town within two days\' walk', gossip, visited.length);
     add('gods.town-patron-outside-the-faith', 'Towns', "Towns whose patron is not among their faith's gods", outside, visited.length);
     void byId;

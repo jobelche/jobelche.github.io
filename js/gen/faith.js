@@ -102,6 +102,16 @@ export function makeFaiths(seed, cultures, CULTURES, ctxs) {
     const own = faiths.filter((f) => f.family === fam), lesser = lesserGods(makeRng(`${seed}:gods:${fam}`), C, own.map((f) => f.god), own.flatMap((f) => (FAITHS[f.kind] && FAITHS[f.kind].takes) || []));
     for (const f of own) settle(f, C, lesser);
   }
+  // Two faiths of one name (the kinds that name no god) are told apart by whose they are.
+  const named = {};
+  for (const f of faiths) (named[f.name] = named[f.name] || []).push(f);
+  for (const list of Object.values(named)) {
+    if (list.length < 2) continue;
+    for (const f of list) {
+      const C = f.sect ? CULTURES[f.sect] : first[f.family];
+      f.name = TABLES.names.faith.among.replace('{name}', f.name).replace('{kin}', (f.sect ? C.name : C.kin) || C.name);
+    }
+  }
   return { faiths, of };
 }
 

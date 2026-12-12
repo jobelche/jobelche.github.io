@@ -5,6 +5,11 @@ import { landTraits, draw, allowed } from './traits.js';
 // map, whether it is water, how slow it is to cross ("move"), how many people a square
 // mile of it keeps when it is not ploughed ("wild"), and what a town in it mostly lives by.
 export const BIOMES = byKey(TABLES.land.biomes);
+// What a hex of land is called, and how a traveller speaks of it. Cold bare land that owes
+// its cold to its height is not the tundra of the far north (data/land.json, "high").
+export const isHigh = (hx) => { const b = BIOMES[hx.biome]; return !!(b && b.high && hx.h >= b.high.at); };
+export const landName = (hx) => (isHigh(hx) ? BIOMES[hx.biome].high.name : BIOMES[hx.biome].name);
+export const landWalked = (key, high) => { const b = BIOMES[key]; return b ? (high && b.high ? b.high.walked : b.walked) || b.name.toLowerCase() : key; };
 
 // What the land yields (data/produce.json): crops, herds, timber, fish and ores, each
 // with the land it needs. A village's produce is drawn from those that make sense where

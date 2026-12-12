@@ -1853,8 +1853,41 @@ export function generateCity(s) {
 
   // (A building put to another use since the census is no longer the kind it was counted as.)
   for (const b of buildings) if (b.est && (!EST[b.est] || EST[b.est].type !== b.type)) delete b.est;
+  // ---- Who lives where (data/households.json, "census"). Every kept building holds its
+  // keeper's household; the rest of the people live in the houses, one household to a
+  // house and then more, the middle of the town first, as far as floors and custom allow.
+  // Whoever is left lives beyond the plan. So the houses drawn, the households in them
+  // and the people of the place add up.
+  const housing = (() => {
+    const K = TABLES.households.census, P = K.household, garrison = (t) => (TYPES[t].garrison ? (TYPES[t].garrison[0] + TYPES[t].garrison[1]) / 2 : 0);
+    const homes = buildings.filter((b) => ROLE.dwelling.has(b.type)), kept = buildings.filter((b) => !ROLE.dwelling.has(b.type) && !K.empty.includes(b.type));
+    for (const b of buildings) delete b.households;
+    for (const b of homes) b.households = 1;
+    const soldiers = Math.round(buildings.reduce((a, b) => a + garrison(b.type), 0));
+    let left = pop - kept.length * P - soldiers - homes.length * P;
+    const most = K.share[s.kind] || K.share[s.tier] || 2;
+    if (left > 0 && homes.length) {
+      // How many more households each house could take: by its floors, and by custom.
+      const room = homes.map((b) => Math.max(0, Math.min(most, Math.floor((b.w * b.h * TYPES[b.type].floors[1]) / (K.room * P))) - 1));
+      const weight = homes.map((b, k) => room[k] * (0.35 + density(b.cx, b.cy)));
+      const want = Math.ceil(left / P), total = weight.reduce((a, b) => a + b, 0), all = room.reduce((a, b) => a + b, 0);
+      if (all <= want) homes.forEach((b, k) => { b.households += room[k]; });
+      else {
+        // Shares by weight, the largest remainders making up the count.
+        const exact = weight.map((w) => (want * w) / total), give = exact.map((x, k) => Math.min(room[k], Math.floor(x)));
+        let short = want - give.reduce((a, b) => a + b, 0);
+        const order = exact.map((x, k) => [x - Math.floor(x), k]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+        for (let pass = 0; short > 0 && pass < 6; pass++) for (const [, k] of order) { if (short <= 0) break; if (give[k] < room[k]) { give[k]++; short--; } }
+        homes.forEach((b, k) => { b.households += give[k]; });
+      }
+      left -= homes.reduce((a, b) => a + (b.households - 1), 0) * P;
+    }
+    const households = homes.reduce((a, b) => a + b.households, 0) + kept.length;
+    return { houses: homes.length, kept: kept.length, households, soldiers, beyond: Math.max(0, Math.round(left / 10) * 10), most: Math.max(1, ...homes.map((b) => b.households)), shared: homes.filter((b) => b.households > 1).length };
+  })();
+
   return {
-    settlement: s, profile, R, B, angle: 0, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
+    settlement: s, profile, R, B, angle: 0, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
     water, river, inWater, inSea, inRiver, piers, quays, boats, ferries, harbour, crossKind, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };

@@ -33,5 +33,24 @@
   { "name": "Fine suite (night)", "cp": 200 },
   { "name": "Stabling (night)", "cp": 50 },
   { "name": "Bath", "cp": 3 }
- ]
+ ],
+ "fare": {
+  "about": "What any country puts on the table when a people's own dishes cannot be had there (rules/economy.js): plain food and drink, each with the land it needs. A dish or drink in a people's own list (data/families.json) may say what it needs, what bars it ('not'), and where it is served all the same because it is brought in ('or': a trading town, a port with a way by sea, a city); what is brought in costs 'imported' times as much.",
+  "food": [
+   ["Barley porridge", 2, {"not": ["hot", "desert"]}],
+   ["Boiled mutton and broth", 6, {"needs": [["cold", "grass", "hills", "dry"]]}],
+   ["Smoked fish", 5, {"needs": [["coast", "river", "lake"]]}],
+   ["Root stew", 3, {"not": ["desert"]}],
+   ["Flatbread and curds", 3],
+   ["Dried meat", 5],
+   ["Sorghum gruel", 2, {"not": ["cold"]}],
+   ["Dates and flatbread", 3, {"needs": ["desert"]}]
+  ],
+  "drinks": [
+   ["Small beer (mug)", 2, {"not": ["desert"]}],
+   ["Buttermilk (cup)", 1],
+   ["Herb tea (cup)", 1],
+   ["Barley water (cup)", 1]
+  ]
+ }
 }

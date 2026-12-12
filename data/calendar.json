@@ -1,0 +1,76 @@
+{
+ "about": "How the year is reckoned (gen/calendar.js). The year has twelve months of thirty days, three to a season beginning with spring, and a few days over that belong to no month. Every people names its months for the work and the weather of its own country: each name is drawn from the rows of its month under what is known of the people's homeland (gen/traits.js), and no name is used twice in one calendar. A people counts its years from something it remembers ('era'): the founding of the realm it lives under, or the fall of the last empire that ruled its country.",
+ "months": [
+  { "days": 30, "season": "spring", "names": [
+   { "name": "the Thaw", "needs": ["cold"], "weight": 2 },
+   { "name": "the Sowing", "not": ["desert"], "weight": 2 },
+   { "name": "the First Rains", "needs": [["warm", "hot"]], "not": ["desert", "cold"] },
+   { "name": "the Flood", "needs": ["desert"] } ] },
+  { "days": 30, "season": "spring", "names": [
+   { "name": "the Blossom", "not": ["desert", "cold"], "weight": 2 },
+   { "name": "the Lambing", "needs": [["grass", "hills", "cold"]] },
+   { "name": "the Green Shoots", "not": ["desert"] },
+   { "name": "the Standing Water", "needs": ["desert"] } ] },
+  { "days": 30, "season": "spring", "names": [
+   { "name": "the Long Grass", "not": ["desert"], "weight": 2 },
+   { "name": "the Calving", "needs": [["grass", "dry"]] },
+   { "name": "the Shearing", "needs": [["hills", "grass"]] },
+   { "name": "the Early Harvest", "needs": ["desert"] } ] },
+  { "days": 30, "season": "summer", "names": [
+   { "name": "the Haymaking", "not": ["desert", "hot"], "weight": 2 },
+   { "name": "the High Sun" },
+   { "name": "the Dust", "needs": [["desert", "dry"]] } ] },
+  { "days": 30, "season": "summer", "names": [
+   { "name": "the Heat", "not": ["cold"] },
+   { "name": "the Long Days", "needs": ["cold"], "weight": 2 },
+   { "name": "the Flies", "needs": [["swamp", "wet"]] },
+   { "name": "the Low Water", "needs": [["desert", "dry"]] } ] },
+  { "days": 30, "season": "summer", "names": [
+   { "name": "the Reaping", "not": ["desert"], "weight": 2 },
+   { "name": "the First Sheaf", "not": ["desert"] },
+   { "name": "the Date Harvest", "needs": ["desert"] },
+   { "name": "the Fish Run", "needs": ["cold", ["river", "coast"]] } ] },
+  { "days": 30, "season": "autumn", "names": [
+   { "name": "the Harvest", "not": ["desert"], "weight": 2 },
+   { "name": "the Threshing" },
+   { "name": "the Caravans", "needs": [["desert", "dry"]] } ] },
+  { "days": 30, "season": "autumn", "names": [
+   { "name": "the Vintage", "needs": [["warm", "hot"]], "not": ["desert", "swamp"] },
+   { "name": "the Apples", "not": ["hot", "desert"] },
+   { "name": "the Leaf-fall", "needs": [["forest", "cold"]] },
+   { "name": "the Cooling", "needs": [["desert", "hot"]] },
+   { "name": "the Brewing" } ] },
+  { "days": 30, "season": "autumn", "names": [
+   { "name": "the Slaughter", "not": ["hot"], "weight": 2 },
+   { "name": "the Ploughing", "not": ["desert"] },
+   { "name": "the Rains", "needs": [["warm", "hot"]], "not": ["desert"] },
+   { "name": "the Herds' Return", "needs": [["grass", "dry", "desert"]] } ] },
+  { "days": 30, "season": "winter", "names": [
+   { "name": "the First Frost", "needs": ["cold"], "weight": 2 },
+   { "name": "the Fogs", "needs": [["wet", "coast", "river"]] },
+   { "name": "the Short Days" },
+   { "name": "the Winter Sowing", "needs": [["warm", "hot"]] } ] },
+  { "days": 30, "season": "winter", "names": [
+   { "name": "the Long Night", "not": ["hot"], "weight": 2 },
+   { "name": "the Snows", "needs": ["cold"] },
+   { "name": "the Hearth", "not": ["hot"] },
+   { "name": "the Cool Nights", "needs": [["hot", "desert"]] } ] },
+  { "days": 30, "season": "winter", "names": [
+   { "name": "the Hunger", "not": ["hot"] },
+   { "name": "the Ice", "needs": ["cold"] },
+   { "name": "the Mending" },
+   { "name": "the Winds", "needs": [["desert", "dry", "coast"]] } ] }
+ ],
+ "over": { "days": 5, "season": "winter", "names": [ { "name": "the Days Between" }, { "name": "the Feast Days" }, { "name": "the Nameless Days" } ] },
+ "era": [
+  { "key": "realm", "text": "the year {n} of the {realm}", "needs": ["realm"], "weight": 2 },
+  { "key": "fall", "text": "the year {n} since the fall of the {empire}", "needs": ["empire"] },
+  { "key": "town", "text": "the year {n} from the founding of {town}", "needs": ["town"] }
+ ],
+ "words": {
+  "day": "the {nth} day of {month}",
+  "over": "the {nth} of {month}",
+  "told": "Twelve months of thirty days, beginning in spring: {months}; then {over}, {days} days that belong to no month. This is {era}.",
+  "label": "Calendar"
+ }
+}

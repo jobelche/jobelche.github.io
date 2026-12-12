@@ -90,7 +90,7 @@
     "Ulfsson|Ulfsdottir",
     "Mac Bryn",
     "Tegid",
-    "of Holm"
+    "of {place}"
    ],
    "realm": ["High Kingdom of {n}", "{n} Jarldom", "Clans of {n}", "Kingdom of {n}"],
    "tavern": ["The {a} {b}"],
@@ -217,7 +217,7 @@
    "women": ["Leyla", "Shirin", "Yasmin", "Parisa", "Nasrin", "Zahra", "Soraya", "Mina"],
    "family": [
     "ibn Farid|bint Farid",
-    "of Isfa",
+    "of {place}",
     "al-Zarani",
     "son of Kaveh|daughter of Kaveh",
     "ibn Omid|bint Omid",
@@ -238,15 +238,15 @@
   "food": [
    ["Flatbread and yoghurt", 2],
    ["Lamb kebab", 8],
-   ["Rice with saffron and barberries", 10],
+   ["Rice with saffron and barberries", 10, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Lentil soup", 3],
    ["Dates and almonds", 4, { "not": ["cold"] }],
-   ["Stuffed vine leaves", 6],
-   ["Pomegranate stew with chicken", 14],
+   ["Stuffed vine leaves", 6, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
+   ["Pomegranate stew with chicken", 14, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Honey pastries", 5]
   ],
   "drinks": [
-   ["Coffee (cup)", 4],
+   ["Coffee (cup)", 4, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Mint tea (pot)", 3],
    ["Sherbet (cup)", 5],
    ["Date wine (cup)", 8, { "not": ["cold"] }],
@@ -327,7 +327,7 @@
    "end": ["zhou", "an", "yang", "cheng", "ling", "kou", "tan", "du", "shan", "he"]
   },
   "food": [
-   ["Rice and pickles", 2],
+   ["Rice and pickles", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Noodle soup", 4],
    ["Steamed buns", 3],
    ["Braised pork belly", 12],
@@ -337,11 +337,11 @@
    ["Tofu and greens", 4]
   ],
   "drinks": [
-   ["Green tea (pot)", 2],
-   ["Rice wine (cup)", 6],
+   ["Green tea (pot)", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
+   ["Rice wine (cup)", 6, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Millet beer (bowl)", 3],
-   ["Plum wine (cup)", 10],
-   ["Fine aged tea (pot)", 20]
+   ["Plum wine (cup)", 10, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
+   ["Fine aged tea (pot)", 20, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}]
   ],
   "likes": { "wet": 1.5, "warm": 1, "river": 1.5 },
   "landEnds": {
@@ -522,7 +522,7 @@
    ],
    "women": ["Thalia", "Ione", "Phaedra", "Kassia", "Melia", "Livia"],
    "family": [
-    "of Neapolis",
+    "of {place}",
     "son of Kleon|daughter of Kleon",
     "Thalassios|Thalassia",
     "son of Nikos|daughter of Nikos",
@@ -538,7 +538,7 @@
    "end": ["polis", "os", "ion", "ia", "nos", "sa", "kos", "eum", "ene"]
   },
   "food": [
-   ["Bread, olives and cheese", 3],
+   ["Bread, olives and cheese", 3, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Grilled octopus", 10, { "needs": ["coast"] }],
    ["Lentil and onion stew", 3],
    ["Figs and honey", 4, { "not": ["cold"] }],
@@ -547,7 +547,7 @@
    ["Stuffed squid", 12, { "needs": ["coast"] }]
   ],
   "drinks": [
-   ["Watered wine (cup)", 2],
+   ["Watered wine (cup)", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Retsina (jug)", 6, { "not": ["cold"] }],
    ["Fine island wine (bottle)", 300, { "not": ["cold"] }],
    ["Posca (cup)", 1]
@@ -625,7 +625,7 @@
    ],
    "women": ["Priya", "Lakshmi", "Ananya", "Kavya", "Meera", "Asha"],
    "family": [
-    "of Vedapur",
+    "of {place}",
     "Malhotra",
     "son of Ravi|daughter of Ravi",
     "Chandra",
@@ -641,7 +641,7 @@
    "end": ["pur", "abad", "garh", "nagar", "kot", "wal", "vati", "pura", "ghat"]
   },
   "food": [
-   ["Rice and dal", 2],
+   ["Rice and dal", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Flatbread and pickle", 2],
    ["Spiced vegetable curry", 4],
    ["Lamb curry with rice", 10],
@@ -753,7 +753,7 @@
    "family": [
     "Borisov|Borisova",
     "Volkov|Volkova",
-    "of Novgrad",
+    "of {place}",
     "Medvedev|Medvedeva",
     "Sokolov|Sokolova",
     "the Elder",
@@ -865,13 +865,13 @@
    "women": ["Nefret", "Merit", "Tiye", "Henut", "Iset", "Tausret", "Nebet"],
    "family": [
     "son of Paneb|daughter of Paneb",
-    "of Mennefer",
+    "of {place}",
     "the Scribe",
     "son of Iset|daughter of Iset",
     "of the Two Banks",
     "the Boatman",
     "son of Ahmose|daughter of Ahmose",
-    "of Waset"
+    "of {place}"
    ],
    "realm": ["Two Lands of {n}", "Kingdom of {n}", "Nome of {n}", "Throne of {n}"],
    "tavern": ["House of the {a} {b}"],
@@ -894,8 +894,8 @@
   "drinks": [
    ["Thick barley beer (jar)", 2],
    ["Date wine (cup)", 6, { "not": ["cold"] }],
-   ["Pomegranate water (cup)", 3],
-   ["Delta wine (cup)", 9]
+   ["Pomegranate water (cup)", 3, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
+   ["Delta wine (cup)", 9, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}]
   ],
   "likes": { "warm": 1.6, "dry": 1.4, "river": 2.2, "desert": 1 },
   "landEnds": {
@@ -975,7 +975,7 @@
    "family": [
     "of the Reed House",
     "Eagle-kin",
-    "of Tollan",
+    "of {place}",
     "Jaguar-kin",
     "of the Flower House",
     "son of Yaotl|daughter of Yaotl",
@@ -993,7 +993,7 @@
   "food": [
    ["Maize cakes and beans", 2],
    ["Steamed maize dumplings", 3],
-   ["Chilli and tomato stew", 4],
+   ["Chilli and tomato stew", 4, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Roast turkey", 14],
    ["Lake fish in leaves", 7, { "needs": [["river", "coast", "lake"]] }],
    ["Squash and amaranth", 3],
@@ -1001,7 +1001,7 @@
    ["Venison with chillies", 15, { "needs": [["forest", "high"]] }]
   ],
   "drinks": [
-   ["Agave beer (bowl)", 3],
+   ["Agave beer (bowl)", 3, {"not": ["cold", "wet"]}],
    ["Maize gruel (bowl)", 1],
    ["Frothed cacao (cup)", 20, { "not": ["cold"] }],
    ["Seed water (cup)", 2]
@@ -1104,19 +1104,19 @@
   },
   "food": [
    ["Millet porridge", 1],
-   ["Groundnut stew", 4],
+   ["Groundnut stew", 4, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Rice with river fish", 6, { "needs": [["river", "coast", "lake"]] }],
    ["Leaf sauce and steamed millet", 3],
-   ["Grilled guinea fowl", 9],
+   ["Grilled guinea fowl", 9, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Fried bean cakes", 2],
-   ["Mutton with dates", 12]
+   ["Mutton with dates", 12, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}]
   ],
   "drinks": [
    ["Millet beer (calabash)", 2],
-   ["Hibiscus water (cup)", 2],
-   ["Ginger drink (cup)", 2],
+   ["Hibiscus water (cup)", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
+   ["Ginger drink (cup)", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Palm wine (calabash)", 4, { "needs": ["warm"], "not": ["desert"] }],
-   ["Sweet tea (glass)", 3]
+   ["Sweet tea (glass)", 3, {"needs": [["trading", "searoute", "tier:city", "tier:capital"]]}]
   ],
   "likes": { "warm": 1.8, "grass": 1.4, "dry": 0.8, "river": 1 },
   "landEnds": {
@@ -1231,7 +1231,7 @@
    "end": ["hara", "saki", "shima", "yama", "gawa", "no", "da", "zaki", "ura", "machi", "se", "mura"]
   },
   "food": [
-   ["Rice and pickled plum", 2],
+   ["Rice and pickled plum", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
    ["Bean-paste soup", 2],
    ["Grilled mackerel", 6, { "needs": ["coast"] }],
    ["Buckwheat noodles", 4],
@@ -1240,7 +1240,7 @@
    ["Grilled eel on rice", 14, { "needs": [["river", "coast", "lake"]] }],
    ["Sweet bean cakes", 4]
   ],
-  "drinks": [["Green tea (pot)", 2], ["Rice wine (flask)", 6], ["Barley tea (cup)", 1], ["Plum liquor (cup)", 9]],
+  "drinks": [["Green tea (pot)", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}], ["Rice wine (flask)", 6, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}], ["Barley tea (cup)", 1], ["Plum liquor (cup)", 9]],
   "likes": { "wet": 1.4, "coast": 1.6, "forest": 1, "hills": 0.6 },
   "landEnds": {
    "river": ["hara", "da", "machi"],

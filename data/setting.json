@@ -8,17 +8,20 @@
   "labels": { "peoples": "Peoples", "kindreds": "Kindreds" },
   "ownShare": 0.86
  },
+ "peoples": {
+  "about": "What a people's way of life is checked against besides its land (data/ways.json, 'unless' and 'only'): 'urban', its seat is a city or a capital; 'shore', its seat stands on the sea; 'prey', a place of another realm lies within 'preyWithin' hexes. Nobody who thinks a fixed house a kind of grave rules from a city, and nobody lives by raiding with no one in reach.",
+  "preyWithin": 20
+ },
  "gods": {
   "about": "Kinds of domain that no god holds in this world (looked for in each family's list of domains).",
   "without": ["magic"]
  },
  "sojourner": {
-  "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how long the journey may take, how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",
+  "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how many years the journey may take (the year's length is the calendar's: data/calendar.json), how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",
   "years": 2,
-  "daysInYear": 365,
   "hoursADay": 8,
   "asideHours": 36,
   "stay": { "capital": 21, "city": 12, "town": 7, "fort": 2, "village": 1 },
-  "look": { "tavern": 2, "inn": 1, "temple": 1, "keep": 1, "shop": 1 }
+  "look": { "tavern": 2, "inn": 1, "temple": 1, "keep": 1, "shop": 1, "house": 2 }
  }
 }

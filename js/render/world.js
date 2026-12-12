@@ -445,6 +445,22 @@ export function drawWorld(ctx, world, cam, view, opts) {
     line(r, r.ancient ? 'old' : 'track');
   }
   ctx.setLineDash([]);
+  // Ways by sea and lake (gen/sea.js): a line of dots over the water from port to port,
+  // rounded off where it turns. (Under the fog like the roads, so far ones fade.)
+  if (L.roads && world.seaRoutes && world.seaRoutes.length) {
+    ctx.strokeStyle = inked ? dye('lane', 0.95, 0.9) : 'rgba(24,52,96,0.8)';
+    ctx.lineWidth = 2.1 * px * z; ctx.setLineDash([0.01 * px * z, 4.6 * px * z]);
+    for (const r of world.seaRoutes) {
+      const A = world.settlements[r.a], B = world.settlements[r.b];
+      const P = [[A.x, A.y], ...r.path.slice(1, -1).map((i) => [world.hexes[i].x, world.hexes[i].y]), [B.x, B.y]];
+      if (!r.path.some((i) => vis(world.hexes[i]))) continue;
+      ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
+      for (let k = 1; k < P.length - 1; k++) ctx.quadraticCurveTo(P[k][0], P[k][1], (P[k][0] + P[k + 1][0]) / 2, (P[k][1] + P[k + 1][1]) / 2);
+      ctx.lineTo(P[P.length - 1][0], P[P.length - 1][1]);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
   for (const pass of [0, 1]) { // main roads: casing, then the road itself
     for (const r of L.roads ? world.roads : []) {
       const imperial = r.ancient && r.kept, main = !r.ancient && r.long;

@@ -1,6 +1,6 @@
 // Plain-language reasons for why each place is where it is.
 import { within } from './hexgrid.js';
-import { BIOMES } from './land.js';
+import { BIOMES, landName } from './land.js';
 import { TABLES } from './tables.js';
 
 // The reasons are worked out here; the words they are told in are data (data/sites.json):
@@ -14,23 +14,25 @@ export function describeSite(st, hexes) {
   const around = [...within(st.hex, 2)].map(([i]) => hexes[i]);
   const count = (b) => around.filter((h) => h.biome === b).length;
   const highland = count('mountain') + count('snow');
+  // How much of the land round about is good to plough: by measure, not by the land's name.
+  const dry = around.filter((h) => !h.water), fertile = dry.length ? dry.reduce((a, h) => a + (h.fertile || 0), 0) / dry.length : 0;
+  const rich = fertile >= S.land.richAt, some = fertile >= S.land.someAt;
   const W = S.water, water = st.spring ? W.spring : st.river ? W.river : st.lakeside ? (hexes[st.hex].tarnBig && !hexes[st.hex].lakeIn ? W.tarn : W.lake) : st.coastal ? W.coast : st.cistern ? W.cistern : st.tier === 'fort' ? W.fortWell : W.wells;
-  const vars = { water, land: BIOMES[hx.biome].name.toLowerCase() }, A = S.setting;
+  const vars = { water, land: landName(hx).toLowerCase() }, A = S.setting;
   let setting;
   if (highland >= 4 && st.river) setting = A.mountainValley;
   else if (highland >= 4) setting = say(A.mountains, vars);
   else if (hx.biome === 'desert') setting = say(A.desert, vars);
   else if (st.coastal && st.river) setting = A.riverMouth;
   else if (st.coastal) setting = hx.biome === 'beach' ? A.beach : say(A.coast, vars);
-  else if (st.river && (count('plains') + count('grass')) >= 8) setting = A.farmRiver;
+  else if (st.river && rich) setting = A.farmRiver;
   else if (hx.biome === 'forest') setting = say(A.forest, vars);
   else if (hx.biome === 'hills') setting = say(A.hills, vars);
   else if (hx.biome === 'swamp') setting = say(A.swamp, vars);
   else setting = say(A.other, vars);
   const parts = [], L = S.land;
-  const farm = count('plains') + count('grass');
-  if (farm >= 8) parts.push(L.farmRich);
-  else if (farm >= 3) parts.push(L.farmSome);
+  if (rich) parts.push(L.farmRich);
+  else if (some) parts.push(L.farmSome);
   else parts.push(L.farmPoor);
   if (count('forest') >= 4) parts.push(L.woods);
   if (count('hills') + highland >= 3) parts.push(L.hills);

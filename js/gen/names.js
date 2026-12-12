@@ -58,20 +58,39 @@ export function worldName(rng) {
 // A surname written "his form|her form" in the tables (son of Koli|daughter of Koli,
 // Borisov|Borisova) is taken in the form that suits the given name; a family's women's
 // names are listed beside its given names.
-const formOf = (n, family, first) => (family.includes('|') ? family.split('|')[n.women && n.women.includes(first) ? 1 : 0] : family);
+const formOf = (n, family, first, ck) => placed(family.includes('|') ? family.split('|')[n.women && n.women.includes(first) ? 1 : 0] : family, first, ck);
+
+// A byname "of {place}" cites a town that is on the map: one where people of the same
+// family live (any town, if they have none). Which town goes with which given name is
+// fixed for the world, and costs no throw of the dice, so nothing else is moved by it.
+let PLACES = { all: [], by: {} };
+export function registerPlaces(world) {
+  const towns = (world.settlements || []).filter((s) => s.name && (s.tier === 'capital' || s.tier === 'city' || s.tier === 'town'));
+  const by = {};
+  for (const s of towns) { const C = CULTURES[s.culture], fam = C ? C.family || C.key : null; if (fam) (by[fam] = by[fam] || []).push(s.name); }
+  PLACES = { all: towns.map((s) => s.name), by };
+}
+function placed(family, first, ck) {
+  if (!family.includes('{place}')) return family;
+  const C = ck && CULTURES[ck], fam = C ? C.family || C.key : '', list = PLACES.by[fam] && PLACES.by[fam].length ? PLACES.by[fam] : PLACES.all;
+  if (!list.length) return family.replace('{place}', N.byname.noPlace);
+  let h = 2166136261;
+  for (const ch of `${first || ''}|${fam}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return family.replace('{place}', list[(h >>> 0) % list.length]);
+}
 
 export function familyName(rng, ck) {
   const n = cn(ck);
-  if (n) return formOf(n, rng.pick(n.family), null);
+  if (n) return formOf(n, rng.pick(n.family), null, ck);
   return rng.pick(L_START) + rng.pick(L_END);
 }
 
 export function personName(rng, ck) {
   const n = cn(ck);
   if (n) {
-    if (n.familyFirst) { const family = rng.pick(n.family), first = rng.pick(n.first); return `${formOf(n, family, first)} ${first}`; }
+    if (n.familyFirst) { const family = rng.pick(n.family), first = rng.pick(n.first); return `${formOf(n, family, first, ck)} ${first}`; }
     const first = rng.pick(n.first), family = rng.pick(n.family);
-    return `${first} ${formOf(n, family, first)}`;
+    return `${first} ${formOf(n, family, first, ck)}`;
   }
   return `${rng.pick(FIRST)} ${familyName(rng)}`;
 }
@@ -88,7 +107,7 @@ export function personOf(rng, ck, want) {
     const pool = n.first.filter((x) => women.includes(x) === (want === 'f'));
     if (pool.length && women.includes(first) !== (want === 'f')) first = pool[Math.floor(rng.next() * pool.length)];
   }
-  const fam = formOf(n, family, first);
+  const fam = formOf(n, family, first, ck);
   return { name: n.familyFirst ? `${fam} ${first}` : `${first} ${fam}`, first, woman: women.includes(first) };
 }
 

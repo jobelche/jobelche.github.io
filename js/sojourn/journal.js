@@ -1,9 +1,17 @@
 // The sojourner's record told as a journal: plain sentences, day by day, saying only what
 // the record holds. (The record itself is the data: sojourn.js.)
+import { landWalked } from '../gen/land.js';
+import { dateOf } from '../gen/calendar.js';
+import { yearsAgo } from '../gen/chronicle.js';
 const nf = (n) => Math.round(n).toLocaleString('en-US');
 const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
-const LAND = { plains: 'open plain', grass: 'grassland', forest: 'forest', hills: 'hills', mountain: 'mountain', snow: 'snow', tundra: 'tundra', desert: 'desert', swamp: 'marsh', beach: 'shore' };
-const dayOf = (d, year) => { const y = Math.floor(d / year) + 1; return `Day ${Math.floor(d % year) + 1} of year ${y}`; };
+// A day of the journey in the traveller's own reckoning (the calendar copied into the
+// record), or by number where an older record has none.
+const dayOf = (d, year, cal) => {
+  if (!cal) { const y = Math.floor(d / year) + 1; return `Day ${Math.floor(d % year) + 1} of year ${y}`; }
+  const date = dateOf(cal, d);
+  return `${cap(date.text)}, ${date.era}`;
+};
 
 function townLines(f) {
   const out = [];
@@ -28,7 +36,7 @@ function townLines(f) {
 }
 
 export function journalText(r) {
-  const year = r.plan.rules.daysInYear, L = [];
+  const year = r.plan.rules.daysInYear, cal = r.traveller.calendar || null, L = [];
   L.push(`THE JOURNEY OF ${r.traveller.name.toUpperCase()} OF ${r.traveller.home.toUpperCase()} ACROSS ${r.world.name.toUpperCase()}`);
   L.push(`(world seed "${r.seed}")`, '');
   L.push(`${nf(r.totals.miles)} miles on foot in ${r.totals.walkingDays} days of walking, ${nf(r.totals.days)} days from door to door; ${r.totals.towns} towns, ${r.totals.forts} forts and ${r.totals.ruins} ruins stopped at, ${r.totals.placesPassed} villages passed.`);
@@ -37,12 +45,18 @@ export function journalText(r) {
   for (const realm of r.world.realms) L.push(`${realm.name}: ${realm.age} years old, ruled by ${realm.ruledBy || 'nobody known'}${realm.ruler ? `, ${realm.ruler}` : ''}, from ${realm.capital}; its people are the ${realm.people}.`);
   for (const e of r.world.empires) L.push(`Before them, the ${e.name} of the ${e.people}: it rose ${nf(e.rose)} years ago and fell ${nf(e.fell)} years ago.`);
   L.push('');
+  if (cal) L.push(`He reckons the year in twelve months of thirty days: ${cal.months.map((m) => m.name).join(', ')}; then ${cal.over.name}. He set out on the first day of ${cal.months[0].name}, in ${cal.era.text.replace('{n}', cal.era.year)}.`, '');
+  if (r.world.chronicle && r.world.chronicle.length) {
+    L.push('WHAT IS REMEMBERED');
+    for (const e of r.world.chronicle) L.push(`${cap(yearsAgo(e.year))}: ${e.text}`);
+    L.push('');
+  }
   r.stops.forEach((stop, k) => {
     if (k > 0) {
       const leg = r.legs[k - 1], roads = leg.road === leg.hexes.length ? 'all of it on a road' : leg.road ? `${leg.road * 12} of them on a road` : 'none of it on a road';
       L.push(`-- ${r.stops[k - 1].name || cap(r.stops[k - 1].kind)} to ${stop.name || `the ${stop.kind}`}: ${leg.miles} miles, ${leg.days} days of walking, ${roads}.`);
       for (const h of leg.hexes) {
-        const bits = [`${dayOf(h.day, year)}: ${LAND[h.land] || h.land}${h.river ? ' by a river' : ''}, ${h.way || 'no road'}; ${h.sky.toLowerCase()}`];
+        const bits = [`${dayOf(h.day, year, cal)}: ${landWalked(h.land, h.high)}${h.river ? ' by a river' : ''}, ${h.way || 'no road'}; ${h.sky.toLowerCase()}`];
         if (h.names) bits.push(`here begins ${h.names.join(' and ')}`);
         if (h.place) bits.push(h.place.again ? `${h.place.name} again` : `${h.place.name}, a ${h.place.what} of ${nf(h.place.pop)}${h.place.produces.length ? ` (${h.place.produces.join(', ').toLowerCase()})` : ''}${h.place.tale ? `. Its tale: ${h.place.tale}` : ''}`);
         if (h.ruin) bits.push(h.ruin.says);
@@ -55,7 +69,7 @@ export function journalText(r) {
       }
       L.push('');
     }
-    L.push(`== ${dayOf(stop.day, year)}, ${stop.season}: ${k === 0 ? `${stop.name}, home` : k === r.stops.length - 1 ? `${stop.name}, home again` : stop.name || `the ${stop.kind} of the land`}${stop.stay ? ` (stayed ${stop.stay} days)` : ''}`);
+    L.push(`== ${dayOf(stop.day, year, cal)}, ${stop.season}: ${k === 0 ? `${stop.name}, home` : k === r.stops.length - 1 ? `${stop.name}, home again` : stop.name || `the ${stop.kind} of the land`}${stop.stay ? ` (stayed ${stop.stay} days)` : ''}`);
     if (stop.says) L.push(stop.says);
     if (stop.facts && stop.facts.counts) L.push(...townLines(stop.facts));
     else if (stop.facts) L.push(`${stop.facts.name}: ${stop.facts.kind || stop.facts.tier} of ${nf(stop.facts.pop)}. ${stop.facts.why} ${stop.facts.history}`);

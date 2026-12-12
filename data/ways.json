@@ -25,16 +25,14 @@
   "likes": { "coast": 2, "cold": 1 },
   "gives": ["seafaring", "fishing"],
   "pens": 0.3,
-  "prefers": { "long": 3 }
- },
+  "prefers": { "long": 3 }, "only": ["prey"] },
  {
   "key": "charcoal-burners",
   "weight": 3,
   "desc": "Charcoal burners, swineherds and carpenters of the deep woods, who distrust anyone that lives where the sky is wide.",
   "needs": ["forest"],
   "likes": { "forest": 2 },
-  "gives": ["forestry"]
- },
+  "gives": ["forestry"], "unless": ["shore"] },
  {
   "key": "charter-towns",
   "weight": 3,
@@ -137,16 +135,14 @@
   "likes": { "grass": 2 },
   "gives": ["herding", "nomad", "riders"],
   "pens": 0.9,
-  "prefers": { "round": 3 }
- },
+  "prefers": { "round": 3 }, "unless": ["urban"] },
  {
   "key": "forest-hunters",
   "weight": 3,
   "desc": "Hunters and herders of the cold forest edge, who move with the seasons and keep their stores on posts, out of the bears' reach.",
   "needs": ["cold", "forest"],
   "likes": { "forest": 1.5, "cold": 1.5 },
-  "gives": ["hunting", "nomad"]
- },
+  "gives": ["hunting", "nomad"], "unless": ["urban"] },
  {
   "key": "caravan-keepers",
   "weight": 3,
@@ -220,8 +216,7 @@
   "desc": "Warriors and caravan masters of the dry marches, who build on hilltops and hold a grudge for seven generations.",
   "needs": ["dry"],
   "likes": { "dry": 1.5, "desert": 1.5 },
-  "gives": ["raiding", "trading"]
- },
+  "gives": ["raiding", "trading"], "only": ["prey"] },
  {
   "key": "foothill-terracers",
   "weight": 3,
@@ -430,6 +425,5 @@
   "not": ["dry"],
   "likes": { "forest": 1.5, "wet": 1.2, "hills": 1 },
   "gives": ["raiding"],
-  "prefers": { "round": 3 }
- }
+  "prefers": { "round": 3 }, "only": ["prey"] }
 ]

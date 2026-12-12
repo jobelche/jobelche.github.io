@@ -22,6 +22,10 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 - Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
 - Fog of war like the edge of an old map, with a dotted line where maps give way to hearsay.
 - Nothing said of a place is drawn blind. Who rules a town, how rich it is, what it is known for and the tale told of it are asked of what is already known of it: a garrison has walls, colonists live on a young frontier, a capital is ruled by its realm's own ruler (who has a name, and sits in its keep), and each tale is told of one place in a world. Each faith has its gods settled once for a world, and a town's patron is one of them. The open country follows the same rule: a toll bridge stands where a road has a bridge, charcoal is burnt in a wood with people near, and it does not lie hot and still on the snow.
+- A realm holds only the land within reach of its own places; the rest of the country is nobody's. Rivers are as wide as the water in them, from head to mouth.
+- Ways by sea and lake between the places that keep boats, drawn on the map and listed on each port's page.
+- A chronicle for every world: why each old empire fell, how each people came to its country, who founded each realm and who has ruled it since, the wars between neighbours and the hard years. Each people keeps its own calendar, with months named for the work and weather of its homeland.
+- Houses that hold the people: a town's page says how many households share its houses, and a shared house says who else lives under its roof.
 - **The sojourner.** A traveller who walks a world from its eastern end to its western end and home again, by the same rules of travel the map uses, copies out the page of every town on the way, and counts every place where the world contradicts itself. The Sojourner panel (on the start screen) walks as many worlds as you name, several at once, on your own machine, and saves the whole record as one JSON file.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
 
@@ -68,11 +72,11 @@ To run it on your own machine:
 - **On the site.** Open the start screen and choose "send a sojourner across many worlds" (or go to `#sojourner`). Name the worlds, one seed to a line, or add random ones; set how many to walk at once (one fewer than the machine's cores is a good number); and when they are done, save the record. A world takes about as long to walk as to build. Nothing is sent anywhere.
 - **From the command line.** `node tools/sojourner.mjs dune x --out record.json`, or `node tools/sojourner.mjs --random 40 --jobs 6`. Add `--journal journal.txt` for the journeys as plain text. A name ending in `.gz` (`--out record.json.gz`) writes the record gzipped.
 
-The record is one JSON file (`format: "sojourner/1"`), about 0.3 MB a world, or a sixth of that as `.json.gz`: `worlds[]`, each with `world` (realms, peoples, faiths, empires), `traveller`, `plan`, `totals`, `stops[]` (each town's `facts`), `legs[]` (each hex crossed) and `audit.checks[]` (each with a `count`, how many were looked at, and examples).
+The record is one JSON file (`format: "sojourner/1"`), about 0.3 MB a world, or a sixth of that as `.json.gz`: `worlds[]`, each with `world` (realms, peoples, faiths, empires, the chronicle, the ways by water), `traveller` (with his people's calendar), `plan`, `totals`, `stops[]` (each town's `facts`), `legs[]` (each hex crossed) and `audit.checks[]` (each with a `count`, how many were looked at, and examples).
 
 ## Data
 
-Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 36 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
+Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 39 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
 
 | Table | What it holds |
 | --- | --- |
@@ -97,6 +101,9 @@ Nothing about a people, a crop, a building, a job, a price or a colour is writte
 | `paints.json` | The colours of the fully painted map: land by height and climate, rivers, fields, and a town's ground, streets, plazas and trees |
 | `aerial.json` | How a town looks from the air: where shadows fall and how long, how high things stand, what the air does to a colour, the ground's tint by kind of land and its mottling, the coats a road is painted in and what is done where ways meet, bridges, water, grain |
 | `fsg.json` | The Python project's own tables: government, wealth, age, alignment, traits, races, kinds of district, tavern names, descriptions and menus, background flavour |
+| `sea.json` | Ways by water: what each kind of water costs to cross, how far a leg may be, a day's sail, when ice shuts a leg, and the words for it all |
+| `chronicle.json` | What a world remembers: how empires rise and why they fall, the ages after, how peoples came, how realms are founded, how reigns end, the causes and ends of wars, the hard years and great works |
+| `calendar.json` | The twelve months and the days over, the names each may bear by the people's homeland, and what years are counted from |
 | `setting.json` | What kind of world this is, said once: how much magic (a tale that needs magic is not told where there is little), who is counted in a town (its peoples, or kindreds inherited from them), which domains no god holds, and how the sojourner travels |
 
 Draws from the tables are not random. An entry can say what it `needs`, what it must `not` have, what it `likes`, and what it `gives`, in terms of traits handed down from the land to the people to the town (`js/gen/traits.js`). So dates grow only where it is warm and dry with water near, a tent town needs a nomad people, and no timber temple is raised in a desert. `DESIGN.md` sections 10d and 10e describe the tables, the rule, and how things are named.
@@ -122,10 +129,13 @@ Base equipment prices follow the 5e SRD.
 | Roads | `roads.js` | Tracks from villages, mines and forts to their towns, and a sparse network between towns. Boom towns get no road yet. |
 | Guard posts | `defense.js` | A guard post on each side of every road that crosses a realm border, or a ford post where a river is the border. |
 | Daughter villages | `population.js` | New villages along roads that run past the existing ones. |
+| What a realm holds | `realms.js` | Once every place is founded, each realm is drawn in to the land within reach of its own places (a capital reaches further than a village); the rest of its sphere is nobody's. A fort whose road to its market town ran through another realm's land gets another town or another road. |
 | Knowledge | `knowledge.js` | How well each hex is mapped, fading with distance from major towns. |
 | Countryside and people | `population.js` | Nucleated villages, homesteads, estates or hamlets depending on safety and government. Population at medieval densities, with towns living on their hinterland's surplus. |
 | Finishing | `sitegeo.js`, `roadlines.js`, `roads.js`, `describe.js` | Where each town stands, the line of every road on the land, what stands at each river crossing, where roads leave each town, and why the town is where it is. |
 | Rulers and tales | `realms.js`, `legends.js` | Who sits in each seat's keep (the realm's ruler in the capital, the governor in a province's seat), and of which one place each tale is told. |
+| Ways by water | `sea.js` | The legs ships sail between places that keep boats on the sea or a lake: ports joined to ports, villages and forts called at by the nearest port's coasters. |
+| Chronicle and calendar | `chronicle.js`, `calendar.js` | What the world remembers, drawn under what is already true of it and dated so that nothing happens before it could; and each people's months and the year it counts from. |
 | Checks | `validate.js` | Looks for anything broken before the map is shown: places in water, towns without water, villages without a market, missing supplies, duplicate names, realms without a capital. Mends what it can and lists the rest. |
 
 Hexes, towns and buildings are built later, when someone opens them (`places/hexmap.js`, `places/city.js`, `places/building.js`). Each level takes its land from the one above: a hex from the world terrain, and a town from where it sits in its hex.

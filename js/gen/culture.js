@@ -72,6 +72,28 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
 //     another family altogether.
 //  4. Fallen empires were often other peoples than those who rule the land now; towns
 //     an empire founded keep an old quarter in its style.
+// What a people's way of life is checked against besides its land (data/ways.json,
+// "unless" and "only"): whether a seat of its is a city, whether one stands on the sea,
+// and whether another realm has a place within reach (data/setting.json, "peoples").
+export function seatState(settlements, seat) {
+  const st = {}, near = (TABLES.setting.peoples && TABLES.setting.peoples.preyWithin) || 20;
+  if (!seat) return st;
+  if (seat.tier === 'capital' || seat.tier === 'city') st.urban = 1;
+  if (seat.coastal) st.shore = 1;
+  if (settlements.some((o) => o.realm >= 0 && o.realm !== seat.realm && hexDistance(o.hex, seat.hex) <= near)) st.prey = 1;
+  return st;
+}
+// The state of a people: of all the seats it holds (and of an empire it once raised).
+export function peopleState(world, ck) {
+  const st = {}, S = world.settlements, take = (x) => { for (const k of Object.keys(x)) st[k] = 1; };
+  for (const r of world.realms) if (r.culture === ck) take(seatState(S, S[r.capital]));
+  for (const p of world.provinces) if (p.culture === ck) take(seatState(S, S[p.seat]));
+  for (const e of world.empires || []) if (e.culture === ck) take({ urban: 1, prey: 1 });
+  return st;
+}
+export const wayFits = (way, st) => !!way && !(way.unless || []).some((k) => st[k]) && (way.only || []).every((k) => st[k]);
+export const wayOf = (people) => (people ? WAYS[people.way] : null);
+
 export function assignCultures({ seed, hexes, settlements, realms, empires, provinces }) {
   const rng = makeRng(`${seed}:culture`);
   const land = (i) => landTraits(hexes[i]);
@@ -166,6 +188,22 @@ export function assignCultures({ seed, hexes, settlements, realms, empires, prov
   const cultures = [];
   const add = (k) => { if (k && !cultures.includes(k)) cultures.push(k); };
   realms.forEach((r) => add(r.culture)); provinces.forEach((p) => add(p.culture)); settlements.forEach((s) => add(s.culture)); empires.forEach((e) => add(e.culture));
+  // A people's way of life against its own state. The ways were drawn for the land; one
+  // that the people's state rules out (riders who hold a fixed house to be a kind of
+  // grave do not rule from a city; nobody lives by raiding with no one in reach) gives
+  // place to another the land allows and the people's name still fits. (Chosen with dice
+  // of its own, after everything else, so that nothing else in the world is moved by it.)
+  const side = makeRng(`${seed}:ways`);
+  for (const k of cultures) {
+    const p = peoples[k], st = peopleState({ settlements, realms, provinces, empires }, k);
+    if (!p || wayFits(WAYS[p.way], st)) continue;
+    const F = FAM[p.family], c = plus(blend(lands[k] || [{}]), F.gives), nm = NAMES[p.nameKey], taken = new Set(Object.values(peoples).map((q) => q.way));
+    const ok = (e) => !taken.has(e.key) && wayFits(e, st) && allowed(e, c) && (!nm || (allowed(nm, plus(c, e.gives)) && agree(nm, e)));
+    const pool = TABLES.ways.filter(ok);
+    if (!pool.length) continue;
+    const other = best(side, pool, c, { luck: 6, pull: 0.6 });
+    if (other && ok(other)) p.way = other.key;
+  }
   // What is kept of each people: the table entries it is made of.
   const kept = {}, homes = {};
   for (const k of cultures) { const p = peoples[k]; kept[k] = { family: p.family, name: p.name, way: p.way, ends: p.ends }; homes[k] = blend(lands[k]); }

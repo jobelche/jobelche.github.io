@@ -6,6 +6,7 @@ import { hexDistance, neighbors, hexAt } from './hexgrid.js';
 import { TABLES } from './tables.js';
 import { landTraits, allowed, fit } from './traits.js';
 import { CULTURES } from './culture.js';
+import { seasonOfDay } from './calendar.js';
 
 // Everything a party can meet or find is data (data/hexcrawl.json).
 // Encounters use a 2d6 reaction roll: 2 is potentially violent, 12 is friendly ("bands").
@@ -28,7 +29,6 @@ import { CULTURES } from './culture.js';
 const X = TABLES.hexcrawl;
 const BANDS = X.bands, POOLS = X.land, BIOME_DANGER = X.biomeDanger, SEA = X.sea, LAKE = X.lake;
 const RESOURCES = X.resources, SEASONS = X.seasons || { names: ['spring'], shift: {}, heat: 2, frost: -1 };
-const YEAR = (TABLES.setting && TABLES.setting.sojourner && TABLES.setting.sojourner.daysInYear) || 365;
 const FEATURE_CHANCE = 0.3, RUMOR_CHANCE = 0.06, LOCAL_CHANCE = 0.4, LANDMARK_CHANCE = 0.35;
 
 export function rollEntry(table, total) {
@@ -51,11 +51,15 @@ function pickFitting(rng, list, ctx) {
 }
 const article = (word) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 
-// The season of a day of the journey (day 0 is the first day of spring).
-export function seasonOf(day = 0) {
-  const n = SEASONS.names.length, d = ((Math.floor(day) % YEAR) + YEAR) % YEAR;
-  return SEASONS.names[Math.min(n - 1, Math.floor((d / YEAR) * n))];
+// The field of a battle the chronicle tells of, as its hex shows it (data/chronicle.json).
+function battleWords(b) {
+  const W = TABLES.chronicle.wars, F = b.place ? W.field : W.fieldNear;
+  const fill = (t) => t.replace('{place}', b.place || '').replace('{a}', b.a).replace('{b}', b.b).replace('{war}', b.war).replace('{years}', `${Math.round(-b.year).toLocaleString('en-US')} years`);
+  return [fill(F.name), fill(F.note)];
 }
+
+// The season of a day of the journey (day 0 is the first day of spring).
+export function seasonOf(day = 0) { return seasonOfDay(day); }
 
 // What the world's roads have at the river in each hex (a bridge, a ford, a ferry, or a
 // bridge fallen in), found once for a world.
@@ -132,7 +136,9 @@ export function exploreHex(world, hx, day = 0) {
   // (What the world's roads built at the river here is what stands here, with no dice.)
   const drawn = rng.chance(FEATURE_CHANCE) ? pickFitting(rng, X.features, ctx) : null;
   const feat = X.features.find((f) => f.sure && allowed(f, ctx)) || drawn;
-  const feature = feat ? [feat.name, !ctx.folk && feat.lone ? feat.lone : feat.note] : null;
+  // (Where the chronicle sets a battle, that is what stands here: gen/chronicle.js.)
+  const fought = hx.battle ? battleWords(hx.battle) : null;
+  const feature = fought || (feat ? [feat.name, !ctx.folk && feat.lone ? feat.lone : feat.note] : null);
   if (feat && feat.gives) for (const g of feat.gives) ctx[g] = 1;
   // Reaction table for this hex.
   const table = BANDS.map((band) => {

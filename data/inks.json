@@ -28,6 +28,7 @@
   "about": "Which pigment each kind of mark on the map is drawn in.",
   "river": "water",
   "shore": "water",
+  "lane": "water",
   "road": "road",
   "track": "road",
   "crossing": "road",

@@ -92,10 +92,112 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
   return provinces;
 }
 
+// What a realm holds. The land a realm grew over (above) is its sphere: the country that
+// looks to its capital, and whose people villages are founded from. What it holds is
+// less: only the land within reach of a place of its own, so many hexes from each by the
+// place's rank (data/realms.json, "claims"), over land, and never beyond its sphere. The
+// rest of the sphere is nobody's, and any people there answer to no one. Run once every
+// place has been founded.
+export function holdClaims({ seed, hexes, settlements, realms, provinces }) {
+  const C = REALMS.claims, rng = makeRng(`${seed}:claims`);
+  const left = new Int8Array(hexes.length).fill(-1);
+  let top = 0;
+  for (const hx of hexes) { hx.sphere = hx.realm ?? -1; hx.sphereProvince = hx.province ?? -1; }
+  for (const s of settlements) {
+    if (hexes[s.hex].sphere < 0) continue;
+    let reach = C.reach[s.kind === 'guard post' ? 'post' : s.tier] ?? C.reach.village;
+    if (rng.chance(C.less)) reach -= 1;
+    if (reach > left[s.hex]) left[s.hex] = reach;
+    top = Math.max(top, reach);
+  }
+  // Each hex keeps the longest reach still left when it is come to.
+  for (let r = top; r > 0; r--) {
+    for (const hx of hexes) {
+      if (left[hx.i] !== r) continue;
+      for (const n of neighbors(hx.i)) {
+        if (n < 0 || hexes[n].water || hexes[n].sphere !== hx.sphere) continue;
+        if (left[n] < r - 1) left[n] = r - 1;
+      }
+    }
+  }
+  for (const r of realms) r.hexes = 0;
+  for (const p of provinces) p.hexes = 0;
+  for (const hx of hexes) {
+    if (hx.water || hx.sphere < 0) continue;
+    if (left[hx.i] < 0) { hx.realm = -1; hx.province = -1; continue; }
+    realms[hx.realm].hexes++;
+    if (hx.province >= 0) provinces[hx.province].hexes++;
+  }
+}
+
+// A fort is fed from its market town, and the way between them cannot lie through
+// another realm's land. Where the track that was cut does, the fort looks to another
+// town of its own realm that it can reach, or a new track is cut round. And a fort set to
+// watch a border watches the wilds instead, if no other realm holds land near it.
+export function supplyForts({ hexes, settlements, roads, findPath }) {
+  const C = REALMS.claims;
+  const foreign = (f) => (hx) => hx.realm >= 0 && hx.realm !== f.realm;
+  // The towns a fort can reach along roads without leaving its own or unclaimed land.
+  const reachable = (f) => {
+    const bad = foreign(f), seen = new Set([f.hex]), q = [f.hex], found = [];
+    for (let k = 0; k < q.length; k++) {
+      for (const n of neighbors(q[k])) {
+        if (n < 0 || seen.has(n) || hexes[n].water || !hexes[n].road || bad(hexes[n])) continue;
+        seen.add(n); q.push(n);
+        const o = hexes[n].settlement >= 0 ? settlements[hexes[n].settlement] : null;
+        if (o && o.realm === f.realm && o.tier !== 'village' && o.tier !== 'fort') found.push(o);
+      }
+    }
+    return found;
+  };
+  const near = (i, d) => {
+    const seen = new Set([i]);
+    let ring = [i];
+    for (let k = 0; k < d; k++) {
+      const next = [];
+      for (const c of ring) for (const n of neighbors(c)) if (n >= 0 && !seen.has(n)) { seen.add(n); next.push(n); }
+      ring = next;
+    }
+    return [...seen];
+  };
+  for (const f of settlements) {
+    if (f.tier !== 'fort') continue;
+    if (f.fortWhy === 'border' && !near(f.hex, C.rivalWithin).some((i) => !hexes[i].water && hexes[i].realm >= 0 && hexes[i].realm !== f.realm)) f.fortWhy = 'wilds';
+    if (f.parent < 0) continue;
+    const towns = reachable(f);
+    if (towns.includes(settlements[f.parent])) continue;
+    if (towns.length) {
+      // Another town of its own realm is at the end of a road already.
+      const old = settlements[f.parent], now = towns[0];
+      old.villages = (old.villages || []).filter((v) => v !== f.id);
+      (now.villages = now.villages || []).push(f.id);
+      f.parent = now.id;
+      f.supply = now.supply ? now.supply.slice() : f.supply;
+      continue;
+    }
+    // No road will do: cut a track that keeps out of the other realm's land.
+    const path = findPath(f.hex, settlements[f.parent].hex, 6000, (hx) => (foreign(f)(hx) ? Infinity : 0));
+    if (path) { path.forEach((i) => (hexes[i].road = true)); roads.push({ path, long: true }); }
+  }
+}
+
 // Who rules a realm. A realm is called after its capital, by one of its people's patterns
 // ("Kingdom of {n}", "Free Town of {n}"), and its name says how it is ruled: by one
 // person with a title, or by a council (data/realms.json, "rulers"). A ruler has a name,
 // and no two office-holders of one world share one.
+// What a family of peoples calls its provinces, each with the title of who governs one
+// (data/realms.json, "kin"); the plain words for a family that has none of its own.
+export function provinceTitles(family) {
+  const P = REALMS.provinces, own = P.kin && P.kin[family];
+  return own || Object.fromEntries(P.words.map((w) => [w, (P.titles || {})[w] || REALMS.governors[0]]));
+}
+
+// The title a ruler of this realm bears (a queen where the table has a word for one).
+export function rulerTitle(realm, woman) {
+  const R = REALMS.rulers.find((x) => realm.name.includes(x.match)) || REALMS.rulers[REALMS.rulers.length - 1];
+  return woman && R.her ? R.her : R.title;
+}
+
 export function crownRealms({ seed, realms, settlements }) {
   const taken = new Set();
   for (const r of realms) {
@@ -109,7 +211,7 @@ export function crownRealms({ seed, realms, settlements }) {
     let who = personOf(rng, r.culture);
     for (let k = 0; taken.has(who.name) && k < 12; k++) who = personOf(rng, r.culture);
     taken.add(who.name);
-    r.rulerName = who.name;
+    r.rulerName = who.name; r.rulerWoman = !!who.woman;
     if (who.woman && R.her) r.ruler = R.her;
   }
   return taken;
@@ -130,11 +232,12 @@ export function nameProvinces({ seed, rng, provinces, realms, settlements }) {
       p.governor = null;
       continue;
     }
-    const word = rng.pick(REALMS.provinces.words), own = rng.chance(0.6);
+    // (The word for a province, and the title that goes with it, are its realm's people's own.)
+    const titles = provinceTitles(realm.family), word = rng.pick(Object.keys(titles)), own = rng.chance(0.6);
     p.place = own ? seat.name : placeName(rng, p.culture || realm.culture);
     p.word = word;
     p.name = REALMS.provinces.named.replace('{word}', word).replace('{n}', p.place);
-    p.title = (REALMS.provinces.titles || {})[word] || p.title;
+    p.title = titles[word] || p.title;
     let who = personName(rng, realm.culture);
     for (let k = 0; holders.has(who) && k < 12; k++) who = personName(again, realm.culture);
     holders.add(who);

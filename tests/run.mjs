@@ -24,6 +24,8 @@ import { auditWorld } from '../js/sojourn/audit.js';
 import { sojourn, FORMAT } from '../js/sojourn/sojourn.js';
 import { journalText } from '../js/sojourn/journal.js';
 import { MILES_PER_HEX, hexDistance } from '../js/gen/hexgrid.js';
+import { YEAR_DAYS, calendarOf, dateOf } from '../js/gen/calendar.js';
+import { seasonOf } from '../js/gen/hexcrawl.js';
 
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.log('  FAIL', msg); } };
@@ -291,17 +293,14 @@ function checkLanes(tag, hm) {
   for (const it of places) if (it.kind === 'village') check(it.pop >= 120 && it.pop <= 500, `${tag}: a village of ${it.pop}`);
 }
 
-// ---- The audit and the sojourner (DESIGN.md 10l, 10m). What the tables now rule out
-// stays ruled out: none of these may count anything, in any world. Most of them ask a
-// table whether its own conditions hold; the rest are contradictions that were mended.
-const MENDED = new Set(['names.realm-off-map', 'names.empire-off-map', 'names.province-is-a-town-elsewhere', 'office.title-does-not-fit', 'office.one-name-twice', 'office.no-ruler',
-  'history.old-quarter-without-builders', 'country.feature-unfit', 'country.toll-bridge-off-road', 'country.ferry-without-water', 'country.charcoal-without-wood',
-  'country.works-where-nobody-lives', 'country.locals-where-nobody-lives', 'weather.hot-on-the-snow', 'weather.rain-in-the-desert', 'country.village-words-for-farmsteads',
-  'rule.unfit', 'rule.syndicate-in-a-village', 'rule.garrison-without-walls', 'rule.capital-not-the-ruler', 'trait.unfit', 'wealth.unfit', 'tale.told-twice', 'tale.unfit',
-  'gods.patron-outside-the-faith', 'gods.one-god-two-offices', 'gods.two-gods-one-office', 'gods.office-the-setting-bars',
-  'rule.priests-without-a-temple', 'trade.shops-where-nothing-is-sold', 'gods.town-patron-outside-the-faith', 'talk.nobody-has-been-next-door']);
+// ---- The audit and the sojourner (DESIGN.md 10l, 10m, 10n). Everything the traveller
+// found has been mended, so no check may count anything, in any world: what the tables
+// rule out stays ruled out, and what the chronicle, the calendar, the claims of realms,
+// the ways by sea and the census of houses now settle stays settled. (A check listed in
+// OPEN is known to count something still, and is only reported.)
+const OPEN = new Set([]);
 function checkAudit(tag, audit) {
-  for (const c of audit.checks) if (MENDED.has(c.id)) check(c.count === 0, `${tag}: ${c.what}: ${c.count} (${c.examples.slice(0, 2).join('; ')})`);
+  for (const c of audit.checks) if (!OPEN.has(c.id)) check(c.count === 0, `${tag}: ${c.what}: ${c.count} (${c.examples.slice(0, 2).join('; ')})`);
 }
 // The sojourner sets out from home and comes back to it, walks hex to hex without a
 // break, stops in every town of the mainland, takes the years he is given, and brings
@@ -423,6 +422,13 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const land = w.hexes.filter((h) => !h.water);
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
+  // What a realm holds, the ways by water, the chronicle and the calendar (DESIGN.md 10n).
+  check(S.every((x) => w.hexes[x.hex].sphere < 0 || w.hexes[x.hex].realm === x.realm), `${seed}: a place stands on land its own realm does not hold`);
+  check(land.every((h) => h.realm < 0 || h.realm === h.sphere), `${seed}: a realm holds land outside its own sphere`);
+  check((w.seaRoutes || []).every((r) => r.days >= 1 && r.miles === (r.path.length - 1) * MILES_PER_HEX && r.path.some((i) => w.hexes[i].water)), `${seed}: a way by water with no water in it, or no length`);
+  check(w.chronicle.length > 0 && w.chronicle.every((e, k) => k === 0 || e.year >= w.chronicle[k - 1].year) && w.chronicle.every((e) => e.year <= 0 && e.text && !/\{\w+\}/.test(e.text)), `${seed}: the chronicle is out of order, looks ahead, or has a blank left in it`);
+  check(YEAR_DAYS === 365 && seasonOf(0) === 'spring' && seasonOf(YEAR_DAYS - 1) === 'winter' && seasonOf(YEAR_DAYS) === 'spring', `${seed}: the year does not turn as the calendar says`);
+  for (const ck of w.cultures) { const cal = calendarOf(w, ck); check(cal.months.length === 12 && dateOf(cal, 0).text.includes(cal.months[0].name) && dateOf(cal, YEAR_DAYS - 1).text.includes(cal.over.name), `${seed}: ${ck} has a calendar that cannot date a day`); }
   checkAudit(seed, auditWorld(w));
   if (!walked) { walked = true; checkSojourner(seed, w); }
   console.log(`${seed}: docks ${JSON.stringify(docks)}; ports ${S.filter((x) => x.harbour === 'sea').length} sea, ${S.filter((x) => x.harbour === 'lake').length} lake, ${S.filter((x) => x.harbour === 'river').length} river`);

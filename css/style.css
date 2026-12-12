@@ -244,6 +244,7 @@ body.ink .legend .imp { border-top: 5px double var(--ink-road, #7b3c20); box-sha
 body.ink .legend .main { border-top: 3px dashed var(--ink-road, #7b3c20); }
 body.ink .legend .track { border-top: 2px dashed var(--ink-track, #7b3c20); } body.ink .legend .old { border-top: 2px dotted var(--ink-track, #7b3c20); opacity: .7; }
 body.ink .legend .river { border-top: 2px solid var(--ink-river, #284f75); }
+body.ink .legend .lane { border-top: 2px dotted var(--ink-river, #284f75); }
 body.ink .legend .border { border-top: 0; height: 2px; background: repeating-linear-gradient(90deg, #18140f 0 8px, transparent 8px 11px, #18140f 11px 13px, transparent 13px 16px); } body.ink .legend .prov { border-top: 1.5px dotted #3a342c; }
 body.ink .legend .hear { border-top: 1.5px dotted #5a544a; }
 .legend .sym { display: inline-block; width: 18px; text-align: center; }
@@ -252,6 +253,7 @@ body.ink .legend .hear { border-top: 1.5px dotted #5a544a; }
 .legend .imp { border-top: 4px solid #3c3834; box-shadow: inset 0 0 0 1px #d8d2c4; }
 .legend .main { border-top: 4px solid #5c3a20; }
 .legend .track { border-top: 2px dashed #78522f; } .legend .old { border-top: 2px dotted #5f584e; }
+.legend .lane { border-top: 2px dotted #1e406c; }
 .legend .border { border-top: 3px solid rgba(176,58,46,.6); } .legend .prov { border-top: 1px dashed #5f4632; }
 .legend .hear { border-top: 1.5px dotted #6e5032; }
 .legend .river { border-top: 2.5px solid #5b8fbd; }
@@ -259,3 +261,9 @@ body.ink .legend .hear { border-top: 1.5px dotted #5a544a; }
 textarea.note { width: 100%; min-height: 70px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; background: #fffaf0; }
 .hint.flash { background: #7a3b2a; color: #fff; }
 @media (max-width: 700px) { .tools { gap: 4px; } .tools button { width: 34px; height: 34px; font-size: 15px; } .pop { left: 48px; width: 230px; } }
+
+/* The chronicle in the world panel: folded away, one remembered thing to a line. */
+details.chron summary { cursor: pointer; padding: 6px 0; color: var(--accent, #8a3a22); }
+details.chron ul { margin-top: 4px; }
+details.chron li { padding: 3px 0; line-height: 1.35; }
+details.chron li.k-town, details.chron li.k-age { opacity: .78; }

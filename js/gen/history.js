@@ -7,6 +7,7 @@
 import { TABLES } from './tables.js';
 import { hexDistance } from './hexgrid.js';
 import { placeName } from './names.js';
+import { landTraits, allowed } from './traits.js';
 
 // What the old empires were called, and why a town booms, are data (data/history.json).
 const HISTORY = TABLES.history, EMPIRE_NAMES = HISTORY.empires.words, BOOM_REASONS = HISTORY.booms;
@@ -89,7 +90,7 @@ export function buildEmpires({ rng, hexes, settlements, findPath, inCore }) {
 
 // Founding dates for everything an empire did not found: towns of the present age,
 // boom towns, and the villages, forts and posts that serve them.
-export function datesForTheRest({ rng, settlements, realms }) {
+export function datesForTheRest({ rng, settlements, realms, hexes }) {
   // ---- Everyone else: founded in the time of the present realms, or just before.
   for (const s of settlements) {
     if (s.founded != null) continue;
@@ -103,8 +104,10 @@ export function datesForTheRest({ rng, settlements, realms }) {
   const boomCands = settlements.some((x) => x.boom) ? [] : settlements.filter((s) => (s.tier === 'town' || s.tier === 'city') && s.foundedBy == null);
   rng.shuffle(boomCands);
   for (const s of boomCands.slice(0, rng.int(1, 3))) {
-    const cat = s.supply.find((c) => BOOM_REASONS[c] && c === 'mining') || rng.pick(s.supply.filter((c) => BOOM_REASONS[c])) || 'mining';
-    s.boom = { reason: rng.pick(BOOM_REASONS[cat]) };
+    const cat = s.supply.find((c) => Array.isArray(BOOM_REASONS[c]) && c === 'mining') || rng.pick(s.supply.filter((c) => Array.isArray(BOOM_REASONS[c]))) || 'mining';
+    // (A reason its own ground allows: no gold in the river gravel where there is no river.)
+    const ground = landTraits(hexes[s.hex]), fits = BOOM_REASONS[cat].filter((r) => allowed(r, ground));
+    s.boom = { reason: rng.pick(fits.length ? fits : BOOM_REASONS[cat]).text };
     s.founded = -rng.int(4, 30);
   }
   // Villages and forts follow their market town (never older than an empire city they serve).
@@ -133,7 +136,11 @@ const yrs = (n) => `${Math.round(-n).toLocaleString('en-US')} years`;
 export function historyText(world, s) {
   const age = -s.founded;
   const realm = s.realm >= 0 ? world.realms[s.realm] : null;
-  if (s.boom) return `A boom town, founded only ${yrs(s.founded)} ago after ${s.boom.reason}. Money pours in faster than roads can be built: the only way here is a rough track.`;
+  if (s.boom) {
+    // (What is said of its road is what the map shows: a main road through its hex, or none.)
+    const road = (world.roads || []).some((r) => r.long && !r.ancient && r.path.includes(s.hex));
+    return `${BOOM_REASONS.told.replace('{years}', yrs(s.founded)).replace('{reason}', s.boom.reason)} ${road ? BOOM_REASONS.road : BOOM_REASONS.track}`;
+  }
   let t;
   if (s.foundedBy != null) {
     const e = world.empires[s.foundedBy];
@@ -144,6 +151,8 @@ export function historyText(world, s) {
     else if (age < 150 && realm.founded < -300) t += ` A young town in an old realm: the ${realm.name} has stood for ${yrs(realm.founded)}.`;
   }
   const ruin = world.ruins.find((r) => r.beside === s.id);
+  // (What the chronicle tells of it: gen/chronicle.js.)
+  if (s.sacked) t += ` ${TABLES.chronicle.wars.sacked.replace('{war}', s.sacked.war).replace('{years}', yrs(s.sacked.year))}`;
   if (ruin) t += ` Beside it stand the ruins of ${ruin.name}, a ${ruin.kind} of the ${world.empires[ruin.empire].name}, abandoned ${yrs(ruin.abandoned)} ago.`;
   return t;
 }

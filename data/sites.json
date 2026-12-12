@@ -23,6 +23,9 @@
   "other": "In the {land} beside {water}"
  },
  "land": {
+  "about": "What lies round a place, in a phrase. Farmland is said by measure: how much of the land within two hexes is good to plough, on average (gen/fertility.js): 'richAt' and over is rich, 'someAt' and over is some, less is little. The kind of land alone does not make it farmland: dry plains round a desert spring are not rich.",
+  "richAt": 0.11,
+  "someAt": 0.05,
   "farmRich": "rich farmland all around",
   "farmSome": "some farmland nearby",
   "farmPoor": "little good farmland",

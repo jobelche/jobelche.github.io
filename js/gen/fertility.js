@@ -12,7 +12,7 @@
 import { makeNoise } from './noise.js';
 import { makeRng } from './rng.js';
 import { makeSampler } from './sample.js';
-import { riverLines } from './riverlines.js';
+import { floodLines } from './riverlines.js';
 import { cellBiome } from './terrain.js';
 import { HEX } from './hexgrid.js';
 
@@ -33,7 +33,7 @@ export function makeFertility(T, seed) {
   // Rivers, looked up by where they are. A river's flood plain reaches further the bigger
   // the river: a brook's meadows a few hundred yards, a great river's a mile and more.
   const CELL = 3, hash = new Map(), key = (ix, iy) => ix * 8192 + iy;
-  for (const r of riverLines(T, seed)) {
+  for (const r of floodLines(T, seed)) {
     const hw = r.w / 2 / M_PER_UNIT, reach = (0.1 + r.w / 280) / MI;
     for (let k = 1; k < r.pts.length; k++) {
       const [ax, ay] = r.pts[k - 1], [bx, by] = r.pts[k], pad = reach + hw;

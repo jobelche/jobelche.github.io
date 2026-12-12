@@ -124,11 +124,13 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
         break out;
       }
     }
-    let riverW = 0;
-    if (s.river) { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) riverW = Math.round(q.r.w); }
+    // (Whether boats can use it is judged on the river's true width, as the town's own map
+    // judges it: a river an inch under the mark carries no boats in either.)
+    let riverW = 0, riverTrue = 0;
+    if (s.river) { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; } }
     if (riverW) s.riverW = riverW;
     if (shoreM != null) s.shoreM = shoreM;
-    s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverW, hx.biome) ? 'river' : null;
+    s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverTrue, hx.biome) ? 'river' : null;
   }
 }
 

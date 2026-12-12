@@ -5,6 +5,8 @@
   "label": "Stone Circle",
   "desc": "in rings of standing stones under the open sky",
   "plan": "round",
+  "keeper": "keeper of the stones",
+  "note": "It stands open to the sky. Those who keep it live in the houses beside it.",
   "likes": { "high": 0.5, "grass": 0.3 }
  },
  {
@@ -13,6 +15,9 @@
   "label": "Sacred Grove",
   "desc": "in fenced groves of old trees, with an altar stone at the centre",
   "plan": "round",
+  "rooms": ["Altar stone", "Old trees"],
+  "keeper": "keeper of the grove",
+  "note": "It has no roof and no walls but its fence. Those who keep it live in the houses beside it.",
   "not": ["desert"],
   "likes": { "forest": 1 }
  },
@@ -38,7 +43,11 @@
   "weight": 3,
   "label": "Relic Mound",
   "desc": "at great round mounds faced with stone, walked around and never entered",
-  "plan": "round"
+  "plan": "round",
+  "entered": false,
+  "rooms": ["Sealed chamber"],
+  "keeper": "keeper of the mound",
+  "note": "Nobody goes inside. It is walked around, and those who keep it live in the houses beside it."
  },
  {
   "key": "pagoda",

@@ -269,5 +269,13 @@
   "bays": ["{n} Bay", "the Gulf of {n}"],
   "sides": ["Northern", "Western", "Southern", "Eastern"],
   "sea": { "side": "the {side} Sea", "named": "the Sea of {n}" }
+ },
+ "byname": {
+  "about": "A byname written 'of {place}' in a family's names (data/families.json) is filled with a town of the world where people of that family live, so that nobody is called after a place that is not on the map. 'noPlace' stands in before any town has a name.",
+  "noPlace": "the Old Country"
+ },
+ "faith": {
+  "about": "Two faiths of one name in one world are told apart by whose they are.",
+  "among": "{name} of the {kin}"
  }
 }

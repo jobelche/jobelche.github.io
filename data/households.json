@@ -1,24 +1,42 @@
 {
+ "census": {
+  "about": "Who lives where in a town (places/city.js). A household is about 'household' people. Every building that somebody keeps holds its keeper's household; those in 'empty' hold nobody. The rest of the townsfolk live in the houses: one household to a house first, then more to a house, the middle of the town first, as far as its floors allow ('room': square metres of floor a person needs, with every house built to its full height) and never more than 'share' households under one roof for a place of its rank or kind. Whoever is still unhoused lives beyond the plan, in the lanes and farms at its edge, and the page says how many.",
+  "household": 5,
+  "room": 6,
+  "share": { "capital": 8, "city": 6, "town": 5, "village": 2, "fort": 3, "estate": 6, "mining camp": 6, "crossroads hamlet": 2, "guard post": 3 },
+  "empty": ["shrine", "granary", "cistern", "stepwell", "noria", "warehouse", "watermill", "windmill", "tidemill", "horsemill", "minehead", "mill"],
+  "words": {
+   "homes": "{houses} houses for about {households} households",
+   "one": "one household to a house",
+   "shared": "most shared by {n}",
+   "sharedSome": "some shared by two or more",
+   "beyond": "about {n} more people live beyond the plan, in the lanes and farms at its edge",
+   "under": "{n} households share this house.",
+   "others": "Also under this roof: the households of {heads}.",
+   "quarters": "{n} households are quartered here."
+  }
+ },
+ "traitsAbout": "What a person is like, for a page of a house. An entry is plain words, or words with the least age it is said of ('min'), how common it is beside the rest ('weight', 1 if not said), and what the town must be for it (a 'needs' list, as elsewhere): nobody is 'very old' at thirty, and a spy is worth keeping only where there is something to spy on.",
  "traits": [
-  "gruff but fair",
+  { "text": "gruff but fair", "min": 20 },
   "nervous and talkative",
   "cheerful",
   "suspicious of strangers",
   "pious",
-  "greedy",
+  { "text": "greedy", "min": 14 },
   "generous to a fault",
-  "secretly a spy",
-  "retired adventurer",
-  "hard of hearing",
-  "a terrible gossip",
-  "proud and vain",
+  { "text": "secretly a spy", "min": 18, "weight": 0.25, "needs": [["border", "tier:capital", "harbour", "seat"]] },
+  { "text": "an old soldier", "min": 35, "weight": 0.6 },
+  { "text": "hard of hearing", "min": 45 },
+  { "text": "a terrible gossip", "min": 14 },
+  { "text": "proud and vain", "min": 14 },
   "kindly",
-  "drinks too much",
+  { "text": "drinks too much", "min": 17 },
   "always humming",
   "superstitious",
   "sharp-tongued",
-  "very old",
-  "ambitious",
+  { "text": "very old", "min": 72 },
+  { "text": "ambitious", "min": 15 },
   "melancholy"
  ],
  "youngTraits": [
@@ -97,6 +115,8 @@
   "The smith in {village} has more work than he can manage, mostly mending ploughs.",
   "Nothing much happens here, and folk like it that way.",
   { "text": "Harvest in {village} looks thin this year. The storehouse will be issuing short by winter.", "needs": ["econ:storehouse"] },
-  { "text": "The keepers have counted the granary twice this month. Somebody's tally does not agree.", "needs": ["econ:storehouse"] }
+  { "text": "The keepers have counted the granary twice this month. Somebody's tally does not agree.", "needs": ["econ:storehouse"] },
+  { "text": "My grandfather marched off to {war} and did not come back. Nobody here has a good word for the {foe}.", "needs": ["warred"] },
+  { "text": "The boat from {port} is three days late, and the waterfront talks of nothing else.", "needs": ["searoute"] }
  ]
 }

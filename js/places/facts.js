@@ -3,13 +3,15 @@
 // (js/sojourn). Nothing here draws or lays out a page.
 import { WALLS, ECONOMIES, STRANGERS, PACKS } from '../gen/styles.js';
 import { TYPES } from './types.js';
-import { PRODUCE, BIOMES, placeKind } from '../gen/land.js';
+import { PRODUCE, BIOMES, placeKind, landName } from '../gen/land.js';
 import { CULTURES } from '../gen/culture.js';
 import { NAMING } from '../gen/naming.js';
 import { historyText } from '../gen/history.js';
 import { effectiveTrust } from '../rules/jobs.js';
 import { priceText } from '../rules/economy.js';
 import { generateBuilding } from './building.js';
+import { TABLES } from '../gen/tables.js';
+import { SEA, legText } from '../gen/sea.js';
 
 const nf = (n) => Math.round(n).toLocaleString('en-US');
 const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
@@ -71,9 +73,35 @@ export function docksText(c) {
     const w = Math.max(...c.river.lines.map((l) => l.hw * 2));
     if (w < 15) bits.push('None: the river here is too small for boats');
   }
+  // Two rivers in one town: the page says so, so that the wharf's river is not taken for
+  // the great one that the map shows beside it.
+  const widest = widestRiver(c);
+  if (h && h.riverW && widest > h.riverW * 1.5) bits.push(TABLES.townWords.rivers.greater.replace('{w}', widest));
   if (c.ferries.length) bits.push(`${h ? 'a' : 'A'} ferry carries the road across the river`);
   return bits.join('; ');
 }
+// Where a place's boats go: the legs by sea or lake that end here (gen/sea.js), or a word
+// that none do. Null for a place with no boats on open water.
+export function byWater(world, s) {
+  if (s.harbour !== 'sea' && s.harbour !== 'lake') return null;
+  const label = SEA.words[s.harbour];
+  if (!s.byWater || !s.byWater.length) return { label, legs: [], text: SEA.words.none };
+  const legs = s.byWater.map((l) => { const r = world.seaRoutes[l.route]; return { to: world.settlements[l.to].name, miles: r.miles, days: r.days, kind: r.kind, ice: r.ice, text: legText(world, s, l) }; });
+  return { label, legs, text: legs.map((l) => l.text).join('; ') };
+}
+// How a town's people are housed, in words: so many houses for so many households, how
+// many to a house, and how many live beyond the plan (places/city.js, the census).
+export function housingText(c) {
+  const H = c.housing, W = TABLES.households.census.words;
+  if (!H || !H.houses) return '';
+  const homes = H.households - H.kept, mean = Math.round(homes / H.houses);
+  const bits = [W.homes.replace('{houses}', H.houses.toLocaleString('en-US')).replace('{households}', homes.toLocaleString('en-US'))];
+  bits.push(H.most <= 1 ? W.one : mean >= 2 ? W.shared.replace('{n}', mean) : W.sharedSome);
+  if (H.beyond) bits.push(W.beyond.replace('{n}', H.beyond.toLocaleString('en-US')));
+  return bits.join('; ');
+}
+// The widest river in a town's own map, in metres (0 where it has none).
+export const widestRiver = (c) => (c.river && c.river.lines.length ? Math.round(Math.max(...c.river.lines.map((l) => l.hw * 2))) : 0);
 
 // How people pay in a place and where a stranger sleeps, in words (its civic choices are
 // its style's: gen/styles.js).
@@ -100,8 +128,11 @@ export function houseFacts(world, c, b) {
   const out = {
     name: d.name, type: b.type, kind: b.type === 'shop' ? b.shop : d.label || TYPES[b.type].label, district: c.districts[b.district] ? c.districts[b.district].name : null,
     keptBy: b.owner || (d.people[0] && d.people[0].name) || null, looks: d.desc, size: d.size,
-    people: d.people.map((q) => ({ name: q.name, role: q.role, stage: q.stage, trait: q.trait })),
+    people: d.people.map((q) => ({ name: q.name, role: q.role, stage: q.stage, age: q.age, trait: q.trait })),
+    storeys: d.floors.filter((f) => f.name !== 'Cellar').length, built: d.built || null, culture: b.culture || null,
   };
+  if (d.entered === false) out.entered = false;
+  if (d.sharing) out.households = d.sharing.households;
   if (d.garrison) out.garrison = d.garrison;
   if (d.atmosphere) out.air = d.atmosphere;
   if (d.trouble) out.trouble = d.trouble;
@@ -125,13 +156,15 @@ export function townFacts(world, c, home = -1) {
     founded: s.founded != null ? -s.founded : null, boom: !!s.boom, foundedBy: s.foundedBy != null && world.empires[s.foundedBy] ? world.empires[s.foundedBy].name : null, ruinBeside: s.ruinBeside || null,
     realm: realm ? realm.name : null,
     province: pv ? { name: pv.name, seat: world.settlements[pv.seat].name, isSeat: pv.seat === s.id, title: pv.title, governor: pv.governor || null } : null,
-    land: BIOMES[s.biome].name, coastal: !!s.coastal, river: !!s.river, lakeside: !!s.lakeside,
+    land: landName(world.hexes[s.hex]), coastal: !!s.coastal, river: !!s.river, lakeside: !!s.lakeside,
     why: s.site, history: historyText(world, s), feeding: peopleText(world, s),
     tale: p.flavor || null,
     ruledBy: { who: p.government.key, name: p.government.name || null, says: p.government.desc || '' },
     wealth: p.wealth.label, alignment: p.alignment, knownFor: p.trait, plenty: p.density,
     dwellers: { kind: p.dwellers.label, list: p.dwellers.list },
     lieOfLand: lieOfLand(c), flour: flourText(c), waterfront: docksText(c) || null,
+    byWater: byWater(world, s),
+    housing: c.housing ? { text: housingText(c), beyond: c.housing.beyond, most: c.housing.most, household: TABLES.households.census.household } : null,
     produces: (s.produce || []).map((k) => PRODUCE[k].label), supplied: s.supply || [],
     market: s.parent >= 0 ? world.settlements[s.parent].name : null,
     villages: (s.villages || []).map((id) => world.settlements[id]).map((x) => ({ name: x.name, kind: x.kind || null, produces: (x.produce || []).map((k) => PRODUCE[k].label) })),
@@ -142,7 +175,7 @@ export function townFacts(world, c, home = -1) {
     pays: civics ? civics.pay : null, strangers: civics ? civics.lodging : null,
     roads: (s.exits || []).map((e) => ({ kind: e.kind, to: e.to.length ? e.to.map((id) => world.settlements[id].name) : (e.toNames || []).slice(0, 1), ruin: e.ruin || null })),
     counts: {
-      buildings: c.buildings.length, homes: count(c, ['house', 'hovel', 'farmhouse']), taverns: count(c, ['tavern']), inns: count(c, ['inn']),
+      buildings: c.buildings.length, homes: count(c, ['house', 'hovel', 'farmhouse']), households: c.housing ? c.housing.households : null, soldiers: c.housing ? c.housing.soldiers : 0, taverns: count(c, ['tavern']), inns: count(c, ['inn']),
       shops: count(c, ['shop']), trades: count(c, ['shop', 'workshop', 'smithy']), temples: count(c, ['temple']), shrines: count(c, ['shrine']),
       markets: c.plazas.filter((x) => ['market', 'bazaar', 'green'].includes(x.kind)).length, keeps: count(c, ['keep']), barracks: count(c, ['barracks']), mills: count(c, MILLS),
     },
@@ -151,7 +184,7 @@ export function townFacts(world, c, home = -1) {
     mix: (s.cultureMix || []).filter(([ck]) => CULTURES[ck]).map(([ck, w]) => ({ people: CULTURES[ck].name, share: Math.round(w * 100) })),
     oldQuarter: s.oldCulture && CULTURES[s.oldCulture] ? { style: CULTURES[s.oldCulture].adjective, founded: s.foundedBy != null } : null,
     districts: c.districts.map((d) => ({ name: d.name, kind: d.trait.key })),
-    river: s.river && c.harbour && c.harbour.riverW ? { width: c.harbour.riverW } : null,
+    river: s.river && c.harbour && c.harbour.riverW ? { width: c.harbour.riverW, widest: widestRiver(c) } : null,
   };
   if (home >= 0 && world.settlements[home]) {
     const t = effectiveTrust(world, home, c, new Set());

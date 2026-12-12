@@ -1,0 +1,139 @@
+{
+ "about": "What a world remembers of itself (gen/chronicle.js): why each old empire fell and what the years after it are called, how each people came to its country, how each realm was founded and who has ruled it, the wars between neighbours, and the hard years. Every row is drawn under what is known of the place it is told of (gen/traits.js), and filled in with names that are on the map: {empire} {people} {realm} {capital} {seat} {founder} {title} {ruler} {foe} {place} {town} {river} {god} {n} {cities}. Nothing here needs magic.",
+ "rise": [
+  { "text": "The {people} raised the {empire}, and ruled it from {city}." },
+  { "text": "{city} made itself mistress of its neighbours: the beginning of the {empire}.", "likes": { "coast": 0.5 } },
+  { "text": "The first lords of {city} laid the paved roads that still cross the country, and the {empire} is reckoned from them.", "needs": ["roads"], "weight": 2 }
+ ],
+ "falls": [
+  { "key": "drought", "text": "The rains failed for a generation. The fields of the {empire} blew away, and its cities were left one by one.", "needs": [["dry", "desert"]], "likes": { "desert": 1 } },
+  { "key": "silt", "text": "The rivers of the {empire} shifted in their beds and its canals choked with silt. When the harvests fell, the governors stopped sending tax, and there was no empire left to send it to.", "needs": ["river"], "not": ["cold"] },
+  { "key": "plague", "text": "A sickness came along the roads of the {empire} and emptied its cities. Those who lived went back to the villages, and many of its roads were never mended again.", "weight": 1.5 },
+  { "key": "civil", "text": "The governors of the {empire} made themselves kings and fought one another for {n} years, until there was nothing left that was worth ruling.", "weight": 1.5 },
+  { "key": "riders", "text": "Horsemen came off the grass year after year, and at last they burned {city}. The {empire} did not outlive it.", "needs": [["grass", "dry"]], "not": ["forest", "swamp"] },
+  { "key": "raiders", "text": "Raiders from the sea burned the ports of the {empire} every summer, until the coast was empty and the inland cities starved of trade.", "needs": ["coast"] },
+  { "key": "cold", "text": "The winters lengthened and the high fields failed. The {empire} could no longer feed its garrisons, and they went home.", "needs": ["cold"] },
+  { "key": "quake", "text": "The earth shook and threw down {city} in a night. The provinces of the {empire} took it for a sign and paid no more tax.", "needs": [["hills", "mountain"]] },
+  { "key": "mines", "text": "The mines that paid the armies of the {empire} ran out. Unpaid, the soldiers took what they could carry and the empire went with them.", "needs": [["hills", "mountain"]] },
+  { "key": "heirs", "text": "The last lord of the {empire} died without an heir, and three houses claimed the throne. None of them won it." }
+ ],
+ "after": [
+  { "text": "For the {n} years after, no lord held more than a valley: the Years of the Hundred Lords." },
+  { "text": "The cities that were left, {cities}, shut their gates and ruled themselves: the Years of the Shut Gates.", "needs": ["living"], "weight": 2 },
+  { "text": "The roads grew over. For {n} years little was written down that has come to us: the Silent Years." },
+  { "text": "The old estates were broken up among those who worked them, and for {n} years nobody paid tax to anyone: the Long Fallow.", "not": ["desert"] },
+  { "text": "The wells and channels of the old country were kept by whoever lived beside them, and by nobody else, for {n} years: the Years of the Dry Wells.", "needs": [["desert", "dry"]] }
+ ],
+ "heyday": [
+  { "text": "For {n} years the {empire} kept its roads and its peace. Most of what still stands of it was built in those years." },
+  { "text": "{n} years of the {empire} at its height: tax came in, grain went out, and its governors had little to report." },
+  { "text": "For {n} years the ships and caravans of the {empire} went where they pleased.", "needs": [["coast", "road"]] }
+ ],
+ "quiet": [
+  { "text": "For {n} years the country kept to itself, and its chroniclers found little to set down but harvests." },
+  { "text": "{n} years of small quarrels between small lords, of which only the names of the dead are remembered." },
+  { "text": "The towns grew, the roads were kept, and for {n} years no army crossed the country.", "needs": ["road"] }
+ ],
+ "migrations": [
+  { "text": "The {people} came into the country of the old {empire} and took up the empty land." },
+  { "text": "The {people} came down out of the hills into the empty country of the old {empire}.", "needs": [["hills", "mountain"]] },
+  { "text": "The {people} came along the coast in boats and settled the shores the {empire} had left.", "needs": ["coast"] },
+  { "text": "The {people} drove their herds into the country the {empire} had left, and stayed.", "needs": [["grass", "dry"]] },
+  { "text": "The {people} cleared the forest that had grown over the fields of the {empire}.", "needs": ["forest"] }
+ ],
+ "subjects": "The {people} were in the country before the {empire} and lived under it; they say they will be there after everyone else has gone.",
+ "foundings": {
+  "crown": [
+   { "text": "{founder} took {seat} and was hailed {title}. The {realm} is reckoned from that year." },
+   { "text": "The lords of the country met at {seat} and chose {founder} as {title}, to end their quarrels. The {realm} is reckoned from that year." },
+   { "text": "{founder}, a captain of {seat}, drove out the last of the old lords and made the country one. The {realm} is reckoned from that year.", "likes": { "walled": 0.5 } }
+  ],
+  "council": [
+   { "text": "The people of {seat} drove out their lord and swore to rule themselves. The {realm} is reckoned from that year; {founder} spoke the oath first." },
+   { "text": "The heads of the great houses met at {seat} and agreed to settle their affairs in council, under {founder}. The {realm} is reckoned from that year." }
+  ],
+  "noSeat": {
+   "crown": "{founder} was raised as {title} by the {people}, who had then no town of their own. The {realm} is reckoned from that year.",
+   "council": "The {people} swore together at their meeting ground, {founder} speaking first, when they had as yet no town. The {realm} is reckoned from that year."
+  },
+  "moved": "{capital} was built, and the court of the {realm} moved there from {seat}.",
+  "settled": "{capital} was built, and the {realm} had a fixed seat for the first time."
+ },
+ "reigns": {
+  "about": "How long one ruler sits (years, from the least to the most), and how a reign ends.",
+  "years": [5, 36],
+  "ends": [
+   { "key": "age", "text": "died in old age", "weight": 4 },
+   { "key": "fever", "text": "died of a fever", "weight": 2 },
+   { "key": "hunt", "text": "was killed hunting", "weight": 1 },
+   { "key": "deposed", "text": "was put aside by the great houses", "weight": 1 },
+   { "key": "battle", "text": "fell at {place}", "needs": ["battle"], "weight": 40 }
+  ],
+  "accession": "{ruler} became {title} of the {realm}.",
+  "line": "{nth} of the line of {founder}",
+  "fell": "{ruler}, {title} of the {realm}, fell there."
+ },
+ "wars": {
+  "about": "Wars between realms whose countries meet. 'perCentury': the chance of one in each hundred years both have stood. 'causes' are drawn under what is known of the border; 'outcomes' under what happened.",
+  "perCentury": 0.45,
+  "most": 3,
+  "years": [1, 9],
+  "causes": [
+   { "key": "border", "text": "over where the border ran", "weight": 2 },
+   { "key": "river", "text": "over the tolls of the {river}", "needs": ["river"] },
+   { "key": "mines", "text": "over the mines in the hills between them", "needs": [["hills", "mountain"]] },
+   { "key": "faith", "text": "because the {a} would not suffer the worship of {god}", "needs": ["otherfaith"] },
+   { "key": "heirs", "text": "each calling itself the heir of the {empire}", "needs": ["in-empire"] },
+   { "key": "sea", "text": "over the fishing grounds and the sea lanes", "needs": ["coast"] },
+   { "key": "herds", "text": "over stolen herds and the grazing of the border country", "needs": [["grass", "dry"]] }
+  ],
+  "names": [
+   { "text": "the War of {place}", "needs": ["place"], "weight": 3 },
+   { "text": "the {n} Years' War", "needs": ["long"] },
+   { "text": "the Border War" , "weight": 0.5 },
+   { "text": "the War of the {river}", "needs": ["river"] }
+  ],
+  "told": "The {a} and the {b} went to war {cause}: {war}.",
+  "battle": "The armies met at {place}.",
+  "battleNear": "The armies met in the open country between the two realms.",
+  "outcomes": [
+   { "key": "a", "text": "The {a} had the better of it, and the border was moved." },
+   { "key": "b", "text": "The {b} had the better of it, and the border was moved." },
+   { "key": "draw", "text": "Neither gained by it, and the border stayed where it was.", "weight": 2 },
+   { "key": "sack", "text": "{town} was taken and burned, and was built again afterwards.", "needs": ["town"], "weight": 1.5 },
+   { "key": "truce", "text": "It ended in a truce that has been broken and mended many times since." }
+  ],
+  "fort": "{fort} was raised on the border afterwards.",
+  "sacked": "It was taken and burned in {war}, {years} ago, and built again.",
+  "field": { "name": "The field of {place}", "note": "Where the {a} and the {b} fought in {war}, {years} ago. Rusted arms turn up after rain." },
+  "fieldNear": { "name": "A battlefield of {war}", "note": "Where the {a} and the {b} fought, {years} ago, far from any town. Rusted arms turn up after rain." }
+ },
+ "events": {
+  "about": "The hard years and the great works a realm remembers, drawn under what is known of its capital. 'perCentury': how many in each hundred years.",
+  "perCentury": 0.5,
+  "rows": [
+   { "key": "plague", "text": "A sickness went through the {realm}; in {capital} one house in three was shut up.", "weight": 2 },
+   { "key": "famine", "text": "Two harvests failed together in the {realm}, and the granaries of {capital} were emptied.", "not": ["econ:gift"], "weight": 2 },
+   { "key": "drought", "text": "The rains failed for three years in the {realm}. The herds were driven far, and many did not come back.", "needs": [["dry", "desert"]], "weight": 2 },
+   { "key": "flood", "text": "The {river} rose over its banks and drowned the low quarters of {capital}.", "needs": ["river"] },
+   { "key": "fire", "text": "{capital} burned from one gate to the other, and was built again.", "not": ["tier:village"] },
+   { "key": "winter", "text": "A winter so hard that the {river} could be crossed on foot; it is called the White Year.", "needs": ["cold", "river"] },
+   { "key": "locusts", "text": "Locusts ate the country bare from the hills to {capital}.", "needs": [["hot", "warm"], ["dry", "grass"]] },
+   { "key": "quake", "text": "The earth shook, and half the houses of {capital} fell.", "needs": [["hills", "mountain"]] },
+   { "key": "walls", "text": "The walls of {capital} were raised, by the labour of every household in the country.", "needs": ["walled"] },
+   { "key": "harbour", "text": "The harbour of {capital} was built out into deep water.", "needs": ["harbour", "coast"] },
+   { "key": "rising", "text": "The country people rose against the tax and were put down at {capital}.", "needs": ["rule:crown"] },
+   { "key": "schism", "text": "The priests of {god} quarrelled over the rites, and for a time there were two high priests in {capital}.", "needs": ["temple"] }
+  ]
+ },
+ "towns": {
+  "imperial": "{town} was founded as a city of the {empire}.",
+  "plain": "{town} was founded.",
+  "boom": "{town} sprang up after {reason}."
+ },
+ "words": {
+  "ago": "{n} years ago",
+  "now": "this year",
+  "kinds": { "empire": "Empires", "fall": "Empires", "age": "Ages", "people": "Peoples", "realm": "Realms", "reign": "Rulers", "war": "Wars", "event": "Hard years and great works", "town": "Towns" }
+ }
+}

@@ -17,10 +17,30 @@
   "words": ["County", "March", "Shire", "Duchy", "Barony", "Province", "Riding", "Vale"],
   "titles": { "County": "count", "March": "lord warden", "Shire": "reeve-general", "Duchy": "duke", "Barony": "baron", "Province": "governor", "Riding": "reeve-general", "Vale": "lord warden" },
   "crown": "Crown lands of {n}",
-  "named": "{word} of {n}"
+  "named": "{word} of {n}",
+  "kinAbout": "What each family of peoples calls the parts of a realm, and who governs one: the word for a province and the title that goes with it. A realm's provinces take the words of its ruling people's family; 'words' and 'titles' above are for a family with none of its own.",
+  "kin": {
+   "qasr": { "Emirate": "emir", "Governorate": "wali", "March": "warden of the march", "Oasis Lands": "sheikh" },
+   "liang": { "Commandery": "grand administrator", "Prefecture": "prefect", "Circuit": "intendant", "Protectorate": "protector-general" },
+   "tengri": { "Banner": "banner chief", "Wing": "prince of the wing", "Pastures": "noyan" },
+   "thalassa": { "Theme": "strategos", "Eparchy": "eparch", "Archonty": "archon" },
+   "varuni": { "Mandala": "mandalika", "Vishaya": "vishayapati", "Bhukti": "uparika" },
+   "borov": { "Voivodeship": "voivode", "Volost": "posadnik", "Zhupa": "zhupan" },
+   "iteru": { "District": "overseer", "Domain": "steward of the domain", "Mayoralty": "mayor" },
+   "tollan": { "Tribute Lands": "tribute steward", "Lordship": "lord speaker", "March": "captain of the border" },
+   "wagar": { "Kafu": "kafu-tigi", "Province": "farin", "March": "keeper of the border" },
+   "akitsu": { "Province": "shugo", "Domain": "daimyo", "March": "tandai" },
+   "tawan": { "Quarter": "apu", "Wamani": "tocricoc", "March": "captain of the frontier" }
+  }
  },
  "governors": ["governor", "count", "baron", "lord warden", "reeve-general"],
  "crownRule": "ruled directly by the crown",
+ "claims": {
+  "about": "What a realm holds, against what it would like to. Its sphere is the country that looks to its capital; it holds only the land within so many hexes (12 miles each, over land) of a place of its own, by the place's rank, and never beyond its sphere. One place in so many ('less') holds a hex less. The rest is nobody's. 'rivalWithin': how near (in hexes) another realm's land must lie for a fort to be said to watch a border.",
+  "reach": { "capital": 6, "city": 6, "town": 5, "fort": 4, "post": 2, "village": 3 },
+  "less": 0.3,
+  "rivalWithin": 6
+ },
  "rules": {
   "crown": {
    "lands": "Crown lands of {n}",
