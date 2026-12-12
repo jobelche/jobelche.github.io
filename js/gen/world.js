@@ -75,6 +75,13 @@ export function generateWorld(seed, onProgress = () => {}) {
       for (const s of W.settlements) s.name = null;
       for (const s of W.settlements) s.name = uniqueName(rng, s.culture, W.settlements.filter((x) => x.name));
       registerPlaces(W); // (bynames 'of {place}' cite towns that are on this map: gen/names.js)
+      // An empire none of whose cities fell into ruin is remembered by the oldest of them
+      // that is still lived in (they have their names now).
+      for (const e of W.empires) {
+        if (!e.place || !e.name.includes(e.place) || W.ruins.some((r) => r.empire === e.id)) continue;
+        const living = e.cities.filter((c) => c.living != null).map((c) => W.settlements[c.living]).sort((a, b) => a.founded - b.founded)[0];
+        if (living) e.name = e.name.replace(e.place, living.name);
+      }
       for (const s of W.settlements) s.ruinBeside = null;
       for (const r of W.ruins) if (r.beside != null) W.settlements[r.beside].ruinBeside = r.name;
       // A realm is called after its capital, and its name says who rules it (gen/realms.js).

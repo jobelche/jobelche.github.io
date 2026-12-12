@@ -2073,8 +2073,12 @@ people builds is in its culture's table, by design.
 
 Section 10m left nine counted contradictions and a list of ten things not yet counted. This
 round mends all of them, and gives each a check of its own, so that the sojourner now makes
-64 checks. Across ten worlds none of them counts anything, and `tests/run.mjs` fails if any
-does.
+64 checks. Across the ten worlds it was built against none of them counts anything, and
+`tests/run.mjs` fails if any does. Sixteen worlds it had never seen were then walked: 14
+counted nothing, and 2 showed one fault that was not new, an old empire named for a place
+not on the map (an empire with no city in ruins kept an invented name; it is now called
+after the oldest of its cities still lived in). That is what the sojourner is for: more
+worlds will show more.
 
 The rule is the same as before: nothing hard coded, every new choice drawn from a table
 under what is already true, with chance left in it. Three new tables (`sea.json`,

@@ -37,7 +37,9 @@ function townLines(f) {
 
 export function journalText(r) {
   const year = r.plan.rules.daysInYear, cal = r.traveller.calendar || null, L = [];
-  L.push(`THE JOURNEY OF ${r.traveller.name.toUpperCase()} OF ${r.traveller.home.toUpperCase()} ACROSS ${r.world.name.toUpperCase()}`);
+  // (A traveller whose byname is already "of" his home town is not said to be of it twice.)
+  const who = r.traveller.name.endsWith(` of ${r.traveller.home}`) ? r.traveller.name : `${r.traveller.name} of ${r.traveller.home}`;
+  L.push(`THE JOURNEY OF ${who.toUpperCase()} ACROSS ${r.world.name.toUpperCase()}`);
   L.push(`(world seed "${r.seed}")`, '');
   L.push(`${nf(r.totals.miles)} miles on foot in ${r.totals.walkingDays} days of walking, ${nf(r.totals.days)} days from door to door; ${r.totals.towns} towns, ${r.totals.forts} forts and ${r.totals.ruins} ruins stopped at, ${r.totals.placesPassed} villages passed.`);
   if (r.plan.unreached.length) L.push(`Not reached, being across water: ${r.plan.unreached.join(', ')}.`);
@@ -45,7 +47,7 @@ export function journalText(r) {
   for (const realm of r.world.realms) L.push(`${realm.name}: ${realm.age} years old, ruled by ${realm.ruledBy || 'nobody known'}${realm.ruler ? `, ${realm.ruler}` : ''}, from ${realm.capital}; its people are the ${realm.people}.`);
   for (const e of r.world.empires) L.push(`Before them, the ${e.name} of the ${e.people}: it rose ${nf(e.rose)} years ago and fell ${nf(e.fell)} years ago.`);
   L.push('');
-  if (cal) L.push(`He reckons the year in twelve months of thirty days: ${cal.months.map((m) => m.name).join(', ')}; then ${cal.over.name}. He set out on the first day of ${cal.months[0].name}, in ${cal.era.text.replace('{n}', cal.era.year)}.`, '');
+  if (cal) L.push(`The year is reckoned here as the ${r.traveller.people || 'traveller\'s people'} reckon it, in twelve months of thirty days: ${cal.months.map((m) => m.name).join(', ')}; then ${cal.over.name}. The journey began on the first day of ${cal.months[0].name}, in ${cal.era.text.replace('{n}', cal.era.year)}.`, '');
   if (r.world.chronicle && r.world.chronicle.length) {
     L.push('WHAT IS REMEMBERED');
     for (const e of r.world.chronicle) L.push(`${cap(yearsAgo(e.year))}: ${e.text}`);
