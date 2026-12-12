@@ -11,9 +11,10 @@
 //
 // On the ink map a wall is the heaviest thing in a town: stone is set down dark, brick a
 // little lighter, mud brick pale with its buttresses, earth as hachures, timber as a row
-// of dots, so that what a wall is made of can be read without colour.
+// of dots, so that what a wall is made of can be read from the drawing; and each is laid
+// in the colour of its stuff (grey stone, red brick, sandy mud brick, brown timber).
 import { WALLS } from '../gen/styles.js';
-import { theme, ink, paper } from './ink.js';
+import { theme, hued, KEEP } from './ink.js';
 
 const path = (ctx, pts) => { ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
 const rect = (ctx, cx, cy, w, h, a) => {
@@ -34,16 +35,13 @@ function offset(pts, cx, cy, d) {
   });
 }
 // The colour of a wall's walk or of a tower's top: the material's own, or on the ink map
-// bare paper with as much ink over it as the material takes.
-const laid = (M, part) => (theme.ink ? ink(M.ink ? M.ink[part] : 0.3) : M.colors[part]);
-// Solid timber and stone standing in the open (posts, piers, floats): the edge colour, or full ink.
-const solid = (M) => (theme.ink ? ink(0.88) : M.colors.edge);
-const fillIn = (ctx, M, part) => { if (theme.ink) { ctx.fillStyle = paper(); ctx.fill(); } ctx.fillStyle = laid(M, part); ctx.fill(); };
-const strokeIn = (ctx, M, part, w, pts) => {
-  ctx.lineWidth = w;
-  if (theme.ink) { ctx.strokeStyle = paper(); path(ctx, pts); ctx.stroke(); }
-  ctx.strokeStyle = laid(M, part); path(ctx, pts); ctx.stroke();
-};
+// as much ink as the material takes, with the material's colour in it.
+const laid = (M, part) => (theme.ink ? hued(M.ink ? M.ink[part] : 0.3, M.colors[part], KEEP.walls) : M.colors[part]);
+// Solid timber and stone standing in the open (posts, piers, floats): the edge colour, or
+// nearly full ink of that colour.
+const solid = (M) => (theme.ink ? hued(0.88, M.colors.edge, KEEP.walls) : M.colors.edge);
+const fillIn = (ctx, M, part) => { ctx.fillStyle = laid(M, part); ctx.fill(); };
+const strokeIn = (ctx, M, part, w, pts) => { ctx.lineWidth = w; ctx.strokeStyle = laid(M, part); path(ctx, pts); ctx.stroke(); };
 
 function band(ctx, M, T, pts, px, wall) {
   const C = M.colors, lw = Math.max(0.35, 0.7 * px);
@@ -202,7 +200,7 @@ export function drawWall(ctx, wall, px, far) {
   // From far enough off that the wall would be a hair's breadth, it is drawn as a firm
   // line whatever it is made of, its towers as dots and its gates as gaps.
   if (far || Math.min(T, 4) < 3.4 * px) {
-    ctx.strokeStyle = C.edge; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(Math.min(T, 3.4) * 0.9, 1.9 * px);
+    ctx.strokeStyle = theme.ink ? solid(M) : C.edge; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(Math.min(T, 3.4) * 0.9, 1.9 * px);
     if (M.draw === 'palisade') ctx.setLineDash([0.01, Math.max(2.4, 2.6 * px)]);
     if (M.draw === 'rampart') { ctx.lineCap = 'butt'; ctx.setLineDash([Math.max(0.5, 0.9 * px), Math.max(0.6, 1.1 * px)]); ctx.lineWidth = Math.max(Math.min(T, 5), 2.6 * px); }
     for (const run of [...wall.runs, ...wall.spurs]) { path(ctx, run); ctx.stroke(); }

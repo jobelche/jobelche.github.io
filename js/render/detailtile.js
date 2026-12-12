@@ -9,7 +9,7 @@ import { makeSampler } from '../gen/sample.js';
 import { landColor } from './palette.js';
 import { makeGround, makeSpline } from '../gen/ground.js';
 import { makeTarns } from '../gen/tarns.js';
-import { PAPER, WATER, paperAt, grain } from './ink.js';
+import { WATER, DEEP, washOf, paperAt, grain } from './ink.js';
 
 export const TILE = 32; // map units per tile side
 
@@ -90,15 +90,44 @@ export function makeTiler(T, seed) {
   // Salt lakes and the white flats round them, as masks that blend at their edges.
   const brine = T.salt ? Uint8Array.from(T.salt, (v) => (v === 1 ? 1 : 0)) : null, flats = T.salt ? Uint8Array.from(T.salt, (v) => (v === 2 ? 1 : 0)) : null;
 
-  // The same tile for the ink map: bare paper, and a pale wash of ink over the water
-  // that fades in across a pixel at the shore. (The shoreline itself, and everything on
+  // The same tile for the ink map: the sheet with a thin wash of the land's own colour
+  // (the colour map's, without its shading), and the blue wash on water, deeper out to
+  // sea, fading in across a pixel at the shore. (The shoreline itself, and everything on
   // the land, is drawn over the tiles as lines and symbols.)
+  // The washes change slowly, so they are worked out at every fourth pixel and spread
+  // between; the corners are shared with the next tile, so the two meet without a seam.
+  const SHALLOWS = washOf(landColor(0.001, 0.5, 0.5).c);
   function inkTile(ix, iy, res) {
     const n = TILE * res, u0 = ix * TILE, v0 = iy * TILE, out = new Uint8ClampedArray(n * n * 4), soft = 2 * res;
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const u = u0 + (x + 0.5) / res, v = v0 + (y + 0.5) / res, o = (y * n + x) * 4;
-      const a = Math.max(0, Math.min(1, (wetness(u, v, null, res < 5) - 0.5) * soft + 0.5)), p = paperAt(u, v), gr = grain(ix * n + x, iy * n + y);
-      out[o] = (PAPER[0] + (WATER[0] - PAPER[0]) * a) * p + gr; out[o + 1] = (PAPER[1] + (WATER[1] - PAPER[1]) * a) * p + gr; out[o + 2] = (PAPER[2] + (WATER[2] - PAPER[2]) * a) * p + gr; out[o + 3] = 255;
+    const Q = 4, m = Math.ceil(n / Q) + 1, land = new Float32Array(m * m * 3), deep = new Float32Array(m * m);
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const u = u0 + (i * Q) / res, v = v0 + (j * Q) / res, S = sampler(u, v), k = j * m + i;
+      const w = wetness(u, v, S, res < 5);
+      let c = SHALLOWS;
+      if (w > 0.4) deep[k] = Math.max(0, Math.min(1, S(sea.smooth) * 1.6));
+      if (w < 0.9) {
+        const e0 = S(T.elev), el = Math.max(0.001, e0 + ground.relief(u, v, e0));
+        c = landColor(el, S(T.rain) + (nz2.fbm(u / 4, v / 4, 3) - 0.5) * 0.1, S(T.temp) + (nz2.noise(u / 5 + 9, v / 5) - 0.5) * 0.04).c;
+        const fl = flats ? S(flats) : 0;
+        if (fl > 0.06) { const a = Math.min(0.88, fl * 1.5); c = [c[0] * (1 - a) + 236 * a, c[1] * (1 - a) + 232 * a, c[2] * (1 - a) + 222 * a]; } // salt flats
+        c = washOf(c);
+      }
+      land[k * 3] = c[0]; land[k * 3 + 1] = c[1]; land[k * 3 + 2] = c[2];
+    }
+    for (let y = 0; y < n; y++) {
+      const fy = (y + 0.5) / Q, j = Math.min(m - 2, Math.floor(fy)), ty = fy - j;
+      for (let x = 0; x < n; x++) {
+        const u = u0 + (x + 0.5) / res, v = v0 + (y + 0.5) / res, o = (y * n + x) * 4;
+        const a = Math.max(0, Math.min(1, (wetness(u, v, null, res < 5) - 0.5) * soft + 0.5)), p = paperAt(u, v), gr = grain(ix * n + x, iy * n + y);
+        const fx = (x + 0.5) / Q, i = Math.min(m - 2, Math.floor(fx)), tx = fx - i;
+        const k0 = j * m + i, k1 = k0 + 1, k2 = k0 + m, k3 = k2 + 1, w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty;
+        const d = a > 0 ? deep[k0] * w0 + deep[k1] * w1 + deep[k2] * w2 + deep[k3] * w3 : 0;
+        for (let ch = 0; ch < 3; ch++) {
+          const l = a < 1 ? land[k0 * 3 + ch] * w0 + land[k1 * 3 + ch] * w1 + land[k2 * 3 + ch] * w2 + land[k3 * 3 + ch] * w3 : 0;
+          out[o + ch] = (l + (WATER[ch] + (DEEP[ch] - WATER[ch]) * d - l) * a) * p + gr;
+        }
+        out[o + 3] = 255;
+      }
     }
     return { n, data: out };
   }

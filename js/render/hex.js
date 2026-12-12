@@ -8,7 +8,7 @@ const roofOf = (K) => (PACKS[K.packs && K.packs[0]] ? PACKS[K.packs[0]].roofs[0]
 import { label } from './common.js';
 import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS } from './palette.js';
-import { theme, ink, paper, css, PAPER, WATER, grain, inkPen } from './ink.js';
+import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen } from './ink.js';
 
 const M = 1609.34; // metres per mile
 
@@ -24,10 +24,11 @@ export function prerenderHex(hm) {
   c.width = N; c.height = N;
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(N, N);
-  // In ink the hex's own picture is only the sheet and the wash on its water.
+  // In ink the hex's own picture is only the sheet, with the thin wash of the land's
+  // colour on it, and the blue wash on its water.
   if (theme.ink) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const k = y * N + x, c = water[k] ? WATER : PAPER, gr = grain(x, y);
+      const k = y * N + x, c = water[k] ? WATER : washOf(landColor(elev[k], hm.rain[k], hm.temp[k]).c), gr = grain(x, y);
       img.data[k * 4] = c[0] + gr; img.data[k * 4 + 1] = c[1] + gr; img.data[k * 4 + 2] = c[2] + gr; img.data[k * 4 + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
@@ -104,10 +105,9 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   if (phase !== 'places') {
     if (!hm._fields) hm._fields = fieldShapes(hm);
     if (inked) {
-      // In ink a field is a plot of cleared paper with a pen line round it and, close
-      // up, the furrows of the plough along it.
-      ctx.fillStyle = paper();
-      for (const [, path] of hm._fields) ctx.fill(path);
+      // In ink a field is a plot washed with the colour of its crop, with a pen line
+      // round it and, close up, the furrows of the plough along it.
+      for (const [fill, path] of hm._fields) { ctx.fillStyle = washed(fill, KEEP.fields); ctx.fill(path); }
       ctx.strokeStyle = ink(0.5); ctx.lineWidth = Math.max(0.0015, 0.7 * px);
       for (const [, path] of hm._fields) ctx.stroke(path);
       if (pxPerMetre > 0.03) {
@@ -131,12 +131,12 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     const w = Math.max(r.w, (1.2 + r.w * 40) * px);
     // (In ink: both banks, and the wash between them; a brook is one line.)
     if (inked && pass === 1 && w * cam.s < 4.5) continue;
-    ctx.strokeStyle = inked ? (pass ? css(WATER) : ink(0.92)) : riverColor(r.w / 0.06);
+    ctx.strokeStyle = inked ? (pass ? water() : dye('river')) : riverColor(r.w / 0.06);
     ctx.lineWidth = !inked ? w : pass ? w - 0.3 * px : w * cam.s < 4.5 ? Math.max(0.6 * px, w * 0.6) : w + 1.5 * px;
     ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
   }
   // Tracks and roads
-  ctx.strokeStyle = inked ? ink(0.8) : 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.0015, (inked ? 1 : 1.2) * px);
+  ctx.strokeStyle = inked ? dye('track', 0.9) : 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.0015, (inked ? 1 : 1.2) * px);
   ctx.setLineDash([Math.max(0.01, 6 * px), Math.max(0.007, 4 * px)]);
   for (const t of hm.tracks) { ctx.beginPath(); t.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
   ctx.setLineDash([]);
@@ -144,7 +144,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   for (const f of hm.fords || []) {
     const len = Math.max(f.w / 1609.34, 2 * px) + 5 * px;
     ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a || 0);
-    ctx.strokeStyle = inked ? ink(0.95) : f.kind === 'ford' ? 'rgba(236,228,208,.95)' : 'rgba(60,45,30,.9)';
+    ctx.strokeStyle = inked ? dye('crossing') : f.kind === 'ford' ? 'rgba(236,228,208,.95)' : 'rgba(60,45,30,.9)';
     ctx.lineWidth = (f.kind === 'ford' ? (inked ? 1.7 : 2) : 1) * px; ctx.lineCap = f.kind === 'ford' ? 'round' : 'butt';
     ctx.setLineDash(f.kind === 'ford' ? [0.01 * px, 3.4 * px] : [2.6 * px, 2.2 * px]);
     ctx.beginPath(); ctx.moveTo(-len / 2, 0); ctx.lineTo(len / 2, 0); ctx.stroke();
@@ -164,7 +164,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   const roundFolk = K.shapes.rural[0][0] === 'round';
   const sel = opts.sel;
   const house = (x, y, s, round, fill) => {
-    ctx.fillStyle = inked ? ink(0.82) : fill; ctx.strokeStyle = inked ? ink() : 'rgba(40,30,20,.8)'; ctx.lineWidth = Math.max(0.006, 0.6 * px);
+    ctx.fillStyle = inked ? paint('house') : fill; ctx.strokeStyle = inked ? ink() : 'rgba(40,30,20,.8)'; ctx.lineWidth = Math.max(0.006, 0.6 * px);
     ctx.beginPath();
     if (round) ctx.arc(x, y, s / 2, 0, 7); else ctx.rect(x - s / 2, y - s / 2, s, s * 0.7);
     ctx.fill(); ctx.stroke();
@@ -205,7 +205,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     } else if (it.kind === 'main') {
       const s = world.settlements[it.sid];
       const r = ({ capital: 0.55, city: 0.45, town: 0.32, village: 0.16, fort: 0.12 }[s.tier]) * Math.max(1, scale * 0.4);
-      ctx.fillStyle = s.tier === 'fort' ? '#8a6f5a' : '#b0694a';
+      ctx.fillStyle = inked ? paint('place') : s.tier === 'fort' ? '#8a6f5a' : '#b0694a';
       ctx.strokeStyle = '#3b2f25'; ctx.lineWidth = Math.max(0.02, 1.2 * px);
       ctx.beginPath(); ctx.arc(it.x, it.y, r, 0, 7); ctx.fill(); ctx.stroke();
       ctx.fillStyle = 'rgba(60,40,30,.35)';

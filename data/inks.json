@@ -1,0 +1,54 @@
+{
+ "about": "The colours of the ink map: a pen drawing on parchment, coloured by hand. Change a number here and the whole map follows. Colours are [red, green, blue], 0 to 255.",
+ "paper": [246, 241, 229],
+ "ink": [24, 20, 16],
+ "unknown": [236, 227, 206],
+ "water": { "shore": [190, 217, 234], "deep": [150, 190, 220] },
+ "keep": {
+  "about": "How much of its own colour a thing keeps under the pen (0 none, 1 all): the land a little, what people built more, and a town wall most of all.",
+  "land": 0.21,
+  "fields": 0.34,
+  "built": 0.62,
+  "walls": 0.9
+ },
+ "pigments": {
+  "water": [40, 96, 150],
+  "road": [152, 72, 36],
+  "built": [190, 52, 38],
+  "wood": [54, 104, 36],
+  "fir": [30, 84, 58],
+  "grass": [84, 104, 36],
+  "reed": [52, 100, 84],
+  "sand": [150, 100, 36],
+  "rock": [92, 66, 46],
+  "timber": [130, 86, 46],
+  "snow": [72, 100, 130]
+ },
+ "marks": {
+  "about": "Which pigment each kind of mark on the map is drawn in.",
+  "river": "water",
+  "shore": "water",
+  "road": "road",
+  "track": "road",
+  "crossing": "road",
+  "bridge": "timber",
+  "place": "built",
+  "house": "built",
+  "mine": "rock",
+  "ruin": "rock"
+ },
+ "symbols": {
+  "about": "The land's symbols: the pigment each is tinted with, how far its pen line leans toward that pigment (line), and how strong the wash inside it is (fill).",
+  "line": 0.45,
+  "fill": 0.3,
+  "kinds": {
+   "trees": "wood", "tree": "wood", "palms": "wood", "bush": "wood",
+   "firs": "fir", "fir": "fir",
+   "tuft": "grass", "tundra": "grass",
+   "reed": "reed",
+   "sand": "sand", "beach": "sand", "dune": "sand",
+   "salt": "snow", "snow": "snow",
+   "rock": "rock", "hill": "rock", "mount": "rock", "crag": "rock", "peak": "rock"
+  }
+ }
+}

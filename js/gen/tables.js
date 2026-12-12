@@ -21,13 +21,15 @@
 //                 gate, as somebody's guest, or at the state's way-station
 //   establishments how many people it takes to keep one tavern, inn, bakery ... by family
 //   shops         kinds of shop: stock, prices, and how many people keep one in business
+//   inks          the colours of the ink map: paper, ink, the washes on land and water,
+//                 the pigments, and which pigment each kind of mark is drawn in
 // A people is put together from one entry of each (gen/culture.js), under the rules in
 // gen/traits.js, so the same name can go with a different way of life in another world.
 //
 // The files are read when the page starts (and again by the world-building worker), by
 // fetch in a browser and from disk under Node, where the tests run.
 const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
-  'defences', 'economies', 'strangers', 'establishments', 'shops'];
+  'defences', 'economies', 'strangers', 'establishments', 'shops', 'inks'];
 async function read(name) {
   const url = new URL(`../../data/${name}.json`, import.meta.url);
   if (url.protocol === 'file:') { const { readFile } = await import('node:fs/promises'); return JSON.parse(await readFile(url, 'utf8')); }
@@ -35,7 +37,7 @@ async function read(name) {
   if (!res.ok) throw new Error(`Could not load the table data/${name}.json (${res.status})`);
   return res.json();
 }
-const [families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg, defences, economies, strangers, establishments, shops] = await Promise.all(FILES.map(read));
+const [families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg, defences, economies, strangers, establishments, shops, inks] = await Promise.all(FILES.map(read));
 
-export const TABLES = { families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg, defences, economies, strangers, establishments, shops };
+export const TABLES = { families, peopleNames, ways, styles, walls, faiths, temples, naming, namingKinds, produce, fsg, defences, economies, strangers, establishments, shops, inks };
 export const byKey = (table) => Object.fromEntries(table.map((e) => [e.key, e]));

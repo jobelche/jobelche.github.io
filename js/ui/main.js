@@ -20,7 +20,7 @@ import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
 import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown } from '../places/townsite.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
-import { theme, inkPen } from '../render/ink.js';
+import { theme, inkPen, cssVars } from '../render/ink.js';
 import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, legendHtml, wallKeyHtml, TRUST_COL } from './maptools.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
@@ -641,7 +641,7 @@ function worldPanel() {
   <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => { const C = CULTURES[c], P = (w.peoples || {})[c] || {}; return C ? `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(C.name)}</strong> <span class="sub">(${esc(C.kin)}) — ${esc(C.about.split('. ')[0].replace(/\.$/, ''))}. They build in ${esc((PACKS[P.pack] || {}).name || 'their own way')}.</span></li>` : ''; }).join('')}</ul>
   <h3>Faiths</h3><ul>${(w.faiths || []).map((f) => `<li><strong>${esc(f.name.charAt(0).toUpperCase() + f.name.slice(1))}</strong> <span class="sub">— ${esc(f.label)}s; held by ${esc((w.cultures || []).filter((c) => (w.peoples[c] || {}).faith === f.id && CULTURES[c]).map((c) => CULTURES[c].name).join(', ') || 'few now')}.</span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
-  <p class="sub">${theme.ink ? 'The map is drawn in black ink on bleached parchment, with a symbol for each kind of land: trees for forest, tufts for grass, reeds for marsh, dots for sand, peaks for mountains (🔑 the map key shows them all). The old map in colour is still there, under 🗺️ map layers. Every unbroken line is water: a river, or a shore. A double line is an imperial road, laid out straight by the old empires, and a dotted line is one that has grassed over. A heavy broken line is a newer road, which follows the lie of the land, and a light broken line is a track.' : 'Grey roads on the map are imperial roads, laid out straight by the old empires: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land.'} Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide. Places that stand on the sea, on a lake, or on a river wide enough for boats keep boats there: a harbour with piers at a town, a wharf along the bank of a river town, a landing or a jetty at a village.</p>
+  <p class="sub">${theme.ink ? 'The map is drawn in ink on bleached parchment and coloured by hand: a thin wash on the land, blue on water, red-brown for roads and red for towns and villages, with a symbol for each kind of land: trees for forest, tufts for grass, reeds for marsh, dots for sand, peaks for mountains (🔑 the map key shows them all). The fully painted map is still there, under 🗺️ map layers. Every unbroken line is water: a blue one a river, a black one a shore. A red-brown double line is an imperial road, laid out straight by the old empires, and a dotted line is one that has grassed over. A heavy broken line is a newer road, which follows the lie of the land, and a light broken line is a track.' : 'Grey roads on the map are imperial roads, laid out straight by the old empires: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land.'} Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide. Places that stand on the sea, on a lake, or on a river wide enough for boats keep boats there: a harbour with piers at a town, a wharf along the bank of a river town, a landing or a jetty at a village.</p>
   <h3>Cities &amp; towns</h3><ul class="list">${big.map((s) => `<li><a data-city="${s.id}">${esc(s.name)}</a> <span class="sub">${TIER_LABEL[s.tier]}, pop. ${fmtPop(s.pop)}</span></li>`).join('')}</ul>
   <p class="sub">The tools on the left: 🗺️ map layers (ink or colour, kingdoms, peoples, roads, names, and with a home town set, how well you are known and days' walk from home), 🔍 find a place, 📏 plan a route, 🔑 the map key, ⬇️ save a picture. The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumor, then blank parchment.</p>`;
 }
@@ -1133,6 +1133,8 @@ function loadLayers() {
   // The map is drawn in ink on parchment unless colour has been asked for.
   theme.ink = !L.colour;
   document.body.classList.toggle('ink', theme.ink);
+  // (The map key is styled by the page: it takes its inks from the same table as the map.)
+  for (const [name, value] of Object.entries(cssVars())) document.documentElement.style.setProperty(name, value);
   return L;
 }
 function loadNotes(seed) {
@@ -1152,7 +1154,7 @@ function openPop(kind, html) {
   if (popKind === kind && !pop.hidden) { pop.hidden = true; popKind = null; return; }
   popKind = kind; pop.innerHTML = html; pop.hidden = false; pop.scrollTop = 0;
 }
-const LAYER_NAMES = [['colour', 'In colour, not in ink'], ['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
+const LAYER_NAMES = [['colour', 'Painted in full, not ink and wash'], ['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
 function layersHtml() {
   const noHome = st.home < 0;
   return `<h3>Map layers</h3>${LAYER_NAMES.map(([k, n]) => {

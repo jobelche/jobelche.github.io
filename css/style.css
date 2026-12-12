@@ -132,10 +132,12 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .legend.land.walls { border-bottom: 0; margin-bottom: 2px; padding-bottom: 0; }
 .legend .pics { display: inline-flex; align-items: flex-end; justify-content: center; gap: 2px; width: 40px; flex: none; }
 .legend .pics img { max-width: 40px; height: auto; }
-body.ink .legend .cap, body.ink .legend .fort, body.ink .legend .post { color: #18140f; }
-body.ink .legend .imp { border-top: 5px double #18140f; box-shadow: none; }
-body.ink .legend .main { border-top: 3px dashed #18140f; }
-body.ink .legend .track { border-top: 2px dashed #3a342c; } body.ink .legend .old { border-top: 2px dotted #5a544a; }
+body.ink .legend .cap, body.ink .legend .city, body.ink .legend .town, body.ink .legend .vil, body.ink .legend .fort, body.ink .legend .post { color: var(--paint-place, #be3426); }
+body.ink .legend .mine { color: var(--ink-mine, #4d3c2c); }
+body.ink .legend .imp { border-top: 5px double var(--ink-road, #7b3c20); box-shadow: none; }
+body.ink .legend .main { border-top: 3px dashed var(--ink-road, #7b3c20); }
+body.ink .legend .track { border-top: 2px dashed var(--ink-track, #7b3c20); } body.ink .legend .old { border-top: 2px dotted var(--ink-track, #7b3c20); opacity: .7; }
+body.ink .legend .river { border-top: 2px solid var(--ink-river, #284f75); }
 body.ink .legend .border { border-top: 0; height: 2px; background: repeating-linear-gradient(90deg, #18140f 0 8px, transparent 8px 11px, #18140f 11px 13px, transparent 13px 16px); } body.ink .legend .prov { border-top: 1.5px dotted #3a342c; }
 body.ink .legend .hear { border-top: 1.5px dotted #5a544a; }
 .legend .sym { display: inline-block; width: 18px; text-align: center; }
@@ -146,6 +148,7 @@ body.ink .legend .hear { border-top: 1.5px dotted #5a544a; }
 .legend .track { border-top: 2px dashed #78522f; } .legend .old { border-top: 2px dotted #5f584e; }
 .legend .border { border-top: 3px solid rgba(176,58,46,.6); } .legend .prov { border-top: 1px dashed #5f4632; }
 .legend .hear { border-top: 1.5px dotted #6e5032; }
+.legend .river { border-top: 2.5px solid #5b8fbd; }
 .trustkey span { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
 textarea.note { width: 100%; min-height: 70px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 6px; padding: 6px; font: inherit; background: #fffaf0; }
 .hint.flash { background: #7a3b2a; color: #fff; }

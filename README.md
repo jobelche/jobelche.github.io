@@ -6,8 +6,9 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 
 ## Map features
 
-- Drawn in black ink on bleached parchment. Each kind of land has its own symbol (trees, firs, palms, bushes, tufts of grass, reeds, dots of sand, dunes, hills, mountains, snow peaks), the shore is a pen line with finer lines following it out to sea, and roads, borders and places are all in the one ink.
-- The older map is one switch away (map layers, "In colour, not in ink"): atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
+- Drawn in ink on bleached parchment and coloured by hand, as old maps were. Each kind of land has its own symbol (trees, firs, palms, bushes, tufts of grass, reeds, dots of sand, dunes, hills, mountains, snow peaks) over a thin wash of the land's own colour. Water is a blue wash that deepens out to sea, with rivers and the fine lines along the shore in blue ink. What people built has the most colour: red-brown roads, red towns and villages, fields in the colour of their crop, roofs and town walls in the colour of what they are made of.
+- Every colour of that map is in one table, `data/inks.json`: make the washes paler or richer, or change a pigment, without touching the drawing.
+- The fully painted map is one switch away (map layers, "Painted in full, not ink and wash"): atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
 - Roads joined by a proximity network on travel cost (after Galin et al. 2011) and laid along the land (after Galin et al. 2010): they keep to one bank of a river, go round hills, and join the roads already there. Imperial roads run straight; everything else wanders. A bridge stands only where the traffic pays for one, otherwise a ford or a ferry.
 - Docks wherever there is water for boats: a quay and piers at a town on the sea, jetties on a lake, a wharf along the bank of a river that carries barges, a landing and beached boats at a village, each sized by the people who use it.
 - Peoples that differ from world to world. Each has its own way of building (twelve style packs, from timber and thatch to felt tents and flat-roofed mud brick), its own faith and shape of temple, and its own habit of naming things, so the look of the towns and the names on the map change as you travel.
@@ -39,7 +40,7 @@ This is a hard, low-magic world:
 
 ## Levels
 
-1. **World map**: a physical map of one large continent, in ink with a symbol for each kind of land (or in colour, with shaded relief, vegetation and sea depths), with rivers, roads, kingdoms and settlements. The edges fade into fog.
+1. **World map**: a physical map of one large continent, in ink and wash with a symbol for each kind of land (or painted in full, with shaded relief, vegetation and sea depths), with rivers, roads, kingdoms and settlements. The edges fade into fog.
 2. **Hex crawl**: zoom in to reveal a numbered hex grid (1 hex = 12 miles). Tap a hex to see its terrain, travel time, forage DC, resources, weather and any landmark. Encounters use a 2d6 reaction roll, from 2 (violent) to 12 (very friendly). The roll gets a bonus near towns and on travelled roads and a penalty in wild or unmapped country, so trouble is rare at home and common far from it. A button rolls it for you.
 3. **Hex map**: open a hex to see its 12 miles in detail. The land is the world terrain under the hex at about 100-yard resolution. Rivers, coast and roads continue from the world map. The hex shows its town or fort and everywhere else its people live, according to the local pattern and what the land can feed: a village needs about a square mile of good ground within a mile's walk. Lanes wind from each place to the nearest road or lane, wading streams and going round rivers. It also shows fields, ruins and landmarks. A hex is built only when it is opened, and the places in it are named only when tapped. Any village, hamlet, estate or farm can be entered as its own small map.
 4. **Town map**: streets, wards, named districts, walls and gates, rivers with their bridges, fords and ferries, quays, piers and boats, farm fields, and labeled shops, inns and taverns.
@@ -65,6 +66,7 @@ Nothing about a people, a crop, a temple or a wall is written into the code. It 
 | `defences.json` | Whether a place is open, has toll bars, a citadel, a wall or two walls; each family's historical shares are in `families.json` |
 | `economies.json`, `strangers.json` | How people pay (coin, tally, goods as money, storehouse, gift) and where a stranger may sleep |
 | `establishments.json`, `shops.json` | How many people it takes to keep one tavern, inn, bakery or shop, by family and economy; shop stock and prices |
+| `inks.json` | The colours of the ink map: paper and ink, the washes on land and water, how much of its own colour each kind of thing keeps, the pigments, and which pigment each mark (road, river, place, bridge) and each land symbol is drawn in |
 | `fsg.json` | The Python project's own tables: government, wealth, age, alignment, traits, races, kinds of district, tavern names, descriptions and menus, background flavour |
 
 Draws from the tables are not random. An entry can say what it `needs`, what it must `not` have, what it `likes`, and what it `gives`, in terms of traits handed down from the land to the people to the town (`js/gen/traits.js`). So dates grow only where it is warm and dry with water near, a tent town needs a nomad people, and no timber temple is raised in a desert. `DESIGN.md` sections 10d and 10e describe the tables, the rule, and how things are named.
@@ -129,7 +131,7 @@ Towns are grown, not gridded (`js/places/city.js`):
 | `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl. `tables.js` reads the tables, `traits.js` is the rule for drawing from them, `culture.js`, `styles.js`, `faith.js` and `naming.js` make the peoples |
 | `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
-| `js/render/` | Drawing only: world map, town map, floor plans. Roofs and temple shapes by style pack are in `roofs.js`, walls in `walls.js`. The ink style is in `ink.js` (paper, ink, tones, the ink pen), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up) |
+| `js/render/` | Drawing only: world map, town map, floor plans. Roofs and temple shapes by style pack are in `roofs.js`, walls in `walls.js`. The ink style is in `ink.js` (paper, ink, washes and pigments read from `data/inks.json`, and the pen that turns any colour to ink and wash), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up) |
 | `js/ui/` | Screen, panels, navigation, input |
 | `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules; `node tests/roads-diag.mjs` measures the road network |
 

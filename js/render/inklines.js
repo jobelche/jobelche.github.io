@@ -5,7 +5,7 @@
 import { makeWater } from './detailtile.js';
 import { makeSpline } from '../gen/ground.js';
 import { makeTarns } from '../gen/tarns.js';
-import { shoreField, SHORE_LINES, trace, ink } from './ink.js';
+import { shoreField, SHORE_LINES, trace, ink, dye } from './ink.js';
 
 const CELLS = 64; // fine cells along one side of a tile
 const BLOCK = 8;  // ...looked at in blocks of this many
@@ -102,7 +102,7 @@ export function makeInkLines(world, onReady) {
       }
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       SHORE_LINES.forEach(([, a], n) => {
-        ctx.strokeStyle = ink(a); ctx.lineWidth = 0.75 * px;
+        ctx.strokeStyle = dye('shore', Math.min(1, a * 1.5)); ctx.lineWidth = 0.75 * px; // (blue ink, as the water is)
         for (const t of show) if (t.lines && t.lines[n]) ctx.stroke(t.lines[n]);
       });
       return { missing, show };

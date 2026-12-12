@@ -1,6 +1,6 @@
 // Town map: organic streets, lots, water, walls and fields. Local coordinates are in
 // metres with the same orientation as the world map (x east, y south).
-import { theme, ink, paper, css, WATER, inkPen, tonePixels, trace } from './ink.js';
+import { theme, ink, paper, inkPen, tonePixels, trace, KEEP, SYMBOLS, washed, water, dye, stain, hued } from './ink.js';
 import { TYPES } from '../places/types.js';
 import { SHOPS } from '../rules/economy.js';
 import { label } from './common.js';
@@ -38,9 +38,9 @@ const TREE_COL = { leaf: ['#4f7a3a', '#6f9a4c', '#8db55e'], pine: ['#3f5f3f', '#
 function drawTrees(ctx, trees, px) {
   if (!trees || !trees.length) return;
   if (theme.ink) {
-    // A tree in ink: a ring of bare paper, its edge penned, a stroke of shade inside it;
-    // a fir is a ring with a dot, a palm a star of fronds.
-    ctx.fillStyle = paper(); ctx.strokeStyle = ink(0.78); ctx.lineWidth = Math.max(0.35, 0.75 * px);
+    // A tree in ink: a ring washed thinly green, its edge penned, a stroke of shade
+    // inside it; a fir is a ring with a dot, a palm a star of fronds.
+    ctx.fillStyle = stain('wood', SYMBOLS.fill); ctx.strokeStyle = dye('wood', 0.85, SYMBOLS.line); ctx.lineWidth = Math.max(0.35, 0.75 * px);
     ctx.beginPath();
     for (const [x, y, r, k] of trees) { if (k === 'palm') continue; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7); }
     ctx.fill(); ctx.stroke();
@@ -50,7 +50,7 @@ function drawTrees(ctx, trees, px) {
       else if (k === 'pine') { ctx.moveTo(x + r * 0.28, y); ctx.arc(x, y, r * 0.28, 0, 7); }
       else { ctx.moveTo(x + r * 0.62 * Math.cos(0.3), y + r * 0.62 * Math.sin(0.3)); ctx.arc(x, y, r * 0.62, 0.3, 1.9); }
     }
-    ctx.strokeStyle = ink(0.6); ctx.stroke();
+    ctx.strokeStyle = dye('wood', 0.65, SYMBOLS.line); ctx.stroke();
     return;
   }
   ctx.fillStyle = 'rgba(30,40,20,.22)';
@@ -314,7 +314,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     // map of the country, with no patch of its own.
     opts.backdrop(ctx);
   } else {
-    ctx.fillStyle = inked ? paper() : GROUND[s.biome] || '#a9bf7d';
+    ctx.fillStyle = inked ? washed(GROUND[s.biome] || '#a9bf7d') : GROUND[s.biome] || '#a9bf7d';
     ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4);
   }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -425,11 +425,11 @@ function drawCityIn(ctx, city, cam, view, opts) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     // (In ink: each bank a pen line, and the wash between them.)
     if (inked) for (const ln of city.river.lines) {
-      ctx.strokeStyle = ink(0.92); ctx.lineWidth = ln.hw * 2 + Math.max(1.4, 1.6 * px);
+      ctx.strokeStyle = dye('river'); ctx.lineWidth = ln.hw * 2 + Math.max(1.4, 1.6 * px);
       polyline(ctx, ln.pts); ctx.stroke();
     }
     for (const ln of city.river.lines) {
-      ctx.strokeStyle = inked ? css(WATER) : riverColor((ln.hw * 2) / 1609.34 / 0.06);
+      ctx.strokeStyle = inked ? water() : riverColor((ln.hw * 2) / 1609.34 / 0.06);
       ctx.lineWidth = ln.hw * 2;
       polyline(ctx, ln.pts); ctx.stroke();
     }
@@ -437,7 +437,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   // (The sea goes over the river: a river ends at its mouth, not out in the bay.)
   const sea = seaPath(city);
   if (sea) {
-    ctx.fillStyle = ctx.strokeStyle = inked ? css(WATER) : city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
+    ctx.fillStyle = ctx.strokeStyle = inked ? water() : city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
     ctx.lineWidth = 1; // seals the hairlines between the pieces of the shape
     ctx.fill(sea); ctx.stroke(sea);
     const shore = inked && shoreInk(city);
@@ -567,14 +567,16 @@ export function cityHit(city, x, y) {
 
 // The town's closes as two pen paths for the ink map: their edges, and a few furrows.
 function closePaths(fields) {
-  const edge = new Path2D(), furrows = new Path2D();
+  const edge = new Path2D(), furrows = new Path2D(), fills = FIELD_COLORS.map((col) => [col, new Path2D()]);
   for (const f of fields) {
     const c = Math.cos(f.rot), s = Math.sin(f.rot), a = f.w / 2, b = f.h / 2;
     const at = (u, v) => [f.cx + u * c - v * s, f.cy + u * s + v * c];
     const p = [at(-a, -b), at(a, -b), at(a, b), at(-a, b)];
-    edge.moveTo(p[0][0], p[0][1]);
-    for (let k = 1; k < 4; k++) edge.lineTo(p[k][0], p[k][1]);
-    edge.closePath();
+    for (const P of [edge, (fills[f.c] || fills[0])[1]]) {
+      P.moveTo(p[0][0], p[0][1]);
+      for (let k = 1; k < 4; k++) P.lineTo(p[k][0], p[k][1]);
+      P.closePath();
+    }
     if (f.c >= 4) continue;
     const n = Math.max(1, Math.min(5, Math.round(f.h / 8)));
     for (let k = 1; k <= n; k++) {
@@ -582,7 +584,7 @@ function closePaths(fields) {
       furrows.moveTo(p0[0], p0[1]); furrows.lineTo(p1[0], p1[1]);
     }
   }
-  return { edge, furrows };
+  return { edge, furrows, fills };
 }
 
 // A town or village seen from its hex: streets, plazas, walls and building footprints,
@@ -595,10 +597,10 @@ export function drawFootprint(ctx, city, pxPerMetre) {
 function drawFootprintIn(ctx, city, pxPerMetre) {
   const lw = Math.max(0.3, 0.6 / pxPerMetre);
   if (theme.ink) {
-    // The town's own closes, drawn as the fields of the country are: cleared paper with
-    // a pen line round it and, close up, the furrows.
+    // The town's own closes, drawn as the fields of the country are: a wash of the
+    // crop's colour with a pen line round it and, close up, the furrows.
     const F = city._closes || (city._closes = closePaths(city.fields));
-    ctx.fillStyle = paper(); ctx.fill(F.edge);
+    for (const [col, path] of F.fills) { ctx.fillStyle = washed(col, KEEP.fields); ctx.fill(path); }
     ctx.strokeStyle = ink(0.5); ctx.lineWidth = 0.7 / pxPerMetre; ctx.stroke(F.edge);
     if (pxPerMetre > 0.12) { ctx.strokeStyle = ink(0.26); ctx.lineWidth = 0.55 / pxPerMetre; ctx.stroke(F.furrows); }
   } else {
@@ -638,9 +640,11 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
     ctx.beginPath(); ctx.arc(b.pen.x, b.pen.y, b.pen.r, 0, 7); ctx.fill();
   }
   if (theme.ink && pxPerMetre < 0.3) {
-    // In ink, from this far off, a town is its buildings as solid blocks: the streets
+    // In ink, from this far off, a town is its buildings as solid blocks, in the colour
+    // its people roof with (red tile here, grey slate or brown thatch there): the streets
     // are the paper left between them.
-    ctx.fillStyle = ink(0.8);
+    const pack = PACKS[styleOfCity(city).pack];
+    ctx.fillStyle = hued(0.56, pack ? pack.roofs[0] : '#9a5a3c', KEEP.walls);
     ctx.beginPath();
     for (const b of city.buildings) {
       if (ROUND.has(b.shape)) { ctx.moveTo(b.cx + b.w / 2, b.cy); ctx.arc(b.cx, b.cy, b.w / 2, 0, 7); } else rotRect(ctx, b.cx, b.cy, b.w, b.h, b.rot);

@@ -12,7 +12,7 @@ import { cellBiome } from '../gen/terrain.js';
 import { hexAt } from '../gen/hexgrid.js';
 import { townSize } from '../places/size.js';
 import { makeLand } from './detailtile.js';
-import { ink, paper } from './ink.js';
+import { ink, paper, dye, stain, SYMBOLS } from './ink.js';
 
 const D = 11;           // screen pixels: symbols stand about twice this far apart
 const TILE_CELLS = 16;  // spots along one side of a cached tile
@@ -34,11 +34,21 @@ function hash3(k, i, j) {
 }
 
 // ---- The pen ------------------------------------------------------------------------
-const fillPaper = (g) => { g.fillStyle = paper(); g.fill(); };
-const pen = (g, w = 0.95) => { g.lineWidth = w; g.strokeStyle = ink(); g.stroke(); };
+// Each symbol is penned in ink that leans toward its own pigment (green for trees, brown
+// for rock) and the shape inside the line is given a thin wash of it, where it used to be
+// wiped back to bare paper: which pigment, and how strongly, is in data/inks.json
+// ("symbols"). LINE and FILL are set for the symbol being drawn.
+let LINE = ink(), FILL = paper();
+function tintFor(name) {
+  const kind = SYMBOLS.kinds[name];
+  LINE = kind ? dye(kind, 1, SYMBOLS.line) : ink();
+  FILL = kind ? stain(kind, SYMBOLS.fill) : paper();
+}
+const fillPaper = (g) => { g.fillStyle = FILL; g.fill(); };
+const pen = (g, w = 0.95) => { g.lineWidth = w; g.strokeStyle = LINE; g.stroke(); };
 
 function dots(g, rng, x, y, n, rx, ry, r0, r1) {
-  g.fillStyle = ink();
+  g.fillStyle = LINE;
   for (let k = 0; k < n; k++) {
     const a = rng() * 6.283, d = Math.sqrt(rng());
     g.beginPath(); g.arc(x + Math.cos(a) * d * rx, y + Math.sin(a) * d * ry, r0 + rng() * (r1 - r0), 0, 6.3); g.fill();
@@ -149,7 +159,16 @@ function mountain(g, rng, x, y, s, snow) {
   const left = [[x - w, y + 0.5], [x - w * (0.42 + rng() * 0.1), y - h * (0.46 + rng() * 0.1)], A];
   const right = [A, [x + w * (0.4 + rng() * 0.12), y - h * (0.44 + rng() * 0.12)], [x + w * (0.92 + rng() * 0.12), y + 0.5]];
   const outline = () => { g.beginPath(); g.moveTo(left[0][0], left[0][1]); g.lineTo(left[1][0], left[1][1]); g.lineTo(A[0], A[1]); g.lineTo(right[1][0], right[1][1]); g.lineTo(right[2][0], right[2][1]); };
-  outline(); fillPaper(g); outline(); pen(g, 1.1);
+  // The snow line: a ragged edge across the mountain. The cap above it is left white.
+  let line = null;
+  if (snow) {
+    const yy = y - h * 0.64, x0 = xAt(left, yy), x1 = xAt(right, yy), n = 5;
+    line = [];
+    for (let k = 0; k <= n; k++) line.push([x0 + ((x1 - x0) * k) / n, yy + (k % 2 ? 1.5 : -0.9) * s + (rng() - 0.5) * 0.8]);
+  }
+  outline(); fillPaper(g);
+  if (line) { g.save(); outline(); g.clip(); g.beginPath(); g.moveTo(A[0], A[1] - 2); line.forEach(([px, py]) => g.lineTo(px, py)); g.closePath(); g.fillStyle = paper(); g.fill(); g.restore(); }
+  outline(); pen(g, 1.1);
   // The spur running down from the summit, and the face beyond it hatched in shadow.
   const spur = [A, [A[0] + 1.4 * s, y - h * 0.68], [A[0] + 0.1 * s, y - h * 0.38], [A[0] + 1.7 * s, y - h * 0.05]];
   g.beginPath(); spur.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py))); pen(g, 0.8);
@@ -160,13 +179,7 @@ function mountain(g, rng, x, y, s, snow) {
     if (sx - rx > 1.2) { g.moveTo(rx + 0.6 * s, yy); g.lineTo(rx + (sx - rx) * 0.74, yy + (1.5 + t * 1.3) * s); }
   }
   pen(g, 0.72);
-  if (snow) {
-    // The snow line: a ragged edge across the mountain, the cap above it left bare.
-    const yy = y - h * 0.64, x0 = xAt(left, yy), x1 = xAt(right, yy), n = 5;
-    g.beginPath();
-    for (let k = 0; k <= n; k++) { const px = x0 + ((x1 - x0) * k) / n, py = yy + (k % 2 ? 1.5 : -0.9) * s + (rng() - 0.5) * 0.8; k ? g.lineTo(px, py) : g.moveTo(px, py); }
-    pen(g, 0.8);
-  }
+  if (line) { g.beginPath(); line.forEach(([px, py], k) => (k ? g.lineTo(px, py) : g.moveTo(px, py))); pen(g, 0.8); }
 }
 
 // ---- The sheet of symbols ----------------------------------------------------------
@@ -220,6 +233,7 @@ function makeSheet(dpr) {
     const [w, h, ax, ay, , draw] = KINDS[name];
     sprites[name] = at[name].map(([sx, sy], v) => {
       g.save(); g.beginPath(); g.rect(sx, sy, w, h); g.clip(); g.translate(sx + ax, sy + ay);
+      tintFor(name);
       draw(g, mulberry(names.indexOf(name) * 97 + v * 13 + 5));
       g.restore();
       return { sx: sx * Z, sy: sy * Z, sw: w * Z, sh: h * Z, w, h, ax, ay };

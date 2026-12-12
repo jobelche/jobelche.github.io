@@ -4,7 +4,7 @@
 import { TILE, makeTiler, makeWater } from './detailtile.js';
 import { riverColor } from './palette.js';
 import { riverLines } from '../gen/riverlines.js';
-import { theme, ink, css, WATER } from './ink.js';
+import { theme, dye, water } from './ink.js';
 
 // Tile cache budget. Phones get far less: Safari on iPhone blanks canvases once the page
 // uses more canvas memory than it allows.
@@ -147,7 +147,7 @@ export function makeDetail(world, onReady) {
         const w = Math.max(r.real, r.minPx / cam.s);
         if (!theme.ink) { ctx.strokeStyle = riverColor((r.minPx - 0.6) / 3.4 * 1.2); ctx.lineWidth = w; path(r.pts); ctx.stroke(); continue; }
         if (!r.runs) r.runs = dryRuns(r.pts);
-        ctx.strokeStyle = ink(0.92);
+        ctx.strokeStyle = dye('river'); // (blue ink: a single line for a stream, both banks of a river)
         const two = w * cam.s >= 4.5;
         ctx.lineWidth = two ? w + 1.5 * px : Math.max(0.55 * px, w * 0.62);
         for (const run of r.runs) { path(run.pts); ctx.stroke(); if (two) wide.push([run, w]); }
@@ -155,7 +155,7 @@ export function makeDetail(world, onReady) {
       return wide;
     },
     riverWash(ctx, cam, wide) {
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = css(WATER);
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = water();
       for (const [run, w] of wide) {
         ctx.lineWidth = Math.max(0.3 / cam.s, w - 0.3 / cam.s);
         ctx.beginPath(); run.wash.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();

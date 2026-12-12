@@ -853,8 +853,9 @@ kinds of land told apart by drawn symbols (trees, bushes, grass, snow, mountains
 peaks, swamp, beach sand, desert sand) and not by colour.
 
 **What it is now.** Ink is the map at every level. The older map in atlas colours is
-kept as it was behind one switch, "In colour, not in ink", at the top of the map
-layers; the choice is remembered in the browser. Nothing about how a world is built
+kept as it was behind one switch at the top of the map layers (then "In colour, not in
+ink"; since 10i, "Painted in full, not ink and wash"); the choice is remembered in the
+browser. Nothing about how a world is built
 changed, so a seed gives the same world in either style and saved worlds stay good.
 
 **The sheet.**
@@ -863,8 +864,9 @@ changed, so a seed gives the same world in either style and saved worlds stay go
   flat, with a fine grain added pixel by pixel. (The grain also stops the slow
   mottling from showing as bands when a tile is stretched.)
 - *Ink* is one near-black (24, 20, 16): full strength for lines, thinned with paper
-  for washes. Nothing on the map has a hue of its own.
-- *Water* is the paper under a one-in-ten wash of ink.
+  for washes. Nothing on the map has a hue of its own. *(No longer so: 10i gave the
+  map washes and coloured inks.)*
+- *Water* is the paper under a one-in-ten wash of ink. *(Since 10i, a blue wash.)*
 - *Unmapped land* is the sheet left unbleached, a shade darker and warmer
   (236, 227, 206). The band where the known world gives out is hatched with slanting
   pen strokes.
@@ -987,11 +989,12 @@ pattern so the dashes stay put as the map moves. The two styles now draw equally
 - The kingdoms and peoples tints are still colours when switched on, laid over the
   ink like hand tinting. They are not yet hatchings.
 - A town map in ink is the colour drawing toned down: roofs are grey washes, not
-  hatched, and nothing was redrawn for the pen.
+  hatched, and nothing was redrawn for the pen. *(Since 10i the washes keep part of
+  their colour.)*
 - The symbols do not follow the lie of the land. A range is a scatter of peaks, with
   no ridge line joining them, and a wood has no drawn edge.
 - Sea depth, which the colour map shows by shade, is not shown in ink beyond the
-  three lines along the shore.
+  three lines along the shore. *(Since 10i the blue wash deepens out to sea.)*
 
 ## 10d. Tables and traits: peoples, styles, faiths and walls *(built 11 December 2026)*
 
@@ -1417,6 +1420,98 @@ not let a stranger through the gate at all, so that the only bed is outside the 
   merchants' house); outside the gate (no inn stands inside the walls; a strangers'
   lodge stands outside a gate); as a guest in a house (no inn at all); or at the
   state's way-station, with a pass.
+
+## 10i. Colour on the ink map *(built 11 December 2026)*
+
+**What was asked.** A little more colour on the map, with more of it for water and for
+what people built: roads, gates, bridges, houses, villages.
+
+**What it is now.** The ink map (10c) is still a pen drawing, but it has been coloured by
+hand, as engraved maps were: thin washes laid over the sheet and a few coloured inks.
+Three strengths, by what a thing is:
+
+- *Land* gets a little. The sheet carries a thin wash of the land's own colour, the
+  one the painted map gives it from height and climate, without that map's shading:
+  sage green lowland, cream upland, grey rock, white where snow lies. Each symbol is
+  penned in ink that leans toward its own pigment and washed inside its outline (green
+  crowns on the trees, brown hills and mountains, ochre sand). A peak's snow cap is
+  left white above its snow line.
+- *Water* gets more. Sea and lakes are a clear blue wash that deepens away from the
+  shore; rivers, both banks of a great river, and the fine lines that follow the shore
+  are in blue ink. The shoreline itself stays black.
+- *What is built* gets the most. Roads are red-brown: a double line with a pale
+  middle for an imperial road, a heavy broken line for a main road, a light broken
+  one for a track, dots for one grown over. Capitals, cities, towns, villages and
+  forts are red inside a pen line. A bridge is timber brown; a ford's stones and a
+  ferry's line are in the road's ink. Fields are washed in the colour of their crop.
+  A farm or a village seen from far off is red houses; a town seen from far off is
+  solid blocks in the colour its people roof with, so a tiled town, a thatched one
+  and a slated one differ before a single house can be made out.
+
+On a town map the pen (10c) used to turn every colour to grey. It now lets part of each
+colour back through: roofs, streets, yards, wharves and boats keep about three fifths
+of their hue, grass and leaves a fifth, and all water becomes the one blue wash, so a
+town's river meets the country's without a seam. A wall is laid in the colour of its
+stuff (grey stone, red brick, sandy mud brick, brown timber, straw-coloured earth),
+gatehouses and towers with it. Trees are green rings. Shop signs keep their colours.
+
+A realm's border ribbon, which in ink was the same grey for every realm, is now each
+realm's own colour laid thin, as a mapmaker tints the edge of each country.
+
+**One table.** Every colour is in `data/inks.json` and nowhere in the code:
+
+| Entry | What it holds |
+|---|---|
+| `paper`, `ink`, `unknown` | the sheet, the pen, and the unbleached sheet of unmapped land |
+| `water` | the wash at the shore and far out to sea |
+| `keep` | how much of its own colour a thing keeps: `land` 0.21, `fields` 0.34, `built` 0.62, `walls` 0.9 |
+| `pigments` | the coloured inks and paints (water, road, built, wood, fir, grass, reed, sand, rock, snow, timber) |
+| `marks` | which pigment each kind of mark is drawn in (river, shore, road, track, crossing, bridge, place, house, mine, ruin) |
+| `symbols` | which pigment tints each land symbol, how far its line leans toward it and how strong the wash inside it is |
+
+To make the whole map paler, lower the numbers under `keep`; to make roads another
+colour, change the `road` pigment. The map key takes the same colours (the page reads
+them from the table into its style sheet), so key and map cannot fall out of step.
+
+**The rule of the pen.** For any colour asked for: first its tone, as before (how light
+it is decides how much paper shows through, so outlines stay dark and roofs become pale
+washes); then it takes back `keep` times its own hue. The hue is reckoned from the
+sheet's own warmth, in proportion to how much sheet shows through, so cream paint on
+the cream sheet stays the sheet and grey paint comes out a little cooler than it. A
+pigment mixed with black is an ink for lines; the pigment alone is paint for filling a
+small shape; the pigment thinned toward the paper is a wash for a large one.
+
+**Cost.** A close-up tile of the ink map used to be only water and paper. The land's
+wash changes slowly, so it is worked out at every fourth pixel and spread between, with
+the corner points shared by neighbouring tiles so that they meet without a seam.
+Measured in Node on one world (seed `dune`): 10 to 56 ms a tile in ink, against 15 to
+165 ms for the same tile fully painted.
+
+**Two old faults found on the way** (both styles had them).
+
+- The line of a realm's border had a least width fixed in map units, not pixels. Zoomed
+  in to the villages it swelled into a black band a furlong wide. It is now never more
+  than a pen's width; the dotted line where maps give way to hearsay had the same
+  fault.
+- Where two roads of one kind ran along the same stretch, each was drawn as its own
+  broken line, out of step with the other, so the gaps filled and the road read as an
+  unbroken line (which on this map means water). A shared stretch is now drawn once.
+
+**Checked.** In the browser at phone size, with no errors: the continent of four seeds
+far off and close up; a city with two brick walls, an adobe capital with a mud-brick
+wall, a village and its fields; a floor plan; the map key; and the painted map, which
+is unchanged. The generation tests and the zoom tests pass. Building a
+world is untouched, so a seed gives the same world and saved worlds stay good.
+
+**Known limits.**
+
+- The land is not shaded for relief on the ink map: the wash is flat, and height is
+  still told by the symbols.
+- On a town map the sea is the one flat wash; only the country map deepens it.
+- A main road and a track that share a stretch are both still drawn there.
+- Only the kinds of mark listed under `marks` can be given another pigment from the
+  table; the colours of roofs, streets and crops are still those of the painted map,
+  thinned.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

@@ -188,6 +188,7 @@ export const LEGEND = `
   <div><span class="ln imp"></span> Imperial road, still kept</div>
   <div><span class="ln main"></span> Main road</div>
   <div><span class="ln track"></span> Track · <span class="ln old"></span> overgrown road</div>
+  <div><span class="ln river"></span> River</div>
   <div><span class="ln border"></span> Realm border · <span class="ln prov"></span> province</div>
   <div><span class="ln hear"></span> Where maps give way to hearsay</div>
   <div><span class="sym ruin">⌐</span> Ruins</div>
@@ -202,7 +203,7 @@ const LAND_KEY = [
   [['peak'], 'Snow peaks'], [['snow'], 'Snow'], [['rock'], 'Bare rock'],
 ];
 // The shore as the map draws it: the waterline, and the fine lines that follow it out.
-const SHORE_KEY = '<svg width="40" height="16" viewBox="0 0 40 16" aria-hidden="true"><g fill="none" stroke="#18140f" stroke-linecap="round"><path d="M1 3.5Q10 1 20 4T39 3.5" stroke-width="1.5"/><path d="M1 7.5Q10 5 20 8T39 7.5" stroke-width=".8" opacity=".6"/><path d="M1 11Q10 8.5 20 11.5T39 11" stroke-width=".8" opacity=".42"/><path d="M1 14.5Q10 12 20 15T39 14.5" stroke-width=".8" opacity=".27"/></g></svg>';
+const SHORE_KEY = '<svg width="40" height="16" viewBox="0 0 40 16" aria-hidden="true"><path d="M1 3.5Q10 1 20 4T39 3.5V16H1Z" style="fill:var(--ink-water,#bed9ea)"/><g fill="none" stroke-linecap="round" style="stroke:var(--ink-shore,#284f75)"><path d="M1 3.5Q10 1 20 4T39 3.5" stroke-width="1.5" style="stroke:var(--ink,#18140f)"/><path d="M1 7.5Q10 5 20 8T39 7.5" stroke-width=".8" opacity=".9"/><path d="M1 11Q10 8.5 20 11.5T39 11" stroke-width=".8" opacity=".63"/><path d="M1 14.5Q10 12 20 15T39 14.5" stroke-width=".8" opacity=".4"/></g></svg>';
 // Town walls for the key: a short stretch of each kind with one tower, and the three ways
 // a wall crosses water, drawn by the same code as the town maps (render/walls.js), so
 // the key cannot fall out of step with them.
