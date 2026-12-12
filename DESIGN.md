@@ -1793,6 +1793,122 @@ the code.
 - A section can be cut after its first paragraph; a row of a table or an entry in a list
   is never cut.
 
+## 10l. Smoke test: a traveller writes a book of the world *(12 December 2026)*
+
+Scenario: a keeper of measures from Per-Sobkar, the last town of the east in the world
+"dune" (Calelra), walks east until the land ends, then west until it ends again, and home by
+the south, and writes down what he sees in the manner of an ancient travel book: customs,
+gods, empires, marvels told as hearsay. Every place, distance, price, custom and piece of
+gossip in the book is what the site shows for that world, and the days are reckoned by the
+site's own rules of travel (4 hours a hex on a road, 6 in open country times the land's
+factor, 8 hours a day). He walked 2,580 miles in 156 days: 1,008 miles and 86 days in the
+east, where there is no road; 120 miles and 6 days out of Meneat in the winter; 840 miles
+and 35 days from Meneat to the Western Sea; 612 miles and 29 days home. He saw all 18 towns,
+4 of the 6 forts and 6 of the 9 dead cities. The book is the doc "Travels across Calelra,
+from east to west". The counts below come from `tools/world-audit.mjs`, which runs on any
+seed.
+
+The question was whether such a book shows logical flaws in the world. It does. The ground
+holds together; what breaks is nearly always a table drawn at random on top of the world,
+which never looks at the layers under it. A dozen tables (produce, ways, shops, styles and
+the rest) carry `needs`, `not` and `likes`. `fsg.json`, `hexcrawl.json` and
+`households.json` carry none, and patron gods and weather are free draws too. That is where
+section 1a ("inherit from what is already true") is not yet applied.
+
+What held together:
+- Roads, crossings and travel times; kept and overgrown imperial roads.
+- What feeds each town: the towns claim 1,300,501 farmers and the land holds 1,381,808
+  country folk.
+- Lodging for strangers, each rule matched by a real building (foreign quarter, way-station,
+  strangers' house outside the gate), and the five ways of paying by culture.
+- The dates of empires, ruins and towns agree everywhere; every fort has a stated reason.
+- Culture mixes show in shrines, taverns and names.
+
+Findings (none mended yet). Random draws that ignore the layers under them:
+- Who rules a town (`places/profile.js`, from `fsg.json`): 4 of 18 towns, 7 villages and a
+  mining camp of 70 are "ruled by a secret syndicate"; 3 heartland towns and 4 villages by
+  "distant colonists"; Bamaba and Hueihuac are "armed garrisons" with no walls; the Great
+  King's capital is "ruled by an overlord"; a Free Town of plutocrats stands on "crown
+  lands". Trait and "density" likewise ("Resettled Ruins" with no ruin, "Sparse" for a city
+  of 29,000). Mend: tags, so a garrison needs walls or a fort, colonists a frontier, a
+  capital its realm's ruler, and a village cannot hold a syndicate.
+- Town legends: the table has ten, and this world tells eight of them of 50 places (Old Jim
+  Straw's flame in six, the bard college of "Highnote" in five, the arena in seven). Tekako
+  has "no ownership of anything" and 320 shops; fae and "wild magic" appear in a low-magic
+  world; cities are called "this village". Mend: tag each legend with what it needs, tell
+  each once in a world, and fill in the town's name and a local name.
+- Gods (`deity()` in `gen/names.js`: a name and a random domain): Borovans who "worship
+  Ladana alone" have Mokosha, Svarozh and Perunas over their towns; Pemba has three
+  domains; three gods share "Gold and Serpents"; the judge of the dead is Sobkar in the
+  faith and Rahor in the town; there is a "god of Magic". Mend: one pantheon for each faith
+  in a world, fixed pairs of name and domain, and a town's patron taken from its own
+  people's pantheon.
+- Races: random for each town and unrelated to the peoples; humans are under half in 17 of
+  18 towns. Mend: decide it once for the setting, and inherit it from peoples and regions.
+- Storehouse towns ("nothing is bought or sold, no shops and no market") list a market
+  square, 13 to 24 shops, a criminal ring and gossip about prices. Mend: the way of paying
+  decides building types, underworld and gossip.
+- Buildings: random walls and roofs (slate, lead, timber frame in mud-brick towns); one
+  list of "inside you notice" for everything (job postings in a governor's house, an
+  owlbear head in three inns, a peephole in a barrow); a Great Barrow that is "never
+  entered" has three priests inside; one adult in twenty is "secretly a spy" and a child can
+  be a "retired adventurer". Mend: materials from the culture's style, interior details
+  tagged by building type and magic level, traits split by age and role.
+- Menus follow the keeper's culture only (hibiscus water and guinea fowl two days from the
+  tundra). Mend: filter by what the town grows, is supplied with or can bring in by road.
+
+Open country that ignores who lives there:
+- Works of living people where nobody lives: 156 land hexes have no people and no road, 42
+  of them have a feature and 67 a named local; 42 of 45 toll bridges are not on both a road
+  and a river; 24 of 28 ferry crossings have no water; 28 of 39 charcoal clearings are
+  outside forest; militia and farmers are met 300 miles from a village. Mend: the same tags
+  on hex-crawl features and encounters (road, river, forest, people within a day).
+- "Houses cluster around the lord's manor and church" is shown for 947 of the Nome's 982
+  peopled hexes, 877 of which hold under 1,000 people (the hex of Niagu: 21 farmsteads), and
+  for peoples with neither lords nor churches. Mend: word it from the culture and from what
+  the hex really holds.
+- Country locals and landmarks are English in every culture ("Quilla Silverstone", "Grey
+  Cairn of Draorhaven"); one rumour says "church", another "this hex"; "a herb-woman"
+  called Garrick; "a outlaw".
+- Gossip ignores the map: "nobody here has ever been" of a town two days off; "the old road
+  to Wasuopet" in Sumanbugu, 276 miles away with no road between.
+- Weather is one fixed draw for each hex ("Hot and still" in 44 of 301 snow and tundra
+  hexes, rain in 62 of 203 desert hexes, the same on every visit), and there is no calendar,
+  so nothing can be dated and there are no seasons.
+
+History and politics with gaps:
+- No realm has a named ruler, no empire a cause for its fall, no war is recorded though
+  forts watch "rival realms" and old battlefields exist; the 930 years between the League
+  and the oldest realm are blank; a Wagari empire lay where Iterans now live and no
+  migration is told. Mend: a short generated chronicle that histories, battlefields and
+  gossip quote.
+- "Its oldest quarter still stands in the style of the empire that founded it" on towns
+  founded after that empire fell (Per-Sobkar, Meneat, Vyazapol, Lubobor, Dobriov). Mend:
+  say it only of towns that empire founded.
+- Realms and empires are named for places that do not exist; province kinds and titles are
+  drawn apart (a Duchy under a baron) and are European in every culture; one name governs
+  two provinces twice; a lord shares a name with an innkeeper; bynames cite places not on
+  the map ("of Waset", "of Novgrad").
+- The Nome claims 1,038 hexes: 769 are beyond its own maps, the farthest 408 miles from its
+  nearest settlement, and one province has 718 hexes. Mend: claim only land within a few
+  days of a settlement or fort.
+- Borislavsk "watches the border with a rival realm" and is fed from Zlatino by the only
+  road, which runs 84 miles through that rival and its town Meneat.
+- Peoples against their homes: riders who call a fixed house "a kind of grave" in
+  stone-walled cities; forest people who "distrust anyone that lives where the sky is wide"
+  in an ocean port; raiders with nobody in reach; harbours and shipyards and no sea routes.
+
+Geography and counts:
+- The Nebakhem is 104 m wide at Tekako, Bamaba and Dobriov while its flow grows from 3.3 to
+  15.3, then 28 m at Lubobor where the flow is 20.7.
+- The nearest tundra to desert is 108 miles (much of that tundra is high ground); olives and
+  apples share a village.
+- Homes against people: 191 homes for 3,760 in Per-Sobkar, 3 for 150 in Per-Ptahmes.
+- Smaller: Sundikunda's gold is "in the river gravel" with no river, and "the only way here
+  is a rough track" beside a long road; desert-spring towns have "rich farmland all around";
+  Maloudu is ruled by priests and has no temple; the capital of 29,000 grinds flour by hand
+  while towns a tenth its size have mills; the Vale of Kumko is 168 miles from Kumko.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in
@@ -1873,3 +1989,8 @@ our own words.
 4. Journey mode with daily turns, a log and the pursuit clock, using the Mini Six rules
    and house rules in section 11 (party sheets with attributes, skills, wounds and
    fatigue).
+5. Consistency, from the traveller's book (section 10l): conditions on the town profile,
+   the legends, the hex-crawl tables and the household traits; one pantheon for each faith;
+   races decided once for the setting; a calendar with seasons and weather drawn from
+   climate; a short chronicle of rulers, wars and migrations; realm claims that stop where
+   the people do. `tools/world-audit.mjs` gives the counts to bring down.
