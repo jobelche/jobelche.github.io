@@ -58,9 +58,9 @@
   }
  },
  "countryRoads": [
-  { "key": "imperial road", "color": "#8a8478", "miles": 0.005, "pixels": 3 },
-  { "key": "long road", "color": "#9c7a52", "miles": 0.004, "pixels": 2.5 },
-  { "key": "cart track", "color": "#a8875c", "miles": 0.003, "pixels": 2 },
-  { "key": "overgrown imperial road", "color": "#8f957c", "miles": 0.003, "pixels": 1.8 }
+  { "key": "imperial road", "color": "#a39d90", "miles": 0.00559, "pixels": 3 },
+  { "key": "long road", "color": "#bfa478", "miles": 0.00435, "pixels": 2.5 },
+  { "key": "cart track", "color": "#c8b48c", "miles": 0.00311, "pixels": 2 },
+  { "key": "overgrown imperial road", "color": "#a9b08e", "miles": 0.00311, "pixels": 1.8 }
  ]
 }

@@ -1,6 +1,7 @@
 // Shared drawing helpers.
 import { CORNERS } from '../gen/hexgrid.js';
 import { theme, ink, paper } from './ink.js';
+import { AIR, airCss } from './aerial.js';
 
 export function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
@@ -23,9 +24,10 @@ export function label(ctx, text, x, y, size, opts = {}) {
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = size * 0.28;
-  ctx.strokeStyle = theme.ink ? paper(0.9) : opts.halo || 'rgba(244,236,216,0.9)';
+  // (On a view from the air, lettering is white with a dark edge, as on any photograph.)
+  ctx.strokeStyle = theme.aerial ? airCss(AIR.label.halo) : theme.ink ? paper(0.9) : opts.halo || 'rgba(244,236,216,0.9)';
   ctx.strokeText(text, x, y);
-  ctx.fillStyle = theme.ink ? ink() : opts.color || '#2e2419';
+  ctx.fillStyle = theme.aerial ? airCss(AIR.label.text) : theme.ink ? ink() : opts.color || '#2e2419';
   ctx.fillText(text, x, y);
 }
 

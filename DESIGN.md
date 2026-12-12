@@ -1611,6 +1611,188 @@ penned). Tables hold what the world is made of; code holds how it is put togethe
 - A town map is still built in one go when it is opened, with no bar: a capital takes a
   moment.
 
+## 10k. A town from the air, roads that run into each other, and the page of a book *(built 12 December 2026)*
+
+**What was asked.** Four things, in order:
+
+1. Keep the graphics a map all the way down, until the button to enter a town is pressed;
+   then the town's own page is more like a photograph.
+2. Make sure the roads blend into each other.
+3. Lay the town's page out like a status page: the map to the left, a block of status to
+   the right, and all the town's attributes in two columns of text like a Dungeons &
+   Dragons book. Do the same when a building is picked, so that going from town to
+   building is not jarring.
+4. It is fine to paint the roads in several passes to make them merge smoothly and change
+   from one to the next naturally.
+
+**The map stays a map.** Zooming in on the continent used to walk into a town by itself
+once it was close enough. It no longer does: the map (ink and wash, or painted in full)
+is a map at every zoom, down to the farms, and at its closest it says "this is as close
+as the map goes: tap a town, then Enter to go in". Only the Enter button opens a town.
+
+**A town from the air.** A town's own page is no longer drawn as a plan. It is the town as
+it would look from above on a clear day (`js/render/aerial.js`, every number and colour in
+`data/aerial.json`):
+
+- No pen lines. Every painted colour goes through "the air's pen": a little of its colour
+  is taken out, it is made a little darker, and what was a dark outline becomes the soft
+  edge of a shadow.
+- The ground is tinted and mottled. A tint is laid over everything that lies on the
+  ground, by the kind of land the town stands on (a town in the sand is not seen through a
+  meadow's green), and soft blotches at two sizes and two angles, so that no stretch of
+  ground is one flat colour and the blotches never show as a grid.
+- Everything that stands up throws a shadow as long as it is high: each building by its
+  storeys and roof, towers, the town wall and its towers, trees, bridges on the water. All
+  the shadows are one shape, so that where two overlap the ground is no darker.
+- A fine grain over the whole, and the corners of the page darkened as a lens darkens
+  them.
+- The drawn plan is one switch away (map layers, "A town as a drawn plan, not from the
+  air"), in ink or painted as the map is.
+
+**Roads that run into each other.** From the air there is one kind of way: beaten earth.
+Streets, lanes, squares, the roads in from the country and farm tracks are all that same
+earth, at their true widths, and an imperial road is stone laid in it. The country's roads
+were made the same widths as the town's ends of them (`countryRoads` in
+`data/paints.json`; a track's width is `roads.track` in `data/aerial.json`), so nothing
+changes at the edge of town. They are painted together in coats, each coat on a sheet of
+its own and laid on at one strength, so that where two ways overlap the coat is no
+stronger than along either:
+
+| Coat | What it is |
+| --- | --- |
+| Verge, wide | Grass worn thin for some metres beside every way: faint, very soft at its edge, and left as grass in patches |
+| Verge, narrow | The same close against the way: stronger, less patchy. Between them a way has no edge, only a fading |
+| Surface | The earth of every way and every earth square, as one shape with a slightly soft edge |
+| Stone | A paved road's stone, a little narrower than the way (earth shows at its sides), soft at its edge and under earth in patches |
+| Wear, wide and narrow | The middle of every way trodden paler, in streaks; a square is palest in its middle |
+
+A soft coat is painted on a sheet coarser than the picture, by as much as it is soft, and
+stretched back: that is what softens it, and it is quick. Patches are rubbed out of a coat
+with a tile of blotches that is fixed to the ground, so they do not swim when the map
+moves.
+
+Where ways meet is worked out once for each town and each stretch of country, by finding
+what every end of every way runs into (`meetings` in `aerial.js`; the numbers are
+`roads.meet` in the table):
+
+- **Into the side of another way.** The corners are rounded: the way opens out into the
+  one it joins, by a share of its own width. Its wear sweeps round into the other's wear,
+  both ways, as carts turning the corner would leave it.
+- **Into a wider or narrower way, end to end.** It widens gradually to meet it.
+- **Earth into stone.** The earth is carried on to the stone and thins away along it: the
+  stone coat is rubbed out round the meeting place.
+- **Into nothing.** A lane or track that ends in the open thins away instead of stopping
+  in a round blob. (Not a road that goes on beyond what is drawn, nor one that ends in a
+  square.)
+
+Three things that broke the run of a road were mended with it:
+
+- **Gates.** The plan lays a strip of street colour through a gate. From the air nothing
+  is laid there: the road itself is seen running between the towers, or is hidden under
+  the roof of a gate tower.
+- **Bridges.** A bridge was drawn as a slab for each stretch of the street it carried,
+  with a seam between them. From the air it is one deck from bank to bank: weathered
+  timber (stone where the road is paved), darker at its edges, its shadow on the water,
+  the way's wear carried across, and the road's earth trodden on to each end of it. Where
+  two streets meet on a bridge it is still one bridge.
+- **Squares.** A market, bazaar, quay or keep's yard is earth laid down with the streets;
+  a temple's court is paved (`roads.squares` in the table says which is which).
+
+**The picture is kept.** A view from the air costs far more to draw than a plan. In a
+phone-sized page in this workspace's browser, dragging the capital's map took 280 to 700
+thousandths of a second for each frame from far off and 120 to 180 close up, against 33 to
+117 for the drawn plan; the road coats alone were 75 to 100. So the town is drawn once, a
+little wider than the page, and kept (`drawCityAir` in `js/ui/main.js`):
+
+- While the map is dragged or zoomed, the kept picture is moved and stretched. When the
+  map comes to rest, a fresh one is taken, as a photograph sharpens when the lens stops
+  turning. A fresh one is also taken at once if the kept one has been stretched too far or
+  left mostly behind.
+- Only the ring round the building that has been picked is drawn afresh every time, so
+  picking a building costs nothing.
+- The picture is taken again when what it shows changes: the layers, the size of the
+  page, the villages around the town once they have been built, a typeface arriving.
+- Measured the same way afterwards: nine frames in ten at the screen's own rate while
+  dragging, with one of 180 to 450 thousandths of a second when the picture is retaken.
+  A town page takes two pictures as it opens (the second once the villages around are
+  built), none when a building is tapped, one after a zoom, none for a small drag.
+
+**The page of a book.** A town and a building are each laid out as a page
+(`layoutSheet` in `js/ui/main.js`, styles at the end of `css/style.css`):
+
+- The map to the left. To its right a block of particulars set out as a rule book sets
+  out a creature: the name in small capitals, a line in italics under it, red rules that
+  taper, and each short particular as a bold red label and its value. A particular too
+  long for the block goes underneath, under "In particular".
+- Underneath, everything else in two columns of book type under red headings with a gold
+  rule, the first paragraph opening with a great first letter.
+- The text is dealt out on to pages. Each page is two columns about as tall as the screen
+  shows, so that reading runs down one column and then the next and never from the foot
+  of a long column back up to the head of the other. Every block (a paragraph, a table's
+  row, an entry in a list) is measured at the width of a column; a section that will not
+  fit in what is left of a page is cut there, between two blocks, and carried over under
+  the same heading marked "(continued)". A heading is never left at the foot.
+- A building's page is one page whether the building is picked out on the town's map or
+  gone into: the same block (kept by, quarter, size, storeys, people), the same sections
+  (menu, goods for sale, people, trouble). From the street it has "Go inside" and "Back";
+  inside it has its floors, at the head of the block. Going from town to building changes
+  what the page says and not where anything is.
+- The block's buttons stay in sight at its foot however far its lines are scrolled. On a
+  narrow screen they say less ("Back") and the map's own buttons are smaller.
+- A button in the map's corner gives the map the whole page, and brings the page back.
+- The map of the world keeps its own layout: the whole screen, with its panel.
+
+**Two faults found on the way, and mended.**
+
+- The map's box could be held to a stale shape. A canvas has a shape of its own (its
+  width to its height), and a box that sizes itself by its contents took that shape: going
+  from a town's page back to the world left the map too tall and its panel squeezed. The
+  map now fills its box and never sizes it.
+- A link straight to a town opened it before the world's map had ever been shown, and
+  remembered "where the map was being looked at from" as nowhere; going back to the world
+  then showed a blank corner of the map. Nothing is remembered until the map has been
+  looked at, and the world then opens fitted to the screen.
+
+**The table.** `data/aerial.json`: `sun` (where shadows fall and how long), `shadow`,
+`heights`, `grade` (what the air does to a colour), `ground` (tint by kind of land,
+mottling), `roads` (earth, stone, worn and overgrown colours; a track's width; the verge,
+stone and wear coats; what is done where ways meet; which squares are earth or paved),
+`bridge`, `water`, `label`, `grain`, `vignette`. Nothing about the view is written into
+the code.
+
+**Checks.**
+
+- Every script passes a syntax check and all 35 tables parse.
+- Generation is untouched: the fingerprint of everything the generators make for one seed
+  is the same as before, with no differences, and the generation tests pass on all four
+  seeds.
+- The zoom test passes (building, town, map by the button, the wheel and a pinch). Its
+  pinch now keeps both fingers on the map and clear of its buttons, which matters now the
+  map is narrower than the screen beside a page. The start-screen test passes.
+- Looked at in a phone-sized browser, with no errors on the page: a river city, a port, a
+  desert town, a village and the capital from the air; close up, a gate, a bridge, lanes
+  meeting a paved road, a track meeting a road in the country, a track across fields; the
+  same town as an ink plan and a painted plan; a town's page, a picked building, the
+  inside of one, the map given the whole page; a village's page; the world after leaving
+  a town. And at desktop size.
+
+**Known limits.**
+
+- While a kept picture is being stretched it is blurred, and its lettering with it, until
+  the map rests. Dragged past the picture's edge, bare ground colour shows until a fresh
+  one is taken.
+- A town's first picture takes a moment, with no bar; a capital the longest.
+- On a phone the map beside the block is small (a little over half the screen's width);
+  the corner button gives it the whole page.
+- Houses in a town's outer ward have no lanes between them (the town's layout, not its
+  drawing), so there is nothing there to blend.
+- Shadows are hard-edged. The villages seen in the country round a town are drawn as
+  before, with short shadows and plain streets.
+- The ground's tint goes by the kind of land the town itself stands on, not by each patch
+  of country round it.
+- A section can be cut after its first paragraph; a row of a table or an entry in a list
+  is never cut.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

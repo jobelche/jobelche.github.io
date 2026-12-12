@@ -11,7 +11,9 @@ import { makeRng } from '../gen/rng.js';
 import { TABLES } from '../gen/tables.js';
 
 // Which style the map is drawn in. Ink unless the reader has asked for colour.
-export const theme = { ink: true };
+// (aerial: a town's own page, seen from the air: render/aerial.js. It is set only while
+// that page is drawn, and the ink is off while it is.)
+export const theme = { ink: true, aerial: false };
 
 // The colours themselves are a table (data/inks.json), so the map can be made paler or
 // richer, or a pigment changed, without touching the drawing:
@@ -163,7 +165,7 @@ export function trace(vals, nx, ny, level, x0, y0, step, seg) {
 // washes, and then each takes back part of its own hue (KEEP). Grass and leaves, which
 // are most of a map, are let go nearly to bare paper with only a breath of green; what
 // is built keeps more; water takes the wash water has on the country map.
-function parseColor(col) {
+export function parseColor(col) {
   let m;
   if (col[0] === '#') {
     const h = col.slice(1);

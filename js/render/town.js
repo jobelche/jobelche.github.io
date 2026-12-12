@@ -9,6 +9,7 @@ import { riverColor, FIELD_TINTS } from './palette.js';
 import { PACKS } from '../gen/styles.js';
 import { roofLook, drawShape, NO_SHADOW, ROUND } from './roofs.js';
 import { drawWall } from './walls.js';
+import { AIR, airPen, airCss, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
 
 // The painted town map's colours are data (data/paints.json, "town"): the ground by the
@@ -53,10 +54,25 @@ function drawTrees(ctx, trees, px) {
     ctx.strokeStyle = dye('wood', 0.65, SYMBOLS.line); ctx.stroke();
     return;
   }
-  ctx.fillStyle = 'rgba(30,40,20,.22)';
-  ctx.beginPath();
-  for (const [x, y, r] of trees) { ctx.moveTo(x + r * 0.45 + r, y + r * 0.45); ctx.arc(x + r * 0.45, y + r * 0.45, r, 0, 7); }
-  ctx.fill();
+  if (theme.aerial) {
+    // From the air a tree throws a real shadow: its crown, as far along the ground as the
+    // tree is high (taken as twice as high as its crown is wide), joined to its foot.
+    const [sx, sy] = AIR.sun.to, len = AIR.sun.length;
+    ctx.fillStyle = airCss(AIR.shadow);
+    ctx.beginPath();
+    for (const [x, y, r] of trees) {
+      const d = r * 4 * len, dx = sx * d, dy = sy * d, nx = -sy * r * 0.8, ny = sx * r * 0.8;
+      ctx.moveTo(x + dx + r, y + dy); ctx.arc(x + dx, y + dy, r, 0, 7);
+      // (wound the same way round as the circle, so that the two add up and never cancel)
+      ctx.moveTo(x - nx, y - ny); ctx.lineTo(x + dx - nx, y + dy - ny); ctx.lineTo(x + dx + nx, y + dy + ny); ctx.lineTo(x + nx, y + ny); ctx.closePath();
+    }
+    ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(30,40,20,.22)';
+    ctx.beginPath();
+    for (const [x, y, r] of trees) { ctx.moveTo(x + r * 0.45 + r, y + r * 0.45); ctx.arc(x + r * 0.45, y + r * 0.45, r, 0, 7); }
+    ctx.fill();
+  }
   for (const layer of [0, 1, 2]) {
     for (const kind of ['leaf', 'pine', 'palm']) {
       ctx.fillStyle = TREE_COL[kind][layer];
@@ -236,6 +252,58 @@ function seaPath(city) {
 
 // The waterfront: quays and wharves along the water's edge, piers and jetties run out
 // from them, the boats tied up alongside or drawn up on the shore, and the ferries.
+// A town's bridges from the air (data/aerial.json, bridge). Each is one deck from bank to
+// bank, not a piece for each stretch of the street it carries: its shadow on the water, its
+// timbers darker at the edges, the wear of the way carried across, and the road's earth
+// trodden on to each end of it, so that the way runs on to the bridge and off again.
+function bridgesAir(ctx, city) {
+  if (!city._decks) {
+    city._decks = [];
+    for (const st of city.streets) {
+      if (st.kind === 'lane') continue;
+      let run = null;
+      const done = () => { if (run && run.length > 1) city._decks.push({ pts: run, w: st.w, paved: st.road === 'imperial road' }); run = null; };
+      for (let i = 1; i < st.pts.length; i++) {
+        const [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i], mx = (ax + bx) / 2, my = (ay + by) / 2;
+        const over = city.inRiver(mx, my, 2) && !city.inSea(mx, my) && (city.crossKind ? city.crossKind(mx, my) : 'bridge') === 'bridge';
+        if (over) { if (!run) run = [[ax, ay]]; run.push([bx, by]); } else done();
+      }
+      done();
+    }
+    // Where two streets meet on a bridge it is one bridge: the first crumb of the second
+    // street is no deck of its own, and where two decks meet end to end neither has the
+    // bank's earth on that end.
+    const D = city._decks, len = (d) => d.pts.reduce((a, p, k) => a + (k ? Math.hypot(p[0] - d.pts[k - 1][0], p[1] - d.pts[k - 1][1]) : 0), 0);
+    const ends = (d) => [d.pts[0], d.pts[d.pts.length - 1]];
+    const touch = (a, b) => ends(a).some((p) => ends(b).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.max(a.w, b.w) * 1.2));
+    for (const d of D) d.len = len(d);
+    city._decks = D.filter((d) => !(d.len < d.w * 2 && D.some((o) => o !== d && o.len > d.len && touch(d, o))));
+    for (const d of city._decks) d.open = ends(d).map((p) => !city._decks.some((o) => o !== d && ends(o).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.max(d.w, o.w) * 1.2)));
+  }
+  const BR = AIR.bridge, [sx, sy] = AIR.sun.to, off = BR.height * AIR.sun.length;
+  const line = (pts, dx = 0, dy = 0) => { ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy))); ctx.stroke(); };
+  ctx.save();
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.setLineDash([]);
+  ctx.strokeStyle = airCss(AIR.shadow);
+  for (const d of city._decks) { ctx.lineWidth = d.w + BR.over; line(d.pts, sx * off, sy * off); }
+  // (Every deck's dark edge, then every deck: where two cross there is no edge between them.)
+  ctx.strokeStyle = onGround(BR.edge);
+  for (const d of city._decks) { ctx.lineWidth = d.w + BR.over; line(d.pts); }
+  for (const d of city._decks) { ctx.strokeStyle = onGround(d.paved ? BR.stone : BR.timber); ctx.lineWidth = d.w + BR.over - 1; line(d.pts); }
+  for (const d of city._decks) {
+    ctx.strokeStyle = onGround(AIR.roads.worn, BR.wear); ctx.lineWidth = d.w * 0.5; line(d.pts);
+    // The road's earth, trodden on to each end.
+    for (const end of [0, 1]) {
+      if (!d.open[end]) continue;
+      const n = d.pts.length, a = d.pts[end ? n - 1 : 0], b = d.pts[end ? n - 2 : 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = Math.min(1, BR.lap / L);
+      const to = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], g = ctx.createLinearGradient(a[0], a[1], to[0], to[1]);
+      g.addColorStop(0, onGround(AIR.roads.earth, 0.95)); g.addColorStop(1, onGround(AIR.roads.earth, 0));
+      ctx.strokeStyle = g; ctx.lineWidth = d.w + BR.over - 1; line([a, to]);
+    }
+  }
+  ctx.restore();
+}
+
 function drawWaterfront(ctx, city, px, withBoats) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
   for (const q of city.quays || []) {
@@ -300,7 +368,22 @@ function polyline(ctx, pts) {
   pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
 }
 
+// The building the reader has picked out, ringed. (On its own, so that a kept picture
+// of the town can have it drawn over it: ui/main.js.)
+export function drawPicked(ctx, sel, px) {
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.setLineDash([]);
+  ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
+  ctx.beginPath();
+  if (ROUND.has(sel.shape)) ctx.arc(sel.cx, sel.cy, sel.w / 2 + px * 2, 0, 7); else rotRect(ctx, sel.cx, sel.cy, sel.w + px * 4, sel.h + px * 4, sel.rot);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawCity(ctx, city, cam, view, opts) {
+  // Seen from the air: the painted drawing, every colour of it taken through the air's
+  // pen, with the ground tinted and mottled and long shadows cast (render/aerial.js).
+  if (theme.aerial) { airPen(ctx, true); try { return drawCityIn(ctx, city, cam, view, opts); } finally { airPen(ctx, false); } }
   if (!theme.ink) return drawCityIn(ctx, city, cam, view, opts);
   // In ink: the same drawing, every colour of it set as its tone of the one ink
   // (render/ink.js), with the trees, the water's edge and the shop signs done by hand.
@@ -309,6 +392,7 @@ export function drawCity(ctx, city, cam, view, opts) {
 }
 function drawCityIn(ctx, city, cam, view, opts) {
   const s = city.settlement, B = city.B, px = 1 / cam.s, inked = theme.ink;
+  if (theme.aerial) groundFor(s.biome);
   if (opts.backdrop) {
     // The town stands on the land of its hex: the same ground, fields and roads as the
     // map of the country, with no patch of its own.
@@ -355,7 +439,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.clip(); }
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(rel, -B, -B, 2 * B, 2 * B);
-    rel.contours.forEach((L, heavy) => {
+    if (!theme.aerial) rel.contours.forEach((L, heavy) => { // (nobody sees contour lines from the air)
       ctx.strokeStyle = heavy ? 'rgba(115,85,50,.5)' : 'rgba(115,85,50,.28)';
       ctx.lineWidth = (heavy ? 1.3 : 0.8) * px;
       ctx.beginPath();
@@ -379,7 +463,15 @@ function drawCityIn(ctx, city, cam, view, opts) {
   }
 
   // Plazas
+  // (From the air a market square is the same beaten earth as the streets that run into
+  // it, and is laid down with them: data/aerial.json says which kinds of square are.)
+  const air = theme.aerial, SQUARES = AIR.roads.squares;
+  const stalls = (p) => { // rows of covered stalls
+    ctx.fillStyle = 'rgba(150,90,50,.45)';
+    for (let k = -2; k <= 2; k++) ctx.fillRect(p.x - p.r * 0.7, p.y + k * p.r * 0.3 - 1.2, p.r * 1.4, 2.4);
+  };
   for (const p of city.plazas) {
+    if (air && SQUARES[p.kind]) continue;
     ctx.fillStyle = PLAZA[p.kind] || PLAZA.market;
     if (p.kind === 'tank') {
       // Temple tank: square pool with stepped stone sides.
@@ -390,31 +482,42 @@ function drawCityIn(ctx, city, cam, view, opts) {
       continue;
     }
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
-    if (p.kind === 'bazaar') {
-      // Rows of covered stalls.
-      ctx.fillStyle = 'rgba(150,90,50,.45)';
-      for (let k = -2; k <= 2; k++) ctx.fillRect(p.x - p.r * 0.7, p.y + k * p.r * 0.3 - 1.2, p.r * 1.4, 2.4);
-    }
+    if (p.kind === 'bazaar') stalls(p);
   }
 
   // Streets: roads in from outside, then streets and lanes.
   // A darker edge under every street first, so they read as worn ways with verges.
-  ctx.strokeStyle = 'rgba(95,75,50,.35)';
-  for (const st of city.streets) {
-    if (st.road === 'overgrown imperial road') continue;
-    ctx.lineWidth = st.w + Math.max(1.2, 1.5 * px);
-    polyline(ctx, st.pts); ctx.stroke();
-  }
-  for (const kind of ['main', 'street', 'lane']) {
+  // The ways run into each other. The verge goes under all of them first, so that no edge
+  // is ever drawn across a road; then the surfaces, the lanes first and the main streets
+  // last, so that the end of a lesser way is tucked under the greater one it meets. From
+  // the air they are all the one beaten earth (only an imperial road is stone), and the
+  // roads in from the country are that same earth at the same width: nothing shows where
+  // one way becomes another.
+  if (air) {
+    // (render/aerial.js lays them down in coats, and works out once where they meet.)
+    drawWays(ctx, city, () => ({
+      ways: city.streets.map((st) => ({ pts: st.pts, w: st.w, paved: st.road === 'imperial road', old: st.road === 'overgrown imperial road', stub: !!st.adopted, through: !!st.road })),
+      areas: city.plazas.filter((p) => SQUARES[p.kind]).map((p) => ({ x: p.x, y: p.y, r: p.r, paved: SQUARES[p.kind] === 'paved' })),
+    }), 1, px);
+    for (const p of city.plazas) if (p.kind === 'bazaar') stalls(p);
+  } else {
+    ctx.strokeStyle = 'rgba(95,75,50,.35)';
     for (const st of city.streets) {
-      if (st.kind !== kind) continue;
-      ctx.strokeStyle = st.road ? ROAD[st.road] : STREET[kind];
-      ctx.lineWidth = st.w;
-      ctx.setLineDash(st.road === 'overgrown imperial road' ? [6, 5] : []);
+      if (st.road === 'overgrown imperial road') continue;
+      ctx.lineWidth = st.w + Math.max(1.2, 1.5 * px);
       polyline(ctx, st.pts); ctx.stroke();
     }
+    for (const kind of ['lane', 'street', 'main']) {
+      for (const st of city.streets) {
+        if (st.kind !== kind) continue;
+        ctx.strokeStyle = st.road ? ROAD[st.road] : STREET[st.kind];
+        ctx.lineWidth = st.w;
+        ctx.setLineDash(st.road === 'overgrown imperial road' ? [6, 5] : []);
+        polyline(ctx, st.pts); ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
   }
-  ctx.setLineDash([]);
 
   // Water: the river, the sea or lake, then bridges where streets cross the river. With land drawn
   // around the town, its water stops at the town's edge and the hex's carries on.
@@ -429,7 +532,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
       polyline(ctx, ln.pts); ctx.stroke();
     }
     for (const ln of city.river.lines) {
-      ctx.strokeStyle = inked ? water() : riverColor((ln.hw * 2) / 1609.34 / 0.06);
+      ctx.strokeStyle = inked ? water() : theme.aerial ? onGround(AIR.water.river) : riverColor((ln.hw * 2) / 1609.34 / 0.06);
       ctx.lineWidth = ln.hw * 2;
       polyline(ctx, ln.pts); ctx.stroke();
     }
@@ -437,7 +540,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   // (The sea goes over the river: a river ends at its mouth, not out in the bay.)
   const sea = seaPath(city);
   if (sea) {
-    ctx.fillStyle = ctx.strokeStyle = inked ? water() : city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
+    ctx.fillStyle = ctx.strokeStyle = inked ? water() : theme.aerial ? onGround(city.water && city.water.lake ? AIR.water.lake : AIR.water.sea) : city.water && city.water.lake ? '#6c9fc8' : '#5b8fbd';
     ctx.lineWidth = 1; // seals the hairlines between the pieces of the shape
     ctx.fill(sea); ctx.stroke(sea);
     const shore = inked && shoreInk(city);
@@ -448,12 +551,14 @@ function drawCityIn(ctx, city, cam, view, opts) {
     // the water instead; where it crosses by ferry, or its bridge fell long ago, the
     // river runs unbroken.
     ctx.lineCap = 'butt';
+    if (theme.aerial) bridgesAir(ctx, city);
     for (const st of city.streets) {
       if (st.kind === 'lane') continue;
       for (let i = 1; i < st.pts.length; i++) {
         const [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i], mx = (ax + bx) / 2, my = (ay + by) / 2;
         if (!city.inRiver(mx, my, 2) || city.inSea(mx, my)) continue;
         const kind = city.crossKind ? city.crossKind(mx, my) : 'bridge';
+        if (kind === 'bridge' && theme.aerial) continue; // (drawn whole, above)
         if (kind === 'bridge') { ctx.strokeStyle = '#8a6a45'; ctx.setLineDash([]); ctx.lineWidth = st.w + 2; }
         else if (kind === 'ford') { ctx.strokeStyle = 'rgba(236,228,208,.9)'; ctx.setLineDash([1.5, 3.5]); ctx.lineWidth = Math.max(2.5, st.w * 0.6); }
         else continue;
@@ -492,11 +597,20 @@ function drawCityIn(ctx, city, cam, view, opts) {
     ctx.beginPath(); ctx.arc(b.pen.x, b.pen.y, b.pen.r, 0, 7); ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
   }
-  ctx.fillStyle = 'rgba(35,28,18,.28)';
   // Only what is in view is drawn; close up that is a small part of a big town.
   const style = styleOfCity(city), vw = view.w / 2 / cam.s + 40, vh = view.h / 2 / cam.s + 40;
   const seen = city.buildings.filter((b) => Math.abs(b.cx - cam.x) < vw && Math.abs(b.cy - cam.y) < vh);
-  for (const b of seen) buildingShadow(ctx, b, Math.min(2.2, 0.8 + Math.min(b.w, b.h) * 0.08));
+  if (theme.aerial) {
+    // From the air: everything so far lies on the ground and takes the ground's tint and
+    // mottling; what stands on it is drawn after, in full light, each thing throwing a
+    // shadow as long as it is high.
+    groundAir(ctx, cam, view);
+    for (const w of [city.innerWall, city.wall]) if (w && w.runs) wallShadow(ctx, w, Math.max(2, w.T || 3));
+    castShadows(ctx, seen);
+  } else {
+    ctx.fillStyle = 'rgba(35,28,18,.28)';
+    for (const b of seen) buildingShadow(ctx, b, Math.min(2.2, 0.8 + Math.min(b.w, b.h) * 0.08));
+  }
   for (const b of seen) {
     // The roof is the people's; a special kind of building leans toward its own colour.
     drawShape(ctx, b, roofLook(b, style, TYPES[b.type].plainRoof ? null : TYPES[b.type].color), lw, Math.min(b.w, b.h) > 15 * px);
@@ -510,12 +624,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   drawWall(ctx, city.wall, px, false);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
 
-  if (sel) {
-    ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
-    ctx.beginPath();
-    if (ROUND.has(sel.shape)) ctx.arc(sel.cx, sel.cy, sel.w / 2 + px * 2, 0, 7); else rotRect(ctx, sel.cx, sel.cy, sel.w + px * 4, sel.h + px * 4, sel.rot);
-    ctx.stroke();
-  }
+  if (sel) drawPicked(ctx, sel, px);
 
   drawNames(ctx, city, cam, view, opts, px, inked);
 }

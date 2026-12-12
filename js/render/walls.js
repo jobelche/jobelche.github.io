@@ -106,7 +106,9 @@ function gatehouse(ctx, M, wall, g, T, r, px) {
   const C = M.colors, lw = Math.max(0.45, 1.1 * px);
   let nx = -g.ty, ny = g.tx; // out of the town
   if (nx * (g.x - wall.cx) + ny * (g.y - wall.cy) < 0) { nx = -nx; ny = -ny; }
-  const road = (len, wid) => { ctx.fillStyle = '#c2a77a'; rect(ctx, g.x, g.y, wid, len, g.ta); ctx.fill(); };
+  // The way through. (From the air the road itself is seen running through the gap, or
+  // is hidden under the roof of the gate tower: nothing is laid over it.)
+  const road = (len, wid) => { if (theme.aerial) return; ctx.fillStyle = '#c2a77a'; rect(ctx, g.x, g.y, wid, len, g.ta); ctx.fill(); };
   ctx.strokeStyle = C.edge; ctx.lineWidth = lw; ctx.setLineDash([]); ctx.lineJoin = 'miter';
   const side = (k, f) => f(g.x + g.tx * k, g.y + g.ty * k);
   const kind = wall.gate;

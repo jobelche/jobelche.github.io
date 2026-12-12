@@ -30,11 +30,13 @@ async def run(b, device, tag, p):
     # a real two-finger pinch out of a building
     if device:
         await pg.goto('http://localhost:8000/#seed=test&town=5&b=16'); await pg.reload(); await ready(pg)
-        cdp = await ctx.new_cdp_session(pg); cx, cy = box
+        # (Both fingers on the map, clear of its buttons: beside a town's or a building's page it is narrower than the screen.)
+        cx, cy, far = await pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(), t = document.querySelector('.tools').getBoundingClientRect(), x0 = Math.max(r.x, t.right) + 24, x1 = r.right - 8; return [(x0 + x1) / 2, r.y + r.height / 2, Math.floor(Math.min(120, (x1 - x0) / 2))]; })()")
+        cdp = await ctx.new_cdp_session(pg)
         seq = [lvl(await pg.evaluate('location.hash'))]
-        for g in range(4):
-            await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': cx - 120, 'y': cy, 'id': 0}, {'x': cx + 120, 'y': cy, 'id': 1}]})
-            for d in range(120, 14, -6):
+        for g in range(5):
+            await cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': cx - far, 'y': cy, 'id': 0}, {'x': cx + far, 'y': cy, 'id': 1}]})
+            for d in range(far, 14, -6):
                 await cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': cx - d, 'y': cy, 'id': 0}, {'x': cx + d, 'y': cy, 'id': 1}]}); await pg.wait_for_timeout(16)
             await cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); await pg.wait_for_timeout(400)
             l = lvl(await pg.evaluate('location.hash'))

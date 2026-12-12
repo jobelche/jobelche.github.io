@@ -14,13 +14,14 @@ import { loadSavedWorld, saveWorld, rememberSeed, keptWorlds } from './store.js'
 import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice, priceText } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
-import { drawCity, cityHit, iconFor } from '../render/town.js';
+import { drawCity, drawPicked, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
 import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
 import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown } from '../places/townsite.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
 import { theme, inkPen, cssVars } from '../render/ink.js';
+import { grainAir, vignetteAir, blankAir } from '../render/aerial.js';
 import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, legendHtml, wallKeyHtml, TRUST_COL } from './maptools.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
@@ -96,25 +97,95 @@ function draw() {
   try {
   if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.tiles, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null, redraw: requestDraw });
   if (st.view === 'world') drawOverlays(ctx, st.world, st.cam, overlayOpts());
-  else if (st.view === 'city') drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
-  else {
+  else if (st.view === 'city') {
+    // A town's own page is a view from the air, whatever the map is drawn in (unless its
+    // plan has been asked for).
+    if (!st.layers.plan) drawCityAir();
+    else drawCity(ctx, st.city, st.cam, { w: W, h: H }, { selBuilding: st.selBuilding, fitS: st.fitS, backdrop: cityBackdrop });
+  } else {
     // (A floor plan in ink: the same drawing with the pen turned to ink.)
     if (theme.ink) inkPen(ctx, true);
     try { drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom }); } finally { if (theme.ink) inkPen(ctx, false); }
   }
   } catch (err) { console.error('draw failed', err); }
   ctx.restore();
+  if (st.view === 'city' && !st.layers.plan) vignetteAir(ctx, W, H); // (the darkened corners of a view from the air)
   if (st.view === 'world') drawFurniture(ctx, { w: W, h: H }, st.cam, DPR, 1 / MI);
   updateHint();
   // Crossing into or out of the close-up range changes what the panel says about a hex.
   const d = deep();
   if (d !== st._deep) { st._deep = d; if (st.selHex >= 0 && !st.route) renderPanel(); else renderCrumbs(); }
 }
+// ---- A town from the air is a picture, taken once and kept ------------------------------
+// Drawing it takes far longer than a frame (every roof and its shadow, every coat of the
+// ground's paint), so it is drawn once, a little wider than the page, and kept. While the
+// map is dragged or zoomed the kept picture is moved and stretched; when the map comes to
+// rest a fresh one is taken, as a photograph sharpens when the lens stops turning. Only
+// the ring round the building the reader has picked is drawn afresh every time.
+const shot = { canvas: null, cam: null, key: '', w: 0, h: 0, last: null, timer: 0, places: null, hexes: null };
+const SHOT_MARGIN = 0.3; // how much wider than the page, each side
+// (Everything but where the map is looked at from that changes what the picture shows.)
+const shotKey = () => [st.cityId, W, H, DPR, JSON.stringify(st.layers), st.placesGen | 0].join('|');
+function takeShot(key) {
+  const w = W + 2 * Math.round(W * SHOT_MARGIN), h = H + 2 * Math.round(H * SHOT_MARGIN), cw = Math.round(w * DPR), ch = Math.round(h * DPR);
+  if (!shot.canvas) shot.canvas = document.createElement('canvas');
+  if (shot.canvas.width !== cw || shot.canvas.height !== ch) { shot.canvas.width = cw; shot.canvas.height = ch; }
+  const g = shot.canvas.getContext('2d'), cam = st.cam, was = theme.ink;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.save();
+  g.translate(w / 2, h / 2); g.scale(cam.s, cam.s); g.translate(-cam.x, -cam.y);
+  // (The map's own style is put aside while the town is drawn.)
+  theme.ink = false; theme.aerial = true;
+  try { drawCity(g, st.city, cam, { w, h }, { selBuilding: null, fitS: st.fitS, backdrop: (c) => cityBackdrop(c, w, h) }); } finally { theme.ink = was; theme.aerial = false; g.restore(); }
+  grainAir(g, w, h);
+  Object.assign(shot, { cam: { x: cam.x, y: cam.y, s: cam.s }, w, h, key, places: new Set(placesInView), hexes: new Set(hexesInView) });
+}
+function drawCityAir() {
+  const cam = st.cam, key = shotKey();
+  const moved = !shot.last || shot.last.x !== cam.x || shot.last.y !== cam.y || shot.last.s !== cam.s;
+  shot.last = { x: cam.x, y: cam.y, s: cam.s };
+  // Where the kept picture lies on the page now: how much bigger, its middle, and how
+  // much of the page it covers.
+  let k = 1, cx = 0, cy = 0, cover = 0, exact = false;
+  const place = () => {
+    k = cam.s / shot.cam.s; exact = Math.abs(k - 1) < 1e-6;
+    cx = W / 2 + (shot.cam.x - cam.x) * cam.s; cy = H / 2 + (shot.cam.y - cam.y) * cam.s;
+    const hw = (shot.w * k) / 2, hh = (shot.h * k) / 2;
+    cover = (Math.max(0, Math.min(W, cx + hw) - Math.max(0, cx - hw)) * Math.max(0, Math.min(H, cy + hh) - Math.max(0, cy - hh))) / (W * H);
+  };
+  const kept = !!shot.canvas && shot.key === key && shot.canvas.width > 0;
+  if (kept) place();
+  const good = kept && exact && cover > 0.999;
+  // A fresh picture: when there is none, or what it would show has changed; when the map
+  // has come to rest and the kept one is not exactly this; or when the kept one has been
+  // stretched or left behind too far to pass for it.
+  if (!kept || (!moved && !good) || cover < 0.55 || k > 2.6) { clearTimeout(shot.timer); takeShot(key); place(); }
+  else {
+    for (const id of shot.places) placesInView.add(id);
+    for (const id of shot.hexes) hexesInView.add(id);
+    if (!good) { clearTimeout(shot.timer); shot.timer = setTimeout(requestDraw, 150); } // (still moving: sharpen it once it stops)
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (cover < 0.999) { ctx.fillStyle = blankAir(); ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  ctx.imageSmoothingEnabled = true;
+  if (exact) ctx.drawImage(shot.canvas, Math.round(cx * DPR - shot.canvas.width / 2), Math.round(cy * DPR - shot.canvas.height / 2)); // (pixel for pixel: nothing is blurred)
+  else ctx.drawImage(shot.canvas, (cx - (shot.w * k) / 2) * DPR, (cy - (shot.h * k) / 2) * DPR, shot.w * k * DPR, shot.h * k * DPR);
+  ctx.restore();
+  if (st.selBuilding) drawPicked(ctx, st.selBuilding, 1 / cam.s);
+}
+// (A phone may drop a kept picture while the page is in the background; lettering drawn
+// before its typeface arrived is drawn again when it has.)
+const dropShot = () => { shot.key = ''; if (st.view === 'city') requestDraw(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) dropShot(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(dropShot);
+
 function updateHint() {
   const z = st.cam.s / st.fitS;
-  if (st.view === 'world') hint.textContent = deep() ? 'Tap any village or farm · zoom in further to walk into a town' : z < 2.5 ? 'Zoom in for the hex grid · tap a town to visit' : 'Tap a hex · keep zooming for its villages and farms';
+  if (st.view === 'world') hint.textContent = deep() ? 'Tap a town, village or farm, then Enter to go in' : z < 2.5 ? 'Zoom in for the hex grid · tap a town to visit' : 'Tap a hex · keep zooming for its villages and farms';
   else if (st.view === 'city') hint.textContent = z < 1.6 ? 'Zoom in to see shops and inns · tap any building' : 'Tap a building for details';
-  else hint.textContent = 'Tap a room · switch floors in the panel';
+  else hint.textContent = 'Tap a room · the floors are beside the plan';
 }
 
 function resize() {
@@ -229,6 +300,7 @@ async function loadWorld(seed) {
   st.selHex = -1;
   st.home = -1;
   st.company = [];
+  st.mapSeen = false;
   loading.hidden = true;
   return true;
 }
@@ -262,7 +334,7 @@ function setInk(on) {
   if (!st.world) return;
   for (const c of [st.terrain, st.fog]) if (c) c.width = c.height = 0;
   makeWorldImages();
-  for (const e of st.hexCache.values()) if (e.img) { e.img.width = e.img.height = 0; e.img = null; }
+  for (const e of st.hexCache.values()) for (const key of ['img', 'air']) if (e[key]) { e[key].width = e[key].height = 0; e[key] = null; }
   for (const c of st.cityCache.values()) if (c._relief) { c._relief.width = c._relief.height = 0; c._relief = null; }
   if (st.view === 'world' && st.selHex < 0 && !st.route) renderPanel(); // (the world's panel says how the map is drawn)
   requestDraw();
@@ -298,7 +370,7 @@ function trimHexes() {
   for (const [i, e] of st.hexCache) {
     if (spare <= 10) break;
     if (hexesInView.has(i)) continue;
-    if (e.img) e.img.width = e.img.height = 0;
+    for (const key of ['img', 'air']) if (e[key]) e[key].width = e[key].height = 0;
     st.hexCache.delete(i); spare--;
   }
 }
@@ -402,16 +474,20 @@ function pumpPlaces() {
   let id = placeQueue.shift();
   while (id != null && !placesInView.has(id)) id = placeQueue.shift(); // (gone from view: not worth building)
   if (id != null && st.world) { getCity(id); requestDraw(); }
-  if (placeQueue.length) setTimeout(pumpPlaces, 0); else pumping = false;
+  if (placeQueue.length) setTimeout(pumpPlaces, 0); else { pumping = false; st.placesGen = (st.placesGen | 0) + 1; } // (all built: a town's kept picture is taken again with them in it)
 }
 // The land around a town is its hex map, drawn in the town's metres.
-function cityBackdrop(ctx) {
-  const s = st.city.settlement, { hm, img } = getHexMap(s.hex);
+function cityBackdrop(ctx, vw = W, vh = H) {
+  // (The hex's picture is kept once for each way it is drawn: as the map draws it, and
+  // painted, for the view from the air.)
+  const s = st.city.settlement, e = hexData(s.hex), hm = e.hm, key = theme.aerial ? 'air' : 'img';
+  if (!e[key] || imageLost(e[key])) e[key] = watch(prerenderHex(hm));
+  const img = e[key];
   const it = s.synthetic ? s.hexItem : hm.main;
   if (!it) return;
   ctx.save(); ctx.scale(M_PER_MI, M_PER_MI); ctx.translate(-it.x, -it.y);
   const cam = { x: it.x + st.cam.x / M_PER_MI, y: it.y + st.cam.y / M_PER_MI, s: st.cam.s * M_PER_MI };
-  drawHex(ctx, st.world, hm, img, cam, { backdrop: true, skip: it, view: { w: W, h: H }, place: placeFor(s.hex) });
+  drawHex(ctx, st.world, hm, img, cam, { backdrop: true, skip: it, view: { w: vw, h: vh }, place: placeFor(s.hex) });
   ctx.restore();
 }
 
@@ -420,7 +496,9 @@ function goHex(i, push = true) {
   checkWorldImages();
   placeQueue.length = 0;
   st.view = 'world'; st.city = null; st.building = null; st.selBuilding = null;
+  setLayout();
   fit();
+  st.mapSeen = true;
   const h = st.world.hexes[i];
   st.cam = { x: h.x, y: h.y, s: Math.min(W, H) / (2 * (HEX_R + 0.6)) * MI };
   st.selHex = i; st.hexSel = null;
@@ -429,18 +507,43 @@ function goHex(i, push = true) {
 // The hex the panel describes up close, and its detail.
 function closeHex() { return st.selHex >= 0 ? { i: st.selHex, hm: hexData(st.selHex).hm } : null; }
 
+// A town and a building are each a page of a book: the map to the left, a block of its
+// particulars to the right, and everything else about it in two columns underneath (the
+// same for both, so that going from a town to one of its buildings changes what the page
+// says and not where anything is). The map of the world keeps the whole screen.
+const statsEl = document.getElementById('stats'), bigMapBtn = document.getElementById('bigMap');
+function setLayout() {
+  const sheet = st.view !== 'world';
+  if (document.body.classList.contains('sheet') === sheet) return;
+  document.body.classList.toggle('sheet', sheet);
+  statsEl.hidden = !sheet; bigMapBtn.hidden = !sheet;
+  if (!sheet) { statsEl.textContent = ''; setBigMap(false); }
+  resize(); // (the map's box has changed: measure it before anything is fitted to it)
+}
+// The map can be given the whole page for a while, and the page brought back.
+function setBigMap(big) {
+  document.body.classList.toggle('mapbig', big);
+  bigMapBtn.textContent = big ? '📖' : '↕️';
+  bigMapBtn.title = big ? 'Back to the page' : 'Give the map the whole page';
+}
+bigMapBtn.addEventListener('click', () => { setBigMap(!document.body.classList.contains('mapbig')); resize(); if (!document.body.classList.contains('mapbig')) renderPanel(); });
 function goWorld(push = true) {
   checkWorldImages();
   st.view = 'world'; st.city = null; st.building = null; st.selBuilding = null;
+  setLayout();
   fit();
+  st.mapSeen = true;
   if (st.savedCams.world) st.cam = { ...st.savedCams.world };
   writeHash(push); renderPanel(); requestDraw();
 }
 function goCity(id, push = true, write = true) {
-  if (st.view === 'world') st.savedCams.world = { ...st.cam };
+  // (Where the map was being looked at from, to come back to: but only if it has been
+  // looked at. A link straight to a town opens it before the map has been shown at all.)
+  if (st.view === 'world' && st.mapSeen) st.savedCams.world = { ...st.cam };
   if (st.tiles) st.tiles.trim(2e6);
   st.view = 'city'; st.cityId = id; st.city = getCity(id); st.building = null; st.selBuilding = null; st.selRoom = null;
   st.selHex = st.city.settlement.hex;
+  setLayout();
   fit();
   if (st.savedCams.cityId === id && st.savedCams.city) st.cam = { ...st.savedCams.city };
   if (write) writeHash(push);
@@ -453,6 +556,7 @@ function goBuilding(bid, push = true) {
   st.selBuilding = st.building;
   st.detail = generateBuilding(st.building, st.city, st.world);
   st.floor = 0; st.selRoom = null;
+  setLayout();
   fit();
   writeHash(push); renderPanel(); requestDraw();
 }
@@ -846,6 +950,7 @@ function cityPanel() {
   ${p.flavor && !s.boom && s.foundedBy == null ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
   <p>${esc(s.name)} is a ${esc(p.age)} ${esc(p.sizeLabel)} in the ${BIOMES[s.biome].name.toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
   <dl class="stats">
+    <dt>Ruled by</dt><dd>${esc(cap(p.government.key))}</dd>
     ${s.province >= 0 ? (() => { const pv = st.world.provinces[s.province]; const seat = st.world.settlements[pv.seat]; return `<dt>Province</dt><dd>${esc(pv.name)}${pv.seat === s.id ? ' (seat of government)' : `, governed from <a class="link" data-city="${seat.id}">${esc(seat.name)}</a>`}${pv.governor ? `; ${esc(pv.title)} ${esc(pv.governor)}` : ` (${esc(pv.title)})`}</dd>`; })() : ''}
     <dt>Wealth</dt><dd>${esc(p.wealth.label)}</dd>
     <dt>Alignment</dt><dd>${esc(p.alignment)}</dd>
@@ -870,22 +975,33 @@ function cityPanel() {
   ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${b.label || TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;
 }
 
+// A building's page is the same whether it is picked out on the town's map or gone into:
+// from the street it offers the way in, inside it has its floors.
 function buildingPreview(b) {
-  const c = st.city;
-  return `${collapseBtn}<h2>${iconFor(b)} ${esc(b.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : esc(b.label || TYPES[b.type].label)} · ${WARDS[b.ward].label} ward · ${esc(c.districts[b.district].name)}</div>
-  <p>Run by ${esc(b.owner)}.</p>
-  ${b.secret ? `<p class="sub"><strong>For the GM:</strong> ${esc(b.secret)}</p>` : ''}
-  <button class="btn" data-b="${b.id}">Go inside →</button> <button class="btn secondary" data-act="deselect">Back to ${esc(c.settlement.name)}</button>`;
+  return buildingPanel(b, b._detail || (b._detail = generateBuilding(b, st.city, st.world)), false);
 }
 
-function buildingPanel() {
-  const b = st.building, d = st.detail, c = st.city;
+function buildingPanel(b = st.building, d = st.detail, inside = true) {
+  const c = st.city;
   const trust = currentTrust();
-  let html = `${collapseBtn}<h2>${iconFor(b)} ${esc(d.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : d.label} · ${esc(c.districts[b.district].name)}, ${esc(c.settlement.name)}</div>${b.est && ESTABLISHMENTS[b.est] && (ESTABLISHMENTS[b.est].label || ESTABLISHMENTS[b.est].labelKey) ? `<p class="sub">${esc(ESTABLISHMENTS[b.est].desc)}</p>` : ''}
-  <div class="tabs">${d.floors.map((f, k) => `<button data-floor="${k}" class="${k === st.floor ? 'on' : ''}">${esc(f.name)}</button>`).join('')}</div>
-  ${st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} ${st.selRoom.kind === 'sector' ? '' : `(${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)`}</p>` : ''}
+  const est = b.est && ESTABLISHMENTS[b.est] && (ESTABLISHMENTS[b.est].label || ESTABLISHMENTS[b.est].labelKey) ? ESTABLISHMENTS[b.est] : null;
+  let html = `<h2>${iconFor(b)} ${esc(d.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : esc(d.label || b.label || TYPES[b.type].label)} · ${esc(c.districts[b.district].name)}, ${esc(c.settlement.name)}</div>
+  <dl class="stats">
+    <dt>Kept by</dt><dd>${esc(b.owner || d.people[0]?.name || 'nobody')}</dd>
+    <dt>Quarter</dt><dd>${esc(WARDS[b.ward].label)}</dd>
+    <dt>Size</dt><dd>${esc(d.size)}</dd>
+    <dt>Storeys</dt><dd>${d.floors.filter((f) => f.name !== 'Cellar').length}${d.floors.some((f) => f.name === 'Cellar') ? ', and a cellar' : ''}</dd>
+    <dt>People</dt><dd>${d.people.length}${d.garrison ? `, and ${d.garrison} soldiers` : ''}</dd>
+    ${d.menu ? `<dt>Inside now</dt><dd>about ${d.patrons} patrons</dd>` : ''}
+    ${d.shop ? `<dt>Goods</dt><dd>${esc(d.shop.quality)} quality</dd>` : ''}
+  </dl>
+  ${inside ? `<div class="tabs">${d.floors.map((f, k) => `<button data-floor="${k}" class="${k === st.floor ? 'on' : ''}">${esc(f.name)}</button>`).join('')}</div>` : ''}
+  ${inside ? `<button class="btn secondary" data-act="back">← Back to ${esc(c.settlement.name)}</button>` : `<button class="btn" data-b="${b.id}">Go inside →</button><button class="btn secondary" data-act="deselect" title="Back to ${esc(c.settlement.name)}">← <span class="full">${esc(c.settlement.name)}</span><span class="brief">Back</span></button>`}
+  ${est ? `<p class="sub">${esc(est.desc)}</p>` : ''}
+  ${inside && st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} ${st.selRoom.kind === 'sector' ? '' : `(${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)`}</p>` : ''}
   ${d.atmosphere ? `<p class="flavor">${esc(d.atmosphere)}</p>` : ''}
-  <p>${esc(d.desc)}</p><p class="sub">Footprint ${d.size}.</p>`;
+  <p>${esc(d.desc)}</p>
+  ${b.secret ? `<p class="sub"><strong>For the GM:</strong> ${esc(b.secret)}</p>` : ''}`;
   if (d.menu) {
     html += `<h3>Menu</h3><p><strong>Today's special:</strong> ${esc(d.menu.special)}</p>
     ${trust && trust.level >= 3 ? `<p class="sub">Strangers' prices (×${trust.mult}).</p>` : ''}
@@ -904,9 +1020,131 @@ function buildingPanel() {
   if (d.garrison) html += `<p>Garrison: ${d.garrison} soldiers.</p>`;
   html += patronHtml(b);
   if (d.trouble) html += `<h3>Trouble in the house</h3><p>${esc(d.trouble)}</p>`;
-  html += `
-  <button class="btn secondary" data-act="back">← Back to ${esc(c.settlement.name)}</button>`;
   return html;
+}
+
+// A page of the book, from a panel's text. Its title, the short particulars and the
+// buttons go into the block beside the map. The long particulars and every section go
+// underneath, set as pages: each page is two columns about as tall as the panel shows,
+// so that reading runs down one column and then the next, and never from the foot of a
+// long column back up to the head of the other. A list too long for a page is carried
+// over to the next under the same heading.
+function layoutSheet(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  const root = t.content, take = (sel) => { const el = root.querySelector(sel); if (el) el.remove(); return el; };
+  take('.collapse');
+  const h2 = take('h2'), sub = take('.sub'), dl = take('dl.stats'), tabs = take('.tabs');
+  const buttons = [...root.children].filter((el) => el.matches('button.btn'));
+  buttons.forEach((el) => el.remove());
+  const short = [], long = [];
+  if (dl) for (const dt of dl.querySelectorAll(':scope > dt')) {
+    const dd = dt.nextElementSibling;
+    if (!dd || dd.tagName !== 'DD') continue;
+    (dd.textContent.trim().length <= 46 ? short : long).push([dt.innerHTML, dd.innerHTML]);
+  }
+  statsEl.innerHTML = `<div class="statblock">${h2 ? `<h2>${h2.innerHTML}</h2>` : ''}${sub ? `<div class="sub">${sub.innerHTML}</div>` : ''}
+    ${tabs ? tabs.outerHTML : ''}<hr>
+    ${short.map(([k, v]) => `<p><b>${k}</b> ${v}</p>`).join('')}
+    ${buttons.length ? `<hr><div class="acts">${buttons.map((el) => el.outerHTML).join('')}</div>` : ''}</div>`;
+  statsEl.scrollTop = 0;
+  // The sections: what comes before the first heading, then one for each heading.
+  const groups = [];
+  let cur = [];
+  for (const node of [...root.childNodes]) {
+    if (node.nodeType === 3 && !node.textContent.trim()) continue;
+    if (node.nodeType === 1 && node.tagName === 'H3') { if (cur.length) groups.push(cur); cur = [node]; } else cur.push(node);
+  }
+  if (cur.length) groups.push(cur);
+  const sections = [];
+  groups.forEach((nodes, k) => {
+    const sec = document.createElement('section');
+    sec.append(...nodes);
+    if (k === 0 && nodes[0].tagName !== 'H3') {
+      // (The page opens with a great first letter, on its first paragraph that is not a notice in a box.)
+      sec.className = 'intro';
+      const lead = sec.querySelector(':scope > p:not(.trust):not(.flavor):not(.job)');
+      if (lead) lead.classList.add('lead');
+    }
+    sections.push(sec);
+    if (k === 0 && long.length) {
+      const more = document.createElement('section');
+      more.innerHTML = `<h3>In particular</h3><dl class="stats">${long.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>`;
+      sections.push(more);
+    }
+  });
+  // Each is measured at the width of one column, block by block (a paragraph, a table's
+  // row, an entry of a list)...
+  const rule = document.createElement('div');
+  rule.className = 'page measure';
+  panel.textContent = '';
+  panel.append(rule);
+  rule.append(...sections);
+  const style = getComputedStyle(panel), tall = Math.max(220, panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)), room = tall * 2 * 0.92;
+  const label = (el) => el.tagName === 'H3' || (el.tagName === 'P' && el.children.length === 1 && el.firstElementChild.tagName === 'STRONG' && el.textContent.trim() === el.firstElementChild.textContent.trim());
+  const flows = sections.map((sec) => {
+    const blocks = [];
+    for (const el of [...sec.children]) {
+      // (A long list, table or run of particulars can be cut between its entries: each
+      // entry is a block of its own, and a particular's name stays with what it says.)
+      let rows = el.tagName === 'UL' || el.tagName === 'OL' ? [...el.children].map((li) => [li]) : el.tagName === 'TABLE' ? [...el.rows].map((tr) => [tr]) : [];
+      if (el.tagName === 'DL') { rows = []; for (const c of el.children) { if (c.tagName === 'DT' || !rows.length) rows.push([c]); else rows[rows.length - 1].push(c); } }
+      if (rows.length >= (el.tagName === 'DL' ? 3 : 6)) for (const els of rows) blocks.push({ els, of: el }); else blocks.push({ els: [el], of: null, label: label(el) });
+    }
+    const tops = blocks.map((b) => b.els[0].getBoundingClientRect().top), end = sec.getBoundingClientRect().bottom + 14;
+    blocks.forEach((b, k) => { b.h = (k + 1 < blocks.length ? tops[k + 1] : end) - tops[k]; });
+    return { sec, blocks, h: blocks.reduce((a, b) => a + b.h, 0) };
+  });
+  // ...and they are dealt out on to pages. A section that will not fit in what is left of
+  // a page is cut there, between two blocks, and carried over under the same heading.
+  const pages = [];
+  let page = null, used = 0;
+  const turn = () => { page = document.createElement('div'); page.className = 'page'; pages.push(page); used = 0; };
+  const set = (sec, h) => { if (h > tall) sec.classList.add('long'); page.append(sec); used += h; }; // (a long one may run from one column into the next)
+  turn();
+  for (const { sec, blocks, h } of flows) {
+    if (used + h <= room) { set(sec, h); continue; }
+    if (h <= room && used > room * 0.5) { turn(); set(sec, h); continue; }
+    const head = sec.querySelector(':scope > h3');
+    let rest = blocks, first = true;
+    while (rest.length) {
+      if (used > 0 && room - used < room * 0.25) turn();
+      let n = 0, sum = first ? 0 : 30;
+      while (n < rest.length && (sum + rest[n].h <= room - used || (n === 0 && used === 0))) sum += rest[n++].h;
+      while (n > 1 && n < rest.length && rest[n - 1].label) sum -= rest[--n].h; // (a heading is not left at the foot)
+      if (n === 0 || (n < rest.length && rest.slice(0, n).every((b) => b.label))) {
+        // (Nothing but headings would fit: on to a fresh page; and on a fresh page a
+        // heading takes what it heads with it, however long that is.)
+        if (used > 0) { turn(); continue; }
+        n = Math.max(1, n);
+        while (n < rest.length && rest[n - 1].label) n++;
+        sum = (first ? 0 : 30) + rest.slice(0, n).reduce((a, b) => a + b.h, 0);
+      }
+      if (first && n >= rest.length) { set(sec, sum); break; }
+      const part = first ? sec : document.createElement('section'), taken = rest.slice(0, n);
+      if (first) {
+        // (What is carried over is taken out of it, and comes back in the parts that follow.)
+        for (const b of rest.slice(n)) for (const e of b.els) e.remove();
+        for (const el of [...sec.children]) if (!el.children.length && !el.textContent.trim() && el.tagName !== 'HR') el.remove(); // (a list left empty)
+      } else {
+        if (head) { const again = head.cloneNode(true); again.insertAdjacentHTML('beforeend', ' <small>(continued)</small>'); part.append(again); }
+        let shell = null, of = null;
+        for (const b of taken) {
+          if (!b.of) { part.append(...b.els); of = null; continue; }
+          if (b.of !== of) {
+            of = b.of; shell = of.cloneNode(false);
+            if (of.tagName === 'TABLE') { part.append(shell); const body = document.createElement('tbody'); shell.append(body); shell = body; } else part.append(shell);
+          }
+          shell.append(...b.els);
+        }
+      }
+      set(part, sum);
+      rest = rest.slice(n); first = false;
+      if (rest.length) turn();
+    }
+  }
+  panel.textContent = '';
+  panel.append(...pages.filter((pg) => pg.children.length));
 }
 
 function renderPanel() {
@@ -915,11 +1153,12 @@ function renderPanel() {
   if (st.view === 'world') html = st.route ? routePanel() : st.selHex >= 0 ? (deep() ? hexDetailPanel() : hexPanel(st.selHex)) + notesHtml(st.selHex) : worldPanel();
   else if (st.view === 'city') html = st.selBuilding ? buildingPreview(st.selBuilding) : st.city.settlement.synthetic ? placePanel() : cityPanel();
   else html = buildingPanel();
-  panel.innerHTML = html;
+  setLayout();
+  if (st.view === 'world') panel.innerHTML = html; else layoutSheet(html);
   panel.scrollTop = 0;
 }
 
-panel.addEventListener('click', (e) => {
+const onSheetClick = (e) => {
   const t = e.target.closest('[data-city],[data-b],[data-floor],[data-act]');
   if (!t) return;
   if (t.dataset.city !== undefined) { goCity(+t.dataset.city); return; }
@@ -959,7 +1198,9 @@ panel.addEventListener('click', (e) => {
   }
   if (act === 'deselect') { st.selBuilding = null; renderPanel(); requestDraw(); }
   if (act === 'back') history.length > 1 && location.hash.includes('b=') ? history.back() : goCity(st.cityId);
-});
+};
+panel.addEventListener('click', onSheetClick);
+statsEl.addEventListener('click', onSheetClick);
 
 function saveCompany() {
   try {
@@ -1109,19 +1350,9 @@ function stepZoom(dir) {
 function zoomInto() {
   const c = { x: st.cam.x, y: st.cam.y };
   if (st.view === 'world') {
-    // As close as the map goes: walk into the town or village nearest the middle.
-    const i = hexAt(c.x, c.y);
-    if (i < 0 || st.world.hexes[i].water) { flash('Centre the map on a town or village to go in'); return; }
-    const h = st.world.hexes[i], hm = hexData(i).hm, u = (c.x - h.x) * MI, v = (c.y - h.y) * MI;
-    let best = null, bd = 1.6;
-    for (const it of hm.items) {
-      if (it.kind !== 'main' && it.idx == null) continue;
-      const d = Math.hypot(it.x - u, it.y - v) - (it.kind === 'main' ? 0.6 : 0);
-      if (d < bd) { bd = d; best = it; }
-    }
-    if (!best) { flash('Centre a town, village or farm to go in'); return; }
-    goCity(best.kind === 'main' ? best.sid : `h${i}:${best.idx}`);
-    st.cam.s = limits()[0] * 1.05; requestDraw();
+    // As close as the map goes. It stays a map: a town is gone into only by its button
+    // ("Enter ..." in the panel, after tapping it), never by zooming.
+    flash('This is as close as the map goes · tap a town, then Enter to go in');
   } else if (st.view === 'city') {
     let best = null, bd = 40;
     for (const b of st.city.buildings) { const d = Math.hypot(b.cx - c.x, b.cy - c.y); if (d < bd) { bd = d; best = b; } }
@@ -1148,7 +1379,7 @@ function zoomOutOf() {
 document.getElementById('zoomFit').onclick = () => { fit(); requestDraw(); };
 // ---------- map tools ----------
 function loadLayers() {
-  const def = { political: false, culture: false, roads: true, borders: true, grid: true, labels: true, trust: false, rings: false, colour: false };
+  const def = { political: false, culture: false, roads: true, borders: true, grid: true, labels: true, trust: false, rings: false, colour: false, plan: false };
   let L = def;
   try { L = { ...def, ...JSON.parse(localStorage.getItem('layers') || '{}') }; } catch (e) { /* keep the defaults */ }
   // The map is drawn in ink on parchment unless colour has been asked for.
@@ -1175,7 +1406,7 @@ function openPop(kind, html) {
   if (popKind === kind && !pop.hidden) { pop.hidden = true; popKind = null; return; }
   popKind = kind; pop.innerHTML = html; pop.hidden = false; pop.scrollTop = 0;
 }
-const LAYER_NAMES = [['colour', 'Painted in full, not ink and wash'], ['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
+const LAYER_NAMES = [['colour', 'Painted in full, not ink and wash'], ['plan', 'A town as a drawn plan, not from the air'], ['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
 function layersHtml() {
   const noHome = st.home < 0;
   return `<h3>Map layers</h3>${LAYER_NAMES.map(([k, n]) => {

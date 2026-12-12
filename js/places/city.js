@@ -820,7 +820,7 @@ export function generateCity(s) {
       const flush = () => {
         let L = 0;
         for (let k = 1; k < run.length; k++) L += Math.hypot(run[k][0] - run[k - 1][0], run[k][1] - run[k - 1][1]);
-        if (run.length > 1 && L > 12) { const st = addStreet(run, ROADW[rd.kind] || 5, 'main'); st.road = rd.kind; adopted.push(st); }
+        if (run.length > 1 && L > 12) { const st = addStreet(run, ROADW[rd.kind] || 5, 'main'); st.road = rd.kind; st.adopted = true; adopted.push(st); }
         run = [];
       };
       for (let k = 1; k < rd.pts.length; k++) {

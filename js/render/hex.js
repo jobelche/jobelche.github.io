@@ -6,6 +6,7 @@ import { PACKS } from '../gen/styles.js';
 // A people's roofs seen from far off: the first colour of the pack it builds in.
 const roofOf = (K) => (PACKS[K.packs && K.packs[0]] ? PACKS[K.packs[0]].roofs[0] : K.palette.roof);
 import { label } from './common.js';
+import { AIR, onGround, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
 import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS } from './palette.js';
@@ -127,14 +128,22 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     const w = Math.max(r.w, (1.2 + r.w * 40) * px);
     // (In ink: both banks, and the wash between them; a brook is one line.)
     if (inked && pass === 1 && w * cam.s < 4.5) continue;
-    ctx.strokeStyle = inked ? (pass ? water() : dye('river')) : riverColor(r.w / 0.06);
+    ctx.strokeStyle = inked ? (pass ? water() : dye('river')) : theme.aerial ? onGround(AIR.water.river) : riverColor(r.w / 0.06);
     ctx.lineWidth = !inked ? w : pass ? w - 0.3 * px : w * cam.s < 4.5 ? Math.max(0.6 * px, w * 0.6) : w + 1.5 * px;
     ctx.beginPath(); r.pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
   }
   // Tracks and roads
+  // From the air, tracks and roads are one thing: worn earth, laid down together in coats
+  // so that each runs into the next (render/aerial.js), the same way a town lays its
+  // streets, which these become.
+  const air = theme.aerial && !phase;
+  if (air) drawWays(ctx, hm, () => ({
+    ways: hm.tracks.map((t) => ({ pts: t, w: AIR.roads.track / M, minPx: 1.2 }))
+      .concat(hm.roads.map((r) => ({ pts: r.pts, w: ROAD[r.kind][1], minPx: ROAD[r.kind][2], paved: r.kind === 'imperial road', old: r.kind === 'overgrown imperial road', through: true }))),
+  }), 1 / M, px);
   ctx.strokeStyle = inked ? dye('track', 0.9) : 'rgba(140,105,70,.8)'; ctx.lineWidth = Math.max(0.0015, (inked ? 1 : 1.2) * px);
   ctx.setLineDash([Math.max(0.01, 6 * px), Math.max(0.007, 4 * px)]);
-  for (const t of hm.tracks) { ctx.beginPath(); t.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+  for (const t of air ? [] : hm.tracks) { ctx.beginPath(); t.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
   ctx.setLineDash([]);
   // Where a lane wades a stream (stepping stones) or is rowed over a river (a dashed line).
   for (const f of hm.fords || []) {
@@ -147,7 +156,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     ctx.restore();
   }
   ctx.setLineDash([]); ctx.lineCap = 'round';
-  for (const r of phase ? [] : hm.roads) {
+  for (const r of phase || air ? [] : hm.roads) {
     const [col, w, minPx] = ROAD[r.kind];
     ctx.strokeStyle = col; ctx.lineWidth = Math.max(w, minPx * px);
     ctx.setLineDash(r.kind === 'overgrown imperial road' ? [Math.max(0.01, 7 * px), Math.max(0.008, 5 * px)] : []);
