@@ -1,0 +1,24 @@
+{
+ "name": "A hard, low-magic world",
+ "about": "What kind of world this is, said once. Everything drawn later inherits what it gives (gen/traits.js): a legend that needs magic is not told in a world that gives magic:low.",
+ "gives": ["magic:low"],
+ "dwellers": {
+  "about": "Who is counted in a town. 'peoples': everyone is human, and a town's variety is its peoples, in the shares its own ground has them. 'kindreds': each people has its own mix of kindreds (fsg.json, race_percentage), fixed for the world, and a town inherits the mix of the peoples in it.",
+  "mode": "peoples",
+  "labels": { "peoples": "Peoples", "kindreds": "Kindreds" },
+  "ownShare": 0.86
+ },
+ "gods": {
+  "about": "Kinds of domain that no god holds in this world (looked for in each family's list of domains).",
+  "without": ["magic"]
+ },
+ "sojourner": {
+  "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how long the journey may take, how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",
+  "years": 2,
+  "daysInYear": 365,
+  "hoursADay": 8,
+  "asideHours": 36,
+  "stay": { "capital": 21, "city": 12, "town": 7, "fort": 2, "village": 1 },
+  "look": { "tavern": 2, "inn": 1, "temple": 1, "keep": 1, "shop": 1 }
+ }
+}

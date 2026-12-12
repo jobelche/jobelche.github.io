@@ -198,6 +198,29 @@ body.sheet.mapbig #stats, body.sheet.mapbig #panel { display: none; }
 .kept button { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 10px 12px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: #fff8e6; color: var(--ink); font-size: 15px; cursor: pointer; }
 .kept button small { color: var(--muted); }
 .loadlabel { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.4em; }
+/* The sojourner's panel: worlds to walk, their progress, what was found, and the file to save. */
+body.sojourning #panel, body.sojourning #stats, body.sojourning .tools, body.sojourning .hint { display: none; }
+.sjbox [hidden] { display: none !important; }
+.startmore { margin: 16px 0 0; text-align: center; }
+.linkish { background: none; border: 0; padding: 10px 6px; min-height: 44px; color: var(--accent); font: inherit; font-size: 15px; text-decoration: underline; cursor: pointer; }
+.sjbox { width: min(640px, 92%); }
+.sjbox label { font-size: 14px; }
+.sjbox textarea { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; font: 15px/1.4 ui-monospace, Menlo, Consolas, monospace; border-radius: 8px; border: 2px solid var(--line); background: #fffaf0; color: var(--ink); resize: vertical; }
+.sjline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+.sjline input[type=number] { width: 76px; padding: 8px; font-size: 16px; border-radius: 8px; border: 2px solid var(--line); background: #fffaf0; color: var(--ink); }
+.sjline .btn { margin: 0; min-height: 40px; }
+.sjrows { margin-top: 10px; }
+.sjrow { margin: 0 0 6px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff8e6; font-size: 14px; }
+.sjrow .loadtrack { margin-top: 6px; height: 9px; }
+.sjrow small { color: var(--muted); }
+.sjrow.failed { border-color: #a3461c; }
+.sjrow.done .link { margin-left: 4px; white-space: nowrap; }
+.sjtable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.sjtable th { text-align: left; font-weight: 600; border-bottom: 2px solid var(--line); padding: 4px 6px; }
+.sjtable td { border-bottom: 1px solid var(--line); padding: 5px 6px; vertical-align: top; }
+.sjtable td:nth-child(n+2), .sjtable th:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.sjbox h3 { margin: 18px 0 4px; font-size: 16px; }
+.sjjournal { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 Georgia, 'Times New Roman', serif; background: #fffaf0; border: 1px solid var(--line); border-radius: 8px; padding: 12px; max-height: 70vh; overflow: auto; }
 .selbox { background: #fff8e6; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px 10px; margin: 8px 0; }
 .selbox h3 { margin-top: 6px; }
 .pop { position: absolute; top: 10px; left: 58px; width: 260px; max-height: 70%; overflow-y: auto; background: var(--paper); border: 2px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 5; }

@@ -1,6 +1,8 @@
 [
  {
   "key": "coin",
+  "hub": "market square",
+  "trades": "shops and trades",
   "weight": 3,
   "name": "Coin and market",
   "pay": "coin",
@@ -24,6 +26,8 @@
  },
  {
   "key": "tally",
+  "hub": "market square",
+  "trades": "shops and trades",
   "weight": 3,
   "name": "Tally and reckoning",
   "pay": "tally",
@@ -35,6 +39,8 @@
  },
  {
   "key": "goods",
+  "hub": "market square",
+  "trades": "shops and trades",
   "weight": 3,
   "name": "Goods as money",
   "pay": "goods",
@@ -46,6 +52,9 @@
  },
  {
   "key": "storehouse",
+  "hub": "storehouse yard",
+  "trades": "workshops",
+  "underworld": "pilfering ring",
   "weight": 3,
   "name": "Storehouse and labour-service",
   "pay": "issue",
@@ -57,6 +66,8 @@
  },
  {
   "key": "gift",
+  "hub": "gathering place",
+  "trades": "makers",
   "weight": 1.2,
   "name": "Gift and obligation",
   "pay": "gift",

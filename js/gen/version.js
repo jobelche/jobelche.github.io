@@ -1,0 +1,5 @@
+// The generator's version. Each world saved in the browser carries the version it was
+// built with (ui/store.js), and each sojourner's record the version it walked
+// (js/sojourn): when the way worlds are made changes, this goes up, old copies are
+// rebuilt, and records from different versions are not mistaken for one another.
+export const GEN_VERSION = '2026-12-12a'; // who rules, tales, gods, peoples and the open country under the rule of traits; realms named for their capitals, with rulers

@@ -7,7 +7,8 @@
 import { TABLES } from './tables.js';
 import { neighbors } from './hexgrid.js';
 import { BIOMES } from './land.js';
-import { realmName, placeName, personName } from './names.js';
+import { realmName, placeName, personName, personOf } from './names.js';
+import { makeRng } from './rng.js';
 
 // The colours realms are told apart by, what provinces are called and who governs them
 // are data (data/realms.json).
@@ -91,12 +92,71 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
   return provinces;
 }
 
+// Who rules a realm. A realm is called after its capital, by one of its people's patterns
+// ("Kingdom of {n}", "Free Town of {n}"), and its name says how it is ruled: by one
+// person with a title, or by a council (data/realms.json, "rulers"). A ruler has a name,
+// and no two office-holders of one world share one.
+export function crownRealms({ seed, realms, settlements }) {
+  const taken = new Set();
+  for (const r of realms) {
+    const capital = settlements[r.capital];
+    if (r.pattern && capital && capital.name) r.name = r.pattern.replace('{n}', capital.name);
+    const R = REALMS.rulers.find((x) => r.name.includes(x.match)) || REALMS.rulers[REALMS.rulers.length - 1];
+    r.rule = R.rule || 'crown';
+    r.ruler = R.title; r.rulerName = null;
+    if (r.rule !== 'crown') continue;
+    const rng = makeRng(`${seed}:ruler:${r.id}`);
+    let who = personOf(rng, r.culture);
+    for (let k = 0; taken.has(who.name) && k < 12; k++) who = personOf(rng, r.culture);
+    taken.add(who.name);
+    r.rulerName = who.name;
+    if (who.woman && R.her) r.ruler = R.her;
+  }
+  return taken;
+}
+
 // Provinces are named once their peoples are settled and their seats have names. The
-// governor is sent out from the capital, so he bears a name of the ruling people.
-export function nameProvinces({ rng, provinces, realms, settlements }) {
+// governor is sent out from the capital, so he bears a name of the ruling people; his
+// title goes with what his province is called (a county has a count), and the capital's
+// own lands are ruled directly by whoever rules the realm.
+export function nameProvinces({ seed, rng, provinces, realms, settlements }) {
+  const holders = new Set(realms.map((r) => r.rulerName).filter(Boolean)), again = makeRng(`${seed}:governors`);
+  const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   for (const p of provinces) {
-    const realm = realms[p.realm], seat = settlements[p.seat];
-    p.name = p.crown ? REALMS.provinces.crown.replace('{n}', seat.name) : REALMS.provinces.named.replace('{word}', rng.pick(REALMS.provinces.words)).replace('{n}', rng.chance(0.6) ? seat.name : placeName(rng, p.culture || realm.culture));
-    p.governor = p.crown ? null : personName(rng, realm.culture);
+    const realm = realms[p.realm], seat = settlements[p.seat], rule = REALMS.rules[realm.rule] || REALMS.rules.crown;
+    if (p.crown) {
+      p.name = rule.lands.replace('{n}', seat.name);
+      p.title = realm.ruler ? rule.direct.replace('{ruler}', realm.ruler).replace('{Ruler}', upper(realm.ruler)) : REALMS.crownRule;
+      p.governor = null;
+      continue;
+    }
+    const word = rng.pick(REALMS.provinces.words), own = rng.chance(0.6);
+    p.place = own ? seat.name : placeName(rng, p.culture || realm.culture);
+    p.word = word;
+    p.name = REALMS.provinces.named.replace('{word}', word).replace('{n}', p.place);
+    p.title = (REALMS.provinces.titles || {})[word] || p.title;
+    let who = personName(rng, realm.culture);
+    for (let k = 0; holders.has(who) && k < 12; k++) who = personName(again, realm.culture);
+    holders.add(who);
+    p.governor = who;
+  }
+}
+
+// When every place has its name: a province called after a country of its own (not its
+// seat) must not bear the name of some town elsewhere, and each seat learns who sits in
+// its keep, the realm's ruler in the capital and the governor in a province's seat.
+export function seatRulers({ provinces, realms, settlements }) {
+  const names = new Map(settlements.map((s) => [s.name, s]));
+  for (const p of provinces) {
+    const seat = settlements[p.seat], realm = realms[p.realm];
+    if (!p.crown && p.place && p.place !== seat.name && names.has(p.place)) {
+      p.place = seat.name;
+      p.name = REALMS.provinces.named.replace('{word}', p.word).replace('{n}', p.place);
+    }
+    if (p.crown) {
+      const rule = REALMS.rules[realm.rule] || REALMS.rules.crown, upper = realm.ruler.charAt(0).toUpperCase() + realm.ruler.slice(1);
+      seat.court = { ruler: realm.ruler, name: realm.rulerName, rule: realm.rule, says: rule.court.replace('{Ruler}', upper).replace('{ruler}', realm.ruler) };
+      if (realm.rulerName) seat.lord = { title: realm.ruler, name: realm.rulerName };
+    } else if (p.governor) seat.lord = { title: p.title, name: p.governor };
   }
 }

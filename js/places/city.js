@@ -23,8 +23,8 @@ import { settlementProfile } from './profile.js';
 import { personName, familyName, tavernName, deity } from '../gen/names.js';
 import { CULTURES } from '../gen/culture.js';
 import { nameThing, nameKind } from '../gen/naming.js';
-import { defaultFaith, TEMPLES } from '../gen/faith.js';
-import { PACKS, WALLS } from '../gen/styles.js';
+import { defaultFaith, TEMPLES, patronOf } from '../gen/faith.js';
+import { PACKS, WALLS, ECONOMIES } from '../gen/styles.js';
 import { buildWall, wallBlocks } from './walls.js';
 import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
@@ -268,6 +268,12 @@ export function generateCity(s) {
   anchors.push({ ...first, sigma: R * 0.55, strength: 1, old: true });
   const extra = fort || crossroads || estate || camp ? [] : village ? [] : s.tier === 'town' ? (rng.chance(0.6) ? ['temple'] : [])
     : s.tier === 'city' ? ['market', rng.pick(['temple', 'keep'])] : ['temple', 'keep', 'market'];
+  // What the place's rulers cannot do without (a temple, where priests rule: data/fsg.json, "wants").
+  for (const type of profile.wants) {
+    if (extra.includes(type) || first.type === type || fort || village) continue;
+    const swap = s.tier === 'city' ? extra.indexOf('keep') : -1;
+    if (swap >= 0) extra[swap] = type; else extra.push(type);
+  }
   if (first.type !== 'market' && !village && !extra.includes('market') && !fort && !crossroads && !estate && !camp) extra.unshift('market');
   for (const type of extra) {
     let best = null, bs = -Infinity;
@@ -1046,7 +1052,12 @@ export function generateCity(s) {
   cands.sort((a, b) => b.score - a.score);
 
   const buildings = [];
-  const god = deity(rng, ck);
+  // The god the town looks to is one of its own people's faith (gen/faith.js), with the
+  // office that god holds everywhere in this world. (A number is still drawn here, as it
+  // always was, so that nothing else about the town moves.)
+  deity(rng, ck);
+  const patrons = {}, patronFor = (bc) => patrons[bc] || (patrons[bc] = patronOf(styleFor(bc).faith, `${s.seed}:${bc}`));
+  const god = { name: patronFor(ck).name, office: patronFor(ck).office, domain: patronFor(ck).domain || null, faith: style.faith ? style.faith.name : null };
   let tavernIdx = 0;
   const westernTaverns = !!C.generic;
   // Names already given to this town's notable buildings (no two alike), and the kinds
@@ -1059,7 +1070,7 @@ export function generateCity(s) {
   // for it. A people has only so many signs, and a great city has more inns than that:
   // when no free sign turns up, the house is known by its keeper ("Nefer's Beer House"),
   // as most alehouses were.
-  const signs = new Set(), signAgain = makeRng(`${s.seed}:signs`);
+  const signs = new Set(), signAgain = makeRng(`${s.seed}:signs`), nameAgain = makeRng(`${s.seed}:names`);
   const nextTavernName = (bd, word) => {
     let name = (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, ck);
     for (let tries = 0; signs.has(name) && tries < 12; tries++) name = tavernName(signAgain, ck);
@@ -1086,7 +1097,7 @@ export function generateCity(s) {
     else if (type === 'tavern' || type === 'inn') bd.name = nextTavernName(bd, word);
     else if (PLAIN.has(type)) bd.name = WORDS.names.plain.replace('{word}', word).replace('{owner}', bd.owner);
     else if (type === 'shop') bd.name = bd.shop ? nameThing(rng, bc, 'shop', { owner: bd.owner, trade: bd.shop, town: s.name }) : WORDS.names.plain.replace('{word}', word).replace('{owner}', bd.owner);
-    else bd.name = nameThing(rng, bc, nameKind(type), { owner: bd.owner, town: s.name, label: word, taken, god: type === 'temple' || type === 'shrine' ? (F.oneGod ? F.god : type === 'temple' ? god.name : null) : null });
+    else bd.name = nameThing(rng, bc, nameKind(type), { owner: bd.owner, town: s.name, label: word, taken, god: type === 'temple' || type === 'shrine' ? (F.oneGod ? F.god : type === 'temple' ? patronFor(bc).name : null) : null });
     if (word !== TYPES[type].label) bd.label = word; else delete bd.label;
   };
   const addBuilding = (r, type, ward, b) => {
@@ -1096,6 +1107,12 @@ export function generateCity(s) {
     bd.culture = bc;
     const owner = personName(rng, bc);
     bd.owner = owner;
+    // Whoever rules from here keeps the keep: the realm's ruler in a capital, the governor
+    // in a province's seat (gen/realms.js). Nobody else in the town bears the same name.
+    if (s.lord && s.lord.name) {
+      if (type === 'keep') bd.owner = s.lord.name;
+      else for (let k = 0; bd.owner === s.lord.name && k < 8; k++) bd.owner = personName(nameAgain, bc);
+    }
     if (type === 'shop') bd.shop = rng.weighted(shopChoices(ward, s.tier, style.traits, famKey));
     rename(bd);
     if (styleFor(bc).pack !== style.pack) bd.pack = styleFor(bc).pack;
@@ -1380,7 +1397,12 @@ export function generateCity(s) {
   let underworld = null;
   if (!village && !crossroads && !estate && pop >= 800) {
     const port = !!(water && !water.lake) || anchors.some((a) => a.type === 'port');
-    const U = WORDS.underworld, kind = fort ? U.fort : port && rng.chance(0.6) ? U.port : pop > 8000 && rng.chance(0.7) ? U.great : rng.pick(U.small);
+    const U = WORDS.underworld;
+    let kind = fort ? U.fort : port && rng.chance(0.6) ? U.port : pop > 8000 && rng.chance(0.7) ? U.great : rng.pick(U.small);
+    // Where nothing is bought or sold there is nothing to fence or to gamble for: what goes
+    // on outside the law is what the way of paying leaves room for (data/economies.json).
+    const E = ECONOMIES[style.economy];
+    if (E && E.underworld && !fort && kind !== U.port) kind = E.underworld;
     const fronts = buildings.filter((b) => ROLE.front.has(b.type) && density(b.cx, b.cy) < 0.75);
     const front = fronts.length ? fronts[rng.int(0, fronts.length - 1)] : null;
     const reach = pop > 12000 ? U.reach.great : pop > 4000 ? U.reach.middling : U.reach.small;

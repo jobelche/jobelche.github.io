@@ -1824,7 +1824,8 @@ What held together:
 - The dates of empires, ruins and towns agree everywhere; every fort has a stated reason.
 - Culture mixes show in shrines, taverns and names.
 
-Findings (none mended yet). Random draws that ignore the layers under them:
+Findings (section 10m says which have since been mended). Random draws that ignore the
+layers under them:
 - Who rules a town (`places/profile.js`, from `fsg.json`): 4 of 18 towns, 7 villages and a
   mining camp of 70 are "ruled by a secret syndicate"; 3 heartland towns and 4 villages by
   "distant colonists"; Bamaba and Hueihuac are "armed garrisons" with no walls; the Great
@@ -1909,6 +1910,164 @@ Geography and counts:
   Maloudu is ruled by priests and has no temple; the capital of 29,000 grinds flour by hand
   while towns a tenth its size have mills; the Vale of Kumko is 168 miles from Kumko.
 
+## 10m. Mending what the traveller found, and a sojourner on the site *(built 12 December 2026)*
+
+Section 10l ended with a list of flaws and one cause: tables drawn at random on top of the
+world, which never asked what was already true under them. This round applies section 1a to
+those tables, and turns the traveller into part of the site, so the same reading can be done
+on any number of worlds and counted.
+
+**The rule.** Nothing new was hard coded. Every table that was a free draw now carries the
+same conditions as the tables of section 10d (`needs`, `not`, `likes`, `gives`), and the code
+asks one question of it: what is allowed here, given what is known? There is still chance in
+every draw. A table only loses the answers that cannot be true.
+
+**What is known of a town** (`standing()` in `gen/styles.js`, added to what `townTraits`
+already knew of its land, rank, people, economy, lodging and defences): the setting
+(`magic:low`); whether it is `young`, `new` or `ancient`; a `boom` town; founded by an empire
+(`imperial`) or beside a `ruin`; an estate, a camp or a crossroads; a `harbour`, a `spring` or
+a `cistern`; a `mixed` people; how well its land feeds it (`plenty`, `abundant`); whether it
+stands on an old empire's ground; whether its realm is ruled by a crown or a council; `far`
+from the capital; under a city's market; its faith, and whether that faith has one god.
+**What is known of a hex** (`hexTraits()` in `gen/hexcrawl.js`): its land and biome, a road
+or an old road, whether anyone lives there (`peopled`, `settled`, `near-town`, and `folk` for
+any of these), a town or a ruin in it, `wild`, `claimed`, `border`, `frontier`, the kind of
+river crossing the roads built there, the season, and whether the day is one of `heat` or
+`frost`.
+
+**The setting, said once** (`data/setting.json`): what kind of world this is. It gives
+`magic:low`, which every later draw inherits; it says who is counted in a town; it names
+the kinds of domain no god holds here; and it holds the sojourner's numbers.
+
+What was mended, in the order of section 10l:
+
+- **Who rules.** A realm is named for its capital ("Great King's Realm of Tekako"), and the
+  realm's name gives its ruler's title and whether one person rules or a council
+  (`realms.json`, `rulers`). The ruler has a name. A province's word and its governor's title
+  go together (a Duchy has a duke), the capital's province is the crown's own land or a
+  council's home land, no name holds two offices, and a province is not named for a town
+  that stands elsewhere. The ruler keeps court in the capital and owns its keep; a governor
+  owns the keep of his seat; nobody else in that town bears the name. A town's government,
+  wealth and trait (`fsg.json`, conditions added to the rows in place, weights untouched) are
+  drawn under what is known: a garrison needs walls or a fort, colonists a frontier, a
+  syndicate a town, priests a temple (the town is given one), and a capital is ruled by its
+  realm's court. "Density" is said from how well the land feeds the place.
+- **Tales.** Each tale says what it needs and what it cannot stand. A world tells most of
+  them (85%), each of the one place that fits it best, in that place's terms: its name, a
+  name one of its people might bear, the empire whose ground it is. Tales that need magic
+  are not told in this setting.
+- **Gods.** Each family of faiths has one set of gods in a world, each with one office
+  (`faiths.json`: `office`, `lesser`, `takes`); a sect names another chief god than its kin;
+  a town's patron is one of its own faith's gods and holds the same office everywhere; no
+  god holds a domain the setting bars.
+- **Peoples, not races.** The setting decides it once. Here everyone is human, and a town's
+  variety is its peoples in the shares its own ground has them ("Peoples: Delta Wagari 55%,
+  ..."). The other mode (`kindreds`) gives each people a fixed mix for the world, which towns
+  inherit.
+- **The old quarter** is in an empire's style only where that empire founded the town or a
+  ruin of its stands beside it.
+- **How people pay decides more** (`economies.json`: `hub`, `trades`, `underworld`): a
+  storehouse town has a storehouse yard and workshops in place of a market and shops, a
+  pilfering ring in place of a thieves' guild, and talk of what the storehouse issues in
+  place of talk of prices.
+- **Open country.** Features, encounters, rumours, locals and landmarks carry conditions
+  (`hexcrawl.json`). Works of living people need people within reach; a toll bridge or a
+  ferry stands where the roads built that crossing, and nowhere else; charcoal needs
+  woodland. Locals and landmarks bear names of the people whose country it is. Where a hex
+  holds scattered farmsteads the note says so (`land.json`, `thin`).
+- **Seasons and weather.** A day count gives the season (four of equal length). Weather is
+  the day's, drawn from the hex's climate and the season (`hexcrawl.json`: `seasons`,
+  `weather`): no heat on the snow, no steady rain in the desert, and a second visit finds
+  another sky.
+- **Inside a building** (`households.json`: `inside`, `gossip`): what is noticed depends on
+  the kind of house and the setting. Gossip names a real village nearby, a real town far
+  off (twelve hexes or more for "nobody here has ever been"), and the town's real lord.
+- **Names from the map.** An old empire is named for its oldest lost city ("Golden Djenouba
+  Empire").
+
+What did not move. The new decisions use their own seeded dice, so for a given seed the
+terrain, settlements, roads, hexes and feature names are what they were (checked by
+fingerprint on two seeds); realm, province and empire names and titles changed. A town's
+streets and anchors stand where they did. Its list of houses can differ a little: in Tekako
+a workshop keeper bore the Great King's name and was named again, the draws after him fell
+differently, and 1,740 of 2,004 buildings stand where they did; in Bamaba and Nebuat all
+do. The generator's version went up (`gen/version.js`), so saved worlds are rebuilt.
+
+### The sojourner (`js/sojourn/`, `tools/sojourner.mjs`)
+
+One traveller, the same on every world. He sets out from the easternmost town of the
+landmass with the most towns, walks east until the land ends, then west through every town
+he can reach on foot until it ends again, and home. The way between two places is the
+cheapest in hours on foot (the map's own rule: 4 hours a hex on a road, 6 in open country
+times what the land costs; 8 hours a day). The order of the towns is the shortest round he
+can find. He turns aside for a ruin or a fort that adds no more than 36 hours of walking.
+Each stay is stretched so the whole journey takes two years of 365 days
+(`setting.json`, `sojourner`), and the day of the journey gives the season and the sky.
+
+What he writes down (`sojourn.js`) is plain data with nothing in it but what the world's
+tables and rules produced: every hex crossed (land, road, sky, what stands there, who was
+met, any village passed), every town's page as `places/facts.js` says it (the same words the
+site shows) with a few houses looked into, and the world's realms, peoples, faiths and
+empires. `journal.js` tells the record as a journal. `audit.js` counts contradictions: 41
+checks, each with a count, how many were looked at, and examples.
+
+Where it runs. On the site: "send a sojourner across many worlds" on the start screen, or
+`#sojourner` (and `#sojourner=seed1,seed2`). Seeds go in one to a line, or random ones are
+added; each world is built and walked in its own worker, as many at once as asked (one
+fewer than the machine's cores by default); a table sums the contradictions across worlds;
+the record is saved as one `.json` or `.json.gz`, the journals as `.txt`. From the command
+line: `node tools/sojourner.mjs seed1 seed2 --out record.json --jobs N`, or `--random N`.
+A world takes about 25 seconds here (two cores), and its record is about 0.3 MB, 0.05 MB
+compressed.
+
+### The counts, before and after
+
+On "dune" (the world of section 10l), from the old counts to the new:
+
+| | before | after |
+|---|---|---|
+| Places whose rule, wealth or trait breaks its own conditions | many (4 towns, 7 villages and a camp under a syndicate alone) | 0 of 106 |
+| Tales told of more than one place | 8 tales of 50 places | 6 tales of 6 places |
+| Gods with two offices, offices with two gods, patrons outside the faith | all three | 0 |
+| Shops in towns where nothing is bought or sold | 13 to 24 a town | 0 |
+| Toll bridges away from a road's river crossing | 42 of 45 | 0 of 3 |
+| Ferries without water | 24 of 28 | 0 of 3 |
+| Charcoal clearings outside woodland | 28 of 39 | 0 of 16 |
+| Works and named locals where nobody lives | 42 and 67 | 0 and 0 |
+| "Hot and still" on snow and tundra; rain in the desert | 44 of 301; 62 of 203 | 0; 0 |
+| The village note on hexes of scattered farmsteads | 877 | 0 of 1,507 |
+| Realms without a named ruler; titles that do not fit | 3 of 3; several | 0; 0 of 18 |
+| Old quarters without builders | 5 | 0 |
+
+Across ten worlds (dune, x, test, amber-oak-3, fenwick, marrow-7, salt-road, q1, kestrel,
+"two words"), 32 of the 41 checks count nothing in any of them, and `tests/run.mjs` now
+fails if one of those 32 counts anything. The sojourner walked 3,024 to 3,672 miles in 177
+to 214 days of walking, through 13 to 21 towns, 2 to 6 forts and 4 to 16 ruins.
+
+A caution on what zero means. Several checks ask a table whether its own condition holds
+("unfit"). Those catch code that ignores the table, and they cannot say whether the
+condition is the right one. That is still for a reader: the journals are where new flaws
+will show.
+
+Still counted, in every one of the ten worlds unless said:
+- Realms claim land far beyond any place of their own, and some provinces are huge.
+- No chronicle: no wars, no fall of empires, no migrations; blank centuries (5 worlds).
+- Tundra within a few days of desert.
+- Towns with more than twelve people to a home drawn (the layout draws fewer houses than
+  the people need).
+- Harbours and no sea routes (8 worlds).
+- A river narrower at one town than at another with less water (7 worlds).
+- A fort fed through a rival realm (4 worlds).
+
+Not yet touched from the list of 10l: a calendar with named months; walls and roofs from
+the people's style; menus by what the town can get; household traits by age and role (the
+child who is a "retired adventurer"), and priests inside a barrow that is "never entered";
+bynames that cite places not on the map; province words and titles by culture; peoples set
+against their own descriptions; two faiths of different families with one name.
+
+One finding withdrawn: a capital that grinds flour by hand is not a flaw. Which mills a
+people builds is in its culture's table, by design.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in
@@ -1989,8 +2148,11 @@ our own words.
 4. Journey mode with daily turns, a log and the pursuit clock, using the Mini Six rules
    and house rules in section 11 (party sheets with attributes, skills, wounds and
    fatigue).
-5. Consistency, from the traveller's book (section 10l): conditions on the town profile,
-   the legends, the hex-crawl tables and the household traits; one pantheon for each faith;
-   races decided once for the setting; a calendar with seasons and weather drawn from
-   climate; a short chronicle of rulers, wars and migrations; realm claims that stop where
-   the people do. `tools/world-audit.mjs` gives the counts to bring down.
+5. Consistency, from the traveller's book (section 10l). Done in section 10m: conditions
+   on the town profile, the legends and the hex-crawl tables; one set of gods for each
+   family of faiths; peoples decided once for the setting; seasons, and weather drawn from
+   climate; named rulers. Next: realm claims that stop where the people do; a short
+   chronicle of rulers, wars and migrations; a calendar with months; sea routes; a fort
+   supplied inside its own realm; a river's width from its flow; homes for the people a
+   town has; household traits by age and role. The sojourner (`tools/sojourner.mjs`, or
+   `#sojourner` on the site) gives the counts to bring down.

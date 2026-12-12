@@ -211,7 +211,7 @@ export function settleStyles({ seed, hexes, settlements, provinces, cultures, pe
 // strongest, neighbouring peoples leaking in near the borders, and the culture of any old
 // empire whose heartland it was surviving as an older layer underneath (like Roman
 // stones in a Turkish town).
-export function blendCultures({ hexes, settlements, empires }) {
+export function blendCultures({ hexes, settlements, empires, ruins }) {
   const N = hexes.length;
   const dist = (sources) => {
     const d = new Float32Array(N).fill(1e9);
@@ -251,6 +251,11 @@ export function blendCultures({ hexes, settlements, empires }) {
     if (own) own[1] = Math.max(own[1], 0.55); else mix.unshift([s.culture, 0.55]);
     const tot = mix.reduce((a, [, w]) => a + w, 0);
     s.cultureMix = mix.map(([c, w]) => [c, w / tot]).filter(([, w]) => w >= 0.04).sort((a, b) => b[1] - a[1]);
-    if (!s.oldCulture && hx.oldLayer && hx.oldLayer.culture !== s.culture && hx.oldLayer.w > 0.12) s.oldCulture = hx.oldLayer.culture;
+    // An older people's style survives in a town's old quarter only where that people
+    // built there: in a town their empire founded (set when cultures were assigned), or
+    // one that has grown up beside one of their ruins and is built of its stones. A town
+    // founded on old imperial ground long after the empire fell has no such quarter.
+    const beside = (ruins || []).find((r) => r.beside === s.id);
+    if (!s.oldCulture && beside && empires[beside.empire] && empires[beside.empire].culture !== s.culture) s.oldCulture = empires[beside.empire].culture;
   }
 }

@@ -20,7 +20,7 @@ import { sampleHexes } from './hexes.js';
 import { assessLand } from './habitability.js';
 import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages, placeMines, assignProduce } from './settlements.js';
 import { buildEmpires, datesForTheRest } from './history.js';
-import { growRealms, formProvinces, nameProvinces } from './realms.js';
+import { growRealms, formProvinces, nameProvinces, crownRealms, seatRulers } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
 import { makePathfinder, buildRoads, computeExits } from './roads.js';
 import { roadGeometry } from './roadlines.js';
@@ -30,7 +30,8 @@ import { siteGeometry, siteSettlements } from './sitegeo.js';
 import { describeSite } from './describe.js';
 import { measureFertility } from './fertility.js';
 import { assignCultures, blendCultures, settleStyles } from './culture.js';
-import { placeName, realmName } from './names.js';
+import { placeName, realmNameParts } from './names.js';
+import { tellLegends } from './legends.js';
 
 export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, PRODUCE, TIER_LABEL, placeKind };
 
@@ -60,13 +61,21 @@ export function generateWorld(seed, onProgress = () => {}) {
       Object.assign(W, assignCultures(W));
       Object.assign(W, settleStyles(W));
       // Names follow the culture: realms, empires, ruins and the towns founded so far.
-      for (const r of W.realms) r.name = realmName(rng, r.culture);
-      for (const e of W.empires) e.name = e.name.replace(/^(\S+ )?\S+( \S+)$/, (m, pre, word) => `${pre || ''}${placeName(rng, e.culture)}${word}`);
+      for (const r of W.realms) { const parts = realmNameParts(rng, r.culture); r.pattern = parts.pattern; r.name = parts.pattern.replace('{n}', parts.place); }
+      for (const e of W.empires) e.name = e.name.replace(/^(\S+ )?\S+( \S+)$/, (m, pre, word) => `${pre || ''}${(e.place = placeName(rng, e.culture))}${word}`);
       for (const r of W.ruins) r.name = placeName(rng, W.empires[r.empire].culture);
+      // An empire is remembered by its greatest lost city (the oldest of its cities now in
+      // ruins), not by a name that is nowhere on the map.
+      for (const e of W.empires) {
+        const lost = W.ruins.filter((r) => r.empire === e.id).sort((a, b) => (a.kind === 'city' ? 0 : 1) - (b.kind === 'city' ? 0 : 1) || a.founded - b.founded)[0];
+        if (lost && e.place) e.name = e.name.replace(e.place, lost.name);
+      }
       for (const s of W.settlements) s.name = null;
       for (const s of W.settlements) s.name = uniqueName(rng, s.culture, W.settlements.filter((x) => x.name));
       for (const s of W.settlements) s.ruinBeside = null;
       for (const r of W.ruins) if (r.beside != null) W.settlements[r.beside].ruinBeside = r.name;
+      // A realm is called after its capital, and its name says who rules it (gen/realms.js).
+      crownRealms(W);
       nameProvinces(W);
       // Everything founded from now on takes the people of its province (or its parent).
       W.cultureAt = (hx, parent) => (hx.province >= 0 ? W.provinces[hx.province].culture : hx.realm >= 0 ? W.realms[hx.realm].culture : parent >= 0 ? W.settlements[parent].culture : W.cultures[0]);
@@ -107,6 +116,11 @@ export function generateWorld(seed, onProgress = () => {}) {
       for (const s of W.settlements) s.site = describeSite(s, W.hexes);
     }],
     ['Naming rivers, mountains, forests and seas', 1, () => { W.features = nameFeatures(W); }],
+    ['Seating the rulers and telling the old tales', 1, () => {
+      // Who sits in each seat's keep, and of which one place each tale is told.
+      seatRulers(W);
+      tellLegends(W);
+    }],
     ['Checking the world for problems', 1, () => { W.check = validateWorld(W); }],
   ];
   const total = stages.reduce((a, [, w]) => a + w, 0);

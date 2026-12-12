@@ -23,7 +23,9 @@
   {
    "key": "nucleated",
    "label": "Nucleated villages",
-   "note": "Houses cluster around the lord's manor and church for safety; the fields lie in strips around the village and the lord takes his share."
+   "note": "Houses cluster together for safety round the hall and the shrine; the fields lie in strips around the village, and whoever holds the land takes a share.",
+   "thinLabel": "Scattered farmsteads",
+   "thin": "Too few people for a village: a handful of farmsteads on the best ground, a long walk apart, who look to the nearest village for a smith and a shrine."
   },
   {
    "key": "homesteads",

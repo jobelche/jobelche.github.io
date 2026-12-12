@@ -7,61 +7,67 @@
   { "min": 9, "max": 11, "tone": "Friendly" },
   { "min": 12, "max": 12, "tone": "Very friendly" }
  ],
+ "about": "What a party meets and finds in a hex. An entry may be plain words, or words with what they need of the hex (gen/traits.js): 'needs' all of these (an inner list means any one), 'not' none of these, 'likes' what makes it likelier. What is known of a hex (gen/hexcrawl.js): its land (cold, warm, hot, wet, dry, desert, forest, grass, hills, high, mountain, swamp, river, coast, lake, biome:snow and the other kinds of land by name); road, oldroad; peopled (someone lives in these twelve miles), settled (a thousand or more), near-town (within reach of a place), folk (any of the three), town (a place stands in the hex); claimed (a realm's), border, frontier; crossing:bridge, crossing:ford, crossing:ferry, crossing:ruin (what the world's roads have at the river here); ruin; wild; and the season (season:spring and the rest).",
  "land": {
   "Violent": [
-   "Outlaws spring an ambush (1d6+2) and want blood as much as coin",
+   { "text": "Outlaws spring an ambush (1d6+2) and want blood as much as coin", "needs": ["folk"] },
    "Desperate deserters (1d6) attack without warning",
-   "A starving wolf pack (2d4) attacks at dusk",
-   "Raiders driving stolen cattle; they want no witnesses"
+   { "text": "A starving wolf pack (2d4) attacks at dusk", "not": ["desert"] },
+   { "text": "Raiders driving stolen cattle; they want no witnesses", "needs": [["peopled", "near-town"]] },
+   { "text": "A wounded bear, and nowhere to get out of its way", "needs": [["forest", "hills", "cold"]], "not": ["folk"] }
   ],
   "Hostile": [
-   "Outlaws block the way and demand a toll; they fight if refused",
-   "Wolves (2d4) shadow you, testing for weakness",
-   "A lord's riders take you for poachers and try to arrest you",
-   "Drunk drovers looking for a fight",
-   "A boar charges from cover"
+   { "text": "Outlaws block the way and demand a toll; they fight if refused", "needs": ["folk"] },
+   { "text": "Wolves (2d4) shadow you, testing for weakness", "not": ["desert"] },
+   { "text": "A lord's riders take you for poachers and try to arrest you", "needs": ["claimed", ["peopled", "near-town"]] },
+   { "text": "Drunk drovers looking for a fight", "needs": ["road"] },
+   { "text": "A boar charges from cover", "needs": [["forest", "swamp", "grass"]], "not": ["biome:snow", "biome:tundra"] },
+   "Men living rough, who do not want to be found"
   ],
   "Wary": [
-   "A shepherd who will not speak to strangers",
-   "Charcoal burners watch you pass, hands near their axes",
-   "Toll-takers at a ford: 1 sp a head, no arguments",
+   { "text": "A shepherd who will not speak to strangers", "needs": ["peopled"] },
+   { "text": "Charcoal burners watch you pass, hands near their axes", "needs": ["forest", "folk"] },
+   { "text": "Toll-takers at a ford: 1 sp a head, no arguments", "needs": ["crossing:ford"] },
    "Fresh tracks of a large party crossing the path",
    "Deserters who keep their distance"
   ],
   "Neutral": [
-   "Nothing but empty road",
-   "Rain sets in; travel is slowed",
-   "A dead horse by the track, a day old",
-   "Smoke from a distant chimney",
-   "Merchants going the other way, too hurried to talk",
-   "A herd of deer"
+   { "text": "Nothing but empty road", "needs": ["road"] },
+   { "text": "Nothing but empty country", "not": ["road"] },
+   { "text": "Rain sets in; travel is slowed", "not": ["desert", "biome:snow"] },
+   { "text": "A dead horse by the track, a day old", "needs": ["folk"] },
+   { "text": "Smoke from a distant chimney", "needs": ["peopled"] },
+   { "text": "Merchants going the other way, too hurried to talk", "needs": ["road"] },
+   { "text": "A herd of deer", "not": ["desert", "biome:snow"] },
+   { "text": "Old fire-rings, cold for years", "not": ["folk"] }
   ],
   "Friendly": [
-   "Farmers who trade bread for news",
-   "Pilgrims who share their fire",
-   "A drover who knows a shortcut",
-   "Village militia who point the way",
-   "A pedlar with odds and ends to sell",
+   { "text": "Farmers who trade bread for news", "needs": ["peopled"] },
+   { "text": "Pilgrims who share their fire", "needs": ["road"] },
+   { "text": "A drover who knows a shortcut", "needs": [["road", "peopled"]] },
+   { "text": "Village militia who point the way", "needs": ["near-town"] },
+   { "text": "A pedlar with odds and ends to sell", "needs": [["road", "peopled"]] },
    "Hunters offering fresh meat for salt"
   ],
   "Very friendly": [
-   "A family offers a night under their roof and a hot meal",
+   { "text": "A family offers a night under their roof and a hot meal", "needs": ["peopled"] },
    "A traveller going your way joins you; they know the country well",
-   "A patrol escorts you to the next settlement",
-   "A shepherd warns you of outlaws ahead and shows a safer path"
+   { "text": "A patrol escorts you to the next settlement", "needs": ["claimed", ["road", "near-town"]] },
+   { "text": "A shepherd warns you of outlaws ahead and shows a safer path", "needs": ["peopled"] },
+   { "text": "A lone hunter shares his camp and tells you what lies ahead", "not": ["folk"] }
   ]
  },
  "biomeDanger": {
-  "forest": ["Brown bear with cubs", "Poachers who mistake you for the lord's men"],
-  "hills": ["Rockslide blocks the way", "Outlaws using an old watchtower"],
-  "mountain": ["Sudden snowstorm", "Border wardens who do not like your papers"],
+  "forest": ["Brown bear with cubs", { "text": "Poachers who mistake you for the lord's men", "needs": ["claimed", "folk"] }],
+  "hills": ["Rockslide blocks the way", { "text": "Outlaws using an old watchtower", "needs": ["folk"] }],
+  "mountain": ["Sudden snowstorm", { "text": "Border wardens who do not like your papers", "needs": ["border"] }],
   "snow": ["Blizzard; navigation DC 15", "Winter wolves (2d4)"],
   "tundra": ["White-out", "Wolves on the trail"],
-  "desert": ["Sandstorm", "Salt traders who guard their water with spears"],
-  "swamp": ["Sinking mud", "Smugglers waiting for dark"],
-  "beach": ["Wreckers watching for ships", "Smugglers unloading"],
-  "plains": ["Hailstorm", "Burned-out farmstead, raiders not long gone"],
-  "grass": ["Grass fire on the wind", "Riders demanding your business"]
+  "desert": ["Sandstorm", { "text": "Salt traders who guard their water with spears", "needs": ["folk"] }],
+  "swamp": ["Sinking mud", { "text": "Smugglers waiting for dark", "needs": ["folk"] }],
+  "beach": [{ "text": "Wreckers watching for ships", "needs": ["folk"] }, { "text": "Smugglers unloading", "needs": ["folk"] }, "A storm tide over the strand"],
+  "plains": ["Hailstorm", { "text": "Burned-out farmstead, raiders not long gone", "needs": ["peopled"] }],
+  "grass": ["Grass fire on the wind", { "text": "Riders demanding your business", "needs": ["claimed", "folk"] }]
  },
  "sea": {
   "Violent": ["Pirates close in to board"],
@@ -82,47 +88,85 @@
  "features": [
   {
    "name": "Ruined watchtower",
-   "note": "Three floors, the top collapsed. Outlaws or shepherds use it in bad weather."
+   "note": "Three floors, the top collapsed. Outlaws or shepherds use it in bad weather.",
+   "lone": "Three floors, the top collapsed. Nothing has sheltered in it for years but birds.",
+   "likes": { "border": 1, "hills": 0.5 }
   },
-  { "name": "Abandoned mine", "note": "Rails lead into the dark. Flooded past the first gallery." },
+  { "name": "Abandoned mine", "note": "Rails lead into the dark. Flooded past the first gallery.", "needs": [["hills", "mountain"]] },
   {
    "name": "Standing stones",
-   "note": "Nine stones in a ring. Locals leave offerings and will not graze sheep inside it."
+   "note": "Nine stones in a ring. Locals leave offerings and will not graze sheep inside it.",
+   "lone": "Nine stones in a ring, and nobody now to say who raised them.",
+   "gives": ["stones"]
   },
-  { "name": "Wayside shrine", "note": "A moss-covered altar with fresh flowers. Someone still tends it." },
+  { "name": "Wayside shrine", "note": "A moss-covered altar with fresh flowers. Someone still tends it.", "needs": [["road", "peopled"]] },
   {
    "name": "Outlaw camp",
-   "note": "Tents, a cookfire and a lookout. Around a dozen men, some of them local."
+   "note": "Tents, a cookfire and a lookout. Around a dozen men, some of them local.",
+   "needs": ["folk"],
+   "not": ["town"]
   },
   {
    "name": "Wolf den",
-   "note": "Bones and fur around a hollow under the roots. The pack hunts the nearby flocks."
+   "note": "Bones and fur around a hollow under the roots. The pack hunts the nearby flocks.",
+   "lone": "Bones and fur around a hollow under the roots. The pack hunts deer.",
+   "not": ["desert", "town"]
   },
-  { "name": "Old barrow", "note": "A grassy burial mound with a sealed stone door. Locals avoid it." },
-  { "name": "Hermit's cottage", "note": "A reclusive former soldier who trades herbs for salt." },
-  { "name": "Old battlefield", "note": "Rusted arms turn up after rain. The plough still finds bones." },
-  { "name": "Collapsed bridge", "note": "Travellers must ford or find another way across." },
-  { "name": "Abandoned farmstead", "note": "The family left after two bad harvests. Roof still sound." },
-  { "name": "Hunting lodge", "note": "A lord's lodge, locked up outside the season. A keeper lives nearby." },
+  {
+   "name": "Old barrow",
+   "note": "A grassy burial mound with a sealed stone door. Locals avoid it.",
+   "lone": "A grassy burial mound with a sealed stone door, older than any road.",
+   "not": ["desert", "swamp", "biome:snow"]
+  },
+  { "name": "Hermit's cottage", "note": "A reclusive former soldier who trades herbs for salt.", "not": ["town", "settled", "biome:snow"] },
+  {
+   "name": "Old battlefield",
+   "note": "Rusted arms turn up after rain. The plough still finds bones.",
+   "lone": "Rusted arms turn up after rain, on ground nobody ploughs now.",
+   "needs": [["peopled", "oldroad", "border", "ruin"]]
+  },
+  { "name": "Collapsed bridge", "note": "Travellers must ford or find another way across.", "needs": ["crossing:ruin"], "sure": true },
+  {
+   "name": "Abandoned farmstead",
+   "note": "The family left after two bad harvests. Roof still sound.",
+   "needs": [["claimed", "oldroad"]],
+   "not": ["desert", "mountain", "biome:snow", "biome:tundra", "town"]
+  },
+  {
+   "name": "Hunting lodge",
+   "note": "A lord's lodge, locked up outside the season. A keeper lives nearby.",
+   "needs": ["claimed", ["near-town", "settled"]],
+   "not": ["desert", "biome:snow", "town"],
+   "likes": { "forest": 1 }
+  },
   {
    "name": "Toll bridge",
-   "note": "A local family charges 1 cp a head and 1 sp a cart, and is not polite about it."
+   "note": "A local family charges 1 cp a head and 1 sp a cart, and is not polite about it.",
+   "needs": ["crossing:bridge"],
+   "not": ["town"],
+   "sure": true
   },
-  { "name": "Ferry crossing", "note": "A rope ferry run by an old couple. Closed when the river is high." },
-  { "name": "Waystation", "note": "A fortified barn where drovers shelter. Bring your own food." },
-  { "name": "Cairn", "note": "A pile of stones marking the realm's old boundary." },
-  { "name": "Sinkhole", "note": "A deep pit into caves below. Sheep fall in from time to time." },
+  { "name": "Ferry crossing", "note": "A rope ferry run by an old couple. Closed when the river is high.", "needs": ["crossing:ferry"], "not": ["town"], "sure": true },
+  { "name": "Waystation", "note": "A fortified barn where drovers shelter. Bring your own food.", "needs": ["road"], "not": ["town"] },
+  { "name": "Cairn", "note": "A pile of stones marking the realm's old boundary.", "needs": [["border", "frontier"]] },
+  {
+   "name": "Sinkhole",
+   "note": "A deep pit into caves below. Sheep fall in from time to time.",
+   "lone": "A deep pit into caves below.",
+   "not": ["swamp"]
+  },
   {
    "name": "Charcoal burners' clearing",
-   "note": "Smoking mounds and rough huts. They see everyone who passes."
+   "note": "Smoking mounds and rough huts. They see everyone who passes.",
+   "needs": ["forest", "folk"]
   }
  ],
  "rumors": [
-  "Locals swear the standing stones are never in the same place twice.",
-  "A shepherd claims something walks the ridge on moonless nights. Most think he drinks.",
-  "Old folk say a cunning-woman lived here once, and that her curse still holds.",
-  "They say no dog will cross this hex. Nobody can say why.",
-  "Travellers report hearing bells where no church stands."
+  { "text": "Locals swear the standing stones are never in the same place twice.", "needs": ["stones", "folk"] },
+  { "text": "A shepherd claims something walks the ridge on moonless nights. Most think he drinks.", "needs": [["hills", "high"], "peopled"] },
+  { "text": "Old folk say a cunning-woman lived here once, and that her curse still holds.", "needs": ["peopled"] },
+  { "text": "They say no dog will cross this stretch of country. Nobody can say why.", "needs": ["folk"] },
+  { "text": "Travellers report hearing bells where no temple stands.", "needs": ["road"] }
  ],
  "resources": {
   "forest": ["Timber", "Game", "Herbs", "Mushrooms"],
@@ -136,11 +180,51 @@
   "swamp": ["Peat", "Rare herbs", "Reeds"],
   "beach": ["Fish", "Salt", "Pearls"]
  },
- "weather": ["Clear skies", "Overcast", "Light rain", "Heavy rain", "Fog", "Strong wind", "Hot and still", "Cold snap"],
- "locals": ["shepherd", "trapper", "pilgrim", "herb-woman", "deserter", "woodcutter", "prospector", "outlaw"],
+ "weather": [
+  { "text": "Clear skies", "weight": 4 },
+  { "text": "Overcast", "not": ["desert"] },
+  { "text": "Light rain", "not": ["desert", "biome:snow", "frost"], "likes": { "wet": 1 } },
+  { "text": "Heavy rain", "not": ["desert", "biome:snow", "biome:tundra", "frost"], "likes": { "wet": 1.5 } },
+  { "text": "A rare shower", "weight": 0.4, "needs": ["desert"], "not": ["season:summer"] },
+  { "text": "Fog", "not": ["desert"], "likes": { "coast": 1, "river": 0.5, "swamp": 1 } },
+  { "text": "Strong wind", "likes": { "coast": 0.6, "high": 0.6, "desert": 0.4 } },
+  { "text": "Hot and still", "needs": ["heat"], "likes": { "desert": 1 } },
+  { "text": "Dust on the wind", "needs": ["desert"] },
+  { "text": "Cold snap", "not": ["heat", "desert", "frost"], "likes": { "cold": 1 } },
+  { "text": "Hard frost", "needs": ["frost"] },
+  { "text": "Snow falling", "needs": ["frost"], "not": ["desert"], "likes": { "wet": 0.5, "high": 0.5 } }
+ ],
+ "seasons": {
+  "about": "The year turns through four seasons of equal length, beginning with spring. Each shifts how warm a hex is for the day's weather: a hex is in 'heat' when its warmth with the season's shift is high, and in 'frost' when it is low.",
+  "names": ["spring", "summer", "autumn", "winter"],
+  "shift": { "spring": 0, "summer": 0.15, "autumn": 0, "winter": -0.2 },
+  "heat": 0.68,
+  "frost": 0.3
+ },
+ "locals": [
+  { "role": "shepherd", "needs": [["grass", "hills"], "peopled"] },
+  { "role": "trapper", "needs": [["forest", "hills", "cold", "swamp"]] },
+  { "role": "pilgrim", "needs": ["road"] },
+  { "role": "herb-woman", "sex": "f", "needs": ["peopled"] },
+  { "role": "deserter", "needs": ["folk"] },
+  { "role": "woodcutter", "needs": ["forest", "folk"] },
+  { "role": "prospector", "needs": [["hills", "mountain"]] },
+  { "role": "outlaw", "needs": ["folk"] }
+ ],
  "landmarks": {
   "first": ["Old", "Grey", "Hollow", "Black", "Weeping", "Broken", "Giant's"],
-  "second": ["Oak", "Rock", "Tor", "Pool", "Ridge", "Stair", "Cairn"]
+  "second": [
+   { "word": "Oak", "needs": [["forest", "grass"]], "not": ["desert", "biome:snow", "biome:tundra"] },
+   { "word": "Rock" },
+   { "word": "Tor", "needs": [["hills", "high"]] },
+   { "word": "Pool", "not": ["desert"] },
+   { "word": "Ridge", "needs": [["hills", "high"]] },
+   { "word": "Stair", "needs": [["hills", "high"]] },
+   { "word": "Cairn" }
+  ],
+  "plain": "{first} {second}",
+  "named": "{first} {second} of {who}",
+  "share": 0.5
  },
  "forage": {
   "beach": 12,

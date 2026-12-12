@@ -104,7 +104,7 @@ export function styleOf(world, s, CULTURES, defaultFaith) {
   if (s.oldCulture && !of[s.oldCulture]) of[s.oldCulture] = entry(s.oldCulture);
   const salt = `${world ? world.seed : ''}:shade:${prov ? prov.id : s.culture}`, h = hashStr(salt);
   const civics = civicsOf(world, s, plus(townTraits(world, s, CULTURES[s.culture]), PACKS[own.pack].gives), CULTURES[s.culture]);
-  const traits = civics.traits;
+  const traits = standing(world, s, civics.traits, own.faith, civics);
   return {
     pack: own.pack, faith: own.faith, of, traits,
     // The province's own shade: a few degrees of hue, a little lighter or darker, and one
@@ -113,8 +113,51 @@ export function styleOf(world, s, CULTURES, defaultFaith) {
     wall: wallMaterial(traits, own.pack, String(s.seed || s.id)), tower: PACKS[own.pack].tower, gate: PACKS[own.pack].gate,
     // (An older wall was built when the town was poorer.)
     wallOld: wallMaterial({ ...traits, rich: (traits.rich || 0) * 0.4 }, own.pack, `${s.seed || s.id}:old`),
-    ...civics,
+    ...civics, traits,
   };
+}
+
+// What else is known of a place by the time its profile is drawn (who rules it, how rich
+// it is, what it is known for, what tale is told of it): the kind of world it is in
+// (data/setting.json), its age and how it was founded, what stands beside it, how far it
+// lies from its capital, how well its land feeds it, who lives in it and what they
+// believe. Later tables ask for these by name (data/fsg.json).
+const SETTING = TABLES.setting || {};
+export function standing(world, s, traits, faith, civics) {
+  const ctx = plus(traits, SETTING.gives || []);
+  const set = (k, v = 1) => { if (v > 0) ctx[k] = Math.max(ctx[k] || 0, v); };
+  set(`dwellers:${(SETTING.dwellers && SETTING.dwellers.mode) || 'peoples'}`);
+  const age = s.founded != null ? -s.founded : 200;
+  if (age < 150) set('young');
+  if (age < 40) set('new');
+  if (age > 1000) set('ancient');
+  if (s.boom) set('boom');
+  if (s.foundedBy != null) set('imperial');
+  if (s.ruinBeside) set('ruin');
+  if (s.kind) set(`kind:${{ estate: 'estate', 'mining camp': 'camp', 'crossroads hamlet': 'crossroads' }[s.kind] || s.kind}`);
+  if (s.harbour) set('harbour');
+  if (s.spring) set('spring');
+  if (s.cistern && !s.river && !s.spring && !s.lakeside && !s.coastal) set('cistern');
+  if ((s.cultureMix || []).filter(([c]) => c !== s.culture).reduce((a, [, w]) => a + w, 0) >= 0.3) set('mixed');
+  const hx = world && world.hexes ? world.hexes[s.hex] : null;
+  // How well the land feeds the place: its own ground, or for a town the country it draws on.
+  ctx.plenty = Math.max(0, Math.min(1, Math.max(((hx && hx.food) || 0) / 8, (s.cap || 0) / 65)));
+  if (ctx.plenty >= 0.7) set('abundant');
+  if (hx && hx.oldLayer) set('in-empire');
+  const realm = world && world.realms && s.realm >= 0 ? world.realms[s.realm] : null;
+  if (realm) {
+    set(`rule:${realm.rule || 'crown'}`);
+    const capital = world.settlements[realm.capital];
+    if (capital && hexDistance(capital.hex, s.hex) >= 10) set('far');
+  }
+  if (world && world.settlements) {
+    let top = s;
+    for (let k = 0; k < 6 && top.parent >= 0; k++) top = world.settlements[top.parent];
+    if (top !== s && (top.tier === 'city' || top.tier === 'capital')) set('market:city');
+  }
+  if (faith) { set(`faith:${faith.kind}`); if (faith.oneGod) set('onegod'); }
+  if (civics && civics.defence === 'citadel') set('citadel');
+  return ctx;
 }
 
 // ---- Civic choices: defences, how people pay, and where a stranger may sleep.

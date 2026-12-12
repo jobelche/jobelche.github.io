@@ -8,6 +8,8 @@
   "shrine": "Wayside Shrine",
   "shrineShape": "rect",
   "oneGod": false,
+  "office": "who rules the gods",
+  "lesser": "god of {domain}",
   "gives": ["faith:pantheon"]
  },
  {
@@ -19,6 +21,8 @@
   "shrine": "Spirit House",
   "shrineShape": "rect",
   "oneGod": false,
+  "office": "eldest of the spirits",
+  "lesser": "spirit of {domain}",
   "gives": ["faith:spirits"],
   "likes": { "forest": 1, "high": 0.5 },
   "labels": { "hall": "Spirit Hall" }
@@ -32,6 +36,9 @@
   "shrine": "Ancestral Hall",
   "shrineShape": "rect",
   "oneGod": false,
+  "office": "keeper of the ancestors",
+  "lesser": "ancestor who watches over {domain}",
+  "takes": ["dead", "underworld"],
   "gives": ["faith:ancestors"],
   "labels": { "hall": "Ancestral Temple", "mound": "Ancestors' Mound" }
  },
@@ -44,6 +51,7 @@
   "shrine": "Sky Cairn",
   "shrineShape": "cairn",
   "oneGod": true,
+  "office": "the open sky",
   "gives": ["faith:sky"],
   "likes": { "grass": 1, "high": 0.6, "nomad": 1 },
   "labels": { "ring": "Sky Circle", "mound": "Sky Mound" }
@@ -57,6 +65,7 @@
   "shrine": "Fire Altar",
   "shrineShape": "dome",
   "oneGod": true,
+  "office": "whose sign is the undying flame",
   "gives": ["faith:fire"],
   "likes": { "dry": 0.6 },
   "labels": { "dome": "Fire Temple", "tower": "Fire Tower" }
@@ -70,6 +79,7 @@
   "shrine": "Chapel",
   "shrineShape": "rect",
   "oneGod": true,
+  "office": "maker of everything",
   "gives": ["faith:one"],
   "likes": { "trading": 0.5, "townsfolk": 0.5 },
   "labels": { "court": "Prayer Court" }
@@ -83,6 +93,7 @@
   "shrine": "Prayer Hall",
   "shrineShape": "rect",
   "oneGod": true,
+  "office": "who taught the Way",
   "gives": ["faith:path"],
   "labels": { "hall": "Monastery Hall", "court": "Monastery Court" }
  },
@@ -95,6 +106,7 @@
   "shrine": "Hidden Shrine",
   "shrineShape": "rect",
   "oneGod": true,
+  "office": "known only to the initiated",
   "gives": ["faith:mystery"]
  },
  {
@@ -106,6 +118,7 @@
   "shrine": "Sun Stone",
   "shrineShape": "cairn",
   "oneGod": true,
+  "office": "the sun",
   "gives": ["faith:sun"],
   "likes": { "dry": 0.6, "warm": 0.6, "farming": 0.4 },
   "labels": { "ring": "Sun Circle", "stepped": "Sun Pyramid" }
@@ -119,6 +132,9 @@
   "shrine": "Tomb Shrine",
   "shrineShape": "dome",
   "oneGod": false,
+  "office": "judge of the dead",
+  "lesser": "god of {domain}",
+  "takes": ["dead", "underworld"],
   "gives": ["faith:dead"],
   "likes": { "dry": 0.6, "masonry": 0.5 },
   "labels": { "mound": "Great Barrow", "stepped": "Tomb Pyramid", "dome": "Domed Tomb" }
@@ -132,6 +148,7 @@
   "shrine": "Sailors' Shrine",
   "shrineShape": "rect",
   "oneGod": true,
+  "office": "the sea",
   "gives": ["faith:sea"],
   "needs": ["coast"],
   "likes": { "coast": 1.5, "seafaring": 1.5, "fishing": 1 },
@@ -146,6 +163,8 @@
   "shrine": "Star Stone",
   "shrineShape": "cairn",
   "oneGod": false,
+  "office": "whose stars the priests read",
+  "lesser": "star of {domain}",
   "gives": ["faith:stars"],
   "likes": { "dry": 0.8, "irrigation": 0.5 },
   "labels": { "tower": "Star Tower", "ring": "Star Circle" }

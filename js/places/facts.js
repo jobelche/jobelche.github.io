@@ -1,0 +1,170 @@
+// What is to be said of a place, in plain words and plain data: the same sentences the
+// town's page shows (ui/main.js) and the same record the sojourner writes down
+// (js/sojourn). Nothing here draws or lays out a page.
+import { WALLS, ECONOMIES, STRANGERS, PACKS } from '../gen/styles.js';
+import { TYPES } from './types.js';
+import { PRODUCE, BIOMES, placeKind } from '../gen/land.js';
+import { CULTURES } from '../gen/culture.js';
+import { NAMING } from '../gen/naming.js';
+import { historyText } from '../gen/history.js';
+import { effectiveTrust } from '../rules/jobs.js';
+import { priceText } from '../rules/economy.js';
+import { generateBuilding } from './building.js';
+
+const nf = (n) => Math.round(n).toLocaleString('en-US');
+const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+// What defends a town, in words.
+export function defenceText(c) {
+  const W = c.wall, gates = (w) => `${w.gates.length} gate${w.gates.length === 1 ? '' : 's'}${w.gates.some((g) => g.name) ? ` (${w.gates.map((g) => g.name).filter(Boolean).join(', ')})` : ''}`;
+  const stuff = (w) => (WALLS[w.material] || {}).name || 'stone';
+  if (!W) return 'No walls';
+  if (W.bars) return `No wall: a ditch, and bars across the roads at ${gates(W)}`;
+  if (W.citadel) return `A citadel alone, walled in ${stuff(W)}, with ${gates(W)}; the town lies open`;
+  const cap = (x) => x.replace(/^./, (y) => y.toUpperCase());
+  return `${cap(stuff(W))} walls, ${gates(W)}${c.innerWall ? `; inside them the old ${stuff(c.innerWall)} wall still stands round the old town, with ${gates(c.innerWall)}` : ''}`;
+}
+
+
+export function peopleText(W, s) {
+  if (s.tier === 'fort') return `A garrison of about ${nf(s.pop)}, fed entirely by carts from ${W.settlements[s.parent].name}.`;
+  if (s.tier === 'village') {
+    const area = `about ${nf(s.farmHexes * 125)} square miles`;
+    let top = s; while (top.parent >= 0 && top.tier === 'village') top = W.settlements[top.parent];
+    const lead = {
+      homesteads: `${s.name} is not a village at all: just a crossroads with a smithy, a store and an alehouse, about ${nf(s.pop)} people. Around it, across ${area}, some ${nf(s.hamlets)} big households farm their own land, their farms gathered on the patches of good ground, and carry their goods to ${top.name} on market day themselves.`,
+      estates: `${s.name} is a great estate: the landowner's house, barns and labourers' cottages, about ${nf(s.pop)} people. Across ${area}, ${s.hamlets} more estates like it divide the land between them.`,
+      hamlets: `${s.name} is the largest of the hamlets in this rough country, about ${nf(s.pop)} people. Some ${s.hamlets} more hamlets of a few households each are scattered across ${area}.`,
+    }[s.pattern] || `${s.name} is the principal village of its district, with about ${nf(s.pop)} people, clustered around its lord's manor. Across its district (${area}), ${s.hamlets} more villages stand two to four miles apart, each ringed by fields no more than an hour's walk from its doors.`;
+    return `${lead} In all, about ${nf(s.catchment)} country folk work the land here${s.villages.length ? `, and ${s.villages.length} daughter settlement${s.villages.length > 1 ? 's' : ''} further out along the roads send their surplus through ${s.name}` : ''}.`;
+  }
+  const below = s.villages.map((v) => W.settlements[v]);
+  const deep = below.reduce((a, v) => a + v.villages.length, 0);
+  return `About ${nf(s.hinterland)} people farm the country that feeds ${s.name}: its own fields, ${below.length} village district${below.length === 1 ? '' : 's'}${deep ? ` and ${deep} daughter settlement${deep === 1 ? '' : 's'} beyond them` : ''}. Roughly one person in ten can live off the work of others, which is what keeps a town of ${nf(s.pop)} fed.${s.fieldWorkers >= 0.3 ? ` Even so, many townsfolk still walk out to the fields each morning.` : ''}${s.boom ? ' As a boom town, it also buys food from far away at painful prices.' : ''}`;
+}
+
+
+export function lieOfLand(c) {
+  let lo = Infinity, hi = -Infinity;
+  for (let k = 0; k < 64; k++) { const a = k * 2.4, d = c.R * Math.sqrt((k + 0.5) / 64); const e = c.elevM(Math.cos(a) * d, Math.sin(a) * d); lo = Math.min(lo, e); hi = Math.max(hi, e); }
+  const r = hi - lo;
+  return r < 6 ? 'flat' : r < 18 ? `gently rolling, about ${Math.round(r)} m from lowest to highest street` : r < 45 ? `on a slope, about ${Math.round(r)} m from bottom to top` : `steep, built up a hillside about ${Math.round(r / 5) * 5} m high`;
+}
+export function flourText(c) {
+  const kinds = [...new Set(c.buildings.filter((b) => ['watermill', 'windmill', 'horsemill', 'tidemill', 'mill'].includes(b.type)).map((b) => TYPES[b.type].label.toLowerCase()))];
+  return kinds.length ? `ground at the ${kinds.join(' and ')}` : 'ground by hand at home';
+}
+// What a place has for boats, in a sentence: its harbour, wharf or landing, the ferry or
+// ford where its road crosses the river. Empty where it has no water to put a boat on.
+export function docksText(c) {
+  const h = c.harbour, bits = [];
+  const count = (k, one, many) => (k === 1 ? `one ${one}` : `${k} ${many}`);
+  if (h) {
+    const boats = h.boats ? `; ${count(h.boats, 'boat', 'boats')} tied up` : '';
+    const yard = c.buildings.some((b) => b.type === 'boatyard') ? (h.water === 'sea' ? ', and a shipyard' : ', and a boatyard') : '';
+    if (h.kind === 'harbour') bits.push(`A harbour on the ${h.water}: a ${h.stone ? 'stone' : 'timber'} quay ${h.quay} m long${h.piers ? ` with ${h.water === 'sea' ? count(h.piers, 'pier', 'piers') : count(h.piers, 'jetty', 'jetties')}` : ''}${yard}${boats}`);
+    else if (h.kind === 'wharf') bits.push(`A ${h.stone ? 'stone' : 'timber'} wharf ${h.quay} m long on the river, which is ${h.riverW} m wide here${h.piers ? `, with ${count(h.piers, 'jetty', 'jetties')}` : ''}${yard}${boats}`);
+    else if (h.kind === 'landing') bits.push(`${h.boats === 1 ? 'A boat' : `${h.boats} boats`} on the ${h.water === 'sea' ? 'beach' : 'lake shore'}${h.piers ? ', and a jetty' : ''}`);
+    else if (h.kind === 'stage') bits.push(`A landing stage on the river${h.boats ? ` and ${count(h.boats, 'boat', 'boats')}` : ''}`);
+    else bits.push('A skiff tied to the river bank');
+  } else if (c.river && !c.ferries.length) {
+    const w = Math.max(...c.river.lines.map((l) => l.hw * 2));
+    if (w < 15) bits.push('None: the river here is too small for boats');
+  }
+  if (c.ferries.length) bits.push(`${h ? 'a' : 'A'} ferry carries the road across the river`);
+  return bits.join('; ');
+}
+
+// How people pay in a place and where a stranger sleeps, in words (its civic choices are
+// its style's: gen/styles.js).
+export function civicsText(c) {
+  const v = (c.settlement && c.settlement.style) || {}, E = ECONOMIES[v.economy], L = STRANGERS[v.lodging];
+  if (!E || !L) return null;
+  const m = v.money || [], small = m.length ? m.slice().sort((a, b) => a.cp - b.cp)[0].plural : 'small things', large = m.length ? m.slice().sort((a, b) => b.cp - a.cp)[0].plural : 'great ones';
+  const inns = c.buildings.filter((b) => b.type === 'inn').length;
+  const none = v.lodging === 'inns' && !inns ? ' There is no inn here, though: ask where drink is sold, or at the biggest house.' : '';
+  return {
+    pay: { key: v.economy, name: E.name, says: `${E.desc.replace('{small}', small).replace('{large}', large)} ${E.strangers}` },
+    lodging: { key: v.lodging, name: `Lodge ${L.name}`, says: `${L.desc}${none}` },
+  };
+}
+
+const count = (c, types) => c.buildings.filter((b) => types.includes(b.type)).length;
+const MILLS = ['watermill', 'windmill', 'horsemill', 'tidemill', 'mill'];
+
+// One house of a town, looked into: who keeps it, what it is like, who is in it, what it
+// sells and what is said at its bar.
+export function houseFacts(world, c, b) {
+  const d = b._detail || (b._detail = generateBuilding(b, c, world)), v = (c.settlement && c.settlement.style) || {};
+  const price = (cp) => priceText(cp, v.pay, v.money), list = (rows) => (rows || []).map((r) => `${r.name} (${price(r.price)})`);
+  const out = {
+    name: d.name, type: b.type, kind: b.type === 'shop' ? b.shop : d.label || TYPES[b.type].label, district: c.districts[b.district] ? c.districts[b.district].name : null,
+    keptBy: b.owner || (d.people[0] && d.people[0].name) || null, looks: d.desc, size: d.size,
+    people: d.people.map((q) => ({ name: q.name, role: q.role, stage: q.stage, trait: q.trait })),
+  };
+  if (d.garrison) out.garrison = d.garrison;
+  if (d.atmosphere) out.air = d.atmosphere;
+  if (d.trouble) out.trouble = d.trouble;
+  if (b.secret) out.secret = b.secret;
+  if (d.menu) { out.menu = { special: d.menu.special, food: list(d.menu.food), drink: list(d.menu.drinks), rooms: list(d.menu.rooms) }; out.patrons = d.patrons; out.talk = d.gossip; }
+  if (d.shop) out.goods = { quality: d.shop.quality, stock: (d.shop.items || d.shop.stock || []).slice(0, 8).map((r) => `${r.name} (${price(r.price)})`) };
+  return out;
+}
+
+// Everything the page of a town or village says of it, as a plain record. `home` is the
+// place the reader is known in (for how the town takes strangers), or -1.
+export function townFacts(world, c, home = -1) {
+  const s = c.settlement, p = c.profile, v = s.style || {};
+  const realm = s.realm >= 0 ? world.realms[s.realm] : null, pv = s.province >= 0 ? world.provinces[s.province] : null;
+  const C = CULTURES[s.culture], P = (world.peoples || {})[s.culture];
+  const faith = v.faith || (P && world.faiths ? world.faiths[P.faith] : null);
+  const pack = PACKS[v.pack || (pv && pv.culture === s.culture && pv.pack) || (P && P.pack)];
+  const civics = civicsText(c), u = c.underworld;
+  const out = {
+    id: s.id, name: s.name, tier: s.tier, kind: s.kind || null, pop: s.pop, size: s.kind ? placeKind(s) : cap(p.sizeLabel), age: p.age,
+    founded: s.founded != null ? -s.founded : null, boom: !!s.boom, foundedBy: s.foundedBy != null && world.empires[s.foundedBy] ? world.empires[s.foundedBy].name : null, ruinBeside: s.ruinBeside || null,
+    realm: realm ? realm.name : null,
+    province: pv ? { name: pv.name, seat: world.settlements[pv.seat].name, isSeat: pv.seat === s.id, title: pv.title, governor: pv.governor || null } : null,
+    land: BIOMES[s.biome].name, coastal: !!s.coastal, river: !!s.river, lakeside: !!s.lakeside,
+    why: s.site, history: historyText(world, s), feeding: peopleText(world, s),
+    tale: p.flavor || null,
+    ruledBy: { who: p.government.key, name: p.government.name || null, says: p.government.desc || '' },
+    wealth: p.wealth.label, alignment: p.alignment, knownFor: p.trait, plenty: p.density,
+    dwellers: { kind: p.dwellers.label, list: p.dwellers.list },
+    lieOfLand: lieOfLand(c), flour: flourText(c), waterfront: docksText(c) || null,
+    produces: (s.produce || []).map((k) => PRODUCE[k].label), supplied: s.supply || [],
+    market: s.parent >= 0 ? world.settlements[s.parent].name : null,
+    villages: (s.villages || []).map((id) => world.settlements[id]).map((x) => ({ name: x.name, kind: x.kind || null, produces: (x.produce || []).map((k) => PRODUCE[k].label) })),
+    patron: { name: c.god.name, office: c.god.office || '' },
+    faith: faith ? { name: faith.name, kind: faith.kind, oneGod: !!faith.oneGod, says: faith.says, gathers: faith.where || '', temple: faith.label, shrine: faith.shrineLabel, gods: (faith.pantheon || []).map((g) => ({ name: g.name, office: g.office })) } : null,
+    defences: defenceText(c),
+    wall: c.wall && !c.wall.bars ? { of: (WALLS[c.wall.material] || {}).name || null, towers: c.wall.towers.length, gates: c.wall.gates.map((g) => g.name).filter(Boolean), citadel: !!c.wall.citadel, older: !!c.innerWall } : null,
+    pays: civics ? civics.pay : null, strangers: civics ? civics.lodging : null,
+    roads: (s.exits || []).map((e) => ({ kind: e.kind, to: e.to.length ? e.to.map((id) => world.settlements[id].name) : (e.toNames || []).slice(0, 1), ruin: e.ruin || null })),
+    counts: {
+      buildings: c.buildings.length, homes: count(c, ['house', 'hovel', 'farmhouse']), taverns: count(c, ['tavern']), inns: count(c, ['inn']),
+      shops: count(c, ['shop']), trades: count(c, ['shop', 'workshop', 'smithy']), temples: count(c, ['temple']), shrines: count(c, ['shrine']),
+      markets: c.plazas.filter((x) => ['market', 'bazaar', 'green'].includes(x.kind)).length, keeps: count(c, ['keep']), barracks: count(c, ['barracks']), mills: count(c, MILLS),
+    },
+    underworld: u ? { kind: u.kind, hands: u.strength, reach: u.reach, front: u.front >= 0 && c.buildings[u.front] ? c.buildings[u.front].name : null } : null,
+    people: C ? { name: C.name, kin: C.people ? C.kin : null, about: C.about, lore: C.people ? C.lore : null, builds: pack ? `${cap(pack.name)}. ${pack.desc}` : null, names: NAMING[C.habit] ? NAMING[C.habit].desc : null } : null,
+    mix: (s.cultureMix || []).filter(([ck]) => CULTURES[ck]).map(([ck, w]) => ({ people: CULTURES[ck].name, share: Math.round(w * 100) })),
+    oldQuarter: s.oldCulture && CULTURES[s.oldCulture] ? { style: CULTURES[s.oldCulture].adjective, founded: s.foundedBy != null } : null,
+    districts: c.districts.map((d) => ({ name: d.name, kind: d.trait.key })),
+    river: s.river && c.harbour && c.harbour.riverW ? { width: c.harbour.riverW } : null,
+  };
+  if (home >= 0 && world.settlements[home]) {
+    const t = effectiveTrust(world, home, c, new Set());
+    if (t) out.trust = { level: t.level, label: t.label, says: t.note };
+  }
+  return out;
+}
+
+// A place passed on the road and not gone into: what its hex and the world say of it.
+export function passingFacts(world, s) {
+  return {
+    id: s.id, name: s.name, tier: s.tier, kind: s.kind || null, pop: s.pop,
+    produces: (s.produce || []).map((k) => PRODUCE[k].label), why: s.site, history: historyText(world, s),
+    market: s.parent >= 0 ? world.settlements[s.parent].name : null, tale: s.legend ? s.legend.text : null,
+  };
+}

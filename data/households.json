@@ -50,20 +50,24 @@
   ["elegant", "grand", "immaculate"],
   ["imposing", "fortified", "ancient"]
  ],
+ "insideAbout": "What catches the eye inside a building. An entry may be plain words, or words with the kinds of building it is found in ('in') or never found in ('out'), and with what it cannot stand of the place (a 'not' list, as elsewhere: an owlbear's head hangs on no wall in a world with little magic).",
  "inside": [
-  "a mounted owlbear head",
-  "a cracked but beautiful stained-glass window",
-  "a notice board covered in job postings",
-  "a cat that sleeps on the counter",
-  "a faded portrait of a long-dead lord",
+  { "text": "a mounted owlbear head", "not": ["magic:low"], "out": ["temple", "shrine"] },
+  { "text": "a mounted boar's head", "out": ["temple", "shrine"] },
+  { "text": "a cracked but beautiful stained-glass window", "in": ["temple", "shrine", "keep", "manor", "guildhall"] },
+  { "text": "a notice board covered in job postings", "in": ["tavern", "inn", "guildhall", "barracks"] },
+  { "text": "a cat that sleeps on the counter", "in": ["tavern", "inn", "shop", "bakery", "smithy", "workshop"] },
+  { "text": "a faded portrait of a long-dead lord", "out": ["hovel", "shrine"] },
   "an enormous hearth",
-  "a secret peephole",
-  "a fountain in the courtyard",
-  "crooked floorboards that creak loudly",
-  "a collection of old weapons on the wall",
+  { "text": "a secret peephole", "out": ["temple", "shrine", "hovel"] },
+  { "text": "a fountain in the courtyard", "out": ["hovel", "shrine", "smithy"] },
+  { "text": "crooked floorboards that creak loudly", "out": ["temple", "shrine"] },
+  { "text": "a collection of old weapons on the wall", "out": ["temple", "shrine"] },
   "a caged songbird",
-  "a hand-drawn map of the local villages",
-  "carved wooden pillars shaped like trees"
+  { "text": "a hand-drawn map of the local villages", "out": ["temple", "shrine"] },
+  "carved wooden pillars shaped like trees",
+  { "text": "lamps kept burning before a painted niche", "in": ["temple", "shrine"] },
+  { "text": "offerings of bread and flowers left on a ledge", "in": ["temple", "shrine"] }
  ],
  "cellar": ["Cellar", "Storage", "Cistern", "Wine Racks"],
  "troubles": [
@@ -78,11 +82,12 @@
   "A dog has been killing hens along the lane. {o} wants it dealt with.",
   "{o} is a witness in a dispute the sheriff has not yet settled."
  ],
+ "gossipAbout": "What is said at the bar. {village} is one of the town's own villages; {near} a town its roads lead to; {far} a town many days off, or of another realm; {lord} whoever the place answers to. An entry with a 'not' list is not said where it makes no sense (nobody talks of prices where nothing is sold).",
  "gossip": [
-  "Salt has doubled in price since the last cart from {far} never arrived.",
-  "They say the old road to {far} has outlaws on it again. Nobody has come through in weeks.",
+  { "text": "Salt has doubled in price since the last cart from {near} never arrived.", "not": ["econ:storehouse", "econ:gift"] },
+  "They say the old road to {near} has outlaws on it again. Nobody has come through in weeks.",
   "The reeve rode out to {village} and came back with a face like thunder.",
-  "Harvest in {village} looks thin this year. Bread will cost more by winter.",
+  { "text": "Harvest in {village} looks thin this year. Bread will cost more by winter.", "not": ["econ:storehouse", "econ:gift"] },
   "A stranger came through last month asking odd questions, then left before dawn.",
   "Wolves took a calf near {village}. The shepherds are sleeping out with the flocks.",
   "The {lord} is raising the tithe again, and folk are grumbling.",
@@ -90,6 +95,8 @@
   "Someone saw lights in the old watchtower. Probably poachers. Probably.",
   "A tinker swore the people of {far} speak against us. Nobody here has ever been.",
   "The smith in {village} has more work than he can manage, mostly mending ploughs.",
-  "Nothing much happens here, and folk like it that way."
+  "Nothing much happens here, and folk like it that way.",
+  { "text": "Harvest in {village} looks thin this year. The storehouse will be issuing short by winter.", "needs": ["econ:storehouse"] },
+  { "text": "The keepers have counted the granary twice this month. Somebody's tally does not agree.", "needs": ["econ:storehouse"] }
  ]
 }

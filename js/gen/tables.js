@@ -20,6 +20,8 @@
 //   realms        the colours of realms, what provinces are called, who governs them
 //   sites         the words a place's setting is described in
 //   hexcrawl      what a party meets and finds in a hex: encounters, features, rumours
+//   setting       what kind of world this is, said once: how much magic, who is counted
+//                 in a town, which domains no god holds, how the sojourner travels
 // Towns
 //   styles        the style packs: how houses and roofs look
 //   walls         what a town wall can be built of, and when
@@ -56,7 +58,7 @@
 // fetch in a browser and from disk under Node, where the tests run.
 const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
   'defences', 'economies', 'strangers', 'establishments', 'shops', 'inks',
-  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial'];
+  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting'];
 async function read(name) {
   const url = new URL(`../../data/${name}.json`, import.meta.url);
   if (url.protocol === 'file:') { const { readFile } = await import('node:fs/promises'); return JSON.parse(await readFile(url, 'utf8')); }

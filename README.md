@@ -21,13 +21,15 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 - Taverns, inns, bakeries and shops in the numbers a place of that size and people would keep, and a rule for strangers in each town: any inn, the foreign quarter, a lodge outside the gate, a host's fire, or the state's way-station.
 - Named rivers, mountain ranges, forests, seas, bays and lakes, lettered without overlaps.
 - Fog of war like the edge of an old map, with a dotted line where maps give way to hearsay.
+- Nothing said of a place is drawn blind. Who rules a town, how rich it is, what it is known for and the tale told of it are asked of what is already known of it: a garrison has walls, colonists live on a young frontier, a capital is ruled by its realm's own ruler (who has a name, and sits in its keep), and each tale is told of one place in a world. Each faith has its gods settled once for a world, and a town's patron is one of them. The open country follows the same rule: a toll bridge stands where a road has a bridge, charcoal is burnt in a wood with people near, and it does not lie hot and still on the snow.
+- **The sojourner.** A traveller who walks a world from its eastern end to its western end and home again, by the same rules of travel the map uses, copies out the page of every town on the way, and counts every place where the world contradicts itself. The Sojourner panel (on the start screen) walks as many worlds as you name, several at once, on your own machine, and saves the whole record as one JSON file.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
 
 ## The setting
 
 The full design, including planned features, is in [DESIGN.md](DESIGN.md).
 
-Worlds are saved in the browser (IndexedDB) the first time they are built, and open from there afterwards; the six most recent are kept. The dice builds a new world. When the generator changes, raise `GEN_VERSION` in `js/ui/store.js` so saved worlds are rebuilt.
+Worlds are saved in the browser (IndexedDB) the first time they are built, and open from there afterwards; the six most recent are kept. The dice builds a new world. When the generator changes, raise `GEN_VERSION` in `js/gen/version.js` so saved worlds are rebuilt (a sojourner's record carries the version it walked).
 
 Rules are based on [Mini Six: Bare Knuckle Edition](https://www.antipaladingames.com/) by Ray Nolan (AntiPaladin Games), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with house rules described in DESIGN.md.
 
@@ -53,9 +55,24 @@ This is a hard, low-magic world:
 
 Every world is built from a seed, so the same seed always gives the same world. The page opens on a start screen and builds nothing until it is told which world is wanted: type a seed, ask for a random world, or pick one opened before in this browser. A progress bar then names each stage of the build and keeps moving while it runs. Each view has its own link (`#seed=...&hex=...`, `#seed=...&town=...&b=...`) that you can share; a link opens its world directly.
 
+## The sojourner
+
+The sojourner is a way of reading a whole world at once, and of finding where it does not hold together. One traveller sets out from the easternmost town of the mainland, walks east until the land ends, then west through every town he can reach on foot until it ends again, and comes home by another way. He turns aside for a ruin or a fort within a day or two of his road, stays a while in every town (long enough that the journey takes two years: `data/setting.json`), and writes down:
+
+- for every hex he crosses: its land, road, weather that day, what stands there, who he met, and any village he passed;
+- for every town: everything its page says (who rules it, its people and faith, its walls, how it pays, how it takes strangers), and a few of its houses looked into (the keep, the temple, an inn, two taverns, a shop);
+- for the world: its realms, peoples, faiths and old empires; and the audit, which counts every place where one part of the world contradicts another (a tale told of two towns, a god with two offices, a fort fed through a rival realm).
+
+To run it on your own machine:
+
+- **On the site.** Open the start screen and choose "send a sojourner across many worlds" (or go to `#sojourner`). Name the worlds, one seed to a line, or add random ones; set how many to walk at once (one fewer than the machine's cores is a good number); and when they are done, save the record. A world takes about as long to walk as to build. Nothing is sent anywhere.
+- **From the command line.** `node tools/sojourner.mjs dune x --out record.json`, or `node tools/sojourner.mjs --random 40 --jobs 6`. Add `--journal journal.txt` for the journeys as plain text.
+
+The record is one JSON file (`format: "sojourner/1"`), about 0.3 MB a world, or a sixth of that as `.json.gz`: `worlds[]`, each with `world` (realms, peoples, faiths, empires), `traveller`, `plan`, `totals`, `stops[]` (each town's `facts`), `legs[]` (each hex crossed) and `audit.checks[]` (each with a `count`, how many were looked at, and examples).
+
 ## Data
 
-Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 35 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
+Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 36 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
 
 | Table | What it holds |
 | --- | --- |
@@ -74,12 +91,13 @@ Nothing about a people, a crop, a building, a job, a price or a colour is writte
 | `households.json`, `town_words.json` | People's traits, what a house is built and roofed with, its troubles and gossip; and the set names and phrases of a town (the Sheriff's Office, the Diggings, what a gang is called) |
 | `land.json`, `tiers.json` | The kinds of land and how many people each keeps, the patterns of settlement; the sizes of place (capital to fort) with their populations |
 | `names.json`, `history.json`, `realms.json`, `sites.json` | The names of a land with no people of its own, and the patterns rivers, ranges, lakes, seas, realms, provinces and old empires are named on; why a town booms; the words a place's setting is told in |
-| `hexcrawl.json` | What a party meets and finds in a hex: the reaction bands, encounters on land, sea and lake, features, rumours, weather |
+| `hexcrawl.json` | What a party meets and finds in a hex: the reaction bands, encounters on land, sea and lake, features, rumours, who lives out there, landmarks, the weather and the seasons, each entry with what it needs of the hex |
 | `trust.json`, `backgrounds.json`, `jobs.json` | How a place takes a company; the backgrounds a character may have, with their perks and patrons; the errands each kind of patron hands out |
 | `prices.json`, `minisix.json` | What wealth does to prices, the grades of goods, a western tavern's drinks and beds; the numbers of the game's rules |
 | `paints.json` | The colours of the fully painted map: land by height and climate, rivers, fields, and a town's ground, streets, plazas and trees |
 | `aerial.json` | How a town looks from the air: where shadows fall and how long, how high things stand, what the air does to a colour, the ground's tint by kind of land and its mottling, the coats a road is painted in and what is done where ways meet, bridges, water, grain |
 | `fsg.json` | The Python project's own tables: government, wealth, age, alignment, traits, races, kinds of district, tavern names, descriptions and menus, background flavour |
+| `setting.json` | What kind of world this is, said once: how much magic (a tale that needs magic is not told where there is little), who is counted in a town (its peoples, or kindreds inherited from them), which domains no god holds, and how the sojourner travels |
 
 Draws from the tables are not random. An entry can say what it `needs`, what it must `not` have, what it `likes`, and what it `gives`, in terms of traits handed down from the land to the people to the town (`js/gen/traits.js`). So dates grow only where it is warm and dry with water near, a tent town needs a nomad people, and no timber temple is raised in a desert. `DESIGN.md` sections 10d and 10e describe the tables, the rule, and how things are named.
 
@@ -96,7 +114,7 @@ Base equipment prices follow the 5e SRD.
 | Habitability | `habitability.js` | Water (river, coast, lake, spring, or rain-fed cisterns), food, and how many people the land within a day's walk could feed. |
 | Towns and cities | `settlements.js` | A settled core on the richest land. Capitals, cities and towns go on the best-watered, best-fed ground, spaced by rank. |
 | Fallen empires | `history.js` | Empires founded cities on the best sites and paved roads between them. Their cities became ancient towns or ruins, and their roads were kept up or grassed over. |
-| Realms | `realms.js` | Each realm grows out from its capital until terrain and distance stop it. Some are strong, some weak. |
+| Realms | `realms.js` | Each realm grows out from its capital until terrain and distance stop it. Some are strong, some weak. A realm is called after its capital, and its name says who rules it: one person with a title and a name, or a council (`data/realms.json`). |
 | Peoples | `culture.js`, `styles.js`, `faith.js` | Four or five of the twelve culture families live in a world. Each realm is ruled by the family that best fits its capital, and each province is settled by a people of that family made for its land (a way of life, a name, a style of building, a habit of naming, a faith), or by a subject people of another family. Cultures blend toward borders, and an old empire's style survives in the towns it founded. |
 | Provinces | `realms.js` | Each realm is split into provinces governed from seats: crown lands around the capital, plus the realm's cities and largest towns. |
 | Villages and mines | `settlements.js` | Villages on the farmland around each town. Mines where there is ore, water, and a market town within reach. |
@@ -107,6 +125,7 @@ Base equipment prices follow the 5e SRD.
 | Knowledge | `knowledge.js` | How well each hex is mapped, fading with distance from major towns. |
 | Countryside and people | `population.js` | Nucleated villages, homesteads, estates or hamlets depending on safety and government. Population at medieval densities, with towns living on their hinterland's surplus. |
 | Finishing | `sitegeo.js`, `roadlines.js`, `roads.js`, `describe.js` | Where each town stands, the line of every road on the land, what stands at each river crossing, where roads leave each town, and why the town is where it is. |
+| Rulers and tales | `realms.js`, `legends.js` | Who sits in each seat's keep (the realm's ruler in the capital, the governor in a province's seat), and of which one place each tale is told. |
 | Checks | `validate.js` | Looks for anything broken before the map is shown: places in water, towns without water, villages without a market, missing supplies, duplicate names, realms without a capital. Mends what it can and lists the rest. |
 
 Hexes, towns and buildings are built later, when someone opens them (`places/hexmap.js`, `places/city.js`, `places/building.js`). Each level takes its land from the one above: a hex from the world terrain, and a town from where it sits in its hex.
@@ -141,10 +160,12 @@ Towns are grown, not gridded (`js/places/city.js`):
 | --- | --- |
 | `data/` | The JSON tables everything is drawn from (see Data) |
 | `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl. `tables.js` reads the tables, `traits.js` is the rule for drawing from them, `culture.js`, `styles.js`, `faith.js` and `naming.js` make the peoples |
-| `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types |
+| `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types; `facts.js` is what a town's page says, as plain words and data, for the page and the sojourner alike |
+| `js/sojourn/` | The sojourner: the journey and the record (`sojourn.js`), the count of contradictions (`audit.js`), the record told as a journal (`journal.js`), and the worker that walks one world off the main thread (`worker.js`) |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans. Roofs and temple shapes by style pack are in `roofs.js`, walls in `walls.js`. The ink style is in `ink.js` (paper, ink, washes and pigments read from `data/inks.json`, and the pen that turns any colour to ink and wash), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up). A town from the air is in `aerial.js` (the air's pen, the ground, the coats a road is painted in and where ways meet, shadows, grain), read from `data/aerial.json` |
 | `js/ui/` | Screen, panels, navigation, input. `main.js` also keeps a town's picture from the air between frames and lays a town's or a building's page out as a book's |
-| `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules; `node tests/roads-diag.mjs` measures the road network; `python3 tests/ui-zoom.py` and `python3 tests/ui-start.py` drive the page in a browser (zooming between building, town and map; the start screen and progress bar) |
+| `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules; `node tests/roads-diag.mjs` measures the road network; `python3 tests/ui-zoom.py`, `python3 tests/ui-start.py` and `python3 tests/ui-sojourner.py` drive the page in a browser (zooming between building, town and map; the start screen and progress bar; the sojourner's panel) |
+| `tools/` | `node tools/sojourner.mjs` walks worlds from the command line; `node tools/world-audit.mjs` counts a world's contradictions; `node tools/relic-mission.mjs` plays the relic mission |
 
 It uses plain JavaScript with no build step. To run it locally, use `python3 -m http.server` and open http://localhost:8000.

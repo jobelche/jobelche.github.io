@@ -143,6 +143,13 @@ export function computePopulation({ hexes, settlements }) {
 // labourers. Rough upland and forest is settled in small hamlets.
 // (What each pattern is called and how it is told is data: data/land.json, "patterns".)
 export const PATTERNS = Object.fromEntries(TABLES.land.patterns.map((p) => [p.key, p]));
+// How the country of a hex is told: by its pattern of settlement, or, where there are too
+// few people in the hex for the pattern to show (and no village stands in it), in the
+// pattern's words for thin country.
+export const THIN_FOLK = 1000;
+const thinHere = (hx, villageHere) => { const P = PATTERNS[hx.pattern]; return !!(P && P.thin && !villageHere && (hx.ruralPop || 0) < THIN_FOLK); };
+export const countryNote = (hx, villageHere = hx.settlement >= 0) => (PATTERNS[hx.pattern] ? (thinHere(hx, villageHere) ? PATTERNS[hx.pattern].thin : PATTERNS[hx.pattern].note) : '');
+export const countryLabel = (hx, villageHere = hx.settlement >= 0) => (PATTERNS[hx.pattern] ? (thinHere(hx, villageHere) ? PATTERNS[hx.pattern].thinLabel || PATTERNS[hx.pattern].label : PATTERNS[hx.pattern].label) : '');
 
 export function assignPatterns({ seed, hexes, realms, empires }) {
   const N = hexes.length;

@@ -20,6 +20,10 @@ import { PRODUCE } from '../js/gen/land.js';
 import { PACKS, WALLS } from '../js/gen/styles.js';
 import { TEMPLES } from '../js/gen/faith.js';
 import { wallBlocks } from '../js/places/walls.js';
+import { auditWorld } from '../js/sojourn/audit.js';
+import { sojourn, FORMAT } from '../js/sojourn/sojourn.js';
+import { journalText } from '../js/sojourn/journal.js';
+import { MILES_PER_HEX, hexDistance } from '../js/gen/hexgrid.js';
 
 let failures = 0;
 const check = (ok, msg) => { if (!ok) { failures++; console.log('  FAIL', msg); } };
@@ -287,6 +291,46 @@ function checkLanes(tag, hm) {
   for (const it of places) if (it.kind === 'village') check(it.pop >= 120 && it.pop <= 500, `${tag}: a village of ${it.pop}`);
 }
 
+// ---- The audit and the sojourner (DESIGN.md 10l, 10m). What the tables now rule out
+// stays ruled out: none of these may count anything, in any world. Most of them ask a
+// table whether its own conditions hold; the rest are contradictions that were mended.
+const MENDED = new Set(['names.realm-off-map', 'names.empire-off-map', 'names.province-is-a-town-elsewhere', 'office.title-does-not-fit', 'office.one-name-twice', 'office.no-ruler',
+  'history.old-quarter-without-builders', 'country.feature-unfit', 'country.toll-bridge-off-road', 'country.ferry-without-water', 'country.charcoal-without-wood',
+  'country.works-where-nobody-lives', 'country.locals-where-nobody-lives', 'weather.hot-on-the-snow', 'weather.rain-in-the-desert', 'country.village-words-for-farmsteads',
+  'rule.unfit', 'rule.syndicate-in-a-village', 'rule.garrison-without-walls', 'rule.capital-not-the-ruler', 'trait.unfit', 'wealth.unfit', 'tale.told-twice', 'tale.unfit',
+  'gods.patron-outside-the-faith', 'gods.one-god-two-offices', 'gods.two-gods-one-office', 'gods.office-the-setting-bars',
+  'rule.priests-without-a-temple', 'trade.shops-where-nothing-is-sold', 'gods.town-patron-outside-the-faith', 'talk.nobody-has-been-next-door']);
+function checkAudit(tag, audit) {
+  for (const c of audit.checks) if (MENDED.has(c.id)) check(c.count === 0, `${tag}: ${c.what}: ${c.count} (${c.examples.slice(0, 2).join('; ')})`);
+}
+// The sojourner sets out from home and comes back to it, walks hex to hex without a
+// break, stops in every town of the mainland, takes the years he is given, and brings
+// back a record that can be told as a journal and saved as JSON.
+function checkSojourner(seed, w) {
+  const r = sojourn(w), at = (rec) => w.hexes.find((h) => h.col === rec.at[0] && h.row === rec.at[1]);
+  check(r.format === FORMAT && r.seed === seed, `${seed}: the sojourner's record is not marked as one`);
+  check(r.stops.length >= 3 && r.stops[0].kind === 'home' && r.stops[r.stops.length - 1].kind === 'home' && r.stops[0].name === r.stops[r.stops.length - 1].name, `${seed}: the sojourner does not come home`);
+  check(r.legs.length === r.stops.length - 1, `${seed}: ${r.legs.length} legs between ${r.stops.length} stops`);
+  let broken = 0;
+  r.legs.forEach((leg, k) => {
+    let last = at(r.stops[k]);
+    for (const rec of leg.hexes) { const h = at(rec); if (!h || h.water || hexDistance(last.i, h.i) !== 1) broken++; last = h || last; }
+    if (leg.hexes.length && (last.col !== r.stops[k + 1].at[0] || last.row !== r.stops[k + 1].at[1])) broken++;
+    if (leg.miles !== leg.hexes.length * MILES_PER_HEX) broken++;
+  });
+  check(!broken, `${seed}: the sojourner's path breaks at ${broken} places`);
+  const towns = w.settlements.filter((s) => ['capital', 'city', 'town'].includes(s.tier)), seen = new Set(r.stops.filter((x) => x.facts && x.facts.counts).map((x) => x.name));
+  const missed = towns.filter((s) => !seen.has(s.name) && !r.plan.unreached.includes(s.name));
+  check(!missed.length, `${seed}: the sojourner passes by ${missed.map((s) => s.name).join(', ')}`);
+  const budget = r.plan.rules.years * r.plan.rules.daysInYear;
+  check(r.totals.walkingDays > budget || Math.abs(r.totals.days - budget) < 6, `${seed}: the journey takes ${r.totals.days} days, not ${budget}`);
+  check(r.stops.every((x) => !x.facts || !x.facts.counts || (x.facts.ruledBy.who && x.facts.patron.name && x.facts.houses.length > 0)), `${seed}: a town's page was copied out without its ruler, its patron or its houses`);
+  check(JSON.parse(JSON.stringify(r)).stops.length === r.stops.length && journalText(r).includes('home again'), `${seed}: the record does not save, or does not tell as a journal`);
+  checkAudit(`${seed} (sojourner)`, r.audit);
+  console.log(`${seed}: the sojourner walked ${r.totals.miles} miles in ${r.totals.walkingDays} days (${r.totals.days} in all), ${r.totals.towns} towns, ${r.totals.ruins} ruins; ${r.audit.flawed} kinds of contradiction left: ${r.audit.checks.filter((c) => c.count).map((c) => c.id).join(', ')}`);
+}
+
+let walked = false;
 for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test', 'dune', 'amber-oak-3', 'x']) {
   const t0 = Date.now();
   const w = generateWorld(seed);
@@ -379,6 +423,8 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const land = w.hexes.filter((h) => !h.water);
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
+  checkAudit(seed, auditWorld(w));
+  if (!walked) { walked = true; checkSojourner(seed, w); }
   console.log(`${seed}: docks ${JSON.stringify(docks)}; ports ${S.filter((x) => x.harbour === 'sea').length} sea, ${S.filter((x) => x.harbour === 'lake').length} lake, ${S.filter((x) => x.harbour === 'river').length} river`);
   for (const k of Object.keys(docks)) docks[k] = 0;
   check(w.realms.every((r) => ['coin', 'goods', 'storehouse'].includes(r.treasury)), `${seed}: a realm without a treasury`);

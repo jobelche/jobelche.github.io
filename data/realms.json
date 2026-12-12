@@ -15,9 +15,71 @@
  ],
  "provinces": {
   "words": ["County", "March", "Shire", "Duchy", "Barony", "Province", "Riding", "Vale"],
+  "titles": { "County": "count", "March": "lord warden", "Shire": "reeve-general", "Duchy": "duke", "Barony": "baron", "Province": "governor", "Riding": "reeve-general", "Vale": "lord warden" },
   "crown": "Crown lands of {n}",
   "named": "{word} of {n}"
  },
  "governors": ["governor", "count", "baron", "lord warden", "reeve-general"],
- "crownRule": "ruled directly by the crown"
+ "crownRule": "ruled directly by the crown",
+ "rules": {
+  "crown": {
+   "lands": "Crown lands of {n}",
+   "direct": "ruled directly by {ruler}",
+   "court": "{Ruler} keeps court here, and rules the town through the officers of the household."
+  },
+  "council": {
+   "lands": "Home lands of {n}",
+   "direct": "governed directly by {ruler}",
+   "court": "{Ruler} sits here, and governs the town itself as well as the realm."
+  }
+ },
+ "rulersAbout": "Who rules a realm, by what the realm is called: the first entry whose 'match' is found in the realm's name gives the ruler's title (and its 'her' form), and whether one person rules (the crown, unless said) or a council. The last entry is for every other name.",
+ "rulers": [
+  { "match": "Great King's Realm", "title": "the Great King", "her": "the Great Queen" },
+  { "match": "High Kingdom", "title": "the High King", "her": "the High Queen" },
+  { "match": "Middle Realm", "title": "the Emperor", "her": "the Empress" },
+  { "match": "Speaker's Realm", "title": "the Speaker" },
+  { "match": "Four Quarters", "title": "the Lord of the Four Quarters", "her": "the Lady of the Four Quarters" },
+  { "match": "Two Lands", "title": "the Lord of the Two Lands", "her": "the Lady of the Two Lands" },
+  { "match": "Princely State", "title": "the Prince", "her": "the Princess" },
+  { "match": "Principality", "title": "the Prince", "her": "the Princess" },
+  { "match": "Grand Duchy", "title": "the Grand Duke", "her": "the Grand Duchess" },
+  { "match": "Free Town", "title": "the town council", "rule": "council" },
+  { "match": "Free Cities", "title": "the council of the cities", "rule": "council" },
+  { "match": "Clan Lands", "title": "the council of the clans", "rule": "council" },
+  { "match": "Clans", "title": "the council of the clans", "rule": "council" },
+  { "match": "Confederacy", "title": "the council of chiefs", "rule": "council" },
+  { "match": "Confederation", "title": "the council of chiefs", "rule": "council" },
+  { "match": "Republic", "title": "the assembly", "rule": "council" },
+  { "match": "League", "title": "the council of the league", "rule": "council" },
+  { "match": "Alliance", "title": "the council of the alliance", "rule": "council" },
+  { "match": "Maharajya", "title": "the Maharaja", "her": "the Maharani" },
+  { "match": "Kingdom", "title": "the King", "her": "the Queen" },
+  { "match": "Jarldom", "title": "the Jarl" },
+  { "match": "Sultanate", "title": "the Sultan", "her": "the Sultana" },
+  { "match": "Satrapy", "title": "the Satrap" },
+  { "match": "Shahdom", "title": "the Shah" },
+  { "match": "Emirate", "title": "the Emir", "her": "the Emira" },
+  { "match": "Empire", "title": "the Emperor", "her": "the Empress" },
+  { "match": "Dynasty", "title": "the Emperor", "her": "the Empress" },
+  { "match": "Horde", "title": "the Khan", "her": "the Khatun" },
+  { "match": "Khaganate", "title": "the Khagan", "her": "the Khatun" },
+  { "match": "Ulus", "title": "the Khan", "her": "the Khatun" },
+  { "match": "Tyranny", "title": "the Tyrant" },
+  { "match": "Dominate", "title": "the Lord", "her": "the Lady" },
+  { "match": "Raj", "title": "the Raja", "her": "the Rani" },
+  { "match": "Tsardom", "title": "the Tsar", "her": "the Tsarina" },
+  { "match": "Throne", "title": "the King", "her": "the Queen" },
+  { "match": "Nome", "title": "the Nomarch" },
+  { "match": "Lordship", "title": "the Lord", "her": "the Lady" },
+  { "match": "Shogunate", "title": "the Shogun" },
+  { "match": "Province", "title": "the Governor" },
+  { "match": "Court", "title": "the Emperor", "her": "the Empress" },
+  { "match": "Duchy", "title": "the Duke", "her": "the Duchess" },
+  { "match": "March", "title": "the Margrave" },
+  { "match": "Reach", "title": "the Warden" },
+  { "match": "Dominion", "title": "the Lord", "her": "the Lady" },
+  { "match": "Realm", "title": "the Lord", "her": "the Lady" },
+  { "match": "", "title": "the Lord", "her": "the Lady" }
+ ]
 }

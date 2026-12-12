@@ -36,11 +36,18 @@ export function placeName(rng, ck) {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
-export function realmName(rng, ck) {
+// A realm's name is one of its people's patterns ("Kingdom of {n}") and a name to put in
+// it. The two are kept apart, so that a realm can be called after its capital once the
+// capital has a name (gen/realms.js).
+export function realmNameParts(rng, ck) {
   const n = cn(ck);
-  if (n) return rng.pick(n.realm).replace('{n}', placeName(rng, ck));
-  const base = placeName(rng);
-  return rng.pick(N.realm).replace('{n}', base);
+  if (n) { const pattern = rng.pick(n.realm); return { pattern, place: placeName(rng, ck) }; }
+  const place = placeName(rng);
+  return { pattern: rng.pick(N.realm), place };
+}
+export function realmName(rng, ck) {
+  const p = realmNameParts(rng, ck);
+  return p.pattern.replace('{n}', p.place);
 }
 
 export function worldName(rng) {
@@ -67,6 +74,22 @@ export function personName(rng, ck) {
     return `${first} ${formOf(n, family, first)}`;
   }
   return `${rng.pick(FIRST)} ${familyName(rng)}`;
+}
+
+// A person, with what a title needs to know of them: whether the given name is a woman's.
+// `want` asks for a woman ('f') or a man ('m') where the people's names can tell.
+export function personOf(rng, ck, want) {
+  const n = cn(ck);
+  if (!n) return { name: `${rng.pick(FIRST)} ${familyName(rng)}`, woman: false };
+  const women = n.women || [];
+  let first, family;
+  if (n.familyFirst) { family = rng.pick(n.family); first = rng.pick(n.first); } else { first = rng.pick(n.first); family = rng.pick(n.family); }
+  if (want && women.length) {
+    const pool = n.first.filter((x) => women.includes(x) === (want === 'f'));
+    if (pool.length && women.includes(first) !== (want === 'f')) first = pool[Math.floor(rng.next() * pool.length)];
+  }
+  const fam = formOf(n, family, first);
+  return { name: n.familyFirst ? `${fam} ${first}` : `${first} ${fam}`, first, woman: women.includes(first) };
 }
 
 export function firstName(rng, ck) {

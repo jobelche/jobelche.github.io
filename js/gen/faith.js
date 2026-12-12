@@ -15,11 +15,56 @@ export const TEMPLES = byKey(TABLES.temples);
 export const FAITHS = byKey(TABLES.faiths);
 
 const listed = (pairs, key, other) => (pairs.find(([x]) => x === key) || [0, other])[1];
+
+// The gods of a family, settled once for a world, so that a god holds one office wherever
+// he is worshipped and no two gods hold the same one.
+//  - The god a faith is named for holds the office that faith gives him ("judge of the
+//    dead", "maker of everything": data/faiths.json, "office"). A faith of one god has no
+//    others; and where two peoples of one family hold different faiths, neither counts
+//    the other's god among its own.
+//  - The family's remaining gods each take one of its domains, shared out afresh in each
+//    world and the same in every faith that knows them. A kind of domain the setting has
+//    no god for is left out (data/setting.json: no god of magic in a world with little of
+//    it); and in a faith whose own god already holds a domain ("takes": the judge of the
+//    dead has the dead), no lesser god is given it again.
+const SETTING = TABLES.setting || {};
+const low = (x) => x.toLowerCase();
+const without = (d, barred) => d.split(' and ').filter((part) => !barred.some((w) => low(part).includes(low(w)))).join(' and ');
+function lesserGods(rng, C, chiefs, taken = []) {
+  const barred = (SETTING.gods && SETTING.gods.without) || [];
+  const names = rng.shuffle(C.names.gods.filter((g) => !chiefs.includes(g)));
+  let domains = [...new Set(C.names.domains.map((d) => without(d, barred)).filter(Boolean))];
+  if (domains.length < names.length) domains = [...new Set(domains.flatMap((d) => d.split(' and ')))];
+  rng.shuffle(domains);
+  // (A domain one of the family's faiths gives its own god goes last, to whoever is left.)
+  const free = (d) => without(d, taken) === d;
+  domains = [...domains.filter(free), ...domains.filter((d) => !free(d))];
+  return names.map((name, k) => ({ name, domain: domains[k] || null }));
+}
+// A faith's own gods and what it says of them, once its family's gods are settled.
+function settle(f, C, lesser) {
+  const kind = FAITHS[f.kind] || TABLES.faiths[0], phrase = kind.lesser || 'god of {domain}';
+  const gods = [{ name: f.god, office: kind.office || '', chief: true }];
+  if (!kind.oneGod) for (const g of lesser) {
+    const domain = g.domain ? without(g.domain, kind.takes || []) : '';
+    gods.push({ name: g.name, office: domain ? phrase.replace('{domain}', domain) : '', domain: domain || null });
+  }
+  const held = gods.filter((g) => g.domain).map((g) => low(g.domain));
+  const d = (held.length >= 2 ? held : C.names.domains.map(low)).slice(0, 3), domains = `${d.slice(0, -1).join(', ')} and ${d[d.length - 1]}`;
+  const text = (t) => t.replace(/\{god\}/g, f.god).replace('{domains}', domains);
+  f.name = text(kind.name); f.says = text(kind.desc); f.pantheon = gods;
+  return f;
+}
+// The god a place looks to: one of its people's own faith, the faith's own god likeliest.
+export function patronOf(faith, seed) {
+  const P = faith && faith.pantheon && faith.pantheon.length ? faith.pantheon : [{ name: faith ? faith.god : '', office: '', chief: true }];
+  if (P.length === 1) return P[0];
+  return makeRng(`${seed}:patron`).weighted(P.map((g) => [g, g.chief ? 2 : 1]));
+}
+
 function record(kind, form, C, god) {
-  const d = C.names.domains.slice(0, 3).map((x) => x.toLowerCase()), domains = `${d.slice(0, -1).join(', ')} and ${d[d.length - 1]}`;
-  const text = (s) => s.replace(/\{god\}/g, god).replace('{domains}', domains);
   return {
-    kind: kind.key, form: form.key, family: C.family, god, oneGod: !!kind.oneGod, name: text(kind.name), says: text(kind.desc),
+    kind: kind.key, form: form.key, family: C.family, god, oneGod: !!kind.oneGod, name: '', says: '',
     label: (kind.labels && kind.labels[form.key]) || form.label, where: form.desc, shrine: kind.shrineShape, shrineLabel: kind.shrine,
   };
 }
@@ -33,7 +78,10 @@ function drawFaith(rng, C, ctx, avoid) {
   let forms = TABLES.temples.filter((t) => allowed(t, c2));
   if (!forms.length) forms = TABLES.temples;
   const form = rng.weighted(forms.map((t) => [t, listed(kind.forms, t.key, 0.12) * (1 + fit(t.likes, c2) * 0.6) * (avoid && avoid.form === t.key ? 0.15 : 1)]));
-  return record(kind, form, C, rng.pick(C.names.gods));
+  // (A people apart names its faith for another god than its kin's: the next in its list.)
+  let god = rng.pick(C.names.gods);
+  if (avoid && avoid.god === god) god = C.names.gods[(C.names.gods.indexOf(god) + 1) % C.names.gods.length];
+  return record(kind, form, C, god);
 }
 
 // The faiths of one world. Every family present has one; now and then a people breaks
@@ -41,13 +89,18 @@ function drawFaith(rng, C, ctx, avoid) {
 // faith. ctxs: what is known of each people (its homeland, way of life and building).
 export function makeFaiths(seed, cultures, CULTURES, ctxs) {
   const rng = makeRng(`${seed}:faith`);
-  const faiths = [], byFamily = {}, of = {}, count = {};
+  const faiths = [], byFamily = {}, of = {}, count = {}, first = {};
   for (const k of cultures) count[CULTURES[k].family] = (count[CULTURES[k].family] || 0) + 1;
   for (const k of cultures) {
     const C = CULTURES[k], fam = C.family, ctx = ctxs[k] || {};
-    if (byFamily[fam] == null) { byFamily[fam] = faiths.length; faiths.push({ id: faiths.length, ...drawFaith(rng, C, ctx) }); of[k] = byFamily[fam]; continue; }
+    if (byFamily[fam] == null) { byFamily[fam] = faiths.length; faiths.push({ id: faiths.length, ...drawFaith(rng, C, ctx) }); of[k] = byFamily[fam]; first[fam] = C; continue; }
     // A people apart: a different kind of faith from its kin's, and a different temple.
     if (count[fam] > 1 && rng.chance(0.22)) { of[k] = faiths.length; faiths.push({ id: faiths.length, ...drawFaith(rng, C, ctx, faiths[byFamily[fam]]), sect: k }); } else of[k] = byFamily[fam];
+  }
+  // The gods of each family, and what each of its faiths makes of them.
+  for (const [fam, C] of Object.entries(first)) {
+    const own = faiths.filter((f) => f.family === fam), lesser = lesserGods(makeRng(`${seed}:gods:${fam}`), C, own.map((f) => f.god), own.flatMap((f) => (FAITHS[f.kind] && FAITHS[f.kind].takes) || []));
+    for (const f of own) settle(f, C, lesser);
   }
   return { faiths, of };
 }
@@ -58,6 +111,6 @@ export function defaultFaith(ck, CULTURES) {
   const C = CULTURES[ck] || CULTURES[Object.keys(CULTURES)[0]];
   const kind = FAITHS[(C.creeds || [[TABLES.faiths[0].key]])[0][0]] || TABLES.faiths[0];
   const form = TEMPLES[C.shapes.temple[0][0]] || { key: C.shapes.temple[0][0], label: 'Temple', desc: '' };
-  const f = record(kind, form, C, C.names.gods[0]);
+  const f = settle(record(kind, form, C, C.names.gods[0]), C, lesserGods(makeRng(`usual:${ck}`), C, [C.names.gods[0]], kind.takes || []));
   return { ...f, says: C.faith || f.says, label: (C.labels && C.labels.temple) || f.label, shrineLabel: (C.labels && C.labels.shrine) || f.shrineLabel };
 }

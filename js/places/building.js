@@ -6,6 +6,8 @@ import { personName, firstName } from '../gen/names.js';
 import { shopInventory, tavernMenu } from '../rules/economy.js';
 import { tavernDescription, npcFirstName } from './profile.js';
 import { TABLES } from '../gen/tables.js';
+import { allowed } from '../gen/traits.js';
+import { hexDistance } from '../gen/hexgrid.js';
 
 // What a household is like is data (data/households.json): people's traits, how they are
 // related, what the house is built and roofed with by how well off it is, what a visitor
@@ -34,16 +36,34 @@ function layout(rect, labels, out, rng) {
   }
 }
 
-function placeContext(rng, s, world) {
+// What catches the eye inside: something found in this kind of building, and possible in
+// this kind of world (data/households.json, "inside").
+const SETTING_GIVES = Object.fromEntries(((TABLES.setting && TABLES.setting.gives) || []).map((g) => [g, 1]));
+function noticed(rng, type, known) {
+  const ok = FEATURES.filter((e) => typeof e === 'string' || ((!e.in || e.in.includes(type)) && !(e.out && e.out.includes(type)) && allowed(e, known)));
+  const e = rng.pick(ok.length ? ok : FEATURES);
+  return typeof e === 'string' ? e : e.text;
+}
+
+function placeContext(rng, s, world, salt) {
   const all = world.settlements;
   const home = s.parent >= 0 ? all[s.parent] : s;
   const villages = home.villages.map((v) => all[v]).filter((v) => v !== s);
   const village = villages.length ? rng.pick(villages).name : home === s ? s.name : home.name;
   const others = all.filter((o) => o.tier !== 'village' && o !== home);
-  const far = others.length ? rng.pick(others).name : 'the coast';
+  const drawn = others.length ? rng.pick(others) : null;
+  // A town this place's roads lead to (the nearest other, if they lead to none), and one
+  // far enough off that nobody here has been: many days away.
+  const linked = [...new Set((home.exits || []).flatMap((e) => e.to || []))].map((id) => all[id]).filter((o) => o && o.tier !== 'village' && o !== home);
+  const byWay = (a, b) => hexDistance(a.hex, home.hex) - hexDistance(b.hex, home.hex);
+  const side = makeRng(`${salt}:talk`); // (a stream of its own, so nothing else about the house moves)
+  const nearTown = linked.length ? linked[Math.floor(side.next() * linked.length)] : others.slice().sort(byWay)[0] || null;
+  const distant = others.filter((o) => hexDistance(o.hex, home.hex) >= FAR_HEXES);
+  const farTown = distant.length ? (drawn && distant.includes(drawn) ? drawn : distant[Math.floor(side.next() * distant.length)]) : others.slice().sort(byWay).pop() || null;
   const lord = home.tier === 'town' ? 'reeve' : 'lord';
-  return { village, far, lord };
+  return { village, near: nearTown ? nearTown.name : 'the coast', far: farTown ? farTown.name : 'the coast', lord };
 }
+const FAR_HEXES = 12; // twelve hexes is six days on a good road
 
 // Round buildings: rooms are wedges around a central hearth.
 function roundLayout(r, labels, out) {
@@ -135,7 +155,7 @@ export function generateBuilding(b, city, world) {
 
   const w = Math.min(5, Math.max(0, T.wealth + (5 - profile.wealth.level - 2) + (b.ward === 'noble' ? 1 : b.ward === 'slums' ? -1 : 0)));
   const state = rng.pick(CONDITION[w]); // ("An imposing ...", not "A imposing ...")
-  const desc = `${/^[aeiou]/i.test(state) ? 'An' : 'A'} ${state} ${MATERIAL[w]} building with a ${rng.pick(ROOF[w])} roof, ${floorsN} ${floorsN > 1 ? 'storeys' : 'storey'} tall. Inside you notice ${rng.pick(FEATURES)}.`;
+  const desc = `${/^[aeiou]/i.test(state) ? 'An' : 'A'} ${state} ${MATERIAL[w]} building with a ${rng.pick(ROOF[w])} roof, ${floorsN} ${floorsN > 1 ? 'storeys' : 'storey'} tall. Inside you notice ${noticed(rng, b.type, (s.style && s.style.traits) || SETTING_GIVES)}.`;
 
   const out = {
     name: b.name, type: b.type, label: b.label || T.label, shape: b.shape, culture: b.culture, floors, people, garrison, desc,
@@ -143,12 +163,14 @@ export function generateBuilding(b, city, world) {
     trouble: null,
   };
   // Names of real places nearby, so talk refers to the map.
-  const ctxNames = placeContext(rng, s, world);
-  const fill = (t) => t.replaceAll('{o}', b.owner).replaceAll('{village}', ctxNames.village).replaceAll('{far}', ctxNames.far).replaceAll('{lord}', ctxNames.lord);
+  const ctxNames = placeContext(rng, s, world, b.seed);
+  const fill = (t) => t.replaceAll('{o}', b.owner).replaceAll('{village}', ctxNames.village).replaceAll('{near}', ctxNames.near).replaceAll('{far}', ctxNames.far).replaceAll('{lord}', ctxNames.lord);
+  // What is said only where it makes sense (data/households.json).
+  const known = (s.style && s.style.traits) || {}, said = (e) => typeof e === 'string' || allowed(e, known), textOf = (e) => (typeof e === 'string' ? e : e.text);
   if (rng.chance(0.1)) out.trouble = fill(rng.pick(TROUBLES));
   if (b.type === 'tavern' || b.type === 'inn') {
     out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply, b.culture, s.style && s.style.traits);
-    out.gossip = rng.shuffle(GOSSIP.slice()).slice(0, rng.int(1, 2)).map(fill);
+    out.gossip = rng.shuffle(GOSSIP.slice()).filter(said).slice(0, rng.int(1, 2)).map(textOf).map(fill);
     // (The stock descriptions are of western taverns: timber, ale and a dragon's skull
     // over the hearth. They are kept for the peoples they suit and for plain taverns.)
     const stock = tavernDescription(rng), C = b.culture && CULTURES[b.culture];
