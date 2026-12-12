@@ -10,7 +10,8 @@
   "likes": { "grass": 1.5, "river": 0.8 },
   "homes": [["farmhouse", 30], ["granary", 4]],
   "milled": true,
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "at": ["watermill", "windmill", "tidemill", "horsemill", "mill"], "text": "ground at the {at}" }, { "text": "ground by hand at home" }], [{ "at": ["bakery"], "text": "baked at the {at}" }, { "text": "baked at home" }], [{ "at": ["tavern", "inn"], "text": "some is brewed into ale for the {at}" }]], "sent": [{ "at": ["watermill", "windmill", "tidemill", "horsemill", "mill"], "text": "what is left over goes to {market} as flour" }, { "text": "what is left over goes to {market} as grain" }] }
  },
  {
   "key": "rice",
@@ -23,7 +24,8 @@
   "likes": { "wet": 1.5, "river": 1, "hot": 0.5 },
   "homes": [["farmhouse", 30], ["granary", 4]],
   "milled": true,
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "at": ["watermill", "windmill", "tidemill", "horsemill", "mill"], "text": "husked at the {at}" }, { "text": "husked by hand at home" }], [{ "text": "eaten boiled at every meal" }], [{ "at": ["tavern", "inn"], "text": "some is brewed into rice wine for the {at}" }]], "sent": "what is left over goes to {market} in sacks" }
  },
  {
   "key": "millet",
@@ -36,7 +38,8 @@
   "likes": { "dry": 1.2, "hot": 0.6 },
   "homes": [["farmhouse", 30], ["granary", 4]],
   "milled": true,
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "at": ["watermill", "windmill", "tidemill", "horsemill", "mill"], "text": "ground at the {at}" }, { "text": "pounded by hand at home" }], [{ "text": "eaten as porridge and flatbread" }], [{ "at": ["tavern", "inn"], "text": "some is brewed into beer for the {at}" }]], "sent": "what is left over goes to {market}" }
  },
  {
   "key": "cattle",
@@ -47,7 +50,8 @@
   "needs": [["grass", "river"]],
   "not": ["desert"],
   "likes": { "grass": 1.2, "wet": 0.4 },
-  "homes": [["farmhouse", 30]]
+  "homes": [["farmhouse", 30]],
+  "chain": { "steps": [[{ "text": "milked daily, and the milk made into butter and cheese at home" }], [{ "text": "the oxen draw the ploughs" }]], "sent": "beasts, hides and cheese go to {market}" }
  },
  {
   "key": "sheep",
@@ -58,7 +62,8 @@
   "needs": [["grass", "hills"]],
   "not": ["hot", "swamp", "desert"],
   "likes": { "hills": 1, "cold": 0.5, "grass": 0.6 },
-  "homes": [["farmhouse", 25]]
+  "homes": [["farmhouse", 25]],
+  "chain": { "steps": [[{ "text": "shorn in early summer" }], [{ "text": "the wool is spun at home" }]], "sent": "wool and wethers go to {market}" }
  },
  {
   "key": "goats",
@@ -68,7 +73,8 @@
   "desc": "goats, which find a living where nothing else will",
   "needs": [["hills", "desert", "dry"]],
   "likes": { "hills": 1, "dry": 0.8 },
-  "homes": [["farmhouse", 20]]
+  "homes": [["farmhouse", 20]],
+  "chain": { "steps": [[{ "text": "kept for milk, meat and hair" }]], "sent": "kids and hides go to {market}" }
  },
  {
   "key": "pigs",
@@ -79,7 +85,8 @@
   "needs": [["forest", "grass"]],
   "not": ["desert"],
   "likes": { "forest": 0.8, "wet": 0.3 },
-  "homes": [["farmhouse", 25]]
+  "homes": [["farmhouse", 25]],
+  "chain": { "steps": [[{ "text": "fattened through the autumn and killed before winter" }], [{ "text": "the meat is salted and smoked at home" }]], "sent": "flitches and live pigs go to {market}" }
  },
  {
   "key": "apples",
@@ -91,7 +98,8 @@
   "not": ["hot", "warm", "desert", "swamp"],
   "likes": { "wet": 0.5, "cold": 0.4 },
   "homes": [["farmhouse", 25]],
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "text": "picked in autumn and pressed for cider" }], [{ "at": ["tavern", "inn"], "text": "which the {at} pours" }]], "sent": "cider and keeping fruit go to {market}" }
  },
  {
   "key": "grapes",
@@ -103,7 +111,8 @@
   "not": ["hot", "swamp", "desert", "wet"],
   "likes": { "hills": 0.8, "dry": 0.5 },
   "homes": [["farmhouse", 25]],
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "text": "picked and trodden at the vintage" }], [{ "text": "the wine is laid down in jars" }], [{ "at": ["tavern", "inn"], "text": "and poured at the {at}" }]], "sent": "most of the wine goes to {market}" }
  },
  {
   "key": "olives",
@@ -114,7 +123,8 @@
   "needs": ["warm", ["hills", "coast", "grass"]],
   "not": ["wet", "swamp"],
   "likes": { "dry": 1, "coast": 0.6, "hills": 0.5 },
-  "homes": [["farmhouse", 25]]
+  "homes": [["farmhouse", 25]],
+  "chain": { "steps": [[{ "text": "beaten from the trees in winter and pressed for oil" }], [{ "text": "the oil is used for cooking and for lamps" }]], "sent": "jars of oil go to {market}" }
  },
  {
   "key": "dates",
@@ -125,7 +135,8 @@
   "needs": ["warm", ["desert", "dry"], ["river", "coast", "lake"]],
   "likes": { "desert": 1.5, "hot": 1 },
   "homes": [["farmhouse", 20]],
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "text": "cut in bunches and dried" }], [{ "text": "eaten all year, and the stones fed to the animals" }]], "sent": "dried dates go to {market}" }
  },
  {
   "key": "coconuts",
@@ -137,7 +148,8 @@
   "not": ["dry", "desert"],
   "likes": { "wet": 1.2 },
   "homes": [["farmhouse", 20], ["fisherhut", 8]],
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "text": "husked, and the meat dried as copra" }], [{ "text": "the husk is twisted into rope and the leaves cut for thatch" }]], "sent": "copra, oil and rope go to {market}" }
  },
  {
   "key": "cotton",
@@ -148,7 +160,8 @@
   "needs": ["warm", ["river", "grass"]],
   "not": ["cold", "swamp", "forest"],
   "likes": { "hot": 0.8, "river": 0.8, "dry": 0.3 },
-  "homes": [["farmhouse", 30]]
+  "homes": [["farmhouse", 30]],
+  "chain": { "steps": [[{ "text": "picked and cleaned of seed by hand" }], [{ "text": "spun and woven at home" }]], "sent": "cloth and raw cotton go to {market}" }
  },
  {
   "key": "flax",
@@ -159,7 +172,8 @@
   "needs": [["grass", "river"]],
   "not": ["hot", "desert"],
   "likes": { "wet": 0.6, "cold": 0.4 },
-  "homes": [["farmhouse", 28]]
+  "homes": [["farmhouse", 28]],
+  "chain": { "steps": [[{ "text": "pulled, retted in the ponds and beaten" }], [{ "text": "spun for linen at home" }]], "sent": "thread and cloth go to {market}" }
  },
  {
   "key": "tea",
@@ -169,7 +183,8 @@
   "desc": "tea gardens on wet hillsides",
   "needs": ["warm", "wet", "hills"],
   "likes": { "wet": 1 },
-  "homes": [["farmhouse", 25]]
+  "homes": [["farmhouse", 25]],
+  "chain": { "steps": [[{ "text": "picked by hand and dried over fires" }]], "sent": "pressed into bricks, it goes to {market}" }
  },
  {
   "key": "spices",
@@ -179,7 +194,8 @@
   "desc": "pepper vines and spice trees in the hot forest",
   "needs": ["hot", "wet", ["forest", "coast"]],
   "likes": { "forest": 1 },
-  "homes": [["farmhouse", 20], ["woodcutter", 6]]
+  "homes": [["farmhouse", 20], ["woodcutter", 6]],
+  "chain": { "steps": [[{ "text": "picked and dried in the sun" }]], "sent": "sacks go to {market}, where they fetch far more than here" }
  },
  {
   "key": "honey",
@@ -191,7 +207,8 @@
   "not": ["desert"],
   "likes": { "forest": 0.5, "grass": 0.4 },
   "homes": [["farmhouse", 20]],
-  "brews": true
+  "brews": true,
+  "chain": { "steps": [[{ "text": "taken from the hives in late summer" }], [{ "text": "the wax is kept for candles" }], [{ "at": ["tavern", "inn"], "text": "some honey is made into mead for the {at}" }]], "sent": "honey and wax go to {market}" }
  },
  {
   "key": "horses",
@@ -202,7 +219,8 @@
   "needs": ["grass", "dry"],
   "not": ["wet", "hot", "swamp"],
   "likes": { "dry": 1, "grass": 1 },
-  "homes": [["farmhouse", 25]]
+  "homes": [["farmhouse", 25]],
+  "chain": { "steps": [[{ "text": "foaled on the open grass and broken here" }]], "sent": "broken horses go to {market}" }
  },
  {
   "key": "camels",
@@ -212,7 +230,8 @@
   "desc": "camels, bred for the caravans",
   "needs": ["desert"],
   "likes": { "desert": 1.5 },
-  "homes": [["house", 15], ["farmhouse", 10]]
+  "homes": [["house", 15], ["farmhouse", 10]],
+  "chain": { "steps": [[{ "text": "bred and broken to the load here" }]], "sent": "they go to those who carry goods out of {market}" }
  },
  {
   "key": "reindeer",
@@ -223,7 +242,8 @@
   "needs": ["cold"],
   "not": ["hills", "swamp"],
   "likes": { "cold": 1.5 },
-  "homes": [["house", 15], ["farmhouse", 10]]
+  "homes": [["house", 15], ["farmhouse", 10]],
+  "chain": { "steps": [[{ "text": "herded for meat, milk and hides" }]], "sent": "hides and antler go to {market}" }
  },
  {
   "key": "timber",
@@ -234,7 +254,8 @@
   "needs": ["forest"],
   "likes": { "forest": 1.5 },
   "homes": [["woodcutter", 25]],
-  "near": { "wood-near": 0.4 }
+  "near": { "wood-near": 0.4 },
+  "chain": { "steps": [[{ "text": "felled in winter and squared with the axe" }]], "sent": "hauled out to {market}" }
  },
  {
   "key": "charcoal",
@@ -245,7 +266,8 @@
   "needs": ["forest"],
   "likes": { "forest": 1 },
   "homes": [["woodcutter", 25]],
-  "near": { "wood-near": 0.2 }
+  "near": { "wood-near": 0.2 },
+  "chain": { "steps": [[{ "text": "burned in turf-covered stacks in the woods" }], [{ "at": ["smithy"], "text": "some feeds the {at} here" }]], "sent": "sacks go to the smiths of {market}" }
  },
  {
   "key": "game",
@@ -256,7 +278,8 @@
   "needs": [["forest", "hills", "cold", "swamp"]],
   "not": ["desert"],
   "likes": { "forest": 1 },
-  "homes": [["woodcutter", 12], ["farmhouse", 8]]
+  "homes": [["woodcutter", 12], ["farmhouse", 8]],
+  "chain": { "steps": [[{ "text": "hunted and snared" }], [{ "text": "the meat is eaten here, the hides scraped and dried" }]], "sent": "hides and horn go to {market}" }
  },
  {
   "key": "furs",
@@ -266,7 +289,8 @@
   "desc": "winter furs, trapped and traded south",
   "needs": ["cold"],
   "likes": { "cold": 1.5, "forest": 0.5 },
-  "homes": [["woodcutter", 15]]
+  "homes": [["woodcutter", 15]],
+  "chain": { "steps": [[{ "text": "trapped in winter and stretched to dry" }]], "sent": "the pelts go to {market} in spring" }
  },
  {
   "key": "pitch",
@@ -277,7 +301,8 @@
   "needs": ["forest", "cold"],
   "likes": { "forest": 0.5 },
   "homes": [["woodcutter", 22]],
-  "near": { "wood-near": 0.2 }
+  "near": { "wood-near": 0.2 },
+  "chain": { "steps": [[{ "text": "boiled out of pine stumps in pits" }]], "sent": "barrels go to {market}" }
  },
  {
   "key": "fish",
@@ -288,7 +313,8 @@
   "needs": [["coast", "lake", "river"]],
   "likes": { "coast": 2, "lake": 1.5 },
   "homes": [["fisherhut", 30]],
-  "boats": true
+  "boats": true,
+  "chain": { "steps": [[{ "text": "landed daily" }], [{ "at": ["fishmonger"], "text": "cleaned and laid out at the {at}" }, { "text": "shared out on the shore" }], [{ "text": "what is not eaten fresh is salted or dried" }]], "sent": "the salt fish goes to {market}" }
  },
  {
   "key": "salt",
@@ -299,7 +325,8 @@
   "needs": ["coast"],
   "not": ["swamp"],
   "likes": { "dry": 1, "warm": 0.5 },
-  "homes": [["fisherhut", 20]]
+  "homes": [["fisherhut", 20]],
+  "chain": { "steps": [[{ "text": "raked from the pans and dried in heaps" }]], "sent": "sacks go to {market}" }
  },
  {
   "key": "eels",
@@ -311,7 +338,8 @@
   "not": ["desert"],
   "likes": { "swamp": 2, "wet": 0.5 },
   "homes": [["fisherhut", 20]],
-  "boats": true
+  "boats": true,
+  "chain": { "steps": [[{ "text": "taken in traps, and smoked or kept alive in baskets" }], [{ "text": "the reeds are cut for thatch and mats" }]], "sent": "smoked eels and bundles of reed go to {market}" }
  },
  {
   "key": "iron",
@@ -322,7 +350,8 @@
   "needs": ["hills"],
   "likes": { "hills": 1 },
   "homes": [["house", 15]],
-  "pit": true
+  "pit": true,
+  "chain": { "steps": [[{ "text": "dug and roasted in heaps" }], [{ "at": ["smithy"], "text": "some is worked at the {at} here" }]], "sent": "ore and rough iron go to {market}" }
  },
  {
   "key": "copper",
@@ -333,7 +362,8 @@
   "needs": ["hills"],
   "likes": { "hills": 1 },
   "homes": [["house", 15]],
-  "pit": true
+  "pit": true,
+  "chain": { "steps": [[{ "text": "dug and sorted by hand" }]], "sent": "the ore goes to {market} for smelting" }
  },
  {
   "key": "stone",
@@ -345,7 +375,8 @@
   "likes": { "hills": 1 },
   "homes": [["house", 15]],
   "near": { "stone-near": 0.6 },
-  "pit": true
+  "pit": true,
+  "chain": { "steps": [[{ "text": "split from the face and dressed" }]], "sent": "blocks are carted to {market}" }
  },
  {
   "key": "rocksalt",
@@ -356,7 +387,8 @@
   "needs": ["desert"],
   "likes": { "desert": 1 },
   "homes": [["house", 15]],
-  "pit": true
+  "pit": true,
+  "chain": { "steps": [[{ "text": "cut in slabs from the dry lake bed" }]], "sent": "the slabs go to {market}" }
  },
  {
   "key": "peat",
@@ -367,7 +399,8 @@
   "needs": [["swamp", "cold"]],
   "not": ["hot", "desert", "hills"],
   "likes": { "swamp": 1.5, "cold": 0.8, "wet": 0.5 },
-  "homes": [["house", 10], ["farmhouse", 10]]
+  "homes": [["house", 10], ["farmhouse", 10]],
+  "chain": { "steps": [[{ "text": "cut in spring and stacked to dry" }], [{ "text": "burned on every hearth here" }]], "sent": "the rest goes to {market}" }
  },
  {
   "key": "clay",
@@ -379,6 +412,7 @@
   "not": ["cold"],
   "likes": { "river": 0.6 },
   "homes": [["house", 15]],
-  "near": { "clay-near": 0.5 }
+  "near": { "clay-near": 0.5 },
+  "chain": { "steps": [[{ "text": "dug and trodden" }], [{ "text": "fired into pots, tile and brick" }]], "sent": "pots, tile and brick go to {market}" }
  }
 ]

@@ -19,7 +19,7 @@ function townLines(f) {
   out.push(f.history);
   if (f.tale) out.push(`The tale told of it: ${f.tale}`);
   out.push(`Ruled by ${f.ruledBy.who}${f.ruledBy.name ? `, ${f.ruledBy.name}` : ''}. ${f.ruledBy.says}${f.province ? ` ${f.province.name}${f.province.isSeat ? ', of which it is the seat' : `, governed from ${f.province.seat}`}${f.province.governor ? `; ${f.province.title} ${f.province.governor}` : ` (${f.province.title})`}.` : ''}`);
-  out.push(`Wealth: ${f.wealth.toLowerCase()}. Known for: ${f.knownFor.toLowerCase()}. The land round it: ${f.plenty.toLowerCase()}; ${f.lieOfLand}. Flour ${f.flour}.${f.waterfront ? ` ${f.waterfront}.` : ''}`);
+  out.push(`Wealth: ${f.wealth.toLowerCase()}. Known for: ${f.knownFor.toLowerCase()}. The land round it: ${f.plenty.toLowerCase()}; ${f.lieOfLand}.${f.produce && f.produce.length ? ` ${f.produce.join(' ')}` : f.flour ? ` Flour ${f.flour}.` : ''}${f.waterfront ? ` ${f.waterfront}.` : ''}`);
   out.push(`${f.dwellers.kind}: ${f.dwellers.list.map((d) => `${d.name} ${d.pct}%`).join(', ')}.${f.people ? ` ${f.people.name}: ${f.people.about}` : ''}`);
   if (f.faith) out.push(`Faith: ${f.faith.name}. They worship ${f.faith.says}${f.faith.gathers ? `; they gather ${f.faith.gathers}` : ''}. The town's patron is ${f.patron.name}${f.patron.office ? `, ${f.patron.office}` : ''}.`);
   out.push(`Defences: ${f.defences}.${f.pays ? ` ${f.pays.name}. ${f.pays.says}` : ''}${f.strangers ? ` Strangers: ${f.strangers.name.toLowerCase()}. ${f.strangers.says}` : ''}`);

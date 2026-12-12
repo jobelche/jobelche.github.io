@@ -352,7 +352,8 @@ top of other fields. Now each town or village map is built from its hex
   for irrigation (noria) a river in dry country. A qanat needs dry land with no river:
   a line of shafts runs from the hills to a cistern. Only cities and capitals get
   aqueducts. A village builds at most one mill, and only if it grows grain. Where there
-  is no mill, flour is ground by hand at home, and the town panel says so. *(built)*
+  is no mill, flour is ground by hand at home, and the town panel says so. *(built;
+  since section 10o it is said in the line for the grain itself, not in a row of its own)*
 
   | Family | Watermill | Windmill | Animal mill | Tide mill | Water wheel | Qanat | Aqueduct | Cistern | Stepwell |
   |---|---|---|---|---|---|---|---|---|---|
@@ -2219,6 +2220,31 @@ is wrong with them will show in the journals, not in the counts.
 Not done, and not counted: the sojourner goes on foot and takes no ship; a war moves no
 border on the map; a shared house's page tells only its first household in full; there are
 no feast days in the calendar; goods do not yet travel the sea lanes.
+
+## 10o. What becomes of what a place produces *(built 12 December 2026)*
+
+A place's page had two rows that belonged together: "Produces" (a list of names) and
+"Flour" (how grain is ground, said even of a village that grows none). A reader asked what
+flour was doing there on its own. The answer is that it is one step in what happens to the
+grain, so it is now said there, and the row is gone.
+
+Every kind of produce carries a chain (`produce.json`, `chain`): the steps it goes through
+where it is grown, and where the rest goes. In each step the first line the place can say
+is said. A line that names buildings is said only where the place has one, and is filled
+with the ones it has: grain is "ground at the watermills and windmill" in Tekako, "ground
+at the animal mill" in Akhuopet, and "ground by hand at home" where there is no mill; it
+is "baked at the bakery" or "baked at home"; "some is brewed into ale for the tavern" where
+there is one. The last step says where the rest goes: a village's to its market town (as
+flour where it has a mill, as grain where it has none), a town's to its own market, called
+what its economy calls it (`economies.json`, `hub`). A town whose mills grind grain it
+does not grow says whose grain it is: its villages'.
+
+So the "Produces" row now reads, for a village: "Grain: ground by hand at home; baked at
+home; some is brewed into ale for the tavern; what is left over goes to Tekako as grain."
+The words that join the steps are in `town_words.json` (`produce`), and a building's
+plural where it is not plain is in `buildings.json`. Nothing about the world changes: the
+same buildings stand in the same places, and only the page tells them differently. The
+sojourner's record carries the lines (`facts.produce`) in place of `facts.flour`.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

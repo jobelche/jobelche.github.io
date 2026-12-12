@@ -86,7 +86,7 @@ Nothing about a people, a crop, a building, a job, a price or a colour is writte
 | `faiths.json`, `temples.json` | Kinds of faith and the forms a temple can take |
 | `walls.json` | What a town wall can be built of, and how each is drawn |
 | `naming.json`, `naming_kinds.json` | Habits of naming buildings, gates, farms and quarters |
-| `produce.json` | What the land yields, and the land each crop, herd or ore needs |
+| `produce.json` | What the land yields, the land each crop, herd or ore needs, and what becomes of it: how it is worked where it is grown, what is done with it, and where the rest goes |
 | `defences.json` | Whether a place is open, has toll bars, a citadel, a wall or two walls; each family's historical shares are in `families.json` |
 | `economies.json`, `strangers.json` | How people pay (coin, tally, goods as money, storehouse, gift) and where a stranger may sleep |
 | `establishments.json`, `shops.json` | How many people it takes to keep one tavern, inn, bakery or shop, by family and economy; shop stock and prices |

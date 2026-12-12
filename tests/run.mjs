@@ -25,6 +25,8 @@ import { sojourn, FORMAT } from '../js/sojourn/sojourn.js';
 import { journalText } from '../js/sojourn/journal.js';
 import { MILES_PER_HEX, hexDistance } from '../js/gen/hexgrid.js';
 import { YEAR_DAYS, calendarOf, dateOf } from '../js/gen/calendar.js';
+import { TABLES as ALL_TABLES } from '../js/gen/tables.js';
+const PRODUCE_ROWS = ALL_TABLES.produce;
 import { seasonOf } from '../js/gen/hexcrawl.js';
 
 let failures = 0;
@@ -318,6 +320,13 @@ function checkSojourner(seed, w) {
     if (leg.miles !== leg.hexes.length * MILES_PER_HEX) broken++;
   });
   check(!broken, `${seed}: the sojourner's path breaks at ${broken} places`);
+  // What a place produces is told as what becomes of it (DESIGN.md 10o): a line for each
+  // thing, with nothing left blank; a mill named only where there is one; and the rest
+  // going to a market town that exists.
+  const told = r.stops.filter((x) => x.facts && x.facts.produce);
+  check(told.length > 0 && told.every((x) => x.facts.produce.length >= x.facts.produces.length && x.facts.produce.every((line) => line && !/[{}]/.test(line) && !/; ;|: \./.test(line))), `${seed}: a produce line is missing or has a blank in it`);
+  check(told.every((x) => !x.facts.produce.some((line) => /ground at the|husked at the/.test(line)) || x.facts.counts.mills > 0), `${seed}: grain is said to be ground at a mill in a place that has none`);
+  check(PRODUCE_ROWS.every((p) => p.chain && p.chain.steps.length && p.chain.sent), `${seed}: a kind of produce has no chain`);
   const towns = w.settlements.filter((s) => ['capital', 'city', 'town'].includes(s.tier)), seen = new Set(r.stops.filter((x) => x.facts && x.facts.counts).map((x) => x.name));
   const missed = towns.filter((s) => !seen.has(s.name) && !r.plan.unreached.includes(s.name));
   check(!missed.length, `${seed}: the sojourner passes by ${missed.map((s) => s.name).join(', ')}`);

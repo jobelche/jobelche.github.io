@@ -54,5 +54,13 @@
  "rivers": {
   "about": "Said on a town's page where more than one river runs through its map and the wharf is on the lesser.",
   "greater": "a greater river, {w} m wide, runs past the town as well"
+ },
+ "produce": {
+  "about": "How a place's page tells what it produces: each thing, how it is worked here, what is done with it, and where the rest goes (data/produce.json, 'chain'). A chain is a list of steps; in each step the first line the place can say is said: one that names buildings ('at') is said only where the place has one of them, and {at} is filled with the ones it has (in the plural where it has several). 'sent' is said of a place that has a market town; {market} is its name. A place with no market town above it keeps the rest ('kept'; {hub} is what its economy calls its market: data/economies.json). 'mills' is said of a place whose mills grind grain it does not grow itself.",
+  "kept": "what is left over goes to its own {hub}",
+  "line": "{what}: {steps}.",
+  "mills": "Its {at} {grind} the grain its villages send.",
+  "grind": ["grinds", "grind"],
+  "none": "Nothing to speak of beyond its own table."
  }
 }

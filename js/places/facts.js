@@ -11,6 +11,7 @@ import { effectiveTrust } from '../rules/jobs.js';
 import { priceText } from '../rules/economy.js';
 import { generateBuilding } from './building.js';
 import { TABLES } from '../gen/tables.js';
+import { allowed } from '../gen/traits.js';
 import { SEA, legText } from '../gen/sea.js';
 
 const nf = (n) => Math.round(n).toLocaleString('en-US');
@@ -52,9 +53,42 @@ export function lieOfLand(c) {
   const r = hi - lo;
   return r < 6 ? 'flat' : r < 18 ? `gently rolling, about ${Math.round(r)} m from lowest to highest street` : r < 45 ? `on a slope, about ${Math.round(r)} m from bottom to top` : `steep, built up a hillside about ${Math.round(r / 5) * 5} m high`;
 }
-export function flourText(c) {
-  const kinds = [...new Set(c.buildings.filter((b) => ['watermill', 'windmill', 'horsemill', 'tidemill', 'mill'].includes(b.type)).map((b) => TYPES[b.type].label.toLowerCase()))];
-  return kinds.length ? `ground at the ${kinds.join(' and ')}` : 'ground by hand at home';
+// What a place produces, told as what becomes of each thing: how it is worked here, what
+// is done with it, and where the rest goes (data/produce.json, "chain"; the words are in
+// data/town_words.json, "produce"). A step that names buildings is said only where the
+// place has one of them: grain is "ground at the watermill" where there is a watermill,
+// and "ground by hand at home" where there is none. `c` is the place's own map, if it has
+// been drawn (without it, only what needs no building is said).
+export const NO_PRODUCE = TABLES.townWords.produce.none; // what is said of a place that produces nothing
+const TOWNISH = new Set(['capital', 'city', 'town']);
+export function produceLines(world, s, c) {
+  const W = TABLES.townWords.produce, has = new Set(c ? c.buildings.map((b) => b.type) : []), known = (s.style && s.style.traits) || {};
+  // Where its goods go: its market town (a daughter village's is its mother's).
+  let market = s.parent >= 0 ? world.settlements[s.parent] : null;
+  while (market && market.tier === 'village' && market.parent >= 0) market = world.settlements[market.parent];
+  // The buildings of these kinds that the place has, by name: "the watermills and windmill".
+  const named = (types) => {
+    const names = types.filter((t) => has.has(t)).map((t) => (count(c, [t]) > 1 ? TYPES[t].plural || `${TYPES[t].label}s` : TYPES[t].label).toLowerCase());
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] || '';
+  };
+  const can = (row) => (!row.at || row.at.some((t) => has.has(t))) && allowed(row, known);
+  const say = (row) => row.text.replace('{at}', row.at ? named(row.at) : '');
+  const hub = (ECONOMIES[(s.style || {}).economy] || {}).hub;
+  const lines = (s.produce || []).filter((k) => PRODUCE[k]).map((k) => {
+    const P = PRODUCE[k], chain = P.chain || { steps: [] };
+    const bits = chain.steps.map((step) => step.find(can)).filter(Boolean).map(say);
+    // Where the rest goes: to its market town, or (a town with none above it) to its own market.
+    const sent = Array.isArray(chain.sent) ? chain.sent.find(can) : chain.sent ? { text: chain.sent } : null;
+    if (sent && market) bits.push(say(sent).replace('{market}', market.name));
+    else if (sent && hub && TOWNISH.has(s.tier)) bits.push(W.kept.replace('{hub}', hub));
+    return { what: P.label, text: W.line.replace('{what}', P.label).replace('{steps}', bits.join('; ')) };
+  });
+  // Mills that grind grain the place does not grow: its villages' grain.
+  const mills = MILLS.filter((t) => has.has(t));
+  if (mills.length && (s.villages || []).length && !(s.produce || []).some((k) => PRODUCE[k] && PRODUCE[k].milled)) {
+    lines.push({ what: null, text: W.mills.replace('{at}', named(MILLS)).replace('{grind}', W.grind[count(c, MILLS) > 1 ? 1 : 0]) });
+  }
+  return lines;
 }
 // What a place has for boats, in a sentence: its harbour, wharf or landing, the ferry or
 // ford where its road crosses the river. Empty where it has no water to put a boat on.
@@ -162,7 +196,7 @@ export function townFacts(world, c, home = -1) {
     ruledBy: { who: p.government.key, name: p.government.name || null, says: p.government.desc || '' },
     wealth: p.wealth.label, alignment: p.alignment, knownFor: p.trait, plenty: p.density,
     dwellers: { kind: p.dwellers.label, list: p.dwellers.list },
-    lieOfLand: lieOfLand(c), flour: flourText(c), waterfront: docksText(c) || null,
+    lieOfLand: lieOfLand(c), produce: produceLines(world, s, c).map((l) => l.text), waterfront: docksText(c) || null,
     byWater: byWater(world, s),
     housing: c.housing ? { text: housingText(c), beyond: c.housing.beyond, most: c.housing.most, household: TABLES.households.census.household } : null,
     produces: (s.produce || []).map((k) => PRODUCE[k].label), supplied: s.supply || [],

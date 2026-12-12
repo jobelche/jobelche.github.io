@@ -75,6 +75,7 @@
  {
   "key": "smithy",
   "label": "Smithy",
+  "plural": "Smithies",
   "color": "#6e5a50",
   "floors": [1, 2],
   "wealth": 1,
@@ -103,6 +104,7 @@
  {
   "key": "bakery",
   "label": "Bakery",
+  "plural": "Bakeries",
   "color": "#c98d4e",
   "floors": [2, 2],
   "wealth": 1,

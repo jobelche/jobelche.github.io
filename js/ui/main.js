@@ -27,7 +27,7 @@ import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, 
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
-import { defenceText, peopleText, lieOfLand, flourText, docksText, byWater, housingText } from '../places/facts.js';
+import { defenceText, peopleText, lieOfLand, produceLines, NO_PRODUCE, docksText, byWater, housingText } from '../places/facts.js';
 import { SEA } from '../gen/sea.js';
 import { yearsAgo, lineText } from '../gen/chronicle.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
@@ -704,6 +704,9 @@ function trustBanner() {
   return `<p class="trust t${t.level}"><strong>${t.label}.</strong> ${t.note}${why}${t.level === 0 ? '' : ` <a class="link" data-act="home">Make this our home instead</a>`}</p>`;
 }
 const produceList = (s) => s.produce.map((p) => PRODUCE[p].label).join(', ');
+// What a place produces, told as what becomes of each thing: one line for each, with how
+// it is worked here and where the rest goes (places/facts.js; data/produce.json, "chain").
+const producesHtml = (s, c) => { const L = produceLines(st.world, s, c); return L.length ? L.map((l) => esc(l.text)).join('<br>') : esc(NO_PRODUCE); };
 const jobHtml = (j, via) => `<p class="job"><strong>${esc(j.title)}</strong><br>${esc(j.detail)}<br><span class="sub">From ${esc(j.from)}${via ? ` (through ${esc(via)})` : ''} · about ${j.days} days there and back · ${money(j.pay)} each · <a class="link" data-city="${j.target}">${esc(st.world.settlements[j.target].name)}</a></span></p>`;
 const KIND_LABEL = { sheriff: 'Law', lord: 'Nobility', merchant: 'Merchants', guild: 'Guilds', faith: 'Faith', innkeeper: 'Inns', smith: 'Smiths', village: 'Villages' };
 
@@ -887,7 +890,7 @@ function placePanel() {
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(PLACE_WORDS[s.hexItem.kind])} · about ${s.pop} people${parent ? ` · near ${esc(parent.name)}` : ''}</div>
   ${trustBanner()}
   <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
-  <dl class="stats"><dt>Produces</dt><dd>${produceList(s)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd><dt>Flour</dt><dd>${esc(flourText(c))}</dd>${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
+  <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
   ${cultureHtml(s)}
   ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
@@ -907,7 +910,7 @@ function guardsHtml(c) {
     ['Government', `${esc(cap(p.government.key))}${p.government.name ? `, ${esc(p.government.name)}` : ''}`],
     ['Underworld', u ? `A ${esc(u.kind)} (about ${u.strength} hands) that ${esc(u.reach)}${front ? `; its front is ${link(front.id, front.name)}` : ''}` : 'Nothing to speak of; everyone knows everyone'],
     ['Altars', `${temples ? `${temples} temple${temples > 1 ? 's' : ''}` : 'no temple'}${shrines ? `, ${shrines} shrine${shrines > 1 ? 's' : ''}` : ''}; chiefly ${esc(c.god.name)}`],
-    ['Resources', `${produceList(s)}; flour ${esc(flourText(c))}`],
+    ['Resources', producesHtml(s, c)],
     ['Defenses', `${c.walled ? `${(WALLS[c.wall.material] || {}).name || 'stone'} walls with ${c.wall.gates.length} gate${c.wall.gates.length === 1 ? '' : 's'}${c.innerWall ? ' and an older wall inside them' : ''}` : c.wall && c.wall.citadel ? 'a walled citadel over an open town' : c.wall && c.wall.bars ? 'no walls, only bars across the roads' : 'no walls'}${n(['keep']) ? ', a keep' : ''}${n(['barracks']) ? `, ${n(['barracks'])} watch house${n(['barracks']) > 1 ? 's' : ''}` : ''}`],
     ['Social hubs', `${n(['tavern'])} tavern${n(['tavern']) === 1 ? '' : 's'}, ${n(['inn'])} inn${n(['inn']) === 1 ? '' : 's'}${markets ? `, ${markets} ${esc(E.hub || 'market square')}${markets > 1 ? 's' : ''}` : ''}; ${n(['shop', 'workshop', 'smithy'])} ${esc(E.trades || 'shops and trades')}`],
   ];
@@ -937,10 +940,9 @@ function cityPanel() {
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
     <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
-    <dt>Flour</dt><dd>${esc(flourText(c))}</dd>
     ${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}
     ${(() => { const bw = byWater(st.world, s); return bw ? `<dt>${esc(bw.label)}</dt><dd>${esc(bw.text)}</dd>` : ''; })()}
-    <dt>Produces</dt><dd>${produceList(s)}</dd>
+    <dt>Produces</dt><dd>${producesHtml(s, c)}</dd>
     ${s.parent >= 0 ? (() => { const p = st.world.settlements[s.parent]; let top = p; while (top.parent >= 0 && top.tier === 'village') top = st.world.settlements[top.parent]; return p.tier === 'village' ? `<dt>Daughter of</dt><dd><a class="link" data-city="${p.id}">${esc(p.name)}</a>, whose market town is <a class="link" data-city="${top.id}">${esc(top.name)}</a></dd>` : `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(p.name)}</a></dd>`; })() : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}${c.god.office ? `, ${esc(c.god.office)}` : ''}</dd>
     <dt>Defenses</dt><dd>${esc(defenceText(c))}</dd>
