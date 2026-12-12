@@ -66,7 +66,7 @@ The sojourner is a way of reading a whole world at once, and of finding where it
 To run it on your own machine:
 
 - **On the site.** Open the start screen and choose "send a sojourner across many worlds" (or go to `#sojourner`). Name the worlds, one seed to a line, or add random ones; set how many to walk at once (one fewer than the machine's cores is a good number); and when they are done, save the record. A world takes about as long to walk as to build. Nothing is sent anywhere.
-- **From the command line.** `node tools/sojourner.mjs dune x --out record.json`, or `node tools/sojourner.mjs --random 40 --jobs 6`. Add `--journal journal.txt` for the journeys as plain text.
+- **From the command line.** `node tools/sojourner.mjs dune x --out record.json`, or `node tools/sojourner.mjs --random 40 --jobs 6`. Add `--journal journal.txt` for the journeys as plain text. A name ending in `.gz` (`--out record.json.gz`) writes the record gzipped.
 
 The record is one JSON file (`format: "sojourner/1"`), about 0.3 MB a world, or a sixth of that as `.json.gz`: `worlds[]`, each with `world` (realms, peoples, faiths, empires), `traveller`, `plan`, `totals`, `stops[]` (each town's `facts`), `legs[]` (each hex crossed) and `audit.checks[]` (each with a `count`, how many were looked at, and examples).
 

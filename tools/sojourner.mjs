@@ -5,12 +5,14 @@
 //   node tools/sojourner.mjs --random 20 --out many.json        twenty worlds with seeds of their own
 //   node tools/sojourner.mjs dune --journal dune.txt            also the journey as a journal
 //   node tools/sojourner.mjs --random 40 --jobs 6               six worlds at a time
+//   node tools/sojourner.mjs --random 200 --out many.json.gz    the same record, gzipped (a sixth of the size)
 //
 // Each world is built and walked in a process of its own, so a machine with several
 // cores does several at once (--jobs; by default one fewer than it has).
 import { fork } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
@@ -56,7 +58,8 @@ if (process.env.SOJOURNER_CHILD) {
     for (let k = 0; k < Math.min(jobs, seeds.length); k++) next();
   });
   const worlds = seeds.map((s) => records.get(s)).filter(Boolean);
-  writeFileSync(out, JSON.stringify({ format: FORMAT, generator: GEN_VERSION, made: new Date().toISOString(), worlds }));
+  const text = JSON.stringify({ format: FORMAT, generator: GEN_VERSION, made: new Date().toISOString(), worlds });
+  writeFileSync(out, out.endsWith('.gz') ? gzipSync(text) : text);
   console.error(`wrote ${out}: ${worlds.length} world${worlds.length === 1 ? '' : 's'}`);
   if (journal && worlds.length) { writeFileSync(journal, worlds.map(journalText).join('\n\n\n')); console.error(`wrote ${journal}`); }
 }
