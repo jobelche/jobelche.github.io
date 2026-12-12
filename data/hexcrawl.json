@@ -1,0 +1,164 @@
+{
+ "bands": [
+  { "min": 2, "max": 2, "tone": "Violent" },
+  { "min": 3, "max": 4, "tone": "Hostile" },
+  { "min": 5, "max": 6, "tone": "Wary" },
+  { "min": 7, "max": 8, "tone": "Neutral" },
+  { "min": 9, "max": 11, "tone": "Friendly" },
+  { "min": 12, "max": 12, "tone": "Very friendly" }
+ ],
+ "land": {
+  "Violent": [
+   "Outlaws spring an ambush (1d6+2) and want blood as much as coin",
+   "Desperate deserters (1d6) attack without warning",
+   "A starving wolf pack (2d4) attacks at dusk",
+   "Raiders driving stolen cattle; they want no witnesses"
+  ],
+  "Hostile": [
+   "Outlaws block the way and demand a toll; they fight if refused",
+   "Wolves (2d4) shadow you, testing for weakness",
+   "A lord's riders take you for poachers and try to arrest you",
+   "Drunk drovers looking for a fight",
+   "A boar charges from cover"
+  ],
+  "Wary": [
+   "A shepherd who will not speak to strangers",
+   "Charcoal burners watch you pass, hands near their axes",
+   "Toll-takers at a ford: 1 sp a head, no arguments",
+   "Fresh tracks of a large party crossing the path",
+   "Deserters who keep their distance"
+  ],
+  "Neutral": [
+   "Nothing but empty road",
+   "Rain sets in; travel is slowed",
+   "A dead horse by the track, a day old",
+   "Smoke from a distant chimney",
+   "Merchants going the other way, too hurried to talk",
+   "A herd of deer"
+  ],
+  "Friendly": [
+   "Farmers who trade bread for news",
+   "Pilgrims who share their fire",
+   "A drover who knows a shortcut",
+   "Village militia who point the way",
+   "A pedlar with odds and ends to sell",
+   "Hunters offering fresh meat for salt"
+  ],
+  "Very friendly": [
+   "A family offers a night under their roof and a hot meal",
+   "A traveller going your way joins you; they know the country well",
+   "A patrol escorts you to the next settlement",
+   "A shepherd warns you of outlaws ahead and shows a safer path"
+  ]
+ },
+ "biomeDanger": {
+  "forest": ["Brown bear with cubs", "Poachers who mistake you for the lord's men"],
+  "hills": ["Rockslide blocks the way", "Outlaws using an old watchtower"],
+  "mountain": ["Sudden snowstorm", "Border wardens who do not like your papers"],
+  "snow": ["Blizzard; navigation DC 15", "Winter wolves (2d4)"],
+  "tundra": ["White-out", "Wolves on the trail"],
+  "desert": ["Sandstorm", "Salt traders who guard their water with spears"],
+  "swamp": ["Sinking mud", "Smugglers waiting for dark"],
+  "beach": ["Wreckers watching for ships", "Smugglers unloading"],
+  "plains": ["Hailstorm", "Burned-out farmstead, raiders not long gone"],
+  "grass": ["Grass fire on the wind", "Riders demanding your business"]
+ },
+ "sea": {
+  "Violent": ["Pirates close in to board"],
+  "Hostile": ["A warship orders you to heave to"],
+  "Wary": ["Smugglers who change course to avoid you"],
+  "Neutral": ["Fog bank", "Floating wreckage"],
+  "Friendly": ["Fishing boats who share their catch"],
+  "Very friendly": ["A merchantman offers passage"]
+ },
+ "lake": {
+  "Violent": ["Lake pirates in two fast boats"],
+  "Hostile": ["A lord's toll-boat demands payment"],
+  "Wary": ["Fishermen who pull in their nets and row off"],
+  "Neutral": ["A sudden squall off the hills", "Thick mist on the water"],
+  "Friendly": ["Fishing boats who share their catch"],
+  "Very friendly": ["A ferryman offers passage across"]
+ },
+ "features": [
+  {
+   "name": "Ruined watchtower",
+   "note": "Three floors, the top collapsed. Outlaws or shepherds use it in bad weather."
+  },
+  { "name": "Abandoned mine", "note": "Rails lead into the dark. Flooded past the first gallery." },
+  {
+   "name": "Standing stones",
+   "note": "Nine stones in a ring. Locals leave offerings and will not graze sheep inside it."
+  },
+  { "name": "Wayside shrine", "note": "A moss-covered altar with fresh flowers. Someone still tends it." },
+  {
+   "name": "Outlaw camp",
+   "note": "Tents, a cookfire and a lookout. Around a dozen men, some of them local."
+  },
+  {
+   "name": "Wolf den",
+   "note": "Bones and fur around a hollow under the roots. The pack hunts the nearby flocks."
+  },
+  { "name": "Old barrow", "note": "A grassy burial mound with a sealed stone door. Locals avoid it." },
+  { "name": "Hermit's cottage", "note": "A reclusive former soldier who trades herbs for salt." },
+  { "name": "Old battlefield", "note": "Rusted arms turn up after rain. The plough still finds bones." },
+  { "name": "Collapsed bridge", "note": "Travellers must ford or find another way across." },
+  { "name": "Abandoned farmstead", "note": "The family left after two bad harvests. Roof still sound." },
+  { "name": "Hunting lodge", "note": "A lord's lodge, locked up outside the season. A keeper lives nearby." },
+  {
+   "name": "Toll bridge",
+   "note": "A local family charges 1 cp a head and 1 sp a cart, and is not polite about it."
+  },
+  { "name": "Ferry crossing", "note": "A rope ferry run by an old couple. Closed when the river is high." },
+  { "name": "Waystation", "note": "A fortified barn where drovers shelter. Bring your own food." },
+  { "name": "Cairn", "note": "A pile of stones marking the realm's old boundary." },
+  { "name": "Sinkhole", "note": "A deep pit into caves below. Sheep fall in from time to time." },
+  {
+   "name": "Charcoal burners' clearing",
+   "note": "Smoking mounds and rough huts. They see everyone who passes."
+  }
+ ],
+ "rumors": [
+  "Locals swear the standing stones are never in the same place twice.",
+  "A shepherd claims something walks the ridge on moonless nights. Most think he drinks.",
+  "Old folk say a cunning-woman lived here once, and that her curse still holds.",
+  "They say no dog will cross this hex. Nobody can say why.",
+  "Travellers report hearing bells where no church stands."
+ ],
+ "resources": {
+  "forest": ["Timber", "Game", "Herbs", "Mushrooms"],
+  "grass": ["Grazing land", "Horses", "Grain"],
+  "plains": ["Grain", "Cattle", "Clay"],
+  "hills": ["Copper", "Sheep", "Stone", "Silver"],
+  "mountain": ["Iron", "Gold", "Gems", "Granite"],
+  "snow": ["Ice", "Furs"],
+  "tundra": ["Furs", "Peat"],
+  "desert": ["Salt", "Glass sand", "Spices"],
+  "swamp": ["Peat", "Rare herbs", "Reeds"],
+  "beach": ["Fish", "Salt", "Pearls"]
+ },
+ "weather": ["Clear skies", "Overcast", "Light rain", "Heavy rain", "Fog", "Strong wind", "Hot and still", "Cold snap"],
+ "locals": ["shepherd", "trapper", "pilgrim", "herb-woman", "deserter", "woodcutter", "prospector", "outlaw"],
+ "landmarks": {
+  "first": ["Old", "Grey", "Hollow", "Black", "Weeping", "Broken", "Giant's"],
+  "second": ["Oak", "Rock", "Tor", "Pool", "Ridge", "Stair", "Cairn"]
+ },
+ "forage": {
+  "beach": 12,
+  "plains": 13,
+  "grass": 12,
+  "forest": 10,
+  "hills": 13,
+  "mountain": 15,
+  "snow": 18,
+  "tundra": 16,
+  "desert": 18,
+  "swamp": 12
+ },
+ "reach": {
+  "capital": 3,
+  "city": 2,
+  "town": 2,
+  "fort": 1,
+  "village": 1
+ }
+}

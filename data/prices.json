@@ -1,0 +1,37 @@
+{
+ "wealth": {
+  "1": 1.5,
+  "2": 1.2,
+  "3": 1,
+  "4": 0.85,
+  "5": 0.7
+ },
+ "quality": ["Shoddy", "Plain", "Good", "Fine", "Exquisite"],
+ "local": 0.8,
+ "imported": 1.7,
+ "drinks": [
+  { "name": "Ale (mug)", "cp": 4, "from": "farming" },
+  { "name": "Ale (pitcher)", "cp": 10, "from": "farming" },
+  { "name": "Stout (tankard)", "cp": 5, "from": "farming" },
+  { "name": "Cider (mug)", "cp": 3, "from": "farming" },
+  { "name": "Mead (cup)", "cp": 6 },
+  { "name": "Perry (mug)", "cp": 4, "from": "farming" },
+  { "name": "Common wine (pitcher)", "cp": 20 },
+  { "name": "Fine wine (bottle)", "cp": 1000 },
+  { "name": "Plum brandy (shot)", "cp": 30, "from": "farming" },
+  { "name": "Southern wine (glass), imported", "cp": 100 },
+  { "name": "Spiced rum (glass)", "cp": 20, "from": "fishing" },
+  { "name": "Hot mulled wine", "cp": 8 },
+  { "name": "Goat milk", "cp": 1 },
+  { "name": "Small beer", "cp": 1 }
+ ],
+ "lodging": [
+  { "name": "Common room floor (night)", "cp": 7 },
+  { "name": "Shared room (night)", "cp": 10 },
+  { "name": "Private room (night)", "cp": 50 },
+  { "name": "Comfortable room (night)", "cp": 80 },
+  { "name": "Fine suite (night)", "cp": 200 },
+  { "name": "Stabling (night)", "cp": 50 },
+  { "name": "Bath", "cp": 3 }
+ ]
+}

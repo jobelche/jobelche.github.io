@@ -1,22 +1,10 @@
 // Land classes and what the land produces.
 import { TABLES, byKey } from './tables.js';
 import { landTraits, draw, allowed } from './traits.js';
-export const BIOMES = {
-  deep: { name: 'Deep Ocean', color: '#2a4d74', water: true },
-  ocean: { name: 'Ocean', color: '#3a6a98', water: true },
-  coast: { name: 'Shallows', color: '#5b8fbd', water: true },
-  lake: { name: 'Lake', color: '#4f86b8', water: true },
-  beach: { name: 'Beach', color: '#e0d29b', move: 1 },
-  plains: { name: 'Plains', color: '#b5c97a', move: 1 },
-  grass: { name: 'Grassland', color: '#94bb64', move: 1 },
-  forest: { name: 'Forest', color: '#5a8f4a', move: 2 },
-  swamp: { name: 'Swamp', color: '#6f8460', move: 3 },
-  desert: { name: 'Desert', color: '#e3c584', move: 2 },
-  hills: { name: 'Hills', color: '#b6a772', move: 2 },
-  mountain: { name: 'Mountains', color: '#9a8f82', move: 3 },
-  snow: { name: 'Snowy Peaks', color: '#eef1f4', move: 4 },
-  tundra: { name: 'Tundra', color: '#c4ccbd', move: 2 },
-};
+// The kinds of land (data/land.json): what each is called, its colour on the plain hex
+// map, whether it is water, how slow it is to cross ("move"), how many people a square
+// mile of it keeps when it is not ploughed ("wild"), and what a town in it mostly lives by.
+export const BIOMES = byKey(TABLES.land.biomes);
 
 // What the land yields (data/produce.json): crops, herds, timber, fish and ores, each
 // with the land it needs. A village's produce is drawn from those that make sense where
@@ -39,5 +27,9 @@ export function produceFor(hx, rng) {
 }
 
 
-export const TIER_LABEL = { capital: 'Capital', city: 'City', town: 'Town', village: 'Village', fort: 'Fort' };
+// The sizes of place (data/tiers.json): what each is called, how many people it may hold,
+// how many it grows to for each measure of food its land gives, and how it ranks for what
+// its shops can stock.
+export const TIERS = byKey(TABLES.tiers);
+export const TIER_LABEL = Object.fromEntries(TABLES.tiers.map((t) => [t.key, t.label]));
 export const placeKind = (s) => (s.kind ? s.kind.charAt(0).toUpperCase() + s.kind.slice(1) : TIER_LABEL[s.tier]);

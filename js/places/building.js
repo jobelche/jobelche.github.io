@@ -5,53 +5,15 @@ import { TYPES } from './types.js';
 import { personName, firstName } from '../gen/names.js';
 import { shopInventory, tavernMenu } from '../rules/economy.js';
 import { tavernDescription, npcFirstName } from './profile.js';
+import { TABLES } from '../gen/tables.js';
 
-const TRAITS = ['gruff but fair', 'nervous and talkative', 'cheerful', 'suspicious of strangers', 'pious', 'greedy',
-  'generous to a fault', 'secretly a spy', 'retired adventurer', 'hard of hearing', 'a terrible gossip', 'proud and vain',
-  'kindly', 'drinks too much', 'always humming', 'superstitious', 'sharp-tongued', 'very old', 'ambitious', 'melancholy'];
-const MATERIAL = ['wattle-and-daub', 'timber-framed', 'timber-and-brick', 'dressed stone', 'fine stone', 'massive stone'];
-const ROOF = [['thatch', 'wooden shingles'], ['thatch', 'wooden shingles'], ['clay tile', 'slate'], ['slate', 'clay tile'], ['slate', 'copper'], ['slate', 'lead']];
-const CONDITION = [['ramshackle', 'sagging', 'weathered'], ['weathered', 'sturdy', 'well-kept'], ['well-kept', 'freshly painted', 'sturdy'],
-  ['handsome', 'well-kept', 'imposing'], ['elegant', 'grand', 'immaculate'], ['imposing', 'fortified', 'ancient']];
-// Trouble is rare and ordinary: most households have none worth a stranger's time.
-const TROUBLES = [
-  '{o} is behind on rent to the {lord} and is quietly selling family things to cover it.',
-  '{o} has been feuding with a neighbour over a boundary stone for two years.',
-  'Two of {o}\'s sheep went missing last week. {o} blames the charcoal burners.',
-  '{o}\'s eldest son left for {far} last spring and has not written.',
-  '{o} was cheated by a travelling tinker and would like to see him again.',
-  'A roof beam is rotten; {o} needs timber but cannot afford it this season.',
-  '{o} is courting a widow in {village}, much to the family\'s disapproval.',
-  '{o} owes the miller for three sacks of flour and avoids him at market.',
-  'A dog has been killing hens along the lane. {o} wants it dealt with.',
-  '{o} is a witness in a dispute the sheriff has not yet settled.',
-];
-const GOSSIP = [
-  'Salt has doubled in price since the last cart from {far} never arrived.',
-  'They say the old road to {far} has outlaws on it again. Nobody has come through in weeks.',
-  'The reeve rode out to {village} and came back with a face like thunder.',
-  'Harvest in {village} looks thin this year. Bread will cost more by winter.',
-  'A stranger came through last month asking odd questions, then left before dawn.',
-  'Wolves took a calf near {village}. The shepherds are sleeping out with the flocks.',
-  'The {lord} is raising the tithe again, and folk are grumbling.',
-  'The ford below {village} is running high; carts are waiting for it to drop.',
-  'Someone saw lights in the old watchtower. Probably poachers. Probably.',
-  'A tinker swore the people of {far} speak against us. Nobody here has ever been.',
-  'The smith in {village} has more work than he can manage, mostly mending ploughs.',
-  'Nothing much happens here, and folk like it that way.',
-];
-const FEATURES = ['a mounted owlbear head', 'a cracked but beautiful stained-glass window', 'a notice board covered in job postings',
-  'a cat that sleeps on the counter', 'a faded portrait of a long-dead lord', 'an enormous hearth', 'a secret peephole',
-  'a fountain in the courtyard', 'crooked floorboards that creak loudly', 'a collection of old weapons on the wall',
-  'a caged songbird', 'a hand-drawn map of the local villages', 'carved wooden pillars shaped like trees'];
-
-const STAFF = {
-  tavern: ['barkeep', 'cook', 'serving maid', 'bouncer', 'pot boy'], inn: ['cook', 'stable hand', 'maid', 'barkeep', 'porter'],
-  shop: ['apprentice', 'clerk'], smithy: ['apprentice', 'striker'], workshop: ['apprentice', 'journeyman'],
-  manor: ['butler', 'cook', 'maid', 'footman', 'groundskeeper', 'guard'], keep: ['steward', 'captain of the guard', 'chamberlain', 'court physician', 'cook'],
-  temple: ['acolyte', 'priest', 'temple guard'], guildhall: ['clerk', 'treasurer', 'guard'], warehouse: ['dockhand', 'guard'], boatyard: ['apprentice', 'sawyer', 'caulker'],
-  barracks: ['deputy', 'jailer', 'watchman'], bakery: ['apprentice'], house: [], hovel: [], fishmonger: ['gutter'], farmhouse: ['farmhand'], shrine: ['acolyte'],
-};
+// What a household is like is data (data/households.json): people's traits, how they are
+// related, what the house is built and roofed with by how well off it is, what a visitor
+// notices inside, and its troubles and gossip. (Trouble is rare and ordinary: most
+// households have none worth a stranger's time.) What goes with a kind of building (its
+// staff, the size of its family, what it sells) is in data/buildings.json.
+const HOME = TABLES.households;
+const TRAITS = HOME.traits, YOUNG_TRAITS = HOME.youngTraits, MATERIAL = HOME.materials, ROOF = HOME.roofs, CONDITION = HOME.conditions, FEATURES = HOME.inside, TROUBLES = HOME.troubles, GOSSIP = HOME.gossip;
 
 function layout(rect, labels, out, rng) {
   if (labels.length === 1) { out.push({ ...rect, label: labels[0] }); return; }
@@ -136,7 +98,7 @@ export function generateBuilding(b, city, world) {
   for (let f = 0; f < floorsN; f++) {
     makeFloor(f === 0 ? 'Ground floor' : `Floor ${f + 1}`, f === 0 || !T.upper.length ? T.ground : T.upper);
   }
-  if (T.cellar && rng.chance(0.7)) makeFloor('Cellar', ['Cellar', 'Storage', 'Cistern', 'Wine Racks']);
+  if (T.cellar && rng.chance(0.7)) makeFloor('Cellar', HOME.cellar);
 
   // People. Ages follow from how each person is related to the owner, and are shown as a
   // stage of life rather than a number.
@@ -152,28 +114,28 @@ export function generateBuilding(b, city, world) {
       default: return /apprentice|stable|pot ?boy|serving|scullery|errand|page/i.test(role) ? r(12, 20) : r(18, 60);
     }
   };
-  const YOUNG_TRAITS = ['sleeps through anything', 'cries at strangers', 'into everything', 'shy behind a doorframe', 'loud', 'curious about your boots', 'sticky-fingered with sweets', 'follows the cat everywhere'];
   const traitFor = (age) => (age < 12 ? rng.pick(YOUNG_TRAITS) : rng.pick(TRAITS));
   const owner = { name: b.owner, role: b.type === 'shop' ? `owner (${b.shop.toLowerCase()})` : rng.pick(T.occ), age: ownerAge, trait: rng.pick(TRAITS) };
   const people = [owner];
-  const family = { manor: [2, 5], house: [1, 5], hovel: [0, 4], farmhouse: [2, 6], shop: [0, 3], keep: [2, 4] }[b.type] || [0, 2];
+  const family = T.family || HOME.family;
   const last = b.owner.split(' ').slice(-1)[0];
   for (let k = rng.int(family[0], family[1]); k > 0; k--) {
     const fam = b.culture && CULTURES[b.culture] && !CULTURES[b.culture].generic;
-    let role = rng.pick(['spouse', 'child', 'child', 'parent', 'sibling', 'cousin']);
+    let role = rng.pick(HOME.relations);
     if (role === 'spouse' && people.some((q) => q.role === 'spouse')) role = 'child';
     if (role === 'parent' && people.filter((q) => q.role === 'parent').length >= 2) role = 'child';
     const age = ageFor(role);
     people.push({ name: fam ? personName(rng, b.culture) : `${rng.chance(0.4) ? npcFirstName(rng) : firstName(rng)} ${last}`, role, age, trait: traitFor(age) });
   }
-  const staffPool = STAFF[b.type] || [];
+  const staffPool = T.staff || [];
   const staffN = staffPool.length ? rng.int(1, Math.min(6, staffPool.length + 2)) : 0;
   for (let k = 0; k < staffN; k++) { const role = rng.pick(staffPool), age = ageFor(role); people.push({ name: personName(rng, b.culture), role, age, trait: traitFor(age) }); }
   for (const q of people) q.stage = lifeStage(q.age);
-  const garrison = b.type === 'keep' ? rng.int(20, 80) : b.type === 'barracks' ? rng.int(6, 20) : 0;
+  const garrison = T.garrison ? rng.int(T.garrison[0], T.garrison[1]) : 0;
 
   const w = Math.min(5, Math.max(0, T.wealth + (5 - profile.wealth.level - 2) + (b.ward === 'noble' ? 1 : b.ward === 'slums' ? -1 : 0)));
-  const desc = `A ${rng.pick(CONDITION[w])} ${MATERIAL[w]} building with a ${rng.pick(ROOF[w])} roof, ${floorsN} ${floorsN > 1 ? 'storeys' : 'storey'} tall. Inside you notice ${rng.pick(FEATURES)}.`;
+  const state = rng.pick(CONDITION[w]); // ("An imposing ...", not "A imposing ...")
+  const desc = `${/^[aeiou]/i.test(state) ? 'An' : 'A'} ${state} ${MATERIAL[w]} building with a ${rng.pick(ROOF[w])} roof, ${floorsN} ${floorsN > 1 ? 'storeys' : 'storey'} tall. Inside you notice ${rng.pick(FEATURES)}.`;
 
   const out = {
     name: b.name, type: b.type, label: b.label || T.label, shape: b.shape, culture: b.culture, floors, people, garrison, desc,
@@ -194,14 +156,10 @@ export function generateBuilding(b, city, world) {
     out.patrons = rng.int(3, 25);
   }
   if (b.type === 'shop') out.shop = shopInventory(rng, b.shop, profile, s.tier, s.supply);
-  if (b.type === 'smithy') out.shop = shopInventory(rng, 'Blacksmith', profile, s.tier, s.supply);
-  if (b.type === 'bakery') out.shop = shopInventory(rng, 'Baker', profile, s.tier, s.supply);
-  if (b.type === 'fishmonger') out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier, s.supply);
-  if (b.type === 'workshop' && rng.chance(0.6)) out.shop = shopInventory(rng, rng.pick(['Carpenter', 'Potter', 'Leatherworker', 'Glassblower', 'Tinker']), profile, s.tier, s.supply);
-  if (b.type === 'farmhouse' && rng.chance(0.7)) out.shop = shopInventory(rng, 'Farm Gate', profile, s.tier, s.supply);
-  if (['mill', 'watermill', 'windmill', 'horsemill', 'tidemill'].includes(b.type)) out.shop = shopInventory(rng, 'Miller', profile, s.tier, s.supply);
-  if (b.type === 'woodcutter') out.shop = shopInventory(rng, 'Woodyard', profile, s.tier, s.supply);
-  if (b.type === 'fisherhut' && rng.chance(0.7)) out.shop = shopInventory(rng, 'Fishmonger', profile, s.tier, s.supply);
+  // What a kind of building sells besides (a smithy is a blacksmith's shop, some
+  // farmhouses sell at the gate): the kind of shop, and how likely, is in its table.
+  const sells = T.sells;
+  if (sells && (!sells.chance || rng.chance(sells.chance))) out.shop = shopInventory(rng, sells.kinds ? rng.pick(sells.kinds) : sells.kind, profile, s.tier, s.supply);
   return out;
 }
 

@@ -97,7 +97,11 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
     blobs.push({ x: 0.5 + Math.cos(a) * d * 1.2, y: 0.5 + Math.sin(a) * d, r: rng.range(0.16, 0.28) });
   }
   const mask = new Float32Array(N);
+  // (These two passes over every cell are the longest quiet stretch of the whole build, so
+  // each reports as it goes: a progress bar that stands still looks like a page that has hung.)
+  const TICK = W * 12;
   for (let i = 0; i < N; i++) {
+    if (i % TICK === 0) onProgress(0.04 * (i / N), 'Shaping the continent');
     const x = (i % W) / W, y = ((i / W) | 0) / H;
     // Domain warp gives ragged, believable outlines.
     const wx = x + (nShape.fbm(x * 4, y * 4, 6) - 0.5) * 0.3, wy = y + (nShape.fbm(x * 4 + 9, y * 4 + 9, 6) - 0.5) * 0.3;
@@ -130,6 +134,7 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
 
   const h = new Float64Array(N), U = new Float32Array(N), temp = new Float32Array(N);
   for (let i = 0; i < N; i++) {
+    if (i % TICK === 0) onProgress(0.04 + 0.04 * (i / N), 'Raising the mountains');
     const cx = i % W, cy = (i / W) | 0;
     let mtn = 0;
     for (const r of ranges) {

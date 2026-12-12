@@ -112,8 +112,26 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .loading[hidden] { display: none; }
 .loadbox { width: min(420px, 86%); text-align: center; color: var(--ink); }
 .loadtitle { font-family: 'IM Fell English SC', serif; font-size: 24px; margin-bottom: 12px; color: var(--accent); }
-.loadtrack { height: 12px; border-radius: 6px; background: #d8cba8; overflow: hidden; border: 1px solid var(--line); }
-.loadbar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.loadtrack { position: relative; height: 14px; border-radius: 7px; background: #d8cba8; overflow: hidden; border: 1px solid var(--line); }
+.loadbar { position: relative; height: 100%; width: 0; min-width: 14px; border-radius: 7px; overflow: hidden; background: var(--accent); transition: width .25s linear; }
+/* The bar is always seen to be alive, even while one long step runs: stripes travel along
+   what is done, and a light passes over the whole track. (Both move by transform, which a
+   browser keeps animating while the page itself is busy.) */
+.loadbar::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40px; right: 0; background: repeating-linear-gradient(-45deg, rgba(255,255,255,.26) 0 10px, rgba(255,255,255,0) 10px 20px); animation: loadstripes .8s linear infinite; }
+.loadtrack::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 34%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.4), rgba(255,255,255,0)); animation: loadsweep 1.6s ease-in-out infinite; }
+@keyframes loadstripes { from { transform: translateX(0); } to { transform: translateX(28.28px); } }
+@keyframes loadsweep { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
+.start { background: rgba(232,220,192,.96); align-items: flex-start; overflow-y: auto; }
+.startbox { margin: 7vh 0 24px; text-align: left; }
+.startbox .loadtitle { text-align: center; }
+.startbox p { margin: 0 0 12px; font-size: 14px; color: var(--ink); }
+.startbox input { width: 100%; box-sizing: border-box; padding: 12px; font-size: 18px; border-radius: 8px; border: 2px solid var(--line); background: #fffaf0; color: var(--ink); }
+.startrow { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.startrow .btn { flex: 1 1 150px; min-height: 46px; font-size: 16px; }
+.kept { margin-top: 18px; }
+.kept h3 { margin: 0 0 6px; font-size: 14px; }
+.kept button { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 10px 12px; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: #fff8e6; color: var(--ink); font-size: 15px; cursor: pointer; }
+.kept button small { color: var(--muted); }
 .loadlabel { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.4em; }
 .selbox { background: #fff8e6; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px 10px; margin: 8px 0; }
 .selbox h3 { margin-top: 6px; }

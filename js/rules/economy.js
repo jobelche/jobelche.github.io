@@ -37,7 +37,8 @@ export const SHOPS = byKey(TABLES.shops);
 export const WARD_SHOPS = {};
 for (const e of TABLES.shops) for (const w of e.wards || []) (WARD_SHOPS[w] = WARD_SHOPS[w] || []).push(e.key);
 
-const TIER_RANK = { village: 0, fort: 0, town: 1, city: 2, capital: 3 };
+// (How a size of place ranks for what its shops can stock: data/tiers.json.)
+const TIERS = byKey(TABLES.tiers), TIER_RANK = Object.fromEntries(TABLES.tiers.map((t) => [t.key, t.rank]));
 export const shopAllowed = (kind, tier) => TIER_RANK[tier] >= TIER_RANK[SHOPS[kind].min];
 // The kinds of shop a ward of this town may have, each with its chance: commoner where
 // fewer people are needed to keep one (a cobbler to every 150 people, a locksmith to
@@ -84,22 +85,26 @@ export function priceText(cp, pay, money) {
 }
 
 // Settlement wealth (from the FSG wealth table: 1 Extravagant .. 5 Slum) → price multiplier
-export const WEALTH_MULT = { 1: 1.5, 2: 1.2, 3: 1.0, 4: 0.85, 5: 0.7 };
-const QUALITY = ['Shoddy', 'Plain', 'Good', 'Fine', 'Exquisite'];
+// The numbers and the standing lists are data (data/prices.json): the multiplier for each
+// level of wealth, the names of the grades of goods, what local and imported goods cost
+// against the base price, and the drinks and beds any western tavern has.
+const PRICES = TABLES.prices;
+export const WEALTH_MULT = PRICES.wealth;
+const QUALITY = PRICES.quality;
 
-export const IMPORT_MULT = 1.7;
+export const IMPORT_MULT = PRICES.imported;
 
 export function shopInventory(rng, kind, profile, tier, supply) {
   const def = SHOPS[kind];
   const markup = rng.range(0.9, 1.2);
   const mult = WEALTH_MULT[profile.wealth.level] * markup;
   const qualityIdx = Math.max(0, Math.min(4, 5 - profile.wealth.level + rng.int(-1, 1)));
-  const share = [0.55, 0.7, 0.85, 1][TIER_RANK[tier]];
+  const share = TIERS[tier].stock;
   const items = rng.shuffle(def.items.slice()).slice(0, Math.max(4, Math.round(def.items.length * share)));
   const inv = items.map(([name, base, tag]) => {
     const local = !!tag && supply.includes(tag);
     const imported = !!tag && !local;
-    let price = base * mult * (local ? 0.8 : imported ? IMPORT_MULT : 1);
+    let price = base * mult * (local ? PRICES.local : imported ? IMPORT_MULT : 1);
     if (base >= gp(400) && tier === 'village') price *= 1.4;
     let stock = base >= gp(500) ? (rng.chance(0.25) ? 1 : 0) : base >= gp(50) ? rng.int(0, 3) : rng.int(2, 20);
     if (imported) stock = rng.chance(0.4) ? 0 : Math.max(1, Math.floor(stock / 4));
@@ -109,17 +114,9 @@ export function shopInventory(rng, kind, profile, tier, supply) {
   return { kind, icon: def.icon, quality: QUALITY[qualityIdx], markup, items: inv };
 }
 
-const DRINKS = [
-  ['Ale (mug)', 4, 'farming'], ['Ale (pitcher)', sp(1), 'farming'], ['Stout (tankard)', 5, 'farming'], ['Cider (mug)', 3, 'farming'],
-  ['Mead (cup)', 6], ['Perry (mug)', 4, 'farming'], ['Common wine (pitcher)', sp(2)], ['Fine wine (bottle)', gp(10)],
-  ['Plum brandy (shot)', sp(3), 'farming'], ['Southern wine (glass), imported', gp(1)], ['Spiced rum (glass)', sp(2), 'fishing'],
-  ['Hot mulled wine', 8], ['Goat milk', 1], ['Small beer', 1],
-];
+const DRINKS = PRICES.drinks.map((d) => (d.from ? [d.name, d.cp, d.from] : [d.name, d.cp]));
 
-const LODGING = [
-  ['Common room floor (night)', 7], ['Shared room (night)', sp(1)], ['Private room (night)', sp(5)],
-  ['Comfortable room (night)', sp(8)], ['Fine suite (night)', gp(2)], ['Stabling (night)', sp(5)], ['Bath', 3],
-];
+const LODGING = PRICES.lodging.map((d) => [d.name, d.cp]);
 
 export function tavernMenu(rng, profile, isInn, ward, supply = [], culture = null, traits = null) {
   const wealthIdx = profile.wealth.level; // 1 best .. 5 worst

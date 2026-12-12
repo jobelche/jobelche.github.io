@@ -12,6 +12,7 @@
 // A 12-mile hex is about 125 square miles: on good farmland that is room for a dozen
 // or more villages. The map shows the principal village of each hex; the panel says
 // how many more there are.
+import { TABLES } from './tables.js';
 import { neighbors, hexDistance } from './hexgrid.js';
 import { produceFor, PRODUCE, BIOMES } from './land.js';
 import { makeRng } from './rng.js';
@@ -21,8 +22,9 @@ export const HEX_AREA_SQMI = 125;
 // people: a square mile of it under the plough keeps about 165 villagers (four acres
 // each, with fallow), or about 80 where families live apart on their own big farms.
 // Land that is not ploughed carries only herders, woodcutters, fishers and hunters.
-export const WILD_DENSITY = { plains: 3, grass: 4, beach: 5, forest: 3, hills: 4, swamp: 2, tundra: 1, desert: 0.4, mountain: 1, snow: 0 };
-export const FARM_DENSITY = { villages: 165, homesteads: 80 };
+// (The numbers are data: data/land.json, "wild" on each kind of land and "farm".)
+export const WILD_DENSITY = Object.fromEntries(TABLES.land.biomes.filter((b) => b.wild != null).map((b) => [b.key, b.wild]));
+export const FARM_DENSITY = TABLES.land.farm;
 
 export function ruralDensity(hx) {
   if (hx.water) return 0;
@@ -139,12 +141,8 @@ export function computePopulation({ hexes, settlements }) {
 // realm, free farmers spread out onto homesteads and carry their goods to market
 // themselves. In the old imperial heartlands, great estates (villas) survive, worked by
 // labourers. Rough upland and forest is settled in small hamlets.
-export const PATTERNS = {
-  nucleated: { label: 'Nucleated villages', note: 'Houses cluster around the lord\'s manor and church for safety; the fields lie in strips around the village and the lord takes his share.' },
-  homesteads: { label: 'Homesteads', note: 'Free farmers live on their own land, their farms gathered wherever there is a patch of good ground, with waste and rough grazing between. There is no village to speak of: on market day they carry their goods to town themselves.' },
-  estates: { label: 'Estates', note: 'Great estates from older times: a landowner\'s villa with its barns, mill and labourers\' cottages, surrounded by its own fields.' },
-  hamlets: { label: 'Hamlets', note: 'Rough country settled in small hamlets of a few households each, scattered wherever there is a patch of good ground.' },
-};
+// (What each pattern is called and how it is told is data: data/land.json, "patterns".)
+export const PATTERNS = Object.fromEntries(TABLES.land.patterns.map((p) => [p.key, p]));
 
 export function assignPatterns({ seed, hexes, realms, empires }) {
   const N = hexes.length;

@@ -15,7 +15,7 @@
 // 6. Walls (where the town has them) wrap the dense core; suburbs spill outside.
 import { makeRng } from '../gen/rng.js';
 import { makeNoise } from '../gen/noise.js';
-import { TYPES, WARD_TYPES, WARDS } from './types.js';
+import { TYPES, WARD_TYPES, WARDS, ROLE } from './types.js';
 import { shopChoices } from '../rules/economy.js';
 import { TABLES, byKey } from '../gen/tables.js';
 import { allowed } from '../gen/traits.js';
@@ -30,6 +30,7 @@ import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
 
 const EST = byKey(TABLES.establishments); // kinds of house of business, by key
+const WORDS = TABLES.townWords;                // the set names and phrases of a town (data/town_words.json)
 const G = 2; // occupancy grid cell, metres
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 
@@ -1050,10 +1051,26 @@ export function generateCity(s) {
   const westernTaverns = !!C.generic;
   // Names already given to this town's notable buildings (no two alike), and the kinds
   // of building too ordinary to have a name of their own.
-  const taken = new Set(), PLAIN = new Set(['house', 'hovel', 'farmhouse', 'fisherhut']);
+  const taken = new Set(), PLAIN = ROLE.plain;
   const famKey = C.family || ck;
   let storeNo = 0;
-  const nextTavernName = () => (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, ck);
+  // No two inns of one town share a name. A sign already hanging over another door is
+  // drawn again, from a stream of its own, so that nothing else about the town changes
+  // for it. A people has only so many signs, and a great city has more inns than that:
+  // when no free sign turns up, the house is known by its keeper ("Nefer's Beer House"),
+  // as most alehouses were.
+  const signs = new Set(), signAgain = makeRng(`${s.seed}:signs`);
+  const nextTavernName = (bd, word) => {
+    let name = (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, ck);
+    for (let tries = 0; signs.has(name) && tries < 12; tries++) name = tavernName(signAgain, ck);
+    if (signs.has(name) && bd && bd.owner) {
+      const what = word || CULTURES[bd.culture || ck].labels.tavern || TYPES.tavern.label;
+      name = WORDS.names.keeper.replace('{owner}', bd.owner.split(' ')[0]).replace('{word}', what);
+      if (signs.has(name)) name = WORDS.names.plain.replace('{word}', what).replace('{owner}', bd.owner);
+    }
+    signs.add(name);
+    return name;
+  };
   // A building is named the way its people name things (gen/naming.js): after its owner,
   // a patron, a god, a painted sign, a lucky phrase. What it is called as a kind of
   // building ("Fire Temple", "Merchants' Khan") is its people's word for it; a temple's
@@ -1064,11 +1081,11 @@ export function generateCity(s) {
     // inn, a common house is where a tavern would be: data/establishments.json.)
     const E = bd.est && EST[bd.est] && EST[bd.est].type === type ? EST[bd.est] : null;
     const word = (E && (E.label || CULTURES[bc].labels[E.labelKey])) || (type === 'temple' ? F.label : type === 'shrine' ? F.shrineLabel : CULTURES[bc].labels[type] || TYPES[type].label);
-    if (E && E.key === 'storehouse') bd.name = `${word} ${++storeNo}`;
+    if (E && E.key === 'storehouse') bd.name = WORDS.names.store.replace('{word}', word).replace('{n}', ++storeNo);
     else if (E && E.plain) bd.name = nameThing(rng, bc, 'guildhall', { owner: bd.owner, town: s.name, label: word, taken });
-    else if (type === 'tavern' || type === 'inn') bd.name = nextTavernName();
-    else if (PLAIN.has(type)) bd.name = `${word} of ${bd.owner}`;
-    else if (type === 'shop') bd.name = bd.shop ? nameThing(rng, bc, 'shop', { owner: bd.owner, trade: bd.shop, town: s.name }) : `${word} of ${bd.owner}`;
+    else if (type === 'tavern' || type === 'inn') bd.name = nextTavernName(bd, word);
+    else if (PLAIN.has(type)) bd.name = WORDS.names.plain.replace('{word}', word).replace('{owner}', bd.owner);
+    else if (type === 'shop') bd.name = bd.shop ? nameThing(rng, bc, 'shop', { owner: bd.owner, trade: bd.shop, town: s.name }) : WORDS.names.plain.replace('{word}', word).replace('{owner}', bd.owner);
     else bd.name = nameThing(rng, bc, nameKind(type), { owner: bd.owner, town: s.name, label: word, taken, god: type === 'temple' || type === 'shrine' ? (F.oneGod ? F.god : type === 'temple' ? god.name : null) : null });
     if (word !== TYPES[type].label) bd.label = word; else delete bd.label;
   };
@@ -1089,7 +1106,7 @@ export function generateCity(s) {
     return bd;
   };
   // Building shape by culture and setting; round and square shapes are made square-ish.
-  const HALLS = new Set(['manor', 'keep', 'guildhall', 'inn']);
+  const HALLS = ROLE.hall;
   const shapeFor = (type, bc, rural) => {
     // A temple has the shape its faith builds in this world (gen/faith.js).
     if (type === 'temple') return styleFor(bc).faith.form;
@@ -1123,8 +1140,8 @@ export function generateCity(s) {
   };
 
   // Districts: one per anchor first, then others spread around.
-  if (camp) profile.districts = [{ name: 'The Diggings', trait: { key: 'Mining', desc: 'Huts, the minehead, ore sheds and spoil heaps, all within a shout of each other.' } }];
-  if (fort) profile.districts = [{ name: 'The Garrison', trait: { key: 'Military', desc: "Barracks, stores, stables and the commander's hall, all inside one wall." } }];
+  if (camp) profile.districts = [{ name: WORDS.districts.camp.name, trait: { ...WORDS.districts.camp.trait } }];
+  if (fort) profile.districts = [{ name: WORDS.districts.fort.name, trait: { ...WORDS.districts.fort.trait } }];
   const districts = profile.districts.map((d, k) => {
     if (anchors[k]) return { ...d, x: anchors[k].x, y: anchors[k].y };
     const a = rng.range(0, Math.PI * 2), r = R * rng.range(0.5, 1.1);
@@ -1223,7 +1240,7 @@ export function generateCity(s) {
       if (!rectFree(c.cx, c.cy, c.w, c.h, c.rot)) continue;
       markRect(c.cx, c.cy, c.w, c.h, c.rot);
     }
-    if (['house', 'farmhouse', 'hovel'].includes(type) && !c0.tight) c.pen = tryPen(c, bc, rural);
+    if (ROLE.dwelling.has(type) && !c0.tight) c.pen = tryPen(c, bc, rural);
     addBuilding(c, type, ward, { district: districtOf(c.cx, c.cy) });
   }
 
@@ -1259,7 +1276,7 @@ export function generateCity(s) {
   const census = () => {
     if (crossroads || estate || camp) return;
     const econ = style.economy || 'coin';
-    const HOMES = ['house', 'hovel', 'farmhouse', 'fisherhut', 'woodcutter'];
+    const HOMES = ROLE.home;
     // (A great city is drawn with fewer houses than it has; the census counts the
     // people the houses on the map stand for.)
     const people = Math.min(pop, buildings.length * 7);
@@ -1283,7 +1300,7 @@ export function generateCity(s) {
       const fresh = new Set();
       if (limits) while (have.length > total) { const b = have.pop(); b.type = 'house'; delete b.shop; delete b.est; rename(b); }
       if (have.length < total) {
-        const cs = buildings.filter((b) => HOMES.includes(b.type) && !b.estateHouse && b.w * b.h > (village || fort ? 12 : 40)).sort((a, b) => dens(b) - dens(a)).slice(0, 40 + total * 2);
+        const cs = buildings.filter((b) => HOMES.has(b.type) && !b.estateHouse && b.w * b.h > (village || fort ? 12 : 40)).sort((a, b) => dens(b) - dens(a)).slice(0, 40 + total * 2);
         while (have.length < total && cs.length) {
           const b = cs.splice(rng.int(0, cs.length - 1), 1)[0];
           b.type = type;
@@ -1312,25 +1329,25 @@ export function generateCity(s) {
     for (let k = have; k < n && cs.length; k++) {
       const bd = cs.splice(rng.int(0, cs.length - 1), 1)[0];
       bd.type = type; delete bd.est; delete bd.shop;
-      if (type === 'barracks') bd.name = s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; else rename(bd);
+      if (type === 'barracks') bd.name = s.tier === 'town' ? WORDS.names.sheriff.town : WORDS.names.sheriff.default; else rename(bd);
     }
   };
-  for (const bd of buildings) if (bd.type === 'barracks') bd.name = rng.chance(0.5) ? 'Watch House' : 'Guard Post';
+  for (const bd of buildings) if (bd.type === 'barracks') bd.name = rng.chance(0.5) ? WORDS.names.watch[0] : WORDS.names.watch[1];
   census();
   if (s.boom) ensure('tavern', 6, ['house', 'farmhouse', 'fisherhut', 'woodcutter', 'hovel'], 12);
   if (s.boom) {
     const gh = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60).slice(0, 2);
-    for (const bd of gh) { bd.type = 'shop'; bd.shop = 'Gambling House'; rename(bd); }
+    for (const bd of gh) { bd.type = 'shop'; bd.shop = WORDS.shops.boom; rename(bd); }
   }
   if (!village && !fort) ensure('barracks', 1, ['house', 'shop', 'workshop'], 60);
   if (fort) ensure('barracks', 2, ['house', 'warehouse', 'granary'], 20);
   // A small post that is nothing but barracks turns one of them into the canteen.
   if (fort && !buildings.some((x) => x.type === 'tavern')) {
     const bs = buildings.filter((x) => x.type === 'barracks').sort((x, y) => x.w * x.h - y.w * y.h);
-    if (bs.length > 1) { bs[0].type = 'tavern'; bs[0].name = nextTavernName(); }
+    if (bs.length > 1) { bs[0].type = 'tavern'; bs[0].name = nextTavernName(bs[0]); }
   }
   const sheriff = buildings.slice().sort((x, y) => y.w * y.h - x.w * x.h).find((x) => x.type === 'barracks');
-  if (sheriff && !village) { sheriff.name = fort ? "Commander's Hall" : s.tier === 'town' ? "Reeve's Hall" : "Sheriff's Office"; sheriff.chief = true; }
+  if (sheriff && !village) { sheriff.name = fort ? WORDS.names.sheriff.fort : s.tier === 'town' ? WORDS.names.sheriff.town : WORDS.names.sheriff.default; sheriff.chief = true; }
   const prod = s.produce || [];
   if (village) {
     if (prod.some((p) => PRODUCE[p] && PRODUCE[p].pit)) ensure('minehead', 1, ['house', 'farmhouse'], 25);
@@ -1342,16 +1359,16 @@ export function generateCity(s) {
         const bd = near[k];
         if (!bd) return;
         bd.type = type;
-        if (type === 'shop') bd.shop = 'General Store';
+        if (type === 'shop') bd.shop = WORDS.shops.village;
         rename(bd);
       });
-      for (const bd of near.slice(order.length)) { bd.type = 'house'; bd.name = `House of ${bd.owner}`; }
+      for (const bd of near.slice(order.length)) { bd.type = 'house'; bd.name = WORDS.names.house.replace('{owner}', bd.owner); }
     } else if (estate) {
       ensure('granary', 2, ['house', 'farmhouse'], 20);
       for (const bd of buildings) if ((bd.type === 'house' || bd.type === 'farmhouse') && rng.chance(0.6)) { bd.type = 'hovel'; bd.name = "Labourers' cottage"; }
     } else if (!camp) {
       const m = buildings.filter((x) => x.type === 'house' || x.type === 'farmhouse').sort((x, y) => y.w * y.h - x.w * x.h)[0];
-      if (m) { m.type = 'manor'; m.name = `The Manor of ${s.name}`; }
+      if (m) { m.type = 'manor'; m.name = WORDS.names.manor.replace('{town}', s.name); }
     }
   }
 
@@ -1363,12 +1380,12 @@ export function generateCity(s) {
   let underworld = null;
   if (!village && !crossroads && !estate && pop >= 800) {
     const port = !!(water && !water.lake) || anchors.some((a) => a.type === 'port');
-    const kind = fort ? 'deserters\' racket' : port && rng.chance(0.6) ? 'smuggling ring' : pop > 8000 && rng.chance(0.7) ? 'thieves\' guild' : rng.pick(['street gang', 'fence and his crew', 'protection racket', 'gambling ring']);
-    const fronts = buildings.filter((b) => ['tavern', 'warehouse', 'shop', 'inn'].includes(b.type) && density(b.cx, b.cy) < 0.75);
+    const U = WORDS.underworld, kind = fort ? U.fort : port && rng.chance(0.6) ? U.port : pop > 8000 && rng.chance(0.7) ? U.great : rng.pick(U.small);
+    const fronts = buildings.filter((b) => ROLE.front.has(b.type) && density(b.cx, b.cy) < 0.75);
     const front = fronts.length ? fronts[rng.int(0, fronts.length - 1)] : null;
-    const reach = pop > 12000 ? 'runs much of the town\'s crime' : pop > 4000 ? 'holds a few streets' : 'is small and careful';
-    underworld = { kind, front: front ? front.id : -1, reach, strength: Math.round(pop / (kind === 'thieves\' guild' ? 120 : 300)) };
-    if (front) front.secret = `The ${kind} works out of here.`;
+    const reach = pop > 12000 ? U.reach.great : pop > 4000 ? U.reach.middling : U.reach.small;
+    underworld = { kind, front: front ? front.id : -1, reach, strength: Math.round(pop / (kind === U.great ? U.members.great : U.members.other)) };
+    if (front) front.secret = U.secret.replace('{kind}', kind);
   }
 
   // ---- Works: mills and waterworks, by the people's own ways and what the site allows.
@@ -1429,7 +1446,7 @@ export function generateCity(s) {
       return null;
     };
     const convert = (type, name, shape, near = null) => {
-      const pool = buildings.filter((x) => ['house', 'farmhouse', 'hovel'].includes(x.type) && x.w * x.h > 50)
+      const pool = buildings.filter((x) => ROLE.dwelling.has(x.type) && x.w * x.h > 50)
         .sort((a, b) => (near ? Math.hypot(a.cx - near[0], a.cy - near[1]) - Math.hypot(b.cx - near[0], b.cy - near[1]) : Math.abs(density(a.cx, a.cy) - 0.5) - Math.abs(density(b.cx, b.cy) - 0.5)));
       const bd = pool[near ? 0 : rng.int(0, Math.min(6, pool.length - 1))];
       if (!bd) return null;
@@ -1437,7 +1454,7 @@ export function generateCity(s) {
       if (shape) { bd.shape = shape; const m = Math.min(bd.w, bd.h); if (shape === 'round') { bd.w = bd.h = m; } }
       return bd;
     };
-    const HOMEISH = new Set(['house', 'farmhouse', 'hovel', 'workshop', 'warehouse']);
+    const HOMEISH = ROLE.millable;
     // Grinding grain: as many kinds of mill as the people use, but a village has one at most.
     const mills = [];
     if (grain) {
@@ -1453,18 +1470,18 @@ export function generateCity(s) {
         if (m === 'watermill' && !riverSpot(11, 8) && k === 0) {
           // No open bank: the biggest house by the water becomes the mill.
           const byRiver = buildings.filter((x) => HOMEISH.has(x.type) && inRiver(x.cx, x.cy, 14)).sort((a, b) => b.w * b.h - a.w * a.h)[0];
-          if (byRiver) { byRiver.type = 'watermill'; byRiver.name = `${s.name} Mill`; byRiver.wheelSide = 1; }
+          if (byRiver) { byRiver.type = 'watermill'; byRiver.name = WORDS.names.mill.replace('{town}', s.name); byRiver.wheelSide = 1; }
           continue;
         }
-        if (m === 'watermill') { const p = riverSpot(11, 8); if (p) { const bd = put('watermill', p.x, p.y, 11, 8, p.rot, 'rect', k ? `${s.name} Lower Mill` : `${s.name} Mill`); bd.wheelSide = -p.side; } }
-        if (m === 'tidemill') { const p = coastSpot(12, 9); if (p) put('tidemill', p.x, p.y, 12, 9, p.rot, 'rect', `${s.name} Tide Mill`); }
-        if (m === 'windmill') { const p = highSpot(7, 7); if (p) put('windmill', p.x, p.y, 7, 7, 0, 'round', k ? 'Hill Windmill' : `${s.name} Windmill`); }
-        if (m === 'horsemill') convert('horsemill', `${C.labels.horsemill || 'Animal Mill'} of ${s.name}`, 'round');
+        if (m === 'watermill') { const p = riverSpot(11, 8); if (p) { const bd = put('watermill', p.x, p.y, 11, 8, p.rot, 'rect', (k ? WORDS.names.lowerMill : WORDS.names.mill).replace('{town}', s.name)); bd.wheelSide = -p.side; } }
+        if (m === 'tidemill') { const p = coastSpot(12, 9); if (p) put('tidemill', p.x, p.y, 12, 9, p.rot, 'rect', WORDS.names.tideMill.replace('{town}', s.name)); }
+        if (m === 'windmill') { const p = highSpot(7, 7); if (p) put('windmill', p.x, p.y, 7, 7, 0, 'round', k ? WORDS.names.hillWindmill : WORDS.names.windmill.replace('{town}', s.name)); }
+        if (m === 'horsemill') convert('horsemill', WORDS.names.animalMill.replace('{label}', C.labels.horsemill || WORDS.names.animalMillLabel).replace('{town}', s.name), 'round');
       }
     }
     // Lifting and keeping water.
     if (river && dry && has('noria')) {
-      for (let k = 0; k < (village ? 1 : rng.int(1, 3)); k++) { const p = riverSpot(9, 9); if (p) put('noria', p.x - p.nx * 4.5, p.y - p.ny * 4.5, 9, 9, p.rot, 'round', 'Water Wheel'); } // the wheel dips into the stream
+      for (let k = 0; k < (village ? 1 : rng.int(1, 3)); k++) { const p = riverSpot(9, 9); if (p) put('noria', p.x - p.nx * 4.5, p.y - p.ny * 4.5, 9, 9, p.rot, 'round', WORDS.names.waterWheel); } // the wheel dips into the stream
     }
     const towardHills = () => {
       let best = 0, bh = -Infinity;
@@ -1477,16 +1494,16 @@ export function generateCity(s) {
       const a = towardHills(), src = [Math.cos(a) * B * 0.95, Math.sin(a) * B * 0.95];
       const end = [hub[0] + Math.cos(a) * R * 0.25, hub[1] + Math.sin(a) * R * 0.25];
       qanats.push({ pts: [src, end] });
-      convert('cistern', 'Qanat Cistern', 'round', end);
+      convert('cistern', WORDS.names.qanatCistern, 'round', end);
     }
     if ((s.tier === 'city' || s.tier === 'capital') && has('aqueduct')) {
       const a = towardHills(), src = [Math.cos(a) * B * 0.98, Math.sin(a) * B * 0.98];
       const end = [hub[0] + Math.cos(a) * R * 0.3, hub[1] + Math.sin(a) * R * 0.3];
       aqueducts.push({ pts: [src, [(src[0] + end[0]) / 2 + Math.sin(a) * R * 0.1, (src[1] + end[1]) / 2 - Math.cos(a) * R * 0.1], end] });
-      convert('cistern', 'Aqueduct Cistern', 'round', end);
+      convert('cistern', WORDS.names.aqueductCistern, 'round', end);
     }
-    if (dry && has('cistern') && !buildings.some((x) => x.type === 'cistern')) convert('cistern', 'Public Cistern', 'round', hub);
-    if (has('stepwell')) convert('stepwell', `${C.labels.stepwell || 'Stepwell'} of ${s.name}`, 'rect', hub);
+    if (dry && has('cistern') && !buildings.some((x) => x.type === 'cistern')) convert('cistern', WORDS.names.publicCistern, 'round', hub);
+    if (has('stepwell')) convert('stepwell', WORDS.names.stepwell.replace('{label}', C.labels.stepwell || WORDS.names.stepwellLabel).replace('{town}', s.name), 'rect', hub);
   }
 
   // ---- Fields and farms outside the built-up area.
@@ -1576,7 +1593,7 @@ export function generateCity(s) {
   // people's own habit, its situation, and chance): nothing at all, bars across the
   // roads, a wall, an old wall inside a newer one, or a citadel with the town open
   // below it.
-  const WALL_SPARES = new Set(['temple', 'keep', 'manor', 'guildhall', 'barracks', 'boatyard', 'watermill', 'tidemill', 'noria', 'cistern', 'stepwell', 'minehead']);
+  const WALL_SPARES = ROLE.standing;
   const P = PACKS[style.pack] || {}, mainsOut = streets.filter((x) => x.kind === 'main');
   // A wall round a set of buildings. o.square: a planned city's four straight walls;
   // o.centre: where the line is measured from; o.passes and o.reach: how readily the
@@ -1703,7 +1720,7 @@ export function generateCity(s) {
     for (let a = 0, b = ringPts.length - 1; a < ringPts.length; b = a++) { const [xa, ya] = ringPts[a], [xb, yb] = ringPts[b]; if ((ya > y) !== (yb > y) && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) c = !c; }
     return c;
   };
-  const homely = (b) => ['house', 'hovel', 'farmhouse'].includes(b.type) && !b.estateHouse;
+  const homely = (b) => ROLE.dwelling.has(b.type) && !b.estateHouse;
   const makeInn = (b, est) => { b.type = 'inn'; b.est = est; delete b.shop; rename(b); };
   const makeHome = (b) => { b.type = 'house'; delete b.est; delete b.shop; rename(b); };
   let foreignQuarter = -1;

@@ -4,16 +4,12 @@
 // abandoned (ruins, sometimes with a newer town built beside them), and its roads
 // survived: kept up where people still use them, overgrown where they do not.
 // Meanwhile new money makes boom towns: young, rich, and poorly connected.
+import { TABLES } from './tables.js';
 import { hexDistance } from './hexgrid.js';
 import { placeName } from './names.js';
 
-const EMPIRE_NAMES = ['Empire', 'Imperium', 'Dominion', 'Hegemony', 'Kingdom', 'Thalassocracy', 'League'];
-const BOOM_REASONS = {
-  mining: ['a silver strike in the hills', 'a rich new copper seam', 'gold found in the river gravel', 'a vein of good iron'],
-  forestry: ['the great timber cutting', 'demand for ship timber'],
-  fishing: ['the herring shoals moving inshore', 'a new deep-water harbor'],
-  farming: ['newly drained marshland', 'a lord granting free land to settlers'],
-};
+// What the old empires were called, and why a town booms, are data (data/history.json).
+const HISTORY = TABLES.history, EMPIRE_NAMES = HISTORY.empires.words, BOOM_REASONS = HISTORY.booms;
 
 export function buildEmpires({ rng, hexes, settlements, findPath, inCore }) {
   // ---- Empires: oldest first. Each held a region for a few centuries.
@@ -30,7 +26,7 @@ export function buildEmpires({ rng, hexes, settlements, findPath, inCore }) {
     const pool = goodSites.filter((hx) => inCore(hx.i, k === 0 ? 14 : 6));
     const center = pool[rng.int(0, Math.min(pool.length - 1, 40))] || goodSites[0];
     empires.push({
-      id: k, name: `${rng.pick(['Old ', 'Elder ', 'First ', 'Drowned ', 'Iron ', 'Golden ', ''])}${placeName(rng)} ${rng.pick(EMPIRE_NAMES)}`,
+      id: k, name: `${rng.pick(HISTORY.empires.prefixes)}${placeName(rng)} ${rng.pick(EMPIRE_NAMES)}`,
       start, end, center: center.i, radius: rng.int(10, 18), cities: [],
     });
   }

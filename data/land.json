@@ -1,0 +1,44 @@
+{
+ "biomes": [
+  { "key": "deep", "name": "Deep Ocean", "color": "#2a4d74", "water": true },
+  { "key": "ocean", "name": "Ocean", "color": "#3a6a98", "water": true },
+  { "key": "coast", "name": "Shallows", "color": "#5b8fbd", "water": true },
+  { "key": "lake", "name": "Lake", "color": "#4f86b8", "water": true },
+  { "key": "beach", "name": "Beach", "color": "#e0d29b", "move": 1, "wild": 5, "industry": "fishing" },
+  { "key": "plains", "name": "Plains", "color": "#b5c97a", "move": 1, "wild": 3, "industry": "farming" },
+  { "key": "grass", "name": "Grassland", "color": "#94bb64", "move": 1, "wild": 4, "industry": "farming" },
+  { "key": "forest", "name": "Forest", "color": "#5a8f4a", "move": 2, "wild": 3, "industry": "forestry" },
+  { "key": "swamp", "name": "Swamp", "color": "#6f8460", "move": 3, "wild": 2, "industry": "forestry" },
+  { "key": "desert", "name": "Desert", "color": "#e3c584", "move": 2, "wild": 0.4, "industry": "mining" },
+  { "key": "hills", "name": "Hills", "color": "#b6a772", "move": 2, "wild": 4, "industry": "mining" },
+  { "key": "mountain", "name": "Mountains", "color": "#9a8f82", "move": 3, "wild": 1, "industry": "mining" },
+  { "key": "snow", "name": "Snowy Peaks", "color": "#eef1f4", "move": 4, "wild": 0, "industry": "mining" },
+  { "key": "tundra", "name": "Tundra", "color": "#c4ccbd", "move": 2, "wild": 1, "industry": "forestry" }
+ ],
+ "farm": {
+  "villages": 165,
+  "homesteads": 80
+ },
+ "patterns": [
+  {
+   "key": "nucleated",
+   "label": "Nucleated villages",
+   "note": "Houses cluster around the lord's manor and church for safety; the fields lie in strips around the village and the lord takes his share."
+  },
+  {
+   "key": "homesteads",
+   "label": "Homesteads",
+   "note": "Free farmers live on their own land, their farms gathered wherever there is a patch of good ground, with waste and rough grazing between. There is no village to speak of: on market day they carry their goods to town themselves."
+  },
+  {
+   "key": "estates",
+   "label": "Estates",
+   "note": "Great estates from older times: a landowner's villa with its barns, mill and labourers' cottages, surrounded by its own fields."
+  },
+  {
+   "key": "hamlets",
+   "label": "Hamlets",
+   "note": "Rough country settled in small hamlets of a few households each, scattered wherever there is a patch of good ground."
+  }
+ ]
+}

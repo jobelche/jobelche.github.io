@@ -27,10 +27,8 @@ function sizeLabel(pop) {
   return label.replace(/\s[\d,+-]+$/, '').replace(/\s\d.*$/, '');
 }
 
-const INDUSTRY_BY_BIOME = {
-  mountain: 'mining', hills: 'mining', snow: 'mining', forest: 'forestry', swamp: 'forestry',
-  plains: 'farming', grass: 'farming', desert: 'mining', tundra: 'forestry', beach: 'fishing',
-};
+// What a town mostly lives by, from the land it stands in (data/land.json, "industry").
+const INDUSTRY_BY_BIOME = Object.fromEntries(TABLES.land.biomes.filter((x) => x.industry).map((x) => [x.key, x.industry]));
 
 export function settlementProfile(s) {
   const rng = makeRng(`${s.seed}:profile`);

@@ -1,0 +1,82 @@
+[
+ {
+  "key": "market",
+  "label": "Market",
+  "tint": "#d3c4a0",
+  "lot": 200,
+  "inset": [0.6, 1.6],
+  "mix": [["shop", 30], ["tavern", 8], ["inn", 6], ["guildhall", 4], ["bakery", 6], ["house", 14], ["barracks", 2]]
+ },
+ {
+  "key": "residential",
+  "label": "Residential",
+  "tint": "#b8b386",
+  "lot": 230,
+  "inset": [0.8, 2.2],
+  "mix": [["house", 60], ["shop", 8], ["tavern", 4], ["smithy", 4], ["workshop", 10], ["bakery", 3], ["shrine", 2]]
+ },
+ {
+  "key": "craft",
+  "label": "Craftsmen",
+  "tint": "#bba982",
+  "lot": 270,
+  "inset": [0.8, 2.2],
+  "mix": [["workshop", 40], ["smithy", 15], ["house", 30], ["shop", 8], ["tavern", 4]]
+ },
+ {
+  "key": "noble",
+  "label": "Noble Quarter",
+  "tint": "#a2b884",
+  "lot": 950,
+  "inset": [4, 8],
+  "mix": [["manor", 70], ["house", 15], ["shrine", 6], ["barracks", 3]]
+ },
+ {
+  "key": "slums",
+  "label": "Slums",
+  "tint": "#a89b7a",
+  "lot": 110,
+  "inset": [0.4, 1.2],
+  "mix": [["hovel", 70], ["house", 12], ["tavern", 8], ["workshop", 8]]
+ },
+ {
+  "key": "docks",
+  "label": "Docks",
+  "tint": "#b3a78a",
+  "lot": 420,
+  "inset": [0.8, 2],
+  "mix": [["warehouse", 40], ["fishmonger", 12], ["tavern", 10], ["house", 25], ["shop", 6]]
+ },
+ {
+  "key": "fort",
+  "label": "Garrison",
+  "tint": "#bdb193",
+  "lot": 120,
+  "inset": [0.5, 1.2],
+  "mix": [
+   ["barracks", 30],
+   ["house", 14],
+   ["warehouse", 8],
+   ["smithy", 5],
+   ["granary", 5],
+   ["tavern", 3],
+   ["shrine", 2]
+  ]
+ },
+ {
+  "key": "village",
+  "label": "Village",
+  "tint": "#a2b977",
+  "lot": 380,
+  "inset": [2.5, 6],
+  "mix": [
+   ["house", 60],
+   ["farmhouse", 20],
+   ["smithy", 4],
+   ["workshop", 6],
+   ["tavern", 4],
+   ["shrine", 3],
+   ["bakery", 3]
+  ]
+ }
+]

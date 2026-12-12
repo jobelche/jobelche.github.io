@@ -10,7 +10,7 @@ import { CULTURES, registerPeoples } from '../gen/culture.js';
 import { PACKS, WALLS, ECONOMIES, STRANGERS, ESTABLISHMENTS } from '../gen/styles.js';
 import { NAMING } from '../gen/naming.js';
 import { randomSeed } from '../gen/rng.js';
-import { loadSavedWorld, saveWorld, lastSeed, rememberSeed } from './store.js';
+import { loadSavedWorld, saveWorld, rememberSeed, keptWorlds } from './store.js';
 import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice, priceText } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
@@ -155,9 +155,24 @@ const loadLabel = document.getElementById('loadLabel');
 let activeWorker = null;
 function showProgress(p, label) {
   loading.hidden = false;
-  loadBar.style.width = `${Math.round(p * 100)}%`;
+  loadBar.style.width = `${(p * 100).toFixed(1)}%`;
   loadLabel.textContent = `${label}… ${Math.round(p * 100)}%`;
 }
+// The start screen: a bare address builds nothing. It asks for a seed, offers a random
+// world, and lists the worlds lately opened in this browser.
+const start = document.getElementById('start'), startSeed = document.getElementById('startSeed');
+function showStart() {
+  loading.hidden = true;
+  const kept = keptWorlds();
+  document.getElementById('startKept').innerHTML = kept.length
+    ? `<h3>Or go back to a world you have opened here</h3>${kept.map((w) => `<button type="button" data-seed="${esc(w.seed)}">${w.name ? `${esc(w.name)} <small>seed: ${esc(w.seed)}</small>` : `Seed: ${esc(w.seed)}`}</button>`).join('')}`
+    : '';
+  start.hidden = false;
+}
+const openSeed = (seed) => { st.savedCams = {}; loadWorld(seed).then((ok) => ok && goWorld(true)); };
+document.getElementById('startForm').onsubmit = (e) => { e.preventDefault(); openSeed(startSeed.value.trim() || randomSeed()); };
+document.getElementById('startRandom').onclick = () => openSeed(randomSeed());
+document.getElementById('startKept').onclick = (e) => { const b = e.target.closest('button[data-seed]'); if (b) openSeed(b.dataset.seed); };
 function buildWorld(seed) {
   if (activeWorker) { activeWorker.terminate(); activeWorker = null; }
   showProgress(0, 'Starting');
@@ -182,6 +197,7 @@ function buildWorld(seed) {
 async function loadWorld(seed) {
   st.seed = seed;
   seedInput.value = seed;
+  start.hidden = true;
   // Put the new seed in the address at once, so a reload or a shared link while the
   // world is still being made opens the new world, not the old one.
   if (new URLSearchParams(location.hash.slice(1)).get('seed') !== seed) {
@@ -196,7 +212,7 @@ async function loadWorld(seed) {
     showProgress(1, 'Saving the world in this browser');
     saveWorld(seed, world); // in the background
   }
-  rememberSeed(seed);
+  rememberSeed(seed, world.name);
   showProgress(1, 'Drawing the map');
   await new Promise((r) => setTimeout(r, 20));
   registerPeoples(world.peoples); // (a world's peoples are its own: gen/culture.js)
@@ -443,8 +459,13 @@ function goBuilding(bid, push = true) {
 
 async function applyHash() {
   const p = new URLSearchParams(location.hash.slice(1));
-  const seed = p.get('seed') || lastSeed() || randomSeed();
+  // An address with no seed in it opens nothing: the start screen asks which world is
+  // wanted, so nobody waits for a world they did not ask for. (A link or a reload names
+  // its seed, and opens that world as before.)
+  const seed = p.get('seed');
+  if (!seed) { showStart(); return; }
   if (seed !== st.seed || !st.world) { if (!(await loadWorld(seed))) return; }
+  start.hidden = true;
   let home = p.get('home');
   if (home === null) { try { home = localStorage.getItem(`home:${seed}`); } catch (e) { home = null; } }
   st.home = home !== null && st.world.settlements[+home] ? +home : -1;

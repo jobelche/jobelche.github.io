@@ -93,13 +93,17 @@ export function generateWorld(seed, onProgress = () => {}) {
       applyPatterns(W);
       computePopulation(W);
     }],
-    ['Finishing towns and roads', 2, () => {
+    ['Setting each town on its ground', 2, () => {
       for (const s of W.settlements) { s.realm = W.hexes[s.hex].realm; s.province = W.hexes[s.hex].province; }
       blendCultures(W);
       siteSettlements(W);
       siteGeometry(W);
+    }],
+    ['Laying the roads along the land', 2, () => {
       W.crossings = roadGeometry(W);
       computeExits(W);
+    }],
+    ['Writing down what each place is like', 1, () => {
       for (const s of W.settlements) s.site = describeSite(s, W.hexes);
     }],
     ['Naming rivers, mountains, forests and seas', 1, () => { W.features = nameFeatures(W); }],

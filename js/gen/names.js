@@ -1,34 +1,15 @@
 // Name generators for places, people, taverns and gods. Each takes an optional culture
 // key; without one, names come from a generic old-European pool.
+import { TABLES } from './tables.js';
 import { CULTURES } from './culture.js';
 const cn = (ck) => (ck && CULTURES[ck] ? CULTURES[ck].names : null);
 
-const P_START = ['Ael', 'Bar', 'Cor', 'Dun', 'El', 'Fal', 'Gal', 'Har', 'Ist', 'Kel', 'Lor', 'Mar', 'Nor',
-  'Orl', 'Pel', 'Quin', 'Ros', 'Sel', 'Tor', 'Ul', 'Val', 'Wyn', 'Yr', 'Zan', 'Ash', 'Bre', 'Cal', 'Dra',
-  'Eth', 'Gil', 'Hol', 'Kar', 'Mor', 'Ost', 'Rav', 'Sten', 'Thal', 'Vor'];
-const P_MID = ['a', 'e', 'i', 'o', 'an', 'en', 'or', 'ar', 'il', 'ur', 'ith', 'al', '', '', ''];
-const P_END = ['dor', 'mere', 'wick', 'ford', 'holm', 'gate', 'haven', 'burg', 'stead', 'vale', 'moor',
-  'fell', 'reach', 'spire', 'crest', 'mouth', 'barrow', 'ton', 'by', 'wood', 'hollow', 'watch', 'bridge'];
-
-const FIRST = ['Aldric', 'Bryn', 'Cedric', 'Dara', 'Edda', 'Fenn', 'Greta', 'Hale', 'Ilsa', 'Joran', 'Kira',
-  'Lorne', 'Mira', 'Nils', 'Orla', 'Pell', 'Quilla', 'Rowan', 'Sefa', 'Tamsin', 'Ulric', 'Vesna', 'Wren',
-  'Yorick', 'Zara', 'Ansel', 'Bess', 'Corin', 'Della', 'Emric', 'Fia', 'Gideon', 'Hesta', 'Ivo', 'Jessa',
-  'Kell', 'Liesl', 'Marten', 'Nessa', 'Oswin', 'Petra', 'Roderick', 'Saoirse', 'Tobin', 'Una', 'Viggo',
-  'Willa', 'Agnes', 'Brom', 'Cass', 'Doran', 'Elspeth', 'Garrick', 'Hilde', 'Isolde', 'Jory', 'Maud'];
-const L_START = ['Ash', 'Black', 'Bright', 'Copper', 'Dun', 'Elder', 'Fair', 'Gold', 'Grey', 'Hart', 'Iron',
-  'Long', 'Marsh', 'Oak', 'Red', 'Salt', 'Silver', 'Stone', 'Thorn', 'White', 'Wolf', 'Wood', 'Crow'];
-const L_END = ['ford', 'well', 'wood', 'brook', 'hill', 'son', 'smith', 'ward', 'more', 'ley', 'field',
-  'hand', 'bough', 'water', 'stone', 'mantle', 'ridge', 'barrow', 'wick'];
-
-const ADJ = ['Gilded', 'Rusty', 'Drunken', 'Laughing', 'Sleeping', 'Prancing', 'Crooked', 'Silver', 'Black',
-  'Wandering', 'Jolly', 'Broken', 'Golden', 'Howling', 'Salty', 'Merry', 'Lonely', 'Red', 'Blind', 'Lucky'];
-const NOUN = ['Griffin', 'Dragon', 'Goose', 'Stag', 'Anchor', 'Lantern', 'Tankard', 'Boar', 'Raven', 'Mermaid',
-  'Pony', 'Crown', 'Kettle', 'Fox', 'Barrel', 'Owl', 'Hound', 'Wyvern', 'Candle', 'Unicorn', 'Eel', 'Harp'];
-
-const DEITY_A = ['Aur', 'Bel', 'Cael', 'Dhar', 'Ish', 'Myr', 'Ost', 'Sol', 'Tyr', 'Vael', 'Zeph', 'Ner'];
-const DEITY_B = ['anis', 'ethra', 'iel', 'oros', 'una', 'adon', 'ith', 'ara', 'enos', 'ael'];
-const DOMAINS = ['the Dawn', 'the Harvest', 'the Deep', 'the Forge', 'Storms', 'the Hearth', 'Mercy',
-  'the Hunt', 'Secrets', 'the Moon', 'Justice', 'the Road', 'the Sea', 'the Dead', 'Wisdom'];
+// The names of a land with no people of its own to name it (a "generic" culture), and the
+// patterns realms, the world and the features of the map are named on, are data
+// (data/names.json). A people's own names are in its family (data/families.json).
+const N = TABLES.names;
+const P_START = N.place.start, P_MID = N.place.mid, P_END = N.place.end, FIRST = N.first, L_START = N.family.start, L_END = N.family.end;
+const ADJ = N.tavern.a, NOUN = N.tavern.b, DEITY_A = N.gods.start, DEITY_B = N.gods.end, DOMAINS = N.gods.domains;
 
 // Some peoples name places after their founders or their gods (Gunnarby, Faridabad,
 // Bogdanovo, Per-Rahor): how often, and with what endings, is the family's `eponym`
@@ -59,12 +40,11 @@ export function realmName(rng, ck) {
   const n = cn(ck);
   if (n) return rng.pick(n.realm).replace('{n}', placeName(rng, ck));
   const base = placeName(rng);
-  return rng.pick([`Kingdom of ${base}`, `${base} March`, `Duchy of ${base}`, `${base} Reach`,
-    `Free Cities of ${base}`, `Principality of ${base}`, `${base} Dominion`]);
+  return rng.pick(N.realm).replace('{n}', base);
 }
 
 export function worldName(rng) {
-  const s = rng.pick(P_START) + rng.pick(['ae', 'ou', 'ia', 'or', 'an', 'el']) + rng.pick(['th', 'ra', 'n', 'ris', 'mor', 'dal']);
+  const s = rng.pick(P_START) + rng.pick(N.world.mid) + rng.pick(N.world.end);
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
@@ -98,7 +78,7 @@ export function firstName(rng, ck) {
 export function tavernName(rng, ck) {
   const n = cn(ck);
   if (n) return rng.pick(n.tavern).replace('{a}', rng.pick(n.ta)).replace('{b}', rng.pick(n.tb));
-  return `The ${rng.pick(ADJ)} ${rng.pick(NOUN)}`;
+  return N.tavern.pattern.replace('{a}', rng.pick(ADJ)).replace('{b}', rng.pick(NOUN));
 }
 
 export function deity(rng, ck) {

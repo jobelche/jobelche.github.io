@@ -1,0 +1,54 @@
+{
+ "names": {
+  "plain": "{word} of {owner}",
+  "keeper": "{owner}'s {word}",
+  "store": "{word} {n}",
+  "house": "House of {owner}",
+  "manor": "The Manor of {town}",
+  "sheriff": { "fort": "Commander's Hall", "town": "Reeve's Hall", "default": "Sheriff's Office" },
+  "watch": ["Watch House", "Guard Post"],
+  "mill": "{town} Mill",
+  "lowerMill": "{town} Lower Mill",
+  "tideMill": "{town} Tide Mill",
+  "windmill": "{town} Windmill",
+  "hillWindmill": "Hill Windmill",
+  "animalMill": "{label} of {town}",
+  "animalMillLabel": "Animal Mill",
+  "waterWheel": "Water Wheel",
+  "qanatCistern": "Qanat Cistern",
+  "aqueductCistern": "Aqueduct Cistern",
+  "publicCistern": "Public Cistern",
+  "stepwell": "{label} of {town}",
+  "stepwellLabel": "Stepwell"
+ },
+ "shops": {
+  "boom": "Gambling House",
+  "village": "General Store"
+ },
+ "districts": {
+  "camp": {
+   "name": "The Diggings",
+   "trait": {
+    "key": "Mining",
+    "desc": "Huts, the minehead, ore sheds and spoil heaps, all within a shout of each other."
+   }
+  },
+  "fort": {
+   "name": "The Garrison",
+   "trait": { "key": "Military", "desc": "Barracks, stores, stables and the commander's hall, all inside one wall." }
+  }
+ },
+ "underworld": {
+  "fort": "deserters' racket",
+  "port": "smuggling ring",
+  "great": "thieves' guild",
+  "small": ["street gang", "fence and his crew", "protection racket", "gambling ring"],
+  "reach": {
+   "great": "runs much of the town's crime",
+   "middling": "holds a few streets",
+   "small": "is small and careful"
+  },
+  "members": { "great": 120, "other": 300 },
+  "secret": "The {kind} works out of here."
+ }
+}

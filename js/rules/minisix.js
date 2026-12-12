@@ -3,16 +3,16 @@
 // See DESIGN.md section 11 for the house rules (devotion, fatigue, travel, meetings, pursuit).
 //
 // Dice codes are kept as pips: 3 pips make 1D, so 3D+2 is 11.
+import { TABLES, byKey } from '../gen/tables.js';
 
-export const ATTRS = ['might', 'agility', 'wit', 'charm'];
+// The numbers of the game are data (data/minisix.json): attributes, our skill list and
+// the attribute each skill belongs to, difficulties, the levels of wounds and fatigue
+// with their penalties, weapons (damage in pips) and armour.
+const RULES = TABLES.minisix;
+export const ATTRS = RULES.attributes;
 // Our skill list (Mini Six lets each table choose its own). Each skill belongs to an attribute.
-export const SKILLS = {
-  athletics: 'might', brawling: 'might', stamina: 'might',
-  dodge: 'agility', melee: 'agility', missile: 'agility', ride: 'agility', stealth: 'agility',
-  navigation: 'wit', survival: 'wit', tactics: 'wit', medicine: 'wit', animals: 'wit', perception: 'wit',
-  persuasion: 'charm', command: 'charm', streetwise: 'charm', faith: 'charm',
-};
-export const DIFFICULTY = { 'Very simple': 5, Simple: 10, Moderate: 15, Hard: 20, 'Very hard': 25, Legendary: 30 };
+export const SKILLS = RULES.skills;
+export const DIFFICULTY = RULES.difficulty;
 
 export const code = (pips) => `${Math.floor(pips / 3)}D${pips % 3 ? `+${pips % 3}` : ''}`;
 export const D = (n, plus = 0) => n * 3 + plus;
@@ -39,10 +39,10 @@ export const defence = (c) => ({
 });
 
 // Wounds (Mini Six) and fatigue (house rule) share the same idea: levels with penalties.
-export const WOUNDS = ['Unharmed', 'Stunned', 'Wounded', 'Severely wounded', 'Incapacitated', 'Mortally wounded', 'Dead'];
-export const WOUND_PENALTY = [0, 1, 1, 2, 3, 99, 99];
-export const FATIGUE = ['Fresh', 'Tired', 'Exhausted', 'Collapsed'];
-export const FATIGUE_PENALTY = [0, 1, 2, 99];
+export const WOUNDS = RULES.wounds.map((w) => w.name);
+export const WOUND_PENALTY = RULES.wounds.map((w) => w.penalty);
+export const FATIGUE = RULES.fatigue.map((w) => w.name);
+export const FATIGUE_PENALTY = RULES.fatigue.map((w) => w.penalty);
 export const penalty = (c) => WOUND_PENALTY[c.wound || 0] + FATIGUE_PENALTY[c.fatigue || 0];
 
 // Damage past soak sets a wound level; a hit no worse than the current wound still moves
@@ -79,15 +79,8 @@ export function sheet(c) {
 }
 
 // Weapon damage is a dice code, often Might plus a bonus.
-export const WEAPONS = {
-  sword: { name: 'Sword', might: true, bonus: D(2, 2), dmgText: 'Might+2D+2' },
-  spear: { name: 'Spear', might: true, bonus: D(2, 1), dmgText: 'Might+2D+1' },
-  axe: { name: 'Axe', might: true, bonus: D(2, 2), dmgText: 'Might+2D+2' },
-  club: { name: 'Club', might: true, bonus: D(1, 2), dmgText: 'Might+1D+2' },
-  dagger: { name: 'Dagger', might: true, bonus: D(1), dmgText: 'Might+1D' },
-  bow: { name: 'Bow', might: false, bonus: D(3, 2), dmgText: '3D+2', missile: true },
-};
-export const ARMOR = { none: 0, leather: 2, gambeson: 3, chain: 6, plate: 9, shield: 4 };
+export const WEAPONS = byKey(RULES.weapons);
+export const ARMOR = RULES.armor;
 export const damageOf = (c) => (c.weapon.might ? c.attrs.might : 0) + c.weapon.bonus;
 
 // ---------- a skirmish ----------

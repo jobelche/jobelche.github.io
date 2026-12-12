@@ -36,6 +36,18 @@
       <div id="pop" class="pop" hidden></div>
       <div id="tip" class="tip" hidden></div>
       <div id="hint" class="hint"></div>
+      <div id="start" class="loading start" hidden>
+        <form id="startForm" class="loadbox startbox">
+          <div class="loadtitle">Choose a world</div>
+          <p>Every world grows from a seed: any word or phrase you like. The same seed always builds the same world, so you can come back to it or share it.</p>
+          <input id="startSeed" aria-label="World seed" placeholder="Type a seed" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <div class="startrow">
+            <button type="submit" class="btn">Build this world</button>
+            <button type="button" id="startRandom" class="btn">🎲 A random world</button>
+          </div>
+          <div id="startKept" class="kept"></div>
+        </form>
+      </div>
       <div id="loading" class="loading" hidden>
         <div class="loadbox">
           <div class="loadtitle">Building the world</div>

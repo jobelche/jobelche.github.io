@@ -8,10 +8,12 @@ const ready = import('./world.js');
 self.onmessage = async (e) => {
   const { generateWorld } = await ready;
   const { seed } = e.data;
-  let last = -1;
+  // (Every half a percent, and whenever the work in hand changes: often enough that the
+  // bar is seen to move, not so often that the messages slow the build.)
+  let last = -1, said = '';
   const world = generateWorld(seed, (p, label) => {
-    const pct = Math.floor(p * 100);
-    if (pct !== last) { last = pct; self.postMessage({ type: 'progress', p, label }); }
+    const step = Math.floor(p * 200);
+    if (step !== last || label !== said) { last = step; said = label; self.postMessage({ type: 'progress', p, label }); }
   });
   self.postMessage({ type: 'done', world });
 };

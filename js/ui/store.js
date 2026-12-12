@@ -45,4 +45,21 @@ export async function saveWorld(seed, world) {
 }
 
 export function lastSeed() { try { return localStorage.getItem('lastSeed'); } catch (e) { return null; } }
-export function rememberSeed(seed) { try { localStorage.setItem('lastSeed', seed); } catch (e) { /* ignore */ } }
+// The worlds lately opened here, newest first, for the start screen: seed and name only
+// (the worlds themselves are several megabytes each, too much to read just to list them).
+export function keptWorlds() {
+  let list = [];
+  try { list = JSON.parse(localStorage.getItem('worlds') || '[]'); } catch (e) { list = []; }
+  if (!Array.isArray(list)) list = [];
+  const last = lastSeed();
+  if (last && !list.some((w) => w.seed === last)) list.push({ seed: last, name: '' }); // (one opened before the list was kept)
+  return list.filter((w) => w && typeof w.seed === 'string');
+}
+export function rememberSeed(seed, name = '') {
+  try {
+    localStorage.setItem('lastSeed', seed);
+    const list = keptWorlds().filter((w) => w.seed !== seed);
+    list.unshift({ seed, name });
+    localStorage.setItem('worlds', JSON.stringify(list.slice(0, KEEP)));
+  } catch (e) { /* ignore */ }
+}

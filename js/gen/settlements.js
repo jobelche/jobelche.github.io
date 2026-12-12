@@ -1,9 +1,12 @@
 // Stages: where civilization sits, and its towns, villages and mines.
+import { TABLES, byKey } from './tables.js';
 import { neighbors, hexDistance, within } from './hexgrid.js';
 import { PRODUCE, produceFor, minedAt } from './land.js';
 import { placeName } from './names.js';
 
-const POP = { capital: [8000, 22000], city: [2500, 8000], town: [600, 2500], village: [60, 400], fort: [40, 250] };
+// How many people each size of place may hold, and how many it grows to for each measure
+// of food its land gives, are data (data/tiers.json).
+const TIERS = byKey(TABLES.tiers);
 
 // Settlement names are unique within a world.
 export function uniqueName(rng, culture, settlements) {
@@ -18,8 +21,8 @@ export function makeSettlementFactory(seed, rng, hexes, settlements, ctx = {}) {
   return function addSettlement(hx, tier, parent = -1) {
     const culture = ctx.cultureAt ? ctx.cultureAt(hx, parent) : undefined;
     const id = settlements.length;
-    const [lo, hi] = POP[tier];
-    const mul = { capital: 420, city: 170, town: 55, village: 10, fort: 3 }[tier];
+    const [lo, hi] = TIERS[tier].pop;
+    const mul = TIERS[tier].perFood;
     const st = {
       id, tier, hex: hx.i, name: uniqueName(rng, culture, settlements), parent, culture,
       pop: Math.round(Math.max(lo, Math.min(hi, (hx.cap || hx.food * 6) * mul * rng.range(0.8, 1.2))) / 10) * 10,

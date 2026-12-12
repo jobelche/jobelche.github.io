@@ -1,0 +1,42 @@
+[
+ {
+  "key": "capital",
+  "label": "Capital",
+  "pop": [8000, 22000],
+  "perFood": 420,
+  "rank": 3,
+  "stock": 1
+ },
+ {
+  "key": "city",
+  "label": "City",
+  "pop": [2500, 8000],
+  "perFood": 170,
+  "rank": 2,
+  "stock": 0.85
+ },
+ {
+  "key": "town",
+  "label": "Town",
+  "pop": [600, 2500],
+  "perFood": 55,
+  "rank": 1,
+  "stock": 0.7
+ },
+ {
+  "key": "village",
+  "label": "Village",
+  "pop": [60, 400],
+  "perFood": 10,
+  "rank": 0,
+  "stock": 0.55
+ },
+ {
+  "key": "fort",
+  "label": "Fort",
+  "pop": [40, 250],
+  "perFood": 3,
+  "rank": 0,
+  "stock": 0.55
+ }
+]

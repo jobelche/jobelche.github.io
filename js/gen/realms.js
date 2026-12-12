@@ -4,12 +4,15 @@
 // realm, the land is divided into provinces, each governed from a seat: the capital's
 // own crown lands, and the realm's other cities and largest towns. Every hex belongs to
 // the province whose seat is cheapest to reach.
+import { TABLES } from './tables.js';
 import { neighbors } from './hexgrid.js';
 import { BIOMES } from './land.js';
 import { realmName, placeName, personName } from './names.js';
 
-export const REALM_COLORS = ['#c0504d', '#4f81bd', '#9bbb59', '#8064a2', '#f79646', '#4bacc6',
-  '#d4a017', '#b5527d', '#5f9e6e', '#a0522d', '#6a7fdb', '#c76e3a'];
+// The colours realms are told apart by, what provinces are called and who governs them
+// are data (data/realms.json).
+const REALMS = TABLES.realms;
+export const REALM_COLORS = REALMS.colors;
 
 const stepCost = (hx) => (BIOMES[hx.biome].move || 1) + (hx.river ? 1 : 0);
 
@@ -59,7 +62,6 @@ export function growRealms({ rng, hexes, settlements }) {
   return realms;
 }
 
-const PROVINCE_WORDS = ['County', 'March', 'Shire', 'Duchy', 'Barony', 'Province', 'Riding', 'Vale'];
 
 export function formProvinces({ rng, hexes, settlements, realms }) {
   const provinces = [];
@@ -74,7 +76,7 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
       const capitalLands = seat.tier === 'capital';
       provinces.push({
         id, realm: realm.id, seat: seat.id, hexes: 0, crown: capitalLands,
-        title: capitalLands ? 'ruled directly by the crown' : rng.pick(['governor', 'count', 'baron', 'lord warden', 'reeve-general']),
+        title: capitalLands ? REALMS.crownRule : rng.pick(REALMS.governors),
       });
       realm.provinces.push(id);
     }
@@ -94,7 +96,7 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
 export function nameProvinces({ rng, provinces, realms, settlements }) {
   for (const p of provinces) {
     const realm = realms[p.realm], seat = settlements[p.seat];
-    p.name = p.crown ? `Crown lands of ${seat.name}` : `${rng.pick(PROVINCE_WORDS)} of ${rng.chance(0.6) ? seat.name : placeName(rng, p.culture || realm.culture)}`;
+    p.name = p.crown ? REALMS.provinces.crown.replace('{n}', seat.name) : REALMS.provinces.named.replace('{word}', rng.pick(REALMS.provinces.words)).replace('{n}', rng.chance(0.6) ? seat.name : placeName(rng, p.culture || realm.culture));
     p.governor = p.crown ? null : personName(rng, realm.culture);
   }
 }

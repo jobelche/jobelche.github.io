@@ -6,17 +6,13 @@ import { PACKS } from '../gen/styles.js';
 // A people's roofs seen from far off: the first colour of the pack it builds in.
 const roofOf = (K) => (PACKS[K.packs && K.packs[0]] ? PACKS[K.packs[0]].roofs[0] : K.palette.roof);
 import { label } from './common.js';
+import { TABLES } from '../gen/tables.js';
 import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS } from './palette.js';
 import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen } from './ink.js';
 
 const M = 1609.34; // metres per mile
 
-const VEG = {
-  plains: [176, 188, 128], grass: [150, 180, 110], forest: [96, 136, 84], swamp: [112, 132, 98],
-  desert: [222, 202, 150], tundra: [188, 192, 176], hills: [176, 166, 128], mountain: [150, 138, 122],
-  snow: [244, 244, 242], beach: [226, 212, 168],
-};
 
 export function prerenderHex(hm) {
   const { N, elev, water, biome } = hm;
@@ -67,7 +63,7 @@ function hexOutline(ctx) {
 }
 
 // Colour, true width (miles) and narrowest width on screen (pixels).
-const ROAD = { 'imperial road': ['#8a8478', 0.005, 3], 'long road': ['#9c7a52', 0.004, 2.5], 'cart track': ['#a8875c', 0.003, 2], 'overgrown imperial road': ['#8f957c', 0.003, 1.8] };
+const ROAD = Object.fromEntries(TABLES.paints.countryRoads.map((r) => [r.key, [r.color, r.miles, r.pixels]])); // (data/paints.json)
 
 export function drawHex(ctx, world, hm, img, cam, opts) {
   if (!theme.ink) return drawHexIn(ctx, world, hm, img, cam, opts);

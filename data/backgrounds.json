@@ -1,0 +1,82 @@
+{
+ "kinds": [
+  {
+   "key": "sheriff",
+   "from": "chief",
+   "perk": "watch",
+   "perkText": "The watch vouches for you: towns in your own realm treat you as 'heard of' rather than strangers.",
+   "why": "the sheriff's name carries here",
+   "titles": ["Child of {p}, the {role}", "Deputy sworn to {p}", "Former prisoner who owes {p} a debt"]
+  },
+  {
+   "key": "lord",
+   "from": "lord",
+   "perk": "seal",
+   "perkText": "You carry your lord's seal: across the border you are strangers, not foreigners, and can buy arms.",
+   "why": "your lord's seal is respected, if not liked",
+   "titles": ["Retainer of {p}", "Younger child of the house of {p}", "Groom to {p}'s household"]
+  },
+  {
+   "key": "merchant",
+   "from": { "types": ["shop"], "max": 8 },
+   "perk": "credit",
+   "perkText": "{p} gives you credit and 15% off at {b}.",
+   "titles": ["Trusted friend of {p}, of {b}", "Apprentice to {p} at {b}", "Carter for {p} of {b}"]
+  },
+  {
+   "key": "guild",
+   "from": { "types": ["guildhall"] },
+   "perk": "guild",
+   "perkText": "Guildhalls in other towns receive you as one of their own.",
+   "why": "the guildhall here vouches for you",
+   "titles": ["Representative of the {b}", "Journeyman of the {b}"]
+  },
+  {
+   "key": "faith",
+   "from": { "types": ["temple", "shrine"], "max": 2 },
+   "perk": "faith",
+   "perkText": "Temples and shrines give you shelter and a meal without charge.",
+   "why": "the temple will shelter you for free",
+   "titles": ["Lay servant of the {b}", "Foundling raised at the {b}"]
+  },
+  {
+   "key": "innkeeper",
+   "from": { "types": ["inn", "tavern"], "max": 3 },
+   "perk": "ears",
+   "perkText": "You hear the real talk in any tavern: one extra piece of gossip wherever you drink.",
+   "titles": ["Raised at {b}", "Pot-boy turned bouncer at {b}"]
+  },
+  {
+   "key": "smith",
+   "from": { "types": ["smithy"], "max": 2 },
+   "perk": "arms",
+   "perkText": "{p} mends your gear for nothing and sells you arms at cost.",
+   "titles": ["Apprentice to {p} the smith", "Striker at {p}'s forge"]
+  },
+  {
+   "key": "village",
+   "from": "villages",
+   "perk": "village",
+   "perkText": "Every village that feeds your town knows your family and will put you up.",
+   "titles": ["Kin of the headman of {v}", "Shepherd from {v}", "Miller's child from {v}"]
+  }
+ ],
+ "sheriffRole": {
+  "fort": "commander",
+  "town": "reeve",
+  "default": "sheriff"
+ },
+ "villageTitles": {
+  "homesteads": [
+   "Homesteader's child from the {v} country",
+   "Hired hand on a homestead near {v}",
+   "Smith's child from {v} crossroads"
+  ],
+  "estates": ["Tenant on the {v} estate", "Steward's child from {v}", "Labourer on the {v} estate"],
+  "hamlets": [
+   "From the hill hamlets around {v}",
+   "Charcoal burner's child from near {v}",
+   "Shepherd from the {v} hamlets"
+  ]
+ }
+}

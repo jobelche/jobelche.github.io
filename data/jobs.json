@@ -1,0 +1,152 @@
+{
+ "rate": [4, 8],
+ "letters": ["a sealed letter", "a writ", "a tax summons", "a marriage contract", "a deed of land", "a sealed packet"],
+ "crimes": ["theft of a horse", "unpaid debts", "a killing in a brawl", "poaching the lord's deer", "breaking jail"],
+ "offices": {
+  "village": "headman",
+  "fort": "commander",
+  "default": "magistrate"
+ },
+ "trades": ["mining", "forestry", "fishing", "farming"],
+ "goods": {
+  "mining": "iron and tin",
+  "forestry": "timber and pitch",
+  "fishing": "salt and dried fish",
+  "farming": "grain and wool"
+ },
+ "work": {
+  "sheriff": [
+   {
+    "target": ["far"],
+    "title": "Carry {letter} to {t}",
+    "detail": "{p} needs it put into the hands of the {office} of {t}, on the edge of the realm, and an answer brought back. Nobody there knows you."
+   },
+   {
+    "target": ["own"],
+    "title": "Find out why {t} has gone quiet",
+    "detail": "No cart and no word for three weeks. Probably sickness or a washed-out ford. Go and look, and report back.",
+    "extra": 1
+   },
+   {
+    "target": ["town"],
+    "title": "Bring back {person}",
+    "detail": "Wanted for {crime}. Last seen heading for {t}. The authorities there may not care to help.",
+    "extra": 2
+   }
+  ],
+  "lord": [
+   {
+    "target": ["far"],
+    "title": "Ride the bounds to {t}",
+    "detail": "{p} wants to know the state of the roads, the bridges and the border folk's loyalty as far as {t}.",
+    "extra": 2,
+    "rate": [6, 10]
+   },
+   {
+    "target": ["foreign"],
+    "title": "Carry {p}'s greeting across the border to {t}",
+    "detail": "A rare errand to another realm. You will be foreigners there, and your seal is your only protection.",
+    "extra": 1,
+    "rate": [8, 12]
+   }
+  ],
+  "merchant": [
+   {
+    "target": ["near"],
+    "title": "Collect a debt in {t}",
+    "detail": "{person} owes {p} for goods taken on credit last winter and has stopped answering letters.",
+    "extra": 1,
+    "rate": [3, 6]
+   },
+   {
+    "target": ["lacking"],
+    "title": "Bring back {goods} from {t}",
+    "detail": "{s} cannot make these. Buy a mule-load at {t} and get it home without losing it to the road.",
+    "extra": 2,
+    "rate": [5, 9]
+   }
+  ],
+  "guild": [
+   {
+    "target": ["greatTown", "town"],
+    "title": "Carry the guild's sealed letter to {t}",
+    "detail": "For the guild's hall in {t}. What is inside is not your business. Wait for a reply.",
+    "extra": 1,
+    "rate": [6, 9]
+   },
+   {
+    "target": ["own"],
+    "title": "Find who is undercutting the guild in {t}",
+    "detail": "Someone is selling below guild price at the market. Learn who, and who is supplying them.",
+    "extra": 1,
+    "rate": [4, 6]
+   }
+  ],
+  "faith": [
+   {
+    "target": ["capital", "far"],
+    "title": "Carry the tithe to {t}",
+    "detail": "A locked box of coin for the great temple. Everyone on the road will guess what it is.",
+    "extra": 1,
+    "rate": [3, 6]
+   },
+   {
+    "target": ["own"],
+    "title": "See a sick pilgrim home to {t}",
+    "detail": "She cannot walk far and cannot pay. The priest asks it as a kindness.",
+    "extra": 1,
+    "rate": [1, 3]
+   }
+  ],
+  "innkeeper": [
+   {
+    "target": ["brewer", "own"],
+    "title": "Fetch casks from {t}",
+    "detail": "{p} has an arrangement with a brewer there. Bring back what is owed, unbroken.",
+    "extra": 1,
+    "rate": [2, 4]
+   },
+   {
+    "target": ["town"],
+    "title": "Carry a letter to an innkeeper in {t}",
+    "detail": "An old friend of {p}. The letter is personal; the reply may be worth more to you than the pay.",
+    "rate": [3, 5]
+   }
+  ],
+  "smith": [
+   {
+    "target": ["source"],
+    "of": "mining",
+    "lacks": "mining",
+    "title": "Bring back iron from {t}",
+    "detail": "{p} is down to scrap. Buy bar iron at {t} and haul it home.",
+    "extra": 2,
+    "rate": [5, 8]
+   },
+   {
+    "target": ["own"],
+    "title": "Deliver ploughshares to {t}",
+    "detail": "Ordered before the thaw. They are heavy and they are late.",
+    "extra": 1,
+    "rate": [2, 4]
+   }
+  ],
+  "village": [
+   {
+    "target": ["home"],
+    "title": "Wolves on the high pasture at {t}",
+    "detail": "Three sheep lost this month. The headman will pay for the pelts.",
+    "extra": 2,
+    "rate": [2, 4]
+   },
+   {
+    "target": ["far"],
+    "chance": 0.6,
+    "title": "Bring a cousin home from {t}",
+    "detail": "Went for work years ago. Their mother is dying and wants them home.",
+    "extra": 1,
+    "rate": [2, 4]
+   }
+  ]
+ }
+}

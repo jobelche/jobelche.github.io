@@ -1,0 +1,63 @@
+{
+ "water": {
+  "spring": "a spring",
+  "river": "a river",
+  "tarn": "a tarn",
+  "lake": "the lake",
+  "coast": "the coast",
+  "cistern": "cisterns that catch the rain",
+  "fortWell": "a deep well",
+  "wells": "wells"
+ },
+ "setting": {
+  "mountainValley": "On a river in a mountain valley",
+  "mountains": "High in the mountains, beside {water}",
+  "desert": "Built around {water} in the desert",
+  "riverMouth": "Where a river meets the sea",
+  "beach": "On the coast, behind the beach",
+  "coast": "On the coast, in {land}",
+  "farmRiver": "On a river in open farmland",
+  "forest": "In a forest clearing beside {water}",
+  "hills": "In the hills beside {water}",
+  "swamp": "On dry ground in the marshes, by {water}",
+  "other": "In the {land} beside {water}"
+ },
+ "land": {
+  "farmRich": "rich farmland all around",
+  "farmSome": "some farmland nearby",
+  "farmPoor": "little good farmland",
+  "woods": "timber and game from the woods",
+  "hills": "ore and stone in the hills",
+  "sea": "fish from the sea",
+  "marsh": "peat and eels from the marsh",
+  "cisterns": "no river or spring, so every roof drains into cisterns"
+ },
+ "boats": {
+  "sea": { "town": "a harbour for ships", "village": "boats on the beach" },
+  "lake": { "town": "a quay on the lake", "village": "boats on the lake" },
+  "river": { "town": "a wharf for the river barges", "village": "boats on the river" }
+ },
+ "mine": {
+  "text": "A mining camp {where}, drinking from {water}. Rough huts, a minehead and spoil heaps. Food comes up by mule from the town below; ore goes down.",
+  "high": "high in the mountains",
+  "low": "in the hills"
+ },
+ "fort": {
+  "why": {
+   "spring": "It holds the only spring for days in any direction; whoever holds it controls the desert crossing.",
+   "pass": "It guards a pass through the mountains.",
+   "border": "It watches the border with a rival realm.",
+   "wilds": "It holds the edge of the province against the unclaimed wilds beyond.",
+   "crossing": "A guard post where the road crosses into another realm: papers are checked and tolls taken.",
+   "ford": "A guard post at the river crossing on the border: papers are checked and tolls taken."
+  },
+  "fed": { "post": "A handful of soldiers are supplied", "garrison": "The garrison is fed" },
+  "by": "by carts from its market town."
+ },
+ "size": {
+  "great": "The land here can feed a great many people.",
+  "good": "The land feeds a good-sized town.",
+  "modest": "The land supports a modest town, no more.",
+  "poor": "The land is poor; folk here get by."
+ }
+}

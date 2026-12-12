@@ -1513,6 +1513,104 @@ world is untouched, so a seed gives the same world and saved worlds stay good.
   table; the colours of roofs, streets and crops are still those of the painted map,
   thinned.
 
+## 10j. The start screen, names that do not pile up, and the last of the tables *(built 11 December 2026)*
+
+**What was asked.** Do the town names. Load the page but not the map: give the reader a
+chance to enter a seed first. Never mind how long a world takes to build, but make sure
+the progress bar is seen to be working. Finish the tables.
+
+**The start screen.** An address with no seed in it used to build a world at once, the
+last one opened or a random one, and a world takes a while. Now it builds nothing. The
+page opens on "Choose a world": a box for a seed, a button for a random world, and the
+worlds lately opened in this browser, by name. An address that does name a seed (a
+shared link, a reload) opens that world as before. The header's seed box still works.
+
+**The progress bar.** Three things keep it alive.
+
+- The longest silence in the build was its very first stretch, about a third of the
+  whole, when the continent is shaped and the mountains raised with nothing said. Those
+  two passes now report as they go, and the last stage is three, each with its name. The
+  longest gap between two reports fell from 3.6 seconds to 0.9 (seed `dune`, in Node on
+  one machine), and the number of reports rose from 85 to 173.
+- The builder used to speak only when the whole percent changed. It now speaks every
+  half a percent and whenever the work in hand changes.
+- The bar itself always moves: stripes travel along the part that is done and a light
+  passes over the whole track. Both move by transform, which a browser keeps animating
+  while the page is busy, so the bar is alive even through one long step.
+
+**Names on the town map.** Every shop sign and name was written where its building
+stood, whatever was already there, so a busy street was a heap of letters. Now
+everything written is set down in order of how much it matters, and takes its place
+only if the place is free: the names of quarters, the roads out, the gates, then each
+building's sign by the rank of its kind (the keep before the temple, the inns before the
+shops, the larger building first among equals). A building's name tries below it, above
+it, and to either side. What finds no room waits for the map to be zoomed in, when the
+same signs stand further apart. The great houses are named from farther off than the
+rest. The rank of each kind's sign, and whether its name is written at all, are in the
+buildings table.
+
+**No two inns of one name.** Once the names could be read, it showed that a town repeated
+them: one capital had five inns called The Red Drum. A people has only a few dozen signs
+(six adjectives by six nouns, for some) and a capital has ninety inns and taverns. Now a
+sign already taken is drawn again, from a stream of its own so that nothing else about
+the town changes, and when no free sign turns up the house is known by its keeper
+("Nefer's Beer House"), as most alehouses were. In one world (`dune`) the towns with a
+repeated name fell from twelve of twenty-four to two, and in those two it is a keeper
+with two houses.
+Everything else about every town is the same as before (checked: see below).
+
+**The last of the tables.** The rule was that nothing is written into the code (10d).
+A good deal still was. It is now in seventeen more tables, thirty-four in all:
+
+| Table | What came out of the code |
+|---|---|
+| `buildings` | the kinds of building: rooms, keepers, staff, family size, garrison, what each sells, its sign, and the parts it can play when a town is made (`roles`) |
+| `wards` | the kinds of quarter and the mix of buildings in each |
+| `households` | traits, how people are related, materials and roofs by wealth, troubles, gossip |
+| `town_words` | the set names of a town: the Sheriff's Office, mills and cisterns, the Diggings, what a gang is called |
+| `land`, `tiers` | kinds of land, people to the square mile, patterns of settlement; sizes of place and their populations |
+| `names`, `history`, `realms`, `sites` | the names of a land with no people of its own, how rivers, ranges, lakes, seas, realms, provinces and empires are named, why a town booms, the words a setting is told in |
+| `hexcrawl` | reaction bands, encounters on land, sea and lake, features, rumours, weather |
+| `trust`, `backgrounds`, `jobs` | how a place takes a company; backgrounds, perks and patrons; every errand a patron hands out |
+| `prices`, `minisix` | what wealth does to prices, a western tavern's drinks and beds; the numbers of the rules |
+| `paints` | the colours of the painted map (the ink map's were already in `inks`) |
+
+A patron's errands were the hardest to lift out, because each was a few lines of code
+choosing where to send the company. An errand is now an entry saying which ways of
+choosing a place to try in turn (`far`, `own`, `town`, `near`, `greatTown`, `capital`,
+`foreign`, `brewer`, `lacking`, `source`, `home`), what it is called and what the patron
+says, with `{p}`, `{t}`, `{letter}`, `{crime}`, `{person}` and the rest filled in as they
+are met. The ways of choosing stay in the code; which errand uses which is data.
+
+*What is still code, on purpose:* the rules by which the world is built (how a river
+runs, where a town is sited, how a wall goes round), the wording of the page itself
+(buttons, help, the panels), and the shapes of the drawing (how a tree or a tower is
+penned). Tables hold what the world is made of; code holds how it is put together.
+
+**Checked.**
+
+- *Nothing changed that should not have.* Before any table was moved, everything the
+  generators make was fingerprinted for four seeds (`dune`, `x`, `test`, `amber-oak-3`):
+  every part of the world, and for seventeen towns in each the buildings, the town's
+  plan, a third of the building details, all backgrounds, jobs and trust. After the
+  tables were moved every fingerprint was the same. After the inns were renamed, the
+  only fingerprints that differed were those that hold building names.
+- The generation tests pass on all four seeds, and the zoom tests pass.
+- In a phone-sized browser, with no errors: the bare address shows the start screen and
+  builds nothing; a seed typed there builds its world, with 85 changes of the bar seen;
+  the address then carries the seed; the bare address again lists the world by name, and
+  it opens from the list. Two towns were looked at close up for their names.
+
+**Known limits.**
+
+- The start screen lists worlds by a note kept in the browser, not by looking in its
+  database: a world the browser has since thrown away is still listed, and is simply
+  built again when chosen.
+- A name that finds no room is left out until the map is zoomed in; nothing says so.
+- Where one keeper has two inns they can still share a name.
+- A town map is still built in one go when it is opened, with no bar: a capital takes a
+  moment.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

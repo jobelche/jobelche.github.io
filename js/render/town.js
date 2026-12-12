@@ -9,15 +9,15 @@ import { riverColor, FIELD_TINTS } from './palette.js';
 import { PACKS } from '../gen/styles.js';
 import { roofLook, drawShape, NO_SHADOW, ROUND } from './roofs.js';
 import { drawWall } from './walls.js';
+import { TABLES } from '../gen/tables.js';
 
-const GROUND = { desert: '#dcc896', tundra: '#cfd5c6', swamp: '#8fa06f', forest: '#93b06e', snow: '#e8ecee', mountain: '#b9b39f', hills: '#b9bb88' };
-const FIELD_COLORS = ['#c9c27a', '#b4c57a', '#d6c58b', '#a8bf6e', '#8f887c'];
-const STREET = { main: '#c2a77a', street: '#cdb68f', lane: '#d3bf9a' };
-const ROAD = { 'imperial road': '#a39d90', 'long road': '#bfa478', 'cart track': '#c8b48c', 'overgrown imperial road': '#a9b08e' };
-const PLAZA = { market: '#dccfae', green: '#8db466', temple: '#d9d0bb', keep: '#c9c2b0', quay: '#cfc4a8', bazaar: '#d8c39a', tank: '#5f93bf' };
-const HOMES = new Set(['house', 'hovel', 'farmhouse', 'fisherhut', 'woodcutter', 'granary', 'workshop', 'warehouse']);
-const ICON_TYPES = new Set(['tavern', 'inn', 'shop', 'smithy', 'temple', 'keep', 'guildhall', 'bakery', 'fishmonger', 'boatyard', 'barracks', 'shrine', 'mill', 'granary', 'woodcutter', 'fisherhut', 'minehead', 'manor', 'watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
-const TYPE_ICON = { tavern: '🍺', inn: '🛏️', smithy: '⚒️', temple: '⛪', keep: '🏰', guildhall: '🏛️', bakery: '🍞', fishmonger: '🐟', boatyard: '⚓', barracks: '⚖️', shrine: '🕯️', mill: '🌾', granary: '🌾', woodcutter: '🪓', fisherhut: '🐟', minehead: '⛏️', manor: '🏡', watermill: '💧', windmill: '🌬️', horsemill: '🐂', tidemill: '🌊', noria: '🎡', cistern: '🚰', stepwell: '🪜' };
+// The painted town map's colours are data (data/paints.json, "town"): the ground by the
+// kind of land, fields, streets, the roads in, plazas and trees.
+const PAINT = TABLES.paints.town, GROUND = PAINT.ground;
+const FIELD_COLORS = PAINT.fields;
+const STREET = PAINT.streets;
+const ROAD = PAINT.roads;
+const PLAZA = PAINT.plazas;
 
 // How a town builds: the style it brought with it from its world (gen/styles.js), or,
 // for a town built on its own, its culture's usual pack.
@@ -34,7 +34,7 @@ function buildingShadow(ctx, b, off) {
   ctx.fill();
 }
 // Trees: a shadow, a dark crown and a sunlit side.
-const TREE_COL = { leaf: ['#4f7a3a', '#6f9a4c', '#8db55e'], pine: ['#3f5f3f', '#557a50', '#6c9160'], palm: ['#5e8a3e', '#7ea852', '#a4c46a'] };
+const TREE_COL = PAINT.trees;
 function drawTrees(ctx, trees, px) {
   if (!trees || !trees.length) return;
   if (theme.ink) {
@@ -117,7 +117,7 @@ function inkIcon(ch) {
 }
 
 export function iconFor(b) {
-  return b.type === 'shop' ? SHOPS[b.shop].icon : TYPE_ICON[b.type] || '';
+  return b.type === 'shop' ? SHOPS[b.shop].icon : TYPES[b.type].icon || '';
 }
 
 // Hill shading and 5 m contour lines for a town's ground, drawn once into a canvas.
@@ -314,7 +314,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     // map of the country, with no patch of its own.
     opts.backdrop(ctx);
   } else {
-    ctx.fillStyle = inked ? washed(GROUND[s.biome] || '#a9bf7d') : GROUND[s.biome] || '#a9bf7d';
+    ctx.fillStyle = inked ? washed(GROUND[s.biome] || GROUND.other) : GROUND[s.biome] || GROUND.other;
     ctx.fillRect(-B * 2, -B * 2, B * 4, B * 4);
   }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -499,8 +499,8 @@ function drawCityIn(ctx, city, cam, view, opts) {
   for (const b of seen) buildingShadow(ctx, b, Math.min(2.2, 0.8 + Math.min(b.w, b.h) * 0.08));
   for (const b of seen) {
     // The roof is the people's; a special kind of building leans toward its own colour.
-    drawShape(ctx, b, roofLook(b, style, HOMES.has(b.type) ? null : TYPES[b.type].color), lw, Math.min(b.w, b.h) > 15 * px);
-    if (WORKS_DRAWN.has(b.type)) drawWorks(ctx, b, px);
+    drawShape(ctx, b, roofLook(b, style, TYPES[b.type].plainRoof ? null : TYPES[b.type].color), lw, Math.min(b.w, b.h) > 15 * px);
+    if (TYPES[b.type].works) drawWorks(ctx, b, px);
   }
   drawTrees(ctx, city.trees, px);
 
@@ -517,16 +517,71 @@ function drawCityIn(ctx, city, cam, view, opts) {
     ctx.stroke();
   }
 
-  // Labels and icons
+  drawNames(ctx, city, cam, view, opts, px, inked);
+}
+
+// ---- Names and signs --------------------------------------------------------------------
+// Everything written on the town is set down so that nothing lies over anything else. The
+// candidates are taken in order of how much they matter (the names of quarters, the roads
+// out, the gates, then each building's sign by its kind's rank in data/buildings.json, the
+// keep before the temple before the inns before the shops, and the larger building first
+// among equals); each takes its place only if the place is free, and a building's name
+// tries below it, above it and to either side. What finds no room waits for the map to be
+// zoomed in, when the same signs stand further apart. Only what is in view (and a little
+// beyond it, so that names do not come and go at the edge as the map is moved) is tried.
+const widths = new Map(); // how wide a piece of text is, per unit of letter height
+function textWidth(ctx, text, serif) {
+  const key = (serif ? 's:' : 'p:') + text;
+  let w = widths.get(key);
+  if (w === undefined) {
+    ctx.font = `100px ${serif ? "'IM Fell English SC', serif" : 'Inter, sans-serif'}`;
+    w = ctx.measureText(text).width / 100;
+    if (widths.size > 8000) widths.clear();
+    widths.set(key, w);
+  }
+  return w;
+}
+function drawNames(ctx, city, cam, view, opts, px, inked) {
   const zoom = cam.s / opts.fitS;
+  const mx = view.w / 2 * px + 160 * px, my = view.h / 2 * px + 160 * px;
+  const seen = (x, y) => Math.abs(x - cam.x) < mx && Math.abs(y - cam.y) < my;
+  const taken = [];                                   // the boxes already written in: [x0, y0, x1, y1]
+  const free = (b) => { for (const o of taken) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; return true; };
+  const boxOf = (text, x, y, size, serif) => { const w = textWidth(ctx, text, serif) * size / 2 + size * 0.25, h = size * 0.62; return [x - w, y - h, x + w, y + h]; };
+  const later = [];                                   // written last, over the signs
+  const write = (text, x, y, size, o) => { taken.push(boxOf(text, x, y, size, o.serif)); later.push([text, x, y, size, o]); };
+  // The names of the quarters, from far off; the roads out; the ruins beside the town.
+  if (zoom < 3) for (const d of city.districts) {
+    const o = { serif: true, color: 'rgba(110,30,25,.9)', halo: 'rgba(244,236,216,.75)' }, size = 14 * px;
+    // (A quarter's name may be moved up or down a line to clear another's.)
+    for (const dy of [0, -1.3, 1.3, -2.6, 2.6]) { const y = d.y + dy * size; if (free(boxOf(d.name, d.x, y, size, true))) { write(d.name, d.x, y, size, o); break; } }
+  }
+  for (const e of city.exitRoads) {
+    if (!e.names.length) continue;
+    const P = e.street.pts, n = P.length;
+    const [x, y] = e.labelAt || P[Math.max(0, n - 8)];
+    const [x2, y2] = e.labelAt || P[Math.max(0, n - 12)];
+    const text = `to ${e.names.join(' & ')}`, lx = x + (x2 - x) * 0.5, ly = y + (y2 - y) * 0.5 - 10 * px, size = 12 * px, o = { serif: true, color: 'rgba(60,45,30,.95)' };
+    for (const dy of [0, -1.3, 1.3, -2.6, 2.6]) { const yy = ly + dy * size; if (free(boxOf(text, lx, yy, size, true))) { write(text, lx, yy, size, o); break; } }
+  }
+  if (city.ruins) { const text = `Ruins of ${city.ruins.name}`, size = 13 * px; if (free(boxOf(text, city.ruins.x, city.ruins.y, size, true))) write(text, city.ruins.x, city.ruins.y, size, { serif: true, color: 'rgba(80,65,50,.95)' }); }
   // Each gate by its name, once there is room to read it.
-  if (zoom > 1.3) for (const g of [...((city.wall && city.wall.gates) || []), ...((city.innerWall && city.innerWall.gates) || [])]) if (g.name) label(ctx, g.name, g.x, g.y - 13 * px - Math.max(5, g.w), 10.5 * px, { serif: true, color: 'rgba(60,45,30,.95)' });
+  if (zoom > 1.3) for (const g of [...((city.wall && city.wall.gates) || []), ...((city.innerWall && city.innerWall.gates) || [])]) {
+    if (!g.name || !seen(g.x, g.y)) continue;
+    const size = 10.5 * px, y = g.y - 13 * px - Math.max(5, g.w);
+    if (free(boxOf(g.name, g.x, y, size, true))) write(g.name, g.x, y, size, { serif: true, color: 'rgba(60,45,30,.95)' });
+  }
+  // Signs: a steady-sized icon on a pale badge, so it reads at any zoom. Where two would
+  // lie over each other, the one that matters more is shown.
   if (zoom > 1.6) {
-    const fs = 12 * px;
-    for (const b of city.buildings) {
-      if (!ICON_TYPES.has(b.type)) continue;
-      // A steady-sized icon on a pale badge, so it reads at any zoom.
-      const r = 9 * px;
+    const fs = 12 * px, r = 9 * px, gap = r * 0.86;
+    const signed = city.buildings.filter((b) => (b.type === 'shop' || TYPES[b.type].icon) && seen(b.cx, b.cy));
+    signed.sort((a, b) => (TYPES[a.type].sign || 99) - (TYPES[b.type].sign || 99) || b.w * b.h - a.w * a.h || a.id - b.id);
+    const shown = [];
+    for (const b of signed) {
+      const box = [b.cx - gap, b.cy - gap, b.cx + gap, b.cy + gap];
+      if (!free(box)) continue;
+      taken.push(box); shown.push(b);
       ctx.fillStyle = 'rgba(250,244,228,0.92)'; ctx.strokeStyle = 'rgba(60,45,30,0.7)'; ctx.lineWidth = px;
       ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
       const sign = inked && inkIcon(iconFor(b));
@@ -536,23 +591,19 @@ function drawCityIn(ctx, city, cam, view, opts) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
         ctx.fillText(iconFor(b), b.cx, b.cy + px * 0.5);
       }
-      if (zoom > 3.2 && ['tavern', 'inn', 'shop', 'temple', 'keep', 'guildhall', 'barracks', 'mill', 'minehead', 'manor', 'watermill', 'windmill', 'tidemill'].includes(b.type)) {
-        label(ctx, b.name, b.cx, b.cy + Math.max(b.w, b.h) / 2 + fs * 0.7, fs * 0.85, {});
-      }
+    }
+    // Their names: the great houses first and from farther off, the rest close up.
+    for (const b of shown) {
+      const T = TYPES[b.type];
+      if (!T.named || !b.name || zoom <= (T.sign <= 4 ? 2.3 : 3.2)) continue;
+      const size = fs * 0.85, half = Math.max(b.w, b.h) / 2, w = textWidth(ctx, b.name, false) * size / 2;
+      const spots = [[b.cx, b.cy + Math.max(half, r) + fs * 0.7], [b.cx, b.cy - Math.max(half, r) - fs * 0.7], [b.cx + r + w + 3 * px, b.cy], [b.cx - r - w - 3 * px, b.cy]];
+      for (const [x, y] of spots) if (free(boxOf(b.name, x, y, size, false))) { write(b.name, x, y, size, {}); break; }
     }
   }
-  for (const e of city.exitRoads) {
-    if (!e.names.length) continue;
-    const P = e.street.pts, n = P.length;
-    const [x, y] = e.labelAt || P[Math.max(0, n - 8)];
-    const [x2, y2] = e.labelAt || P[Math.max(0, n - 12)];
-    label(ctx, `to ${e.names.join(' & ')}`, x + (x2 - x) * 0.5, y + (y2 - y) * 0.5 - 10 * px, 12 * px, { serif: true, color: 'rgba(60,45,30,.95)' });
-  }
-  if (city.ruins) label(ctx, `Ruins of ${city.ruins.name}`, city.ruins.x, city.ruins.y, 13 * px, { serif: true, color: 'rgba(80,65,50,.95)' });
-  if (zoom < 3) for (const d of city.districts) label(ctx, d.name, d.x, d.y, 14 * px, { serif: true, color: 'rgba(110,30,25,.9)', halo: 'rgba(244,236,216,.75)' });
+  for (const [text, x, y, size, o] of later) label(ctx, text, x, y, size, o);
 }
 
-const WORKS_DRAWN = new Set(['watermill', 'windmill', 'horsemill', 'tidemill', 'noria', 'cistern', 'stepwell']);
 export function cityHit(city, x, y) {
   let best = null, bd = 6;
   for (const b of city.buildings) {
@@ -662,8 +713,8 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
   if (pxPerMetre > 0.2) { ctx.fillStyle = 'rgba(35,28,18,.25)'; for (const b of city.buildings) buildingShadow(ctx, b, 1.4); }
   const style = styleOfCity(city);
   for (const b of city.buildings) {
-    drawShape(ctx, b, roofLook(b, style, HOMES.has(b.type) ? null : TYPES[b.type].color), lw, false);
-    if (WORKS_DRAWN.has(b.type) && pxPerMetre > 0.25) drawWorks(ctx, b, 1 / pxPerMetre);
+    drawShape(ctx, b, roofLook(b, style, TYPES[b.type].plainRoof ? null : TYPES[b.type].color), lw, false);
+    if (TYPES[b.type].works && pxPerMetre > 0.25) drawWorks(ctx, b, 1 / pxPerMetre);
   }
   }
   drawWaterfront(ctx, city, 1 / pxPerMetre, pxPerMetre > 0.3);

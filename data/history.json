@@ -1,0 +1,17 @@
+{
+ "empires": {
+  "prefixes": ["Old ", "Elder ", "First ", "Drowned ", "Iron ", "Golden ", ""],
+  "words": ["Empire", "Imperium", "Dominion", "Hegemony", "Kingdom", "Thalassocracy", "League"]
+ },
+ "booms": {
+  "mining": [
+   "a silver strike in the hills",
+   "a rich new copper seam",
+   "gold found in the river gravel",
+   "a vein of good iron"
+  ],
+  "forestry": ["the great timber cutting", "demand for ship timber"],
+  "fishing": ["the herring shoals moving inshore", "a new deep-water harbor"],
+  "farming": ["newly drained marshland", "a lord granting free land to settlers"]
+ }
+}

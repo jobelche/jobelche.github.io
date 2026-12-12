@@ -3,21 +3,15 @@
 // ochre upland, grey rock, snow), with climate blended in softly rather than as hard
 // biome patches: dry country goes sandy, wet country darker green with woods, cold
 // country grey-green, and snow sits on high ground but slides off steep faces.
+import { TABLES } from '../gen/tables.js';
 
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (c, d, t) => [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t, c[2] + (d[2] - c[2]) * t];
 
 // Height ramp (land 0..1).
-const RAMP = [
-  [0.0, [132, 170, 108]],
-  [0.1, [152, 180, 112]],
-  [0.24, [184, 186, 126]],
-  [0.38, [196, 176, 124]],
-  [0.52, [180, 156, 122]],
-  [0.66, [158, 146, 136]],
-  [0.8, [176, 174, 172]],
-  [1.0, [214, 216, 220]],
-];
+// The colours themselves are data (data/paints.json, "land"): the ramp by height, and the
+// colours of sand, woods, marsh, cold country and snow that climate blends into it.
+const PAINT = TABLES.paints, RAMP = PAINT.land.ramp.map((r) => [r.height, r.color]);
 function ramp(e) {
   for (let i = 1; i < RAMP.length; i++) {
     if (e <= RAMP[i][0]) { const [a, ca] = RAMP[i - 1], [b, cb] = RAMP[i]; return mix(ca, cb, (e - a) / (b - a)); }
@@ -25,7 +19,7 @@ function ramp(e) {
   return RAMP[RAMP.length - 1][1].slice();
 }
 
-const SAND = [222, 204, 152], WOOD = [92, 128, 80], MARSH = [112, 130, 98], COLD = [182, 188, 172], SNOW = [236, 241, 248];
+const SAND = PAINT.land.sand, WOOD = PAINT.land.wood, MARSH = PAINT.land.marsh, COLD = PAINT.land.cold, SNOW = PAINT.land.snow;
 
 // e: height 0..1, rain 0..1, t: temperature 0..1, slope: height change per map unit.
 // Returns [r, g, b] and the forest weight (for tree texture).
@@ -49,10 +43,10 @@ export function landColor(e, rain, t, slope = 0) {
 
 // River colour by size: pale and light where it rises, deeper blue downstream.
 // Field colours, laid thinly over the land; the hex view and the town maps share them.
-export const FIELD_TINTS = ['rgba(214,198,120,.55)', 'rgba(180,200,110,.5)', 'rgba(200,180,110,.5)', 'rgba(170,186,104,.5)'];
+export const FIELD_TINTS = PAINT.fields;
 
 export function riverColor(size) {
   const k = Math.max(0, Math.min(1, size));
-  const c = mix([122, 170, 208], [62, 112, 170], k);
+  const c = mix(PAINT.rivers.brook, PAINT.rivers.great, k);
   return `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
 }

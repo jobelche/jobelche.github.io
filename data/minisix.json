@@ -1,0 +1,62 @@
+{
+ "attributes": ["might", "agility", "wit", "charm"],
+ "skills": {
+  "athletics": "might",
+  "brawling": "might",
+  "stamina": "might",
+  "dodge": "agility",
+  "melee": "agility",
+  "missile": "agility",
+  "ride": "agility",
+  "stealth": "agility",
+  "navigation": "wit",
+  "survival": "wit",
+  "tactics": "wit",
+  "medicine": "wit",
+  "animals": "wit",
+  "perception": "wit",
+  "persuasion": "charm",
+  "command": "charm",
+  "streetwise": "charm",
+  "faith": "charm"
+ },
+ "difficulty": {
+  "Very simple": 5,
+  "Simple": 10,
+  "Moderate": 15,
+  "Hard": 20,
+  "Very hard": 25,
+  "Legendary": 30
+ },
+ "wounds": [
+  { "name": "Unharmed", "penalty": 0 },
+  { "name": "Stunned", "penalty": 1 },
+  { "name": "Wounded", "penalty": 1 },
+  { "name": "Severely wounded", "penalty": 2 },
+  { "name": "Incapacitated", "penalty": 3 },
+  { "name": "Mortally wounded", "penalty": 99 },
+  { "name": "Dead", "penalty": 99 }
+ ],
+ "fatigue": [
+  { "name": "Fresh", "penalty": 0 },
+  { "name": "Tired", "penalty": 1 },
+  { "name": "Exhausted", "penalty": 2 },
+  { "name": "Collapsed", "penalty": 99 }
+ ],
+ "weapons": [
+  { "key": "sword", "name": "Sword", "might": true, "bonus": 8, "dmgText": "Might+2D+2" },
+  { "key": "spear", "name": "Spear", "might": true, "bonus": 7, "dmgText": "Might+2D+1" },
+  { "key": "axe", "name": "Axe", "might": true, "bonus": 8, "dmgText": "Might+2D+2" },
+  { "key": "club", "name": "Club", "might": true, "bonus": 5, "dmgText": "Might+1D+2" },
+  { "key": "dagger", "name": "Dagger", "might": true, "bonus": 3, "dmgText": "Might+1D" },
+  { "key": "bow", "name": "Bow", "might": false, "bonus": 11, "dmgText": "3D+2", "missile": true }
+ ],
+ "armor": {
+  "none": 0,
+  "leather": 2,
+  "gambeson": 3,
+  "chain": 6,
+  "plate": 9,
+  "shield": 4
+ }
+}

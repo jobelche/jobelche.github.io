@@ -1,0 +1,23 @@
+{
+ "colors": [
+  "#c0504d",
+  "#4f81bd",
+  "#9bbb59",
+  "#8064a2",
+  "#f79646",
+  "#4bacc6",
+  "#d4a017",
+  "#b5527d",
+  "#5f9e6e",
+  "#a0522d",
+  "#6a7fdb",
+  "#c76e3a"
+ ],
+ "provinces": {
+  "words": ["County", "March", "Shire", "Duchy", "Barony", "Province", "Riding", "Vale"],
+  "crown": "Crown lands of {n}",
+  "named": "{word} of {n}"
+ },
+ "governors": ["governor", "count", "baron", "lord warden", "reeve-general"],
+ "crownRule": "ruled directly by the crown"
+}

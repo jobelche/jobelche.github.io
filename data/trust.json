@@ -1,0 +1,37 @@
+[
+ {
+  "label": "Home",
+  "note": "Everyone knows you. Doors open, credit is offered.",
+  "mult": 0.95,
+  "arms": true,
+  "rooms": true
+ },
+ {
+  "label": "Known",
+  "note": "You are known here through your home town. Fair prices.",
+  "mult": 1,
+  "arms": true,
+  "rooms": true
+ },
+ {
+  "label": "Heard of",
+  "note": "Folk know your town or your patron, not your faces. Polite, a little careful.",
+  "mult": 1.1,
+  "arms": true,
+  "rooms": true
+ },
+ {
+  "label": "Strangers",
+  "note": "Nobody knows you. Prices rise, questions are asked, the watch keeps an eye on you.",
+  "mult": 1.25,
+  "arms": true,
+  "rooms": true
+ },
+ {
+  "label": "Foreigners",
+  "note": "You are from another realm. Weapons and armor will not be sold to you, and rooms cost double if you get one at all.",
+  "mult": 1.5,
+  "arms": false,
+  "rooms": false
+ }
+]

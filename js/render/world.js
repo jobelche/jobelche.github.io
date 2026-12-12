@@ -9,6 +9,7 @@ import { drawLabels } from './labels.js';
 import { theme, ink, paper, css, WATER, UNKNOWN, paperAt, grain, shoreField, SHORE_LINES, trace, washOf, waterAt, dye, paint, stain } from './ink.js';
 import { makeInkLines } from './inklines.js';
 import { makeInkSymbols } from './inksymbols.js';
+import { TABLES } from '../gen/tables.js';
 
 // Where roads cross rivers, and what stands there: worked out with the roads themselves
 // (gen/roadlines.js), by what the traffic over each crossing will pay for.
@@ -16,13 +17,7 @@ export function crossings(world) { return world.crossings || []; }
 
 const RES = 2; // offscreen pixels per map unit for the relief image
 
-// Physical-map palette (lowland → highland) and vegetation tints.
-const VEG = {
-  plains: [176, 188, 128], grass: [150, 180, 110], forest: [96, 136, 84], swamp: [112, 132, 98],
-  desert: [222, 202, 150], tundra: [188, 192, 176], hills: [176, 166, 128], mountain: [150, 138, 122],
-  snow: [244, 244, 242], beach: [226, 212, 168],
-};
-const PARCHMENT = [232, 220, 192];
+const PARCHMENT = TABLES.paints.parchment; // the sheet of the painted map (data/paints.json)
 
 // The ink map's own layers for a world, made when first wanted: the shoreline traced
 // close up (inklines.js), the land's symbols (inksymbols.js), and the shoreline of the

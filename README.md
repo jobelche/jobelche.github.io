@@ -48,11 +48,11 @@ This is a hard, low-magic world:
    - Inns and taverns list food, drink and room prices.
    - Shops list their stock and prices. Prices change with the town's wealth, and goods from the local industry cost less.
 
-Every world is built from a seed, so the same seed always gives the same world. Each view has its own link (`#seed=...&hex=...`, `#seed=...&town=...&b=...`) that you can share.
+Every world is built from a seed, so the same seed always gives the same world. The page opens on a start screen and builds nothing until it is told which world is wanted: type a seed, ask for a random world, or pick one opened before in this browser. A progress bar then names each stage of the build and keeps moving while it runs. Each view has its own link (`#seed=...&hex=...`, `#seed=...&town=...&b=...`) that you can share; a link opens its world directly.
 
 ## Data
 
-Nothing about a people, a crop, a temple or a wall is written into the code. It is all in JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
+Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 34 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
 
 | Table | What it holds |
 | --- | --- |
@@ -67,6 +67,14 @@ Nothing about a people, a crop, a temple or a wall is written into the code. It 
 | `economies.json`, `strangers.json` | How people pay (coin, tally, goods as money, storehouse, gift) and where a stranger may sleep |
 | `establishments.json`, `shops.json` | How many people it takes to keep one tavern, inn, bakery or shop, by family and economy; shop stock and prices |
 | `inks.json` | The colours of the ink map: paper and ink, the washes on land and water, how much of its own colour each kind of thing keeps, the pigments, and which pigment each mark (road, river, place, bridge) and each land symbol is drawn in |
+| `buildings.json`, `wards.json` | The kinds of building (rooms, keepers, staff, family size, what each sells, its sign and how much that sign matters) and the kinds of quarter with their mix of buildings |
+| `households.json`, `town_words.json` | People's traits, what a house is built and roofed with, its troubles and gossip; and the set names and phrases of a town (the Sheriff's Office, the Diggings, what a gang is called) |
+| `land.json`, `tiers.json` | The kinds of land and how many people each keeps, the patterns of settlement; the sizes of place (capital to fort) with their populations |
+| `names.json`, `history.json`, `realms.json`, `sites.json` | The names of a land with no people of its own, and the patterns rivers, ranges, lakes, seas, realms, provinces and old empires are named on; why a town booms; the words a place's setting is told in |
+| `hexcrawl.json` | What a party meets and finds in a hex: the reaction bands, encounters on land, sea and lake, features, rumours, weather |
+| `trust.json`, `backgrounds.json`, `jobs.json` | How a place takes a company; the backgrounds a character may have, with their perks and patrons; the errands each kind of patron hands out |
+| `prices.json`, `minisix.json` | What wealth does to prices, the grades of goods, a western tavern's drinks and beds; the numbers of the game's rules |
+| `paints.json` | The colours of the fully painted map: land by height and climate, rivers, fields, and a town's ground, streets, plazas and trees |
 | `fsg.json` | The Python project's own tables: government, wealth, age, alignment, traits, races, kinds of district, tavern names, descriptions and menus, background flavour |
 
 Draws from the tables are not random. An entry can say what it `needs`, what it must `not` have, what it `likes`, and what it `gives`, in terms of traits handed down from the land to the people to the town (`js/gen/traits.js`). So dates grow only where it is warm and dry with water near, a tent town needs a nomad people, and no timber temple is raised in a desert. `DESIGN.md` sections 10d and 10e describe the tables, the rule, and how things are named.

@@ -1,0 +1,66 @@
+{
+ "about": "The colours of the fully painted map (the ink map's are in inks.json, and it washes these out for its own use). Colours are [red, green, blue] or as a web page writes them.",
+ "parchment": [232, 220, 192],
+ "land": {
+  "ramp": [
+   { "height": 0, "color": [132, 170, 108] },
+   { "height": 0.1, "color": [152, 180, 112] },
+   { "height": 0.24, "color": [184, 186, 126] },
+   { "height": 0.38, "color": [196, 176, 124] },
+   { "height": 0.52, "color": [180, 156, 122] },
+   { "height": 0.66, "color": [158, 146, 136] },
+   { "height": 0.8, "color": [176, 174, 172] },
+   { "height": 1, "color": [214, 216, 220] }
+  ],
+  "sand": [222, 204, 152],
+  "wood": [92, 128, 80],
+  "marsh": [112, 130, 98],
+  "cold": [182, 188, 172],
+  "snow": [236, 241, 248]
+ },
+ "rivers": {
+  "brook": [122, 170, 208],
+  "great": [62, 112, 170]
+ },
+ "fields": ["rgba(214,198,120,.55)", "rgba(180,200,110,.5)", "rgba(200,180,110,.5)", "rgba(170,186,104,.5)"],
+ "town": {
+  "ground": {
+   "desert": "#dcc896",
+   "tundra": "#cfd5c6",
+   "swamp": "#8fa06f",
+   "forest": "#93b06e",
+   "snow": "#e8ecee",
+   "mountain": "#b9b39f",
+   "hills": "#b9bb88",
+   "other": "#a9bf7d"
+  },
+  "fields": ["#c9c27a", "#b4c57a", "#d6c58b", "#a8bf6e", "#8f887c"],
+  "streets": { "main": "#c2a77a", "street": "#cdb68f", "lane": "#d3bf9a" },
+  "roads": {
+   "imperial road": "#a39d90",
+   "long road": "#bfa478",
+   "cart track": "#c8b48c",
+   "overgrown imperial road": "#a9b08e"
+  },
+  "plazas": {
+   "market": "#dccfae",
+   "green": "#8db466",
+   "temple": "#d9d0bb",
+   "keep": "#c9c2b0",
+   "quay": "#cfc4a8",
+   "bazaar": "#d8c39a",
+   "tank": "#5f93bf"
+  },
+  "trees": {
+   "leaf": ["#4f7a3a", "#6f9a4c", "#8db55e"],
+   "pine": ["#3f5f3f", "#557a50", "#6c9160"],
+   "palm": ["#5e8a3e", "#7ea852", "#a4c46a"]
+  }
+ },
+ "countryRoads": [
+  { "key": "imperial road", "color": "#8a8478", "miles": 0.005, "pixels": 3 },
+  { "key": "long road", "color": "#9c7a52", "miles": 0.004, "pixels": 2.5 },
+  { "key": "cart track", "color": "#a8875c", "miles": 0.003, "pixels": 2 },
+  { "key": "overgrown imperial road", "color": "#8f957c", "miles": 0.003, "pixels": 1.8 }
+ ]
+}

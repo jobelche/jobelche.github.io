@@ -1,96 +1,22 @@
-// Building types, city wards, and which buildings appear in which ward.
+// Building types, city wards, and which buildings appear in which ward: all of it data
+// (data/buildings.json, data/wards.json), only read here.
+//   buildings  each kind of building: its name, the colour that marks it on the painted
+//              map, how many floors, how well off (wealth), its rooms on the ground floor
+//              and above, who keeps it (occ), who works there (staff), how big its
+//              family is, what it sells (the kind of shop in data/shops.json, and how
+//              likely), its garrison, the sign it hangs out (icon), how it is drawn, and
+//              the parts it can play when a town is made (roles)
+//   wards      each kind of quarter: its name, its tint, the size of its lots, how far
+//              houses stand back, and the mix of buildings in it (kind and weight)
+import { TABLES, byKey } from '../gen/tables.js';
 
-export const TYPES = {
-  house: { label: 'House', color: '#b0694a', floors: [1, 2], wealth: 1,
-    ground: ['Hall', 'Kitchen', 'Pantry', 'Workroom'], upper: ['Bedroom', 'Bedroom', 'Loft'],
-    occ: ['laborer', 'carter', 'weaver', 'cooper', 'potter', 'chandler', 'mason', 'tanner', 'fisher', 'scribe'] },
-  hovel: { label: 'Hovel', color: '#8b6b4a', floors: [1, 1], wealth: 0,
-    ground: ['Main Room', 'Sleeping Corner', 'Hearth'], upper: [],
-    occ: ['beggar', 'ragpicker', 'day laborer', 'rat-catcher', 'washerwoman'] },
-  shop: { label: 'Shop', color: '#c27a46', floors: [2, 3], wealth: 2,
-    ground: ['Shopfront', 'Counter', 'Storeroom', 'Workroom'], upper: ['Living Room', 'Bedroom', 'Bedroom'],
-    occ: ['merchant'] },
-  tavern: { label: 'Tavern', color: '#a4553a', floors: [2, 2], wealth: 1, cellar: true,
-    ground: ['Common Room', 'Bar', 'Kitchen', 'Storeroom', 'Back Room'],
-    upper: ["Owner's Quarters", 'Guest Room', 'Guest Room', 'Staff Room'], occ: ['tavernkeeper'] },
-  inn: { label: 'Inn', color: '#9c4f36', floors: [2, 3], wealth: 2, cellar: true,
-    ground: ['Common Room', 'Kitchen', 'Bar', 'Stable Office', 'Storeroom'],
-    upper: ['Guest Room', 'Guest Room', 'Guest Room', 'Guest Room', 'Suite'], occ: ['innkeeper'] },
-  smithy: { label: 'Smithy', color: '#6e5a50', floors: [1, 2], wealth: 1,
-    ground: ['Forge', 'Workshop', 'Coal Store', 'Tool Room'], upper: ['Bedroom', 'Storage'], occ: ['blacksmith'] },
-  workshop: { label: 'Workshop', color: '#a87452', floors: [1, 2], wealth: 1,
-    ground: ['Workshop', 'Materials', 'Finishing Room'], upper: ['Bedroom', 'Bedroom'],
-    occ: ['carpenter', 'glassblower', 'leatherworker', 'weaver', 'potter', 'bookbinder', 'tinker', 'alchemist'] },
-  bakery: { label: 'Bakery', color: '#c98d4e', floors: [2, 2], wealth: 1,
-    ground: ['Bakehouse', 'Ovens', 'Flour Store', 'Counter'], upper: ['Bedroom', 'Bedroom'], occ: ['baker'] },
-  guildhall: { label: 'Guildhall', color: '#7a4a6a', floors: [2, 3], wealth: 3, cellar: true,
-    ground: ['Great Hall', 'Records Room', 'Vault', 'Office'], upper: ['Meeting Room', "Masters' Chamber", 'Archive'],
-    occ: ['guildmaster'] },
-  manor: { label: 'Manor', color: '#5d6f8a', floors: [2, 3], wealth: 4, cellar: true,
-    ground: ['Great Hall', 'Dining Room', 'Kitchen', 'Parlor', "Servants' Room", 'Library'],
-    upper: ['Master Bedroom', 'Bedroom', 'Bedroom', 'Study', 'Dressing Room'],
-    occ: ['noble', 'wealthy merchant', 'retired general', 'magistrate'] },
-  temple: { label: 'Temple', color: '#d8d0be', floors: [1, 1], wealth: 3, cellar: true,
-    ground: ['Nave', 'Altar', 'Vestry', 'Shrine', 'Reliquary'], upper: [], occ: ['high priest'] },
-  shrine: { label: 'Shrine', color: '#cfc6b2', floors: [1, 1], wealth: 1,
-    ground: ['Shrine', 'Offering Room'], upper: [], occ: ['priest'] },
-  keep: { label: 'Keep', color: '#7d7a74', floors: [3, 4], wealth: 5, cellar: true,
-    ground: ['Great Hall', 'Guardroom', 'Armory', 'Kitchen', 'Chapel'],
-    upper: ["Lord's Chamber", 'Council Room', 'Barracks', 'Treasury', 'Study'], occ: ['lord'] },
-  warehouse: { label: 'Warehouse', color: '#8a7058', floors: [1, 2], wealth: 2,
-    ground: ['Storage Floor', 'Loading Bay', 'Office'], upper: ['Storage Loft'], occ: ['factor'] },
-  boatyard: { label: 'Boatyard', color: '#86694a', floors: [1, 1], wealth: 2,
-    ground: ['Building Shed', 'Timber Store', 'Sawpit', 'Pitch House'], upper: [], occ: ['shipwright', 'boatbuilder'] },
-  fishmonger: { label: 'Fishmonger', color: '#7f8f8a', floors: [1, 2], wealth: 1,
-    ground: ['Fish Stall', 'Gutting Room', 'Ice Cellar'], upper: ['Bedroom'], occ: ['fishmonger'] },
-  farmhouse: { label: 'Farmhouse', color: '#b38a52', floors: [1, 2], wealth: 1,
-    ground: ['Hall', 'Kitchen', 'Dairy', 'Storeroom'], upper: ['Bedroom', 'Loft'], occ: ['farmer'] },
-  mill: { label: 'Mill', color: '#9a7b55', floors: [2, 2], wealth: 2,
-    ground: ['Millstones', 'Grain Store', 'Flour Store'], upper: ['Hopper Loft', "Miller's Rooms"], occ: ['miller'] },
-  granary: { label: 'Granary', color: '#b8955c', floors: [1, 2], wealth: 1,
-    ground: ['Grain Bins', 'Threshing Floor'], upper: ['Loft'], occ: ['reeve'] },
-  woodcutter: { label: "Woodcutter's Lodge", color: '#7c6040', floors: [1, 1], wealth: 1,
-    ground: ['Hall', 'Tool Store', 'Drying Shed'], upper: [], occ: ['woodcutter', 'charcoal burner', 'sawyer'] },
-  fisherhut: { label: 'Fisher Hut', color: '#7f8f8a', floors: [1, 1], wealth: 0,
-    ground: ['Main Room', 'Net Store', 'Smokehouse'], upper: [], occ: ['fisher', 'eel-catcher', 'salt boiler'] },
-  minehead: { label: 'Minehead', color: '#5f574e', floors: [1, 2], wealth: 1,
-    ground: ['Shaft House', 'Ore Store', 'Tool Room'], upper: ["Overseer's Room"], occ: ['mine overseer'] },
-  watermill: { label: 'Watermill', color: '#8f7350', floors: [2, 2], wealth: 2,
-    ground: ['Wheel Pit', 'Millstones', 'Grain Store'], upper: ['Hopper Loft', "Miller's Rooms"], occ: ['miller'] },
-  windmill: { label: 'Windmill', color: '#c4b08a', floors: [3, 3], wealth: 2,
-    ground: ['Sack Store', 'Meal Floor'], upper: ['Stone Floor', 'Cap and Sails'], occ: ['miller'] },
-  horsemill: { label: 'Animal Mill', color: '#a08060', floors: [1, 1], wealth: 1,
-    ground: ['Treadway', 'Millstones', 'Stable', 'Flour Store'], upper: [], occ: ['miller', 'ox-driver'] },
-  tidemill: { label: 'Tide Mill', color: '#7f8a86', floors: [2, 2], wealth: 2,
-    ground: ['Sluice', 'Wheel Pit', 'Millstones'], upper: ['Grain Loft'], occ: ['miller'] },
-  noria: { label: 'Water Wheel', color: '#8a6e48', floors: [1, 1], wealth: 1,
-    ground: ['Wheel', 'Aqueduct Trough', "Keeper's Hut"], upper: [], occ: ['wheel-keeper'] },
-  cistern: { label: 'Cistern', color: '#b9ae96', floors: [1, 1], wealth: 2, cellar: true,
-    ground: ['Well Head', 'Steps Down'], upper: [], occ: ['water-warden'] },
-  stepwell: { label: 'Stepwell', color: '#c9b48c', floors: [1, 1], wealth: 2,
-    ground: ['Upper Terrace', 'Pavilion', 'Steps'], upper: [], occ: ['well-keeper'] },
-  barracks: { label: "Sheriff's Office", color: '#6f6a5e', floors: [2, 2], wealth: 2,
-    ground: ['Front Room', 'Cells', 'Armory'], upper: ['Bunk Room', "Sheriff's Office"], occ: ['sheriff'] },
-};
-
-export const WARD_TYPES = {
-  market: [['shop', 30], ['tavern', 8], ['inn', 6], ['guildhall', 4], ['bakery', 6], ['house', 14], ['barracks', 2]],
-  residential: [['house', 60], ['shop', 8], ['tavern', 4], ['smithy', 4], ['workshop', 10], ['bakery', 3], ['shrine', 2]],
-  craft: [['workshop', 40], ['smithy', 15], ['house', 30], ['shop', 8], ['tavern', 4]],
-  noble: [['manor', 70], ['house', 15], ['shrine', 6], ['barracks', 3]],
-  slums: [['hovel', 70], ['house', 12], ['tavern', 8], ['workshop', 8]],
-  docks: [['warehouse', 40], ['fishmonger', 12], ['tavern', 10], ['house', 25], ['shop', 6]],
-  fort: [['barracks', 30], ['house', 14], ['warehouse', 8], ['smithy', 5], ['granary', 5], ['tavern', 3], ['shrine', 2]],
-  village: [['house', 60], ['farmhouse', 20], ['smithy', 4], ['workshop', 6], ['tavern', 4], ['shrine', 3], ['bakery', 3]],
-};
-
-export const WARDS = {
-  market: { label: 'Market', tint: '#d3c4a0', lot: 200, inset: [0.6, 1.6] },
-  residential: { label: 'Residential', tint: '#b8b386', lot: 230, inset: [0.8, 2.2] },
-  craft: { label: 'Craftsmen', tint: '#bba982', lot: 270, inset: [0.8, 2.2] },
-  noble: { label: 'Noble Quarter', tint: '#a2b884', lot: 950, inset: [4, 8] },
-  slums: { label: 'Slums', tint: '#a89b7a', lot: 110, inset: [0.4, 1.2] },
-  docks: { label: 'Docks', tint: '#b3a78a', lot: 420, inset: [0.8, 2] },
-  fort: { label: 'Garrison', tint: '#bdb193', lot: 120, inset: [0.5, 1.2] },
-  village: { label: 'Village', tint: '#a2b977', lot: 380, inset: [2.5, 6] },
-};
+export const TYPES = byKey(TABLES.buildings);
+export const WARDS = byKey(TABLES.wards);
+export const WARD_TYPES = Object.fromEntries(TABLES.wards.map((w) => [w.key, w.mix]));
+// The parts a kind of building can play in the making of a town ("roles" in the table):
+//   plain     named for its owner ("House of ...")         hall      a great hall, set back in its own ground
+//   home      may be turned to another use                 dwelling  a family's house: it may keep a pen, lodge strangers
+//   millable  may be made the mill if it stands by water   front     a gang can work out of it
+//   standing  the town wall is built round it, never through it
+export const ROLE = {};
+for (const t of TABLES.buildings) for (const r of t.roles || []) (ROLE[r] || (ROLE[r] = new Set())).add(t.key);
