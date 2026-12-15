@@ -2398,8 +2398,10 @@ A built rite has one building that can be gone into (a bone house, an embalmers'
 a bearers' lodge, a family tomb, a chapel over the catacombs), with its own rooms and
 keeper. It is a new kind of building, `deadhouse`, added as the last building of the town
 with dice of its own, so every other building keeps its number, its name and its people.
-The ground is laid out after the wall is known and may take ground that has nothing on it
-but a field or one of the town's own closes.
+The ground is laid out after the wall is known, never more than a few hundred metres from
+the houses. It may take ground that has nothing on it but one of the town's own closes;
+the fields of the country round the town, which every level of the map shares, it leaves
+alone.
 
 **Where it is told.** On the town's map, in ink, in colour and from the air: the bound (a
 wall with a gate, a fence, or none), and each mound, stone, tomb, bench, tower, platform
@@ -2417,6 +2419,13 @@ counted against the town's age and people beyond the number of marks drawn. Nobo
 buried there by name, so the building pages of a town do not yet say where a family's
 dead lie. Hex villages and farms are given their people's rite but have a ground only
 when their own map is opened.
+
+**Found on the way.** These three changes were walked by the sojourner in sixteen worlds,
+two of them never seen before. In one of those two it counted a fault older than any of
+this: a boom town opened its two gambling houses even where the way of paying keeps no
+shops at all (the storehouse, the gift), so two towns had "shops where nothing is bought
+or sold". A boom town now opens them only where `establishments.json` keeps shops. With
+that, the 70 checks count nothing in any of the sixteen.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

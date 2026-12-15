@@ -183,7 +183,7 @@ function checkGraves(tag, c, w) {
   check(!!g.house === !!rite.house, `${tag}: the burial ground ${g.house ? 'has' : 'lacks'} a house its rite ${rite.house ? 'has' : 'lacks'}`);
   const W = c.wall;
   if (W && !W.bars && !W.citadel) check(!cs.some(([x, y]) => inRing(W.pts, x, y)), `${tag}: the burial ground lies inside the wall`);
-  const overlapClose = c.fields.filter((f) => inside(f.cx, f.cy, 0)).length;
+  const overlapClose = c.fields.filter((f) => fieldsOverlap(rect(f), G, 0.5)).length;
   check(!overlapClose, `${tag}: ${overlapClose} of the town's closes lie on its burial ground`);
   const realm = s.realm >= 0 ? w.realms[s.realm] : null;
   if (rite.great && realm && realm.capital === s.id && realm.founder && !s.synthetic) check(g.great && g.great.who === realm.founder, `${tag}: a capital without its founder's tomb`);

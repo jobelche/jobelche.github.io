@@ -27,8 +27,8 @@ export function graveCount(s, mark) {
 }
 
 // H is what the town builder lends: { s, R, B, buildings, exitRoads, free(cx, cy, w, h,
-// rot, pad) for ground nobody has, loose(...) for ground with nothing on it but someone's
-// field, barred(cx, cy, w, h, rot) for ground the wall or an old ruin rules out,
+// rot, pad) for ground nobody has, loose(...) for ground with nothing on it but one of
+// the place's own closes, barred(cx, cy, w, h, rot) for ground the wall or an old ruin rules out,
 // mark(cx, cy, w, h, rot), elevM(x, y), inWater(x, y, pad) }.
 export function layGraves(H) {
   const { s, R, B } = H, rite = riteOf(s.rite);
@@ -59,13 +59,13 @@ export function layGraves(H) {
   // (If there is no room for the whole of it, a smaller ground is tried, and farther out.)
   for (let shrink = 1, far = 0; shrink > 0.3 && !site; shrink *= 0.8, far += 0.25) {
     const w = Math.max(least * 1.15, W0 * shrink), h = Math.max(least, H0 * shrink), turn = rng.range(0, 6.28), spots = [];
-    for (let k = 0; k < 36; k++) for (let ring = 0; ring < 5; ring++) {
+    for (let k = 0; k < 36; k++) for (let ring = 0; ring < 4; ring++) { // (never far from the houses: it is the town's own ground)
       const a = turn + (k / 36) * 6.283, d = R * (1.0 + far + ring * 0.28) + h / 2 + 8;
       const cx = Math.cos(a) * d, cy = Math.sin(a) * d;
       if (Math.abs(cx) > B * 0.94 - w / 2 || Math.abs(cy) > B * 0.94 - w / 2) continue;
       if (H.barred && H.barred(cx, cy, w, h, a + Math.PI / 2)) continue; // in the wall's way, inside it, or on the old ruins
-      let sc = -ring * 1.2 + rng.next() * 1.5;
-      if (rite.where === 'high') sc += H.elevM(cx, cy) * 0.45;
+      let sc = -ring * 1.6 + rng.next() * 1.5;
+      if (rite.where === 'high') sc += H.elevM(cx, cy) * 0.3;
       else if (rite.where === 'water') sc -= waterNear(cx, cy) * 0.08;
       else if (rite.where === 'road') sc -= Math.abs(roadNear(cx, cy) - (h / 2 + 10)) * 0.08;
       else if (rite.where === 'temple' && temple) sc -= Math.hypot(cx - temple.cx, cy - temple.cy) * 0.03;

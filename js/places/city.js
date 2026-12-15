@@ -28,7 +28,7 @@ import { PACKS, WALLS, ECONOMIES } from '../gen/styles.js';
 import { buildWall, wallBlocks } from './walls.js';
 import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
-import { fieldSystem } from './hexfields.js';
+import { fieldSystem, fieldsOverlap } from './hexfields.js';
 import { layGraves } from './graves.js';
 import { riteOf } from '../gen/burial.js';
 
@@ -1355,7 +1355,11 @@ export function generateCity(s) {
   for (const bd of buildings) if (bd.type === 'barracks') bd.name = rng.chance(0.5) ? WORDS.names.watch[0] : WORDS.names.watch[1];
   census();
   if (s.boom) ensure('tavern', 6, ['house', 'farmhouse', 'fisherhut', 'woodcutter', 'hovel'], 12);
-  if (s.boom) {
+  // (A boom town's gambling houses are shops: where the way of paying keeps no shops at
+  // all, the storehouse or the gift, there is nothing to stake and none are opened.
+  // data/establishments.json says which economies keep shops.)
+  const shopsKept = !(EST.shop && EST.shop.econPer && (style.economy || 'coin') in EST.shop.econPer && EST.shop.econPer[style.economy || 'coin'] === null);
+  if (s.boom && shopsKept) {
     const gh = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60).slice(0, 2);
     for (const bd of gh) { bd.type = 'shop'; bd.shop = WORDS.shops.boom; rename(bd); }
   }
@@ -1853,21 +1857,24 @@ export function generateCity(s) {
   // ---- The ground the place keeps for its dead (gen/burial.js, places/graves.js). It is
   // laid out last, when the wall and everything else is known, and with dice of its own,
   // so that nothing else in the town is moved by its being there: it lies outside the
-  // wall and clear of it, on ground nobody has built on. It may take ground that has
-  // nothing on it but a field or one of the place's own closes (those closes are then
-  // gone: the dead were there first).
+  // wall and clear of it, on ground nobody has built on and nobody ploughs. It may take
+  // ground that has nothing on it but one of the place's own closes (those closes are
+  // then gone: the dead were there first); the fields of the country round it, which every
+  // level of the map shares, it leaves alone.
   // (A wide piece of ground is looked over a little more coarsely than a house lot: every
-  // 2.4 m for what stands on it, and every third of those for water, which lies in bodies
-  // far wider than that.)
-  const groundFree = (cx, cy, w, h, rot, pad, fieldsToo) => {
+  // 2.4 m for what stands on it, and every other one of those for water, which lies in
+  // bodies far wider than that.)
+  const groundFree = (cx, cy, w, h, rot, pad, closesToo) => {
     const c = Math.cos(rot), sn = Math.sin(rot);
+    // (Its corners and the middles of its sides first: no part of it may be in the water.)
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0], [0, 0]]) if (inWater(cx + (u * (w / 2 + pad)) * c - (v * (h / 2 + pad)) * sn, cy + (u * (w / 2 + pad)) * sn + (v * (h / 2 + pad)) * c, 1)) return false;
     let row = 0;
     for (let v = -h / 2 - pad; v <= h / 2 + pad; v += 2.4, row++) {
       let col = 0;
       for (let u = -w / 2 - pad; u <= w / 2 + pad; u += 2.4, col++) {
         const x = cx + u * c - v * sn, y = cy + u * sn + v * c, k = gi(x, y);
-        if (k < 0 || (grid[k] !== 0 && !(fieldsToo && (grid[k] === 4 || grid[k] === 6)))) return false;
-        if (row % 3 === 0 && col % 3 === 0 && inWater(x, y, 1)) return false;
+        if (k < 0 || (grid[k] !== 0 && !(closesToo && grid[k] === 6))) return false;
+        if (row % 2 === 0 && col % 2 === 0 && inWater(x, y, 1)) return false;
       }
     }
     return true;
@@ -1888,7 +1895,8 @@ export function generateCity(s) {
     // The closes and trees that stood where the ground now is are gone.
     const gc = Math.cos(graves.rot), gs = Math.sin(graves.rot);
     const inside = (x, y, pad) => Math.abs((x - graves.cx) * gc + (y - graves.cy) * gs) < graves.w / 2 + pad && Math.abs(-(x - graves.cx) * gs + (y - graves.cy) * gc) < graves.h / 2 + pad;
-    const left = fields.filter((f) => !inside(f.cx, f.cy, Math.max(f.w, f.h) / 2));
+    const G0 = { x: graves.cx, y: graves.cy, w: graves.w + 2, h: graves.h + 2, rot: graves.rot };
+    const left = fields.filter((f) => !fieldsOverlap({ x: f.cx, y: f.cy, w: f.w, h: f.h, rot: f.rot }, G0, 0));
     fields.splice(0, fields.length, ...left);
     const standing = trees.filter(([x, y, r]) => !inside(x, y, r));
     trees.splice(0, trees.length, ...standing);
