@@ -18,7 +18,9 @@
 // middle), c its crop's colour. One that is not a rectangle has poly as well, its true
 // outline (a convex shape), and x, y, w, h, rot are then the box it was cut from, which
 // town maps use to know roughly what ground is spoken for. k is its system's place in the
-// table; n and d are the strips it is ploughed in and which way they run.
+// table; n and d are the strips it is ploughed in and which way they run; u is what it is
+// used for when that is not the plough (orchard, vineyard, paddock), and t the kind of tree
+// or beast on it.
 import { makeRng } from '../gen/rng.js';
 import { hexPlacePop, hexPlaceKind, clearRadius } from './size.js';
 import { neighbors, HEX } from '../gen/hexgrid.js';
@@ -26,8 +28,12 @@ import { FERTILE } from '../gen/fertility.js';
 import { TABLES } from '../gen/tables.js';
 import { landTraits, plus, offers, allowed, fit } from '../gen/traits.js';
 import { CULTURES } from '../gen/culture.js';
+import { produceFor } from '../gen/land.js';
 
 export const FIELDS = TABLES.fields;
+// What a plot may be used for besides the plough (the table's "uses"), in the table's
+// order. Each says how it is drawn: as trees, as rows, or as a fence with beasts in it.
+export const USE_KEYS = Object.keys(FIELDS.uses).filter((k) => FIELDS.uses[k] && typeof FIELDS.uses[k] === 'object');
 const SYSTEMS = FIELDS.systems;
 
 const M = 1609.34;
@@ -196,6 +202,42 @@ export function fieldLines(P, n, along, keep = 1) {
   }
   return out;
 }
+// Points in rows inside a convex outline: `apart` from each other, `in` from its edge,
+// the rows running the way of `rot`. (The trees of an orchard, the beasts of a paddock.)
+// If there would be more than `most`, they stand further apart, evenly.
+export function plotRows(P, rot, apart, inFrom = 0, most = Infinity) {
+  const c = Math.cos(rot), s = Math.sin(rot);
+  let cx = 0, cy = 0, u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, area = 0;
+  for (const [x, y] of P) { cx += x / P.length; cy += y / P.length; }
+  for (let k = 0; k < P.length; k++) {
+    const [x, y] = P[k], q = P[(k + 1) % P.length], u = (x - cx) * c + (y - cy) * s, v = -(x - cx) * s + (y - cy) * c;
+    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    area += x * q[1] - q[0] * y;
+  }
+  area = Math.abs(area) / 2;
+  const step = Math.max(apart, Number.isFinite(most) ? Math.sqrt(area / most) : 0), out = [];
+  // (Inside, and at least `in` from every side.)
+  const deep = (x, y) => {
+    let sign = 0;
+    for (let k = 0; k < P.length; k++) {
+      const a = P[k], b = P[(k + 1) % P.length], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+      const d = (dx * (y - a[1]) - dy * (x - a[0])) / L;
+      if (Math.abs(d) < inFrom) return false;
+      if (sign && (d > 0) !== (sign > 0)) return false;
+      sign = d > 0 ? 1 : -1;
+    }
+    return true;
+  };
+  const nu = Math.max(1, Math.floor((u1 - u0) / step)), nv = Math.max(1, Math.floor((v1 - v0) / step));
+  const ou = (u1 - u0 - (nu - 1) * step) / 2, ov = (v1 - v0 - (nv - 1) * step) / 2;
+  for (let j = 0; j < nv; j++) for (let k = 0; k < nu; k++) {
+    const u = u0 + ou + k * step, v = v0 + ov + j * step, x = cx + u * c - v * s, y = cy + u * s + v * c;
+    if (deep(x, y)) out.push([x, y]);
+  }
+  out.step = step; // (how far apart they came to stand)
+  return out;
+}
+
 // How many lines a field is drawn with, and which way: its strips if it has them, else
 // furrows the long way (about one to every `every` miles of its width).
 export function fieldPlough(f, every = 0.022) {
@@ -512,9 +554,59 @@ export function layoutFields(world, hm, i) {
     f.x = round4(f.x); f.y = round4(f.y); f.w = round4(f.w); f.h = round4(f.h); f.rot = Math.round(f.rot * 1e3) / 1e3;
     if (f.poly) f.poly = f.poly.map(([x, y]) => [round4(x), round4(y)]);
   }
+  // ---- What each field is used for (data/fields.json, "uses"). Not everything is under
+  // the plough: a place that grows apples has orchards, one that makes wine has
+  // vineyards, one that keeps cattle or horses has paddocks, each taking the share of the
+  // place's land that its produce asks (data/produce.json, "plot"). A field belongs to
+  // the place it is nearest, reckoned by how far that place's people walk to their work;
+  // and each use takes the fields that suit it: orchards near the houses, vines on the
+  // slope, paddocks by the water and on the poorer ground. Its own dice, thrown after the
+  // fields are laid, so no field is moved by it.
+  const USES = FIELDS.uses, PLOT = Object.fromEntries(TABLES.produce.filter((p) => p.plot).map((p) => [p.key, p.plot]));
+  const useRng = makeRng(`${world.seed}:uses:${i}`), tally = {};
+  {
+    const produceOf = (p) => (p.it.kind === 'main' ? world.settlements[p.it.sid].produce || [] : p.it.seed ? produceFor(hx, makeRng(`${p.it.seed}:place`)) : []);
+    const owners = farmed.filter((p) => p.it).map((p) => ({ p, list: [], makes: produceOf(p) }));
+    for (const f of fields) {
+      let best = null, bs = Infinity;
+      for (const o of owners) { const d = Math.hypot(f.x - o.p.x, f.y - o.p.y) / o.p.reach; if (d < bs) { bs = d; best = o; } }
+      if (!best) continue;
+      f._d = Math.min(1, bs);
+      best.list.push(f);
+      // (A system that is all of one use: the herders' paddocks.)
+      const sys = SYSTEMS[f.k];
+      if (sys && sys.use) { f.u = sys.use; const beast = best.makes.map((k) => PLOT[k]).find((q) => q && q.use === sys.use && q.beast); if (beast) f.t = beast.beast; }
+    }
+    const sizeOf = (f) => f.w * f.h;
+    for (const o of owners) {
+      const want = {};
+      for (const k of o.makes) { const q = PLOT[k]; if (q) { const w = (want[q.use] = want[q.use] || { share: 0, t: q.tree || q.beast || null }); w.share += q.share; } }
+      const all = Object.values(want).reduce((a, w) => a + w.share, 0), scale = all > USES.most ? USES.most / all : 1;
+      const land = o.list.reduce((a, f) => a + sizeOf(f), 0);
+      for (const use of USE_KEYS) {
+        const w = want[use], U = USES[use];
+        if (!w || !o.list.length) continue;
+        let left = land * w.share * scale;
+        const ranked = o.list.filter((f) => !f.u).map((f) => {
+          // (How the field lies is worked out once, whatever uses ask after it.)
+          if (!f._lie) f._lie = [SYSTEMS[f.k] && SYSTEMS[f.k].key === 'terraces' ? 1 : steepOf(slope(f.x, f.y).grade), hm.rivers.length && riverNear(f.x, f.y).d < CH.riverside ? 1 : 0, Math.min(1, hm.fertAt(f.x, f.y))];
+          const [terr, wet2, fert] = f._lie;
+          return [f, U.near * (1 - f._d) + U.steep * terr + U.water * wet2 + U.poor * (1 - fert) + U.luck * useRng.next()];
+        }).sort((a, b) => b[1] - a[1]);
+        for (const [f] of ranked) {
+          const a = sizeOf(f);
+          if (left <= 0) break;
+          if (a > left && useRng.next() > left / a) { left = 0; break; } // (the last one, by its chance)
+          f.u = use; if (w.t) f.t = w.t;
+          left -= a;
+        }
+      }
+    }
+    for (const f of fields) { delete f._d; delete f._lie; if (f.u) { delete f.n; delete f.d; tally[f.u] = (tally[f.u] || 0) + 1; } }
+  }
   // What the hex is farmed in, for the telling of it: the people's own way, and every
   // way in use with how many fields it has.
-  hm.farming = { main: main.key, pattern: hm.pattern || null, used: [...used.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, fields: n })) };
+  hm.farming = { main: main.key, pattern: hm.pattern || null, used: [...used.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, fields: n })), uses: tally, fields: fields.length };
   return fields;
 }
 
@@ -543,5 +635,7 @@ export function farmingText(farming) {
   if (!farming || !farming.used.length) return '';
   const all = farming.used.reduce((a, u) => a + u.fields, 0);
   const told = farming.used.filter((u, k) => k === 0 || u.fields >= all * 0.08).slice(0, 3).map((u) => fieldSystem(u.key).name);
-  return told.join('; ');
+  // (And what is not under the plough, where there is enough of it to see: a field in forty or more.)
+  const kept = Object.entries(farming.uses || {}).filter(([use, n]) => n >= Math.max(1, all / 40) && !(fieldSystem(farming.used[0].key).use === use)).sort((a, b) => b[1] - a[1]).map(([use]) => FIELDS.uses[use].name);
+  return told.join('; ') + (kept.length ? `, with ${kept.length > 1 ? `${kept.slice(0, -1).join(', ')} and ${kept[kept.length - 1]}` : kept[0]}` : '');
 }

@@ -28,7 +28,7 @@ import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, 
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
-import { defenceText, peopleText, lieOfLand, produceLines, NO_PRODUCE, docksText, byWater, housingText } from '../places/facts.js';
+import { defenceText, peopleText, lieOfLand, produceLines, NO_PRODUCE, docksText, byWater, housingText, closesText, yardsText } from '../places/facts.js';
 import { SEA } from '../gen/sea.js';
 import { WATER } from '../gen/riverlines.js';
 import { BURIAL, burialFor, burialText } from '../gen/burial.js';
@@ -789,9 +789,9 @@ function worldPanel() {
 
 let lastRoll = null;
 // How the country round a place is farmed, as a row of its page.
-function farmedRow(s) {
-  const sys = s.farming && fieldSystem(s.farming);
-  return sys ? `<dt>Fields</dt><dd>${esc(sys.name.charAt(0).toUpperCase() + sys.name.slice(1))}</dd>` : '';
+function farmedRow(s, c) {
+  const sys = s.farming && fieldSystem(s.farming), own = c ? closesText(c) : '';
+  return sys ? `<dt>Fields</dt><dd>${esc(sys.name.charAt(0).toUpperCase() + sys.name.slice(1))}${own ? `; ${esc(own)}` : ''}</dd>` : '';
 }
 // How a hex is farmed (places/hexfields.js, data/fields.json): the ways its fields are cut
 // up, and what the commonest of them is, in a sentence. Known once the hex has been drawn.
@@ -916,7 +916,7 @@ function placePanel() {
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(PLACE_WORDS[s.hexItem.kind])} · about ${s.pop} people${parent ? ` · near ${esc(parent.name)}` : ''}</div>
   ${trustBanner()}
   <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
-  <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${farmedRow(s)}${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
+  <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}${yardsText(c) ? ` (${esc(yardsText(c))})` : ''}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${farmedRow(s, c)}${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
   ${cultureHtml(s)}
   ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
@@ -966,7 +966,7 @@ function cityPanel() {
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
     <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
-    ${farmedRow(s)}
+    ${farmedRow(s, c)}
     ${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}
     ${(() => { const bw = byWater(st.world, s); return bw ? `<dt>${esc(bw.label)}</dt><dd>${esc(bw.text)}</dd>` : ''; })()}
     <dt>Produces</dt><dd>${producesHtml(s, c)}</dd>
@@ -975,7 +975,7 @@ function cityPanel() {
     <dt>Defenses</dt><dd>${esc(defenceText(c))}</dd>
     ${civicsHtml(c)}
     <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
-    <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes)</dd>
+    <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes${yardsText(c) ? `, ${esc(yardsText(c))}` : ''})</dd>
     ${housingText(c) ? `<dt>Homes</dt><dd>${esc(housingText(c))}</dd>` : ''}
     <dt>${esc(p.dwellers.label)}</dt><dd>${p.dwellers.list.map((r) => `${esc(cap(r.name))} ${r.pct}%`).join(', ')}</dd></dl>
   ${guardsHtml(c)}
@@ -996,9 +996,13 @@ function buildingPanel(b = st.building, d = st.detail, inside = true) {
   const c = st.city;
   const trust = currentTrust();
   const est = b.est && ESTABLISHMENTS[b.est] && (ESTABLISHMENTS[b.est].label || ESTABLISHMENTS[b.est].labelKey) ? ESTABLISHMENTS[b.est] : null;
+  // (Its barn or stable, if it has one: places/city.js.)
+  const yard = c.buildings.filter((o) => o.beside === b.id);
   let html = `<h2>${iconFor(b)} ${esc(d.name)}</h2><div class="sub">${b.type === 'shop' ? esc(b.shop) : esc(d.label || b.label || TYPES[b.type].label)} · ${esc(c.districts[b.district].name)}, ${esc(c.settlement.name)}</div>
   <dl class="stats">
     <dt>Kept by</dt><dd>${esc(b.owner || d.people[0]?.name || 'nobody')}</dd>
+    ${b.beside != null && c.buildings[b.beside] ? `<dt>Belongs to</dt><dd><a class="link" data-b="${b.beside}">${esc(c.buildings[b.beside].name)}</a></dd>` : ''}
+    ${yard.length ? `<dt>In its yard</dt><dd>${yard.map((o) => `<a class="link" data-b="${o.id}">${esc(o.name)}</a>`).join(', ')}</dd>` : ''}
     <dt>Quarter</dt><dd>${esc(WARDS[b.ward].label)}</dd>
     <dt>Size</dt><dd>${esc(d.size)}</dd>
     <dt>Storeys</dt><dd>${d.floors.filter((f) => f.name !== 'Cellar').length}${d.floors.some((f) => f.name === 'Cellar') ? ', and a cellar' : ''}</dd>

@@ -7,7 +7,7 @@ import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
 import { generateHexMap } from '../js/places/hexmap.js';
 import { siteTown, hexPlace } from '../js/places/townsite.js';
-import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem } from '../js/places/hexfields.js';
+import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem, USE_KEYS } from '../js/places/hexfields.js';
 import { riteOf } from '../js/gen/burial.js';
 import { riverLines, nearestRiver } from '../js/gen/riverlines.js';
 import { crossingKind } from '../js/gen/roadlines.js';
@@ -188,6 +188,61 @@ function checkGraves(tag, c, w) {
   const realm = s.realm >= 0 ? w.realms[s.realm] : null;
   if (rite.great && realm && realm.capital === s.id && realm.founder && !s.synthetic) check(g.great && g.great.who === realm.founder, `${tag}: a capital without its founder's tomb`);
   else check(!g.great, `${tag}: a great tomb where there is no founder to lie in it`);
+}
+
+// Barns and stables, and what a place's own closes are used for (DESIGN.md 10s). An
+// outbuilding stands beside a building of a kind its own table gives it, within the reach
+// that table allows, on ground of its own; a people whose table rules a kind out have none
+// of it; nobody is counted as living in one. A close is an orchard, a vineyard or a paddock
+// only where the place grows or keeps something that wants one, or where it is a stable's
+// own paddock; and no close lies under the wall.
+const YARDS = { places: 0, with: 0, kinds: {}, beside: {}, stablePaddocks: 0, uses: {}, closes: 0, labels: new Set() };
+const OUT_TYPES = TABLES.buildings.filter((t) => t.beside), OUT_KEYS = new Set(OUT_TYPES.map((t) => t.key));
+function checkYards(tag, c) {
+  const s = c.settlement, known = (s.style && s.style.traits) || {};
+  YARDS.places++;
+  const outs = c.buildings.filter((b) => b.beside != null);
+  if (outs.length) YARDS.with++;
+  check(c.buildings.every((b) => !OUT_KEYS.has(b.type) || b.beside != null), `${tag}: a barn or stable that belongs to no house`);
+  let wrong = 0, far = 0, onTop = 0, lived = 0, banned = 0;
+  for (const b of outs) {
+    const T = OUT_TYPES.find((t) => t.key === b.type), p = c.buildings[b.beside];
+    if (!T || !p || p.beside != null || p.id >= b.id) { wrong++; continue; }
+    YARDS.kinds[b.type] = (YARDS.kinds[b.type] || 0) + 1;
+    YARDS.beside[`${b.type} by ${p.type}`] = (YARDS.beside[`${b.type} by ${p.type}`] || 0) + 1;
+    if (b.label) YARDS.labels.add(b.label);
+    if (!allowed(T, known)) banned++;
+    if (!T.beside.some((r) => r.of.includes(p.type) && allowed(r, known))) wrong++;
+    const reach = (Math.hypot(p.w, p.h) + Math.hypot(b.w, b.h)) / 2 + T.yard.gap[1] + Math.max(...T.yard.reach) + 1;
+    if (Math.hypot(b.cx - p.cx, b.cy - p.cy) > reach) far++;
+    if (c.buildings.some((o) => o !== b && Math.hypot(o.cx - b.cx, o.cy - b.cy) < 60 && fieldsOverlap(rect(b), rect(o), 0.4))) onTop++;
+    if (b.households) lived++;
+    check(b.name && !BAD_NAME.test(b.name), `${tag}: a ${b.type} is called "${b.name}"`);
+  }
+  check(!wrong, `${tag}: ${wrong} barns or stables beside a building their table does not give them`);
+  check(!far, `${tag}: ${far} barns or stables stand farther from their house than their table allows`);
+  check(!onTop, `${tag}: ${onTop} barns or stables stand on another building`);
+  check(!lived, `${tag}: ${lived} barns or stables counted as somebody's home`);
+  check(!banned, `${tag}: ${banned} outbuildings of a kind this people's table rules out`);
+  // The closes.
+  const wants = new Set((s.produce || []).map((k) => PRODUCE[k] && PRODUCE[k].plot && PRODUCE[k].plot.use).filter(Boolean));
+  let unfit = 0, lost = 0, walled = 0;
+  const W = c.wall && !c.wall.bars ? wallBlocks(c.wall, WALLS[c.wall.material]) : null;
+  for (const f of c.fields) {
+    YARDS.closes++;
+    if (W && W.rect(f.cx, f.cy, f.w, f.h, f.rot)) walled++;
+    if (!f.u) continue;
+    YARDS.uses[f.u] = (YARDS.uses[f.u] || 0) + 1;
+    if (!USE_KEYS.includes(f.u)) { unfit++; continue; }
+    if (f.yard != null) {
+      YARDS.stablePaddocks++;
+      const st = c.buildings[f.yard], T = st && OUT_TYPES.find((t) => t.key === st.type);
+      if (!T || !T.paddock || f.u !== T.paddock.use) lost++;
+    } else if (!wants.has(f.u)) unfit++;
+  }
+  check(!unfit, `${tag}: ${unfit} closes kept as orchard, vineyard or paddock where nothing grown or kept there wants one`);
+  check(!lost, `${tag}: ${lost} paddocks said to be a stable's that no stable has`);
+  check(!walled, `${tag}: ${walled} closes lie under the wall`);
 }
 
 // The waterfront. A pier stands over the water with its foot on the shore; a boat floats,
@@ -416,6 +471,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     checkTown(`${seed}: ${s.name}`, c, hm, hm.main.x, hm.main.y);
     checkDocks(`${seed}: ${s.name}`, c);
     checkGraves(`${seed}: ${s.name}`, c, w);
+    checkYards(`${seed}: ${s.name}`, c);
     checkNames(`${seed}: ${s.name}`, c);
     checkWall(`${seed}: ${s.name}`, c);
     checkCivics(`${seed}: ${s.name}`, s, c, civics);
@@ -434,6 +490,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
       checkTown(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc, hm, it.x, it.y);
       checkDocks(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc);
       checkGraves(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc, w);
+      checkYards(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc);
       places++;
     }
     check(c.buildings.length > 0, `${seed}: ${s.name} has no buildings`);
@@ -514,6 +571,17 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(big > mid * 2 && mid > small * 2, `burial grounds do not grow with the place: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)} marks`);
   check(DEAD.open > 0 && DEAD.built > 0 && DEAD.rites.size >= 6, `burial: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.rites.size} rites`);
   console.log(`the dead: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.none} places that keep none; rites in use: ${[...DEAD.rites].join(', ')}; things on a ground: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)}`);
+}
+// Barns and stables: across the worlds tried both are built, most farming villages have
+// a barn, stables stand by inns and by great houses, and some closes are orchards and
+// some paddocks.
+{
+  const k = YARDS.kinds, u = YARDS.uses;
+  check((k.barn || 0) > 200 && (k.stable || 0) > 60, `yards: ${k.barn || 0} barns and ${k.stable || 0} stables in all the worlds tried`);
+  check((YARDS.beside['stable by inn'] || 0) > 10 && (YARDS.beside['stable by manor'] || 0) > 10 && (YARDS.beside['barn by farmhouse'] || 0) > 100, `yards: ${JSON.stringify(YARDS.beside)}`);
+  check((u.paddock || 0) > 50 && (u.orchard || 0) > 10, `closes: ${JSON.stringify(u)} of ${YARDS.closes}`);
+  check(YARDS.stablePaddocks > 10, `yards: ${YARDS.stablePaddocks} stables with a paddock`);
+  console.log(`yards: ${k.barn || 0} barns, ${k.stable || 0} stables in ${YARDS.with} of ${YARDS.places} places (${Object.entries(YARDS.beside).sort((a, b) => b[1] - a[1]).map(([x, n]) => `${x} ${n}`).join(', ')}); also called ${[...YARDS.labels].join(', ') || 'nothing else'}; closes: ${YARDS.closes}, of them ${Object.entries(u).map(([x, n]) => `${n} ${x}`).join(', ')}; ${YARDS.stablePaddocks} paddocks are a stable's own`);
 }
 // Not all fields are square: across the worlds tried, most fields have a shape of their
 // own and several field systems are in use.

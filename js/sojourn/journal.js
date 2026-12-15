@@ -23,12 +23,12 @@ function townLines(f) {
   out.push(`${f.dwellers.kind}: ${f.dwellers.list.map((d) => `${d.name} ${d.pct}%`).join(', ')}.${f.people ? ` ${f.people.name}: ${f.people.about}` : ''}`);
   if (f.faith) out.push(`Faith: ${f.faith.name}. They worship ${f.faith.says}${f.faith.gathers ? `; they gather ${f.faith.gathers}` : ''}. The town's patron is ${f.patron.name}${f.patron.office ? `, ${f.patron.office}` : ''}.`);
   // (How its country is farmed, and what it does with its dead: sections 10q and 10r.)
-  if (f.farming) out.push(`Its fields: ${f.farming.fields || f.farming.name}.`);
+  if (f.farming) out.push(`Its fields: ${f.farming.fields || f.farming.name}${f.closesSaid ? `; ${f.closesSaid}` : ''}.`);
   if (f.dead && f.dead.text) out.push(f.dead.text);
   out.push(`Defences: ${f.defences}.${f.pays ? ` ${f.pays.name}. ${f.pays.says}` : ''}${f.strangers ? ` Strangers: ${f.strangers.name.toLowerCase()}. ${f.strangers.says}` : ''}`);
   if (f.trust) out.push(`How it took me: ${f.trust.label}. ${f.trust.says}`);
   const c = f.counts;
-  out.push(`Counted: ${c.buildings} buildings (${c.homes} homes), ${c.taverns} taverns, ${c.inns} inns, ${c.shops} shops, ${c.trades - c.shops} workshops, ${c.temples} temples, ${c.shrines} shrines.${f.underworld ? ` Outside the law: a ${f.underworld.kind} of about ${f.underworld.hands} hands.` : ''}`);
+  out.push(`Counted: ${c.buildings} buildings (${c.homes} homes), ${c.taverns} taverns, ${c.inns} inns, ${c.shops} shops, ${c.trades - c.shops} workshops, ${c.temples} temples, ${c.shrines} shrines${f.yardsSaid ? `, ${f.yardsSaid}` : ''}.${f.underworld ? ` Outside the law: a ${f.underworld.kind} of about ${f.underworld.hands} hands.` : ''}`);
   for (const h of f.houses || []) {
     let line = `${h.name} (${h.kind}), kept by ${h.keptBy}. ${h.looks}`;
     if (h.menu) line += ` Special: ${h.menu.special}.`;

@@ -389,7 +389,7 @@
    "market": "Horse Fair",
    "keep": "Khan's Camp",
    "quarter": "Camp",
-   "caravanserai": "Caravan Camp",
+   "caravanserai": "Caravan Camp", "stable": "Horse Lines",
    "factory": "Merchants' Camp",
    "waystation": "Relay Station",
    "school": "Scribes' Tent"
@@ -1284,7 +1284,7 @@
    "keep": "Stone Hall",
    "guildhall": "House of the Knot-Keepers",
    "quarter": "Quarter",
-   "caravanserai": "Llama Yard",
+   "caravanserai": "Llama Yard", "stable": "Llama Fold",
    "factory": "Strangers' Enclosure",
    "waystation": "Way-Station",
    "school": "House of Learning"

@@ -105,6 +105,7 @@ export function localFields(hm, x, y, radM = 2400) {
     if (f.poly) g.pts = f.poly.map(([px, py]) => [Math.round((px - x) * M * 10) / 10, Math.round((py - y) * M * 10) / 10]);
     if (f.n) { g.n = f.n; if (f.d) g.d = f.d; }
     if (f.k != null) g.k = f.k;
+    if (f.u) { g.u = f.u; if (f.t) g.t = f.t; } // (an orchard, a vineyard or a paddock, and its kind of tree or beast)
     out.push(g);
   }
   return out;

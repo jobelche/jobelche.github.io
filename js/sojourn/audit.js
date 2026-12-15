@@ -19,12 +19,12 @@ import { CULTURES, wayOf, wayFits, peopleState } from '../gen/culture.js';
 import { defaultFaith, patronOf } from '../gen/faith.js';
 import { allowed } from '../gen/traits.js';
 import { TABLES } from '../gen/tables.js';
-import { isHigh } from '../gen/land.js';
+import { isHigh, PRODUCE } from '../gen/land.js';
 import { fallFits } from '../gen/chronicle.js';
 import { provinceTitles } from '../gen/realms.js';
 import { calendarOf, unfitMonths, YEAR_DAYS } from '../gen/calendar.js';
 import { PATTERNS, THIN_FOLK, countryNote } from '../gen/population.js';
-import { fieldSystem, farmTraits } from '../places/hexfields.js';
+import { fieldSystem, farmTraits, USE_KEYS } from '../places/hexfields.js';
 import { BUILT_MARKS } from '../places/facts.js';
 import { burialOf, burialTraits } from '../gen/burial.js';
 
@@ -432,6 +432,32 @@ export function auditWorld(world, visited = null) {
         if (!sys || !allowed(sys, ctx)) unfit.push(`${t.name}: ${t.farming.name}`);
       }
       add('fields.system-unfit', 'Towns', 'Towns whose fields are cut up in a way their own table rules out for that people and land', unfit, farmedN);
+    }
+    // Barns, stables and closes (data/buildings.json "beside", data/fields.json "uses"). An
+    // outbuilding stands beside a kind of house its own table gives it, among a people
+    // whose table allows it; a close is an orchard, a vineyard or a paddock only where the
+    // place grows or keeps what wants one, or where it is a stable's own.
+    {
+      const OUT = TABLES.buildings.filter((t) => t.beside), wrong = [], unfit = [], stabled = new Set(OUT.filter((t) => t.paddock).map((t) => t.paddock.use));
+      let nOut = 0, nUsed = 0;
+      for (const t of visited) {
+        const s = S[t.id], known = styleOf(world, s, CULTURES, (ck) => defaultFaith(ck, CULTURES)).traits;
+        for (const [kind, y] of Object.entries(t.yards || {})) {
+          const T = OUT.find((x) => x.key === kind);
+          nOut += y.n;
+          if (!T || !allowed(T, known)) { wrong.push(`${t.name}: ${y.n} ${kind}`); continue; }
+          for (const [of, n] of Object.entries(y.beside)) if (!T.beside.some((r) => r.of.includes(of) && allowed(r, known))) wrong.push(`${t.name}: ${n} ${kind} beside a ${of}`);
+        }
+        const wants = new Set((s.produce || []).map((k) => PRODUCE[k] && PRODUCE[k].plot && PRODUCE[k].plot.use).filter(Boolean)), n = t.closes || {};
+        for (const use of USE_KEYS) {
+          const own = (n[use] || 0) - (stabled.has(use) ? n.stable || 0 : 0);
+          nUsed += n[use] || 0;
+          if (own > 0 && !wants.has(use)) unfit.push(`${t.name}: ${own} ${TABLES.fields.uses[use].name}, and it makes ${(s.produce || []).join(', ') || 'nothing'}`);
+        }
+        if ((n.stable || 0) > ((t.yards || {}).stable || { n: 0 }).n) unfit.push(`${t.name}: ${n.stable} stable paddocks and ${((t.yards || {}).stable || { n: 0 }).n} stables`);
+      }
+      add('yards.outbuilding-unfit', 'Towns', 'Barns and stables of a kind their people do not build, or beside a house their table does not give them', wrong, nOut);
+      add('fields.close-use-unfit', 'Towns', 'Orchards, vineyards or paddocks among the closes of a town that grows or keeps nothing that wants one', unfit, nUsed);
     }
     add('rule.priests-without-a-temple', 'Towns', 'Towns ruled by priests that have no temple', priests, visited.length);
     add('trade.shops-where-nothing-is-sold', 'Towns', 'Shops in towns where nothing is bought or sold', shops, visited.length);

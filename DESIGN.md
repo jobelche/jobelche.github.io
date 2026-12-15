@@ -2354,8 +2354,8 @@ other than a rectangle, and all thirteen systems are in use. Laying out a hex ta
 as long as it did (a mean of 158 ms against 142 ms for the farmed hexes of one world).
 
 **Not done.** Outlines are convex, so a terrace is a row of straight bands that bend at
-their joints, not one curved wall; there is no orchard or vineyard drawn as rows of trees;
-and fallow is not shown. The sojourner checks that a town's system is one its table allows
+their joints, not one curved wall; and fallow is not shown. (Orchards and vineyards in
+rows came with section 10s.) The sojourner checks that a town's system is one its table allows
 that people on that land ("fields.system-unfit").
 
 ## 10r. The dead *(built 15 December 2026)*
@@ -2426,6 +2426,118 @@ this: a boom town opened its two gambling houses even where the way of paying ke
 shops at all (the storehouse, the gift), so two towns had "shops where nothing is bought
 or sold". A boom town now opens them only where `establishments.json` keeps shops. With
 that, the 70 checks count nothing in any of the sixteen.
+
+## 10s. Orchards and paddocks, barns and stables *(built 15 December 2026)*
+
+Every field was ploughland and every building a house, a shop or a hall. A reader asked
+for orchards and paddocks, and then for barns and stables. All four are what a farm has
+that is neither field nor house, and all four follow from what a place grows and keeps,
+so they are in the tables with conditions like everything else.
+
+**What a plot is used for.** A crop or a herd may say what kind of plot it wants
+(`produce.json`, `plot`) and how much of a place's land:
+
+| Use | Wanted by | Where its plots are found (`fields.json`, `uses`) |
+|---|---|---|
+| orchard | apples, olives, dates, coconuts, spices | nearest the houses |
+| vineyard | grapes, tea | on the slopes, and on thin ground |
+| paddock | cattle, sheep, goats, pigs, horses, camels | the wet ground by the water, and the poorer soil |
+
+The fields themselves are laid out exactly as before (section 10q). Then each farmed place
+shares its own fields out: every field is given to the place nearest it, each use a place
+has takes its share of the place's land, and the fields that suit a use best go to it
+first, with luck in it (each field has its own throw, from dice that belong to that hex
+and are thrown after its fields are laid). Never more than four parts in five of a
+place's land are out of the plough. In the country every village, hamlet and farm of a
+hex does this by what it produces itself; a town's own closes do it by what the town
+produces and by where each close lies (nothing is thrown for those). Counted over the
+sampled hexes of one world: of 15,576 fields, 3,061 are paddocks, 506 orchards and 18
+vineyards.
+
+**How they are drawn.** An orchard is trees in rows: real trees on a town's map, with
+their shadows from the air, and rows of dots on the map of the country. A vineyard is
+close broken rows. A paddock is grass with no furrows inside a post-and-rail fence and,
+close up, the beasts themselves, in the colours and sizes of their kind (`paints.json`,
+`beasts`); where each stands is worked out from where the paddock lies, so they are the
+same every time it is drawn. Trees are palms for dates and coconuts. Each use says in the
+table how it is drawn (`drawn`: trees, rows or fence), and the drawing goes by that and
+not by the use's name, so a new use is a row in the table.
+
+**Barns and stables** are two new kinds of building (`buildings.json`), the first that
+belong to another building. Each says in the table which buildings it stands beside and
+how often (`beside`), and each rule may have likes and conditions of its own:
+
+| Outbuilding | Beside | How often |
+|---|---|---|
+| barn | a farmhouse | 0.45; more where the place makes grain or keeps cattle, sheep or horses, and in cold country |
+| barn | the manor of a village or town | 0.8 |
+| stable | an inn | 0.7; more among trading peoples and on a road |
+| stable | a manor | 0.85 |
+| stable | a keep | 0.95 |
+| stable | barracks | 0.35; more among riding peoples |
+| stable | a guildhall; a tavern | 0.25; 0.04 |
+| stable | a farmhouse | 0.03; half of them where the place breeds horses |
+
+A people may rule a kind out: the Tollan peoples, whose roads are worked by porters and
+runners, have no stables (none in the 32 Tollan places of one world looked at), and a
+people who live as wandering horse-herders have no barns (none in their seven camps in
+another, where their settled kin have barns as anyone does). A people's own word for the
+kind comes from its family's labels ("Horse Lines" in a camp of the Tengri, "Llama Fold"
+among the Tawan, with llamas in the paddock), and a place that breeds camels and no
+horses has "Camel Lines".
+
+**Where one stands.** Beside its house: against one of its four sides, lying along it or
+end on, at the middle of the side or toward a corner; then a little smaller; then farther
+off, a barn by no more than 5 m, a stable across the yard or the lane, to 26 m (`yard`
+in the table). It is built only where the ground is free: not on a street, in water, on
+anybody's field, in the wall's way, on the line of the old wall or within the bounds of
+another building. So where houses stand wall to wall there is often no stable at all,
+and the count falls with the crowding. In one
+world: 28 of the 34 inns of its capitals have a stable, 11 of the 38 inns of its cities
+and towns; 108 of 153 great houses in the capitals and 50 of 65 village manors; and half
+the farmhouses of its villages have a barn (544 of 1,088). Seven stables in ten want a
+paddock: the place's own close if the stable stands by one, or else a small one fenced
+beside it where there is room.
+
+**Keeping a place what it was.** They are raised after everything else, the burial ground
+included, with dice of their own, and are added after every other building. Compared
+building by building over two worlds (210 places) with the version before: every building
+that was there keeps its number, name, keeper, place and households, the pages of the
+buildings looked into read the same, and the burial grounds, the households and the walls
+are unchanged. Nobody is counted as living in a barn or a stable (`households.json`,
+`empty`); a farmhand works in the one, a groom and stable boys in the other.
+
+**Found on the way: closes under the wall.** A town's closes are laid out before its
+wall, and the wall took no notice of them: in one world the wall ran across 93 of the
+1,403 closes of its walled places (18 of its 19). While a close was only a patch of
+colour nobody saw it; a fenced paddock with a wall through it showed it at once. A close
+the wall runs across is now gone, taken for the wall and the clear strip along it, and a
+test holds it.
+
+**The page.** A town's Fields row says what its own closes are ("its own closes: 3
+paddocks, 12 under the plough"), and its count of buildings names its barns and stables.
+A barn's or stable's page says which house it belongs to, and that house's page says what
+stands in its yard; each is a link to the other. What is noticed inside one is its own
+kind of thing (swallows in the beams, harness on pegs, hay to the rafters:
+`households.json`, `inside`), and the hearths, portraits and songbirds of houses are kept
+out of them. A hex's Fields row adds "with paddocks and orchards" where a field in forty
+or more is one.
+
+**Checks.** The tests hold each outbuilding to its table (the right kind of house, within
+reach of it, on no other building, nobody living in it, none among a people who do not
+build them), each orchard, vineyard and paddock to something the place grows or keeps (or
+to a stable), and every close clear of the wall. In the four worlds of the tests: 4,563
+barns and 1,638 stables in 575 of 630 places; of 14,400 closes, 2,970 are paddocks (416 of
+them a stable's own), 560 orchards and 44 vineyards. The sojourner has two more checks,
+72 in all: "yards.outbuilding-unfit" and "fields.close-use-unfit"; walked over twelve more
+worlds they count nothing (1,591 outbuildings and 4,152 orchards, vineyards and paddocks
+looked at). Laying out a farmed hex takes a mean of 177 ms where it took 153 ms.
+
+**Not done.** Hay meadow, fallow and common pasture are not shown, and beasts are not
+counted, so a paddock says nothing of the size of the herd. There are no sheepfolds,
+dovecotes or cart sheds. An inn with no free ground beside it has no stable of its own,
+only the stable office among its rooms; giving it one would mean laying out its lot when
+the inn is placed, which would move the rest of the town.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
@@ -2516,7 +2628,9 @@ our own words.
    people a town has; traits by age; and the rest of the list. The sojourner
    (`tools/sojourner.mjs`, or `#sojourner` on the site) now counts nothing in ten worlds;
    it is the way to find what is wrong next.
-6. From what readers of the map have asked since (sections 10p to 10r): every lake on its
+6. From what readers of the map have asked since (sections 10p to 10s): every lake on its
    stream; fields in thirteen systems, not all square; a burial rite for each people and
-   a ground beside each town. Open still: becks for tarns, curved terraces, orchards in
-   rows, a second and older burial ground beside a great city.
+   a ground beside each town; orchards, vineyards and paddocks among the fields, and
+   barns and stables beside the houses they belong to (section 10s). Open still: becks
+   for tarns, curved terraces, a second and older burial ground beside a great city, hay
+   meadow and common pasture, a stable for an inn in a crowded street.

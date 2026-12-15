@@ -11,7 +11,7 @@ import { roofLook, drawShape, NO_SHADOW, ROUND } from './roofs.js';
 import { drawWall } from './walls.js';
 import { AIR, airPen, airCss, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
-import { plotOutline, fieldLines } from '../places/hexfields.js';
+import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/hexfields.js';
 
 // The painted town map's colours are data (data/paints.json, "town"): the ground by the
 // kind of land, fields, streets, the roads in, plazas and trees.
@@ -423,6 +423,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     // (Each by its own outline, which is not always a rectangle; the strips it is ploughed
     // in, or else furrows the long way of it: places/hexfields.js.)
     const O = f.pts || boxPts(f), long = f.w >= f.h;
+    if (f.u) { drawPlot(ctx, f, O, px); continue; } // (an orchard, a vineyard or a paddock)
     ctx.fillStyle = FIELD_TINTS[f.c & 3];
     ctx.beginPath(); tracePts(ctx, O); ctx.fill();
     ctx.strokeStyle = f.n ? 'rgba(86,96,52,.34)' : 'rgba(90,80,40,.16)'; ctx.lineWidth = f.n ? 0.9 : 0.7;
@@ -434,6 +435,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   }
   for (const f of city.fields) {
     const O = closePts(f);
+    if (f.u) { drawPlot(ctx, f, O, px); continue; }
     ctx.fillStyle = FIELD_COLORS[f.c];
     ctx.beginPath(); tracePts(ctx, O); ctx.fill();
     if (f.c < 4) {
@@ -443,6 +445,9 @@ function drawCityIn(ctx, city, cam, view, opts) {
       ctx.stroke();
     }
   }
+  // The beasts in the paddocks, the town's own and those of the country round it, once
+  // there is room to see a cow.
+  if (1 / px > 1.1) for (const f of [...city.fields, ...(city.outerFields || [])]) if (f.u && USES[f.u] && USES[f.u].drawn === 'fence' && Math.abs(f.cx) < B * 1.05 && Math.abs(f.cy) < B * 1.05) drawBeasts(ctx, f, f.pts || closePts(f), px);
 
   // The lie of the land: shading and contours.
   const rel = city.elevM && reliefCanvas(city);
@@ -740,6 +745,55 @@ export function cityHit(city, x, y) {
   return best;
 }
 
+// A plot that is not ploughed (places/hexfields.js, data/fields.json "uses"), on the town's
+// own map: the grass of an orchard (its trees are among the town's trees), a vineyard with
+// its rows of vines, a paddock inside its fence.
+const PLOTS = TABLES.paints.plots, BEASTS = TABLES.paints.beasts, USES = TABLES.fields.uses;
+function drawPlot(ctx, f, O, px) {
+  const inked = theme.ink, long = f.w >= f.h, use = USES[f.u] || {};
+  ctx.fillStyle = inked ? washed(PLOTS.town[f.u], KEEP.fields) : PLOTS.town[f.u];
+  ctx.beginPath(); tracePts(ctx, O); ctx.fill();
+  if (use.drawn === 'rows') {
+    // Rows of vines: lines of short marks the long way of the plot.
+    const n = Math.max(2, Math.min(40, Math.round((long ? f.h : f.w) / use.apart) - 1));
+    ctx.strokeStyle = inked ? dye('wood', 0.8, 0.8) : PLOTS.vine; ctx.lineWidth = Math.max(0.9, 1.1 * px); ctx.setLineDash([Math.max(1.1, 1.3 * px), Math.max(1.3, 1.6 * px)]);
+    ctx.beginPath();
+    for (const [x0, y0, x1, y1] of fieldLines(O, n, long, 0.94)) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (use.drawn === 'fence') {
+    // A rail fence: the rail, and a post every few paces.
+    ctx.strokeStyle = inked ? ink(0.6) : PLOTS.fence; ctx.lineWidth = Math.max(0.35, (theme.aerial ? 1 : 0.7) * px);
+    ctx.beginPath(); tracePts(ctx, O); ctx.stroke();
+    ctx.lineWidth = Math.max(0.9, (theme.aerial ? 2.1 : 1.7) * px); ctx.setLineDash([Math.max(0.5, 1.1 * px), Math.max(2.6, 4 * px)]);
+    ctx.beginPath(); tracePts(ctx, O); ctx.stroke(); ctx.setLineDash([]);
+  } else {
+    ctx.strokeStyle = inked ? ink(0.45) : 'rgba(86,96,52,.45)'; ctx.lineWidth = Math.max(0.5, 0.8 * px);
+    ctx.beginPath(); tracePts(ctx, O); ctx.stroke();
+  }
+}
+// The beasts of a paddock: a few of its kind, standing where they like. (Worked out from
+// where the paddock lies, so they are the same every time it is drawn.)
+function drawBeasts(ctx, f, O, px) {
+  const P = USES[f.u], kind = BEASTS[f.t] ? f.t : P.beast, [len, wid] = BEASTS.size[kind], cols = BEASTS[kind];
+  let h = (Math.imul(Math.round(f.cx * 5) | 0, 73856093) ^ Math.imul(Math.round(f.cy * 5) | 0, 19349663)) >>> 0;
+  const r = () => { h = (Math.imul(h ^ (h >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return (h >>> 8) / 16777216; };
+  let area = 0;
+  for (let k = 0; k < O.length; k++) { const a = O[k], b = O[(k + 1) % O.length]; area += a[0] * b[1] - b[0] * a[1]; }
+  area = Math.abs(area) / 2;
+  const n = Math.max(P.least, Math.min(P.many, Math.round(area / P.room)));
+  const spots = plotRows(O, f.rot + 0.6, Math.max(len * 2, Math.sqrt(area / n) * 0.8), len, n * 3);
+  const inked = theme.ink;
+  for (let k = 0; k < n && spots.length; k++) {
+    const [x0, y0] = spots.splice(Math.floor(r() * spots.length), 1)[0], a = r() * 6.283, x = x0 + (r() - 0.5) * len, y = y0 + (r() - 0.5) * len;
+    const c = Math.cos(a), sn = Math.sin(a), L = Math.max(len, 2.2 * px) / 2, Wd = Math.max(wid, 1.2 * px) / 2;
+    if (!inked) { ctx.fillStyle = 'rgba(35,28,18,.28)'; ctx.beginPath(); ctx.ellipse(x + 0.35, y + 0.35, L, Wd, a, 0, 7); ctx.fill(); }
+    ctx.fillStyle = inked ? ink(0.72) : cols[Math.floor(r() * cols.length)];
+    ctx.beginPath(); ctx.ellipse(x, y, L, Wd, a, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + c * (L + Wd * 0.5), y + sn * (L + Wd * 0.5), Wd * 0.62, 0, 7); ctx.fill(); // its head
+  }
+}
+
 // The ground a place keeps for its dead (places/graves.js): its bound, and each thing that
 // stands on it, by kind. Some rites are open ground (mounds, stones, platforms, pyres) and
 // some are built (house-tombs, benches, towers); a grove's trees are among the town's own
@@ -845,12 +899,12 @@ function drawGraves(ctx, city, px, named) {
 
 // The town's closes as two pen paths for the ink map: their edges, and a few furrows.
 function closePaths(fields) {
-  const edge = new Path2D(), furrows = new Path2D(), fills = FIELD_COLORS.map((col) => [col, new Path2D()]);
+  const edge = new Path2D(), furrows = new Path2D(), fills = FIELD_COLORS.map((col) => [col, new Path2D()]).concat(USE_KEYS.map((u) => [PLOTS.town[u], new Path2D()]));
   for (const f of fields) {
     const p = closePts(f);
-    for (const P of [edge, (fills[f.c] || fills[0])[1]]) tracePts(P, p);
-    if (f.c >= 4) continue;
-    for (const [x0, y0, x1, y1] of fieldLines(p, Math.max(1, Math.min(5, Math.round(f.h / 8))), true, 0.9)) { furrows.moveTo(x0, y0); furrows.lineTo(x1, y1); }
+    for (const P of [edge, f.u ? fills[FIELD_COLORS.length + USE_KEYS.indexOf(f.u)][1] : (fills[f.c] || fills[0])[1]]) tracePts(P, p);
+    if (f.c >= 4 || (f.u && USES[f.u].drawn !== 'rows')) continue; // (an orchard and a paddock are not ploughed)
+    for (const [x0, y0, x1, y1] of fieldLines(p, Math.max(1, Math.min(f.u ? 9 : 5, Math.round(f.h / (f.u ? 5 : 8)))), true, 0.9)) { furrows.moveTo(x0, y0); furrows.lineTo(x1, y1); }
   }
   return { edge, furrows, fills };
 }
@@ -873,7 +927,7 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
     if (pxPerMetre > 0.12) { ctx.strokeStyle = ink(0.26); ctx.lineWidth = 0.55 / pxPerMetre; ctx.stroke(F.furrows); }
   } else {
     for (const f of city.fields) {
-      ctx.fillStyle = FIELD_COLORS[f.c];
+      ctx.fillStyle = f.u ? PLOTS.town[f.u] : FIELD_COLORS[f.c];
       ctx.globalAlpha = 0.6;
       ctx.beginPath(); tracePts(ctx, closePts(f)); ctx.fill();
     }

@@ -28,7 +28,7 @@ import { PACKS, WALLS, ECONOMIES } from '../gen/styles.js';
 import { buildWall, wallBlocks } from './walls.js';
 import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
-import { fieldSystem, fieldsOverlap } from './hexfields.js';
+import { fieldSystem, fieldsOverlap, fieldCorners, plotOutline, plotRows, FIELDS, USE_KEYS } from './hexfields.js';
 import { layGraves } from './graves.js';
 import { riteOf } from '../gen/burial.js';
 
@@ -1854,8 +1854,14 @@ export function generateCity(s) {
     if (harbour) { harbour.piers = piers.length; harbour.boats = boats.length; }
   }
 
+  // ---- What the wall keeps clear (places/walls.js), for everything laid out after it.
+  const wallIn = wall && !wall.bars ? wallBlocks(wall, M) : null;
+  // (The wall was raised after the closes were laid out: one that it runs across is gone,
+  // taken for the wall and the clear ground along it.)
+  if (wallIn) fields.splice(0, fields.length, ...fields.filter((f) => !wallIn.rect(f.cx, f.cy, f.w, f.h, f.rot)));
+
   // ---- The ground the place keeps for its dead (gen/burial.js, places/graves.js). It is
-  // laid out last, when the wall and everything else is known, and with dice of its own,
+  // laid out late, when the wall and the houses are known, and with dice of its own,
   // so that nothing else in the town is moved by its being there: it lies outside the
   // wall and clear of it, on ground nobody has built on and nobody ploughs. It may take
   // ground that has nothing on it but one of the place's own closes (those closes are
@@ -1879,7 +1885,6 @@ export function generateCity(s) {
     }
     return true;
   };
-  const wallIn = wall && !wall.bars ? wallBlocks(wall, M) : null;
   const barred = (cx, cy, w, h, rot) => {
     if (wallIn && wallIn.rect(cx, cy, w + 8, h + 8, rot)) return true;
     const c = Math.cos(rot), sn = Math.sin(rot);
@@ -1903,7 +1908,7 @@ export function generateCity(s) {
     // The trees of a grove of the dead stand among the town's own trees.
     for (const m of graves.marks) if (m[0] === 'tree') trees.push([m[1], m[2], Math.round((2.4 + ((Math.abs(m[1] * 3 + m[2] * 7)) % 1.6)) * 10) / 10, ['tundra', 'mountain', 'snow'].includes(s.biome) ? 'pine' : 'leaf']);
     // The one building of it, where its rite has one (a bone house, a bearers' lodge, a
-    // chapel over catacombs): the last building of the town, so every other keeps its number.
+    // chapel over catacombs): added after all the town's houses, so each of those keeps its number.
     if (graves.house) {
       const g = graves.house, rite = riteOf(graves.rite), id = buildings.length;
       const bd = { id, cx: g.cx, cy: g.cy, w: g.w, h: g.h, rot: g.rot, x: g.cx - g.w / 2, y: g.cy - g.h / 2, ward: 'village', type: 'deadhouse', district: 0, seed: `${s.seed}:b${id}`, culture: ck, shape: g.shape };
@@ -1912,6 +1917,131 @@ export function generateCity(s) {
       bd.form = { label: rite.house.label, rooms: rite.house.rooms, keeper: rite.house.keeper, note: rite.house.note, entered: rite.house.entered };
       buildings.push(bd);
       g.id = id;
+    }
+  }
+
+  // ---- Barns and stables (data/buildings.json, "beside"). A barn stands in a farm's
+  // yard, a stable beside an inn, a manor, a keep. Each kind of outbuilding says which
+  // buildings it goes with and how often, by what the place makes and how its people
+  // live, and how far from its house it may stand ("yard"); one is built only where
+  // there is free ground for it, so the crowded middle of a town has fewer. They are
+  // raised after everything else (the burial ground too, which keeps the place it had),
+  // with dice of their own, and are the last buildings of the place, so that every other
+  // building keeps its number, its name and its people. A stable may have a paddock: the close it stands
+  // by, or a small one fenced beside it.
+  {
+    const orng = makeRng(`${s.seed}:yards`), known = style.traits || {}, first0 = buildings.length;
+    const OUT = TABLES.buildings.filter((t) => t.beside && allowed(t, known));
+    // (Nor is one built on the line of the old wall inside the town, or among old ruins.)
+    const oldIn = innerWall ? wallBlocks(innerWall, { ...(WALLS[style.wallOld] || M), clear: 0 }) : null;
+    // (Nor inside the bounds of another building: a keep or a great house is not all roof,
+    // and the open ground within it is its own court.)
+    const boxed = (cx, cy, w, h, rot) => buildings.some((o) => Math.abs(o.cx - cx) < 110 && Math.abs(o.cy - cy) < 110 && fieldsOverlap({ x: cx, y: cy, w, h, rot }, { x: o.cx, y: o.cy, w: o.w, h: o.h, rot: o.rot }, 0));
+    const clear = (cx, cy, w, h, rot, pad) => rectFree(cx, cy, w, h, rot, pad) && !(wallIn && wallIn.rect(cx, cy, w + 2, h + 2, rot)) && !(oldIn && oldIn.rect(cx, cy, w, h, rot)) && !(ruins && Math.hypot(cx - ruins.x, cy - ruins.y) < 50) && !boxed(cx, cy, w, h, rot);
+    for (let bi = 0; bi < first0; bi++) {
+      const b = buildings[bi];
+      for (const T of OUT) {
+        const rule = T.beside.find((r) => r.of.includes(b.type) && allowed(r, known));
+        if (!rule) continue;
+        const Y = T.yard;
+        let chance = rule.chance;
+        for (const [k, v] of Object.entries(rule.likes || {})) chance += v * (known[k] || 0);
+        // (Every die is thrown whether or not there is room, so one yard does not change the next.)
+        const roll = orng.next(), w0 = orng.range(rule.w[0], rule.w[1]), h0 = orng.range(rule.h[0], rule.h[1]), turn = orng.int(0, 7), gap = orng.range(Y.gap[0], Y.gap[1]), pad = orng.next(), pw = orng.next(), ph = orng.next(), keeper = personName(orng, b.culture || ck);
+        if (roll >= Math.min(Y.most, chance)) continue;
+        // Round the house, nearest first: against each of its four sides, lying along it
+        // or end on, in the middle of the side or toward a corner; then a little
+        // smaller; then farther off, across the yard or the lane.
+        let spot = null;
+        search: for (const far of Y.reach) for (const size of [1, Y.shrink]) for (const slide of [0, 1, -1]) for (let k = 0; k < 8; k++) {
+          const side = (turn + k) % 4, along = (turn + k) % 8 < 4, a = b.rot + side * Math.PI / 2, rot = a + (along ? Math.PI / 2 : 0), w = w0 * size, h = h0 * size;
+          const face = side % 2 ? b.w : b.h, reach = (side % 2 ? b.h : b.w) / 2 + (along ? h : w) / 2 + gap + far, t = slide * face * 0.5;
+          const cx = b.cx + Math.cos(a) * reach - Math.sin(a) * t, cy = b.cy + Math.sin(a) * reach + Math.cos(a) * t;
+          if (clear(cx, cy, w, h, rot, Y.pad)) { spot = { cx, cy, rot, w, h }; break search; }
+        }
+        if (!spot) continue;
+        const { w, h } = spot;
+        markRect(spot.cx, spot.cy, w + 1, h + 1, spot.rot, 2);
+        const id = buildings.length, bc = b.culture || ck, called = (T.called || []).find((c) => allowed(c, known)), label = called ? called.label : CULTURES[bc].labels[T.key] || T.label;
+        const bd = { id, cx: Math.round(spot.cx * 10) / 10, cy: Math.round(spot.cy * 10) / 10, w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10, rot: spot.rot, ward: b.ward, type: T.key, district: b.district, seed: `${s.seed}:b${id}`, culture: bc, shape: 'rect', owner: keeper, beside: b.id };
+        bd.x = bd.cx - bd.w / 2; bd.y = bd.cy - bd.h / 2;
+        bd.name = rule.name.replace('{label}', label).replace('{owner}', b.owner).replace('{parent}', b.name);
+        if (label !== T.label) bd.label = label;
+        if (b.pack) bd.pack = b.pack;
+        buildings.push(bd);
+        // Its paddock: the place's own close, if it stands by one; or else a small one
+        // fenced beside it, where there is room.
+        const PD = T.paddock;
+        if (PD && pad < PD.chance) {
+          const beast = ((PD.beasts || []).find((c) => allowed(c, known)) || PD).beast;
+          let close = null, cd = PD.within;
+          for (const f of fields) {
+            if (f.yard != null || f.c >= 4) continue;
+            const d = Math.hypot(f.cx - bd.cx, f.cy - bd.cy) - Math.hypot(f.w, f.h) / 2 - Math.hypot(w, h) / 2;
+            if (d < cd) { cd = d; close = f; }
+          }
+          if (close) { close.u = PD.use; close.t = beast; close.yard = id; }
+          else {
+            const qw = PD.w[0] + (PD.w[1] - PD.w[0]) * pw, qh = PD.h[0] + (PD.h[1] - PD.h[0]) * ph;
+            fence: for (const size of [1, PD.shrink]) for (const slide of [0, 1, -1]) for (let k = 0; k < 4; k++) {
+              const j = (turn + k) % 4, a = spot.rot + j * Math.PI / 2, pw2 = qw * size, ph2 = qh * size;
+              const reach = (j % 2 ? h : w) / 2 + (j % 2 ? ph2 : pw2) / 2 + PD.gap, t = slide * (j % 2 ? w : h) * 0.5;
+              const cx = bd.cx + Math.cos(a) * reach - Math.sin(a) * t, cy = bd.cy + Math.sin(a) * reach + Math.cos(a) * t;
+              if (!clear(cx, cy, pw2, ph2, spot.rot, 0.6)) continue;
+              markRect(cx, cy, pw2, ph2, spot.rot, 6);
+              fields.push({ cx, cy, w: pw2, h: ph2, rot: spot.rot, c: 1, plot: 'rect', u: PD.use, t: beast, yard: id });
+              break fence;
+            }
+          }
+        }
+      }
+    }
+    // (No tree stands in a barn.)
+    if (buildings.length > first0) {
+      const added = buildings.slice(first0), standing = trees.filter(([x, y, r]) => !added.some((b) => Math.hypot(x - b.cx, y - b.cy) < Math.hypot(b.w, b.h) / 2 + r * 0.5));
+      trees.splice(0, trees.length, ...standing);
+    }
+  }
+
+  // ---- What the place's own closes are used for, and the trees of its orchards
+  // (data/fields.json "uses"; data/produce.json "plot"). A place that grows apples has
+  // orchards, one that makes wine vineyards, one that keeps beasts paddocks, each taking
+  // its share of the closes: orchards nearest the houses, vines on the slope, paddocks
+  // on the lower and further ground. Nothing is thrown for it: which close is which
+  // follows from where each lies. The trees of an orchard are real trees, in rows, among
+  // the town's own; so are those of the orchards in the country round it.
+  {
+    const USES = FIELDS.uses, mine = fields.filter((f) => f.c < 4), want = {};
+    for (const k of s.produce || []) { const q = PRODUCE[k] && PRODUCE[k].plot; if (q) { const w = (want[q.use] = want[q.use] || { share: 0, t: q.tree || q.beast || null }); w.share += q.share; } }
+    const all = Object.values(want).reduce((a, w) => a + w.share, 0), scale = all > USES.most ? USES.most / all : 1;
+    const land = mine.reduce((a, f) => a + f.w * f.h, 0), far = Math.max(1, ...mine.map((f) => Math.hypot(f.cx - first.x, f.cy - first.y)));
+    // (A number from 0 to 1 that belongs to the close: from where it lies.)
+    const lot = (f, salt) => { let h = (Math.imul(Math.round(f.cx * 5) | 0, 73856093) ^ Math.imul(Math.round(f.cy * 5) | 0, 19349663) ^ Math.imul(salt, 83492791)) >>> 0; h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h ^= h >>> 13; return (h >>> 8) / 16777216; };
+    USE_KEYS.forEach((use, ui) => {
+      const w = want[use], U = USES[use];
+      if (!w || !mine.length) return;
+      let left = land * w.share * scale;
+      const ranked = mine.filter((f) => !f.u).map((f) => [f, U.near * (1 - Math.hypot(f.cx - first.x, f.cy - first.y) / far) + U.steep * Math.min(1, slopeAt(f.cx, f.cy) / 0.08) + U.water * (onFloodplain(f.cx, f.cy) ? 1 : 0) + U.luck * lot(f, ui + 1)]).sort((a, b) => b[1] - a[1]);
+      for (const [f] of ranked) {
+        const a = f.w * f.h;
+        if (left <= 0) break;
+        if (a > left && lot(f, 9 + ui) > left / a) break; // (the last one, by its chance)
+        f.u = use; if (w.t) f.t = w.t;
+        left -= a;
+      }
+    });
+    // (The uses that are drawn as trees: each tree of them is planted here.)
+    let planted = 0;
+    for (const f of [...mine, ...outerFields]) {
+      const O = f.u && USES[f.u];
+      if (!O || O.drawn !== 'trees' || planted > 4000) continue;
+      const outline = f.pts || (f.plot && f.plot !== 'rect' ? plotOutline(f) : fieldCorners({ x: f.cx, y: f.cy, w: f.w, h: f.h, rot: f.rot }));
+      for (const [x, y] of plotRows(outline, f.rot, O.apart, O.apart * 0.45)) {
+        if (Math.abs(x) > B * 0.98 || Math.abs(y) > B * 0.98 || (wallIn && wallIn.disc(x, y, 2))) continue;
+        const r = O.crown[0] + (O.crown[1] - O.crown[0]) * lot({ cx: x, cy: y }, 3);
+        trees.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(r * 10) / 10, f.t || O.tree]);
+        planted++;
+      }
     }
   }
 

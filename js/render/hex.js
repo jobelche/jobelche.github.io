@@ -10,7 +10,8 @@ import { AIR, onGround, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
 import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS, WET_FIELD } from './palette.js';
-import { fieldOutline, fieldLines, fieldPlough, FIELDS } from '../places/hexfields.js';
+import { fieldOutline, fieldLines, fieldPlough, plotRows, FIELDS, USE_KEYS } from '../places/hexfields.js';
+const PLOTS = TABLES.paints.plots; // the colours of orchards, vineyards and paddocks, and of what stands on them
 import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen } from './ink.js';
 
 const M = 1609.34; // metres per mile
@@ -127,6 +128,21 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     }
     // Flooded ground (paddies, the ditches of raised beds): a wash of the water's blue.
     ctx.fillStyle = WET_FIELD; ctx.fill(hm._fields.wet);
+    // What is not ploughed: the trees of the orchards, the rows of the vines, the grass of
+    // the paddocks, once there is room to see them. (From the air a town's own map plants
+    // real trees in the orchards round it: places/city.js.)
+    if (pxPerMetre > 0.045) {
+      if (!hm._plots) hm._plots = plotMarks(hm);
+      ctx.lineCap = 'round';
+      if (!theme.aerial) { ctx.fillStyle = inked ? dye('wood', 0.8, 0.9) : PLOTS.tree; ctx.fill(hm._plots.trees); }
+      ctx.strokeStyle = inked ? dye('wood', 0.75, 0.8) : PLOTS.vine; ctx.lineWidth = Math.max(0.0012, 1.1 * px); ctx.setLineDash([Math.max(0.0015, 1.4 * px), Math.max(0.002, 1.8 * px)]);
+      ctx.stroke(hm._plots.vines); ctx.setLineDash([]);
+      ctx.strokeStyle = inked ? dye('wood', 0.7, 0.7) : PLOTS.vine; ctx.lineWidth = Math.max(0.001, 0.7 * px);
+      ctx.stroke(hm._plots.tufts);
+      // (A paddock's fence: posts along its edge, over the line every plot has.)
+      ctx.strokeStyle = inked ? ink(0.8) : PLOTS.fence; ctx.lineWidth = Math.max(0.0016, 1.5 * px); ctx.setLineDash([Math.max(0.0012, 1.2 * px), Math.max(0.004, 3.6 * px)]);
+      ctx.stroke(hm._plots.fence); ctx.setLineDash([]);
+    }
   }
   if (phase === 'fields') { ctx.restore(); return; }
   // Rivers
@@ -270,6 +286,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
 function furrowPath(hm) {
   const P = new Path2D(), S = new Path2D();
   for (const f of hm.fields) {
+    if (f.u) continue; // (an orchard, a vineyard or a paddock is not ploughed: plotMarks)
     const how = fieldPlough(f);
     for (const [x0, y0, x1, y1] of fieldLines(fieldOutline(f), how.n, how.along, how.keep)) { const Q = how.strips ? S : P; Q.moveTo(x0, y0); Q.lineTo(x1, y1); }
   }
@@ -277,22 +294,48 @@ function furrowPath(hm) {
 }
 
 // The hex's fields (hexfields.js) as one shape per colour, made once per hex: each field
-// by its own outline, which is not always a rectangle. Flooded fields (paddies, the
-// ditches round raised beds) are gathered in one more shape, to be washed blue.
+// by its own outline, which is not always a rectangle. A field that is not ploughed (an
+// orchard, a vineyard, a paddock) has the colour of its use, not of a crop. Flooded fields
+// (paddies, the ditches round raised beds) are gathered in one more shape, to be washed blue.
 const FIELD = FIELD_TINTS;
 function fieldShapes(hm) {
-  const paths = FIELD.map(() => new Path2D()), wet = new Path2D();
+  const paths = FIELD.map(() => new Path2D()), uses = USE_KEYS.map(() => new Path2D()), wet = new Path2D();
   for (const f of hm.fields) {
-    const O = fieldOutline(f), sys = FIELDS.systems[f.k];
-    for (const P of sys && sys.wet ? [paths[f.c & 3], wet] : [paths[f.c & 3]]) {
+    const O = fieldOutline(f), sys = FIELDS.systems[f.k], own = f.u ? uses[USE_KEYS.indexOf(f.u)] : paths[f.c & 3];
+    for (const P of sys && sys.wet && !f.u ? [own, wet] : [own]) {
       P.moveTo(O[0][0], O[0][1]);
       for (let k = 1; k < O.length; k++) P.lineTo(O[k][0], O[k][1]);
       P.closePath();
     }
   }
-  const out = FIELD.map((f, k) => [f, paths[k]]);
+  const out = FIELD.map((f, k) => [f, paths[k]]).concat(USE_KEYS.map((u, k) => [PLOTS[u], uses[k]]));
   out.wet = wet;
   return out;
+}
+// What stands on the plots that are not ploughed, made once per hex: the trees of the
+// orchards as dots in rows, the rows of the vineyards as lines, and tufts of grass in
+// the paddocks. (Distances in the table are metres; the hex is in miles.)
+function plotMarks(hm) {
+  const trees = new Path2D(), vines = new Path2D(), tufts = new Path2D(), fence = new Path2D(), U = FIELDS.uses, MI_M = 1609.34;
+  for (const f of hm.fields) {
+    if (!f.u) continue;
+    const O = fieldOutline(f), long = f.w >= f.h, use = U[f.u] || {};
+    if (use.drawn === 'trees') {
+      const pts = plotRows(O, f.rot, use.apart / MI_M, (use.apart * 0.45) / MI_M, use.most), r = pts.step * 0.3;
+      for (const [x, y] of pts) { trees.moveTo(x + r, y); trees.arc(x, y, r, 0, 7); }
+    } else if (use.drawn === 'rows') {
+      const n = Math.max(2, Math.min(use.most, Math.round(((long ? f.h : f.w) * MI_M) / (use.apart * 3))));
+      for (const [x0, y0, x1, y1] of fieldLines(O, n, long, 0.94)) { vines.moveTo(x0, y0); vines.lineTo(x1, y1); }
+    } else if (use.drawn === 'fence') {
+      const d = 28 / MI_M, t = 5 / MI_M;
+      for (const [x, y] of plotRows(O, f.rot + 0.5, d, d * 0.35, 24)) { tufts.moveTo(x - t, y - t); tufts.lineTo(x, y); tufts.lineTo(x + t, y - t); }
+      // (Its fence, to be drawn as a line of posts.)
+      fence.moveTo(O[0][0], O[0][1]);
+      for (let k = 1; k < O.length; k++) fence.lineTo(O[k][0], O[k][1]);
+      fence.closePath();
+    }
+  }
+  return { trees, vines, tufts, fence };
 }
 
 // A single farmstead: house, barn and yard, laid out by the farm's own seed.

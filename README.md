@@ -28,6 +28,7 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 - Houses that hold the people: a town's page says how many households share its houses, and a shared house says who else lives under its roof.
 - Every lake lies on a stream: a brook runs into it and out of it where no river does, drawn thinner than any river, and a salt lake has the dry wash that feeds it after rain.
 - Fields that are not all square. Thirteen field systems (open fields in strips, crooked hedged closes, long lots, terraces along the slopes, paddies, flood basins, walled gardens, round hoed plots, forest clearings, raised beds, measured squares, wedges round a village, herders' paddocks), each belonging to particular peoples and particular ground, so the look of the farmland changes with the country.
+- Orchards, vineyards and paddocks among the fields, by what each place grows and keeps: apple, olive and palm trees in rows near the houses, vines on the slopes, and fenced paddocks with the cattle, sheep, horses or camels in them. Barns stand in the farmyards and stables beside inns, manors and keeps, wherever there is ground for them; each belongs to a house and says which.
 - What each people does with its dead: seventeen rites, some open to the sky (barrows, a burying ground, pyres at the water, platforms for the birds, a grove) and some built (streets of house-tombs, towers of the dead, a bone house, catacombs under a chapel). Every town has its ground outside the houses, larger beside a large town, and a realm's capital has the tomb of its founder.
 - **The sojourner.** A traveller who walks a world from its eastern end to its western end and home again, by the same rules of travel the map uses, copies out the page of every town on the way, and counts every place where the world contradicts itself. The Sojourner panel (on the start screen) walks as many worlds as you name, several at once, on your own machine, and saves the whole record as one JSON file.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
@@ -89,26 +90,26 @@ Nothing about a people, a crop, a building, a job, a price or a colour is writte
 | `faiths.json`, `temples.json` | Kinds of faith and the forms a temple can take |
 | `walls.json` | What a town wall can be built of, and how each is drawn |
 | `naming.json`, `naming_kinds.json` | Habits of naming buildings, gates, farms and quarters |
-| `produce.json` | What the land yields, the land each crop, herd or ore needs, and what becomes of it: how it is worked where it is grown, what is done with it, and where the rest goes |
+| `produce.json` | What the land yields, the land each crop, herd or ore needs, the kind of plot it wants (an orchard, a vineyard, a paddock) and how much of a place's land, and what becomes of it: how it is worked where it is grown, what is done with it, and where the rest goes |
 | `defences.json` | Whether a place is open, has toll bars, a citadel, a wall or two walls; each family's historical shares are in `families.json` |
 | `economies.json`, `strangers.json` | How people pay (coin, tally, goods as money, storehouse, gift) and where a stranger may sleep |
 | `establishments.json`, `shops.json` | How many people it takes to keep one tavern, inn, bakery or shop, by family and economy; shop stock and prices |
 | `inks.json` | The colours of the ink map: paper and ink, the washes on land and water, how much of its own colour each kind of thing keeps, the pigments, and which pigment each mark (road, river, place, bridge) and each land symbol is drawn in |
-| `buildings.json`, `wards.json` | The kinds of building (rooms, keepers, staff, family size, what each sells, its sign and how much that sign matters) and the kinds of quarter with their mix of buildings |
+| `buildings.json`, `wards.json` | The kinds of building (rooms, keepers, staff, family size, what each sells, its sign and how much that sign matters; for a barn or a stable, which buildings it stands beside, how often, and how it finds its ground) and the kinds of quarter with their mix of buildings |
 | `households.json`, `town_words.json` | People's traits, what a house is built and roofed with, its troubles and gossip; and the set names and phrases of a town (the Sheriff's Office, the Diggings, what a gang is called) |
 | `land.json`, `tiers.json` | The kinds of land and how many people each keeps, the patterns of settlement; the sizes of place (capital to fort) with their populations |
 | `names.json`, `history.json`, `realms.json`, `sites.json` | The names of a land with no people of its own, and the patterns rivers, ranges, lakes, seas, realms, provinces and old empires are named on; why a town booms; the words a place's setting is told in |
 | `hexcrawl.json` | What a party meets and finds in a hex: the reaction bands, encounters on land, sea and lake, features, rumours, who lives out there, landmarks, the weather and the seasons, each entry with what it needs of the hex |
 | `trust.json`, `backgrounds.json`, `jobs.json` | How a place takes a company; the backgrounds a character may have, with their perks and patrons; the errands each kind of patron hands out |
 | `prices.json`, `minisix.json` | What wealth does to prices, the grades of goods, a western tavern's drinks and beds; the numbers of the game's rules |
-| `paints.json` | The colours of the fully painted map: land by height and climate, rivers, fields, and a town's ground, streets, plazas and trees |
+| `paints.json` | The colours of the fully painted map: land by height and climate, rivers, fields, orchards and paddocks and the beasts in them, and a town's ground, streets, plazas and trees |
 | `aerial.json` | How a town looks from the air: where shadows fall and how long, how high things stand, what the air does to a colour, the ground's tint by kind of land and its mottling, the coats a road is painted in and what is done where ways meet, bridges, water, grain |
 | `fsg.json` | The Python project's own tables: government, wealth, age, alignment, traits, races, kinds of district, tavern names, descriptions and menus, background flavour |
 | `sea.json` | Ways by water: what each kind of water costs to cross, how far a leg may be, a day's sail, when ice shuts a leg, and the words for it all |
 | `chronicle.json` | What a world remembers: how empires rise and why they fall, the ages after, how peoples came, how realms are founded, how reigns end, the causes and ends of wars, the hard years and great works |
 | `calendar.json` | The twelve months and the days over, the names each may bear by the people's homeland, and what years are counted from |
 | `water.json` | The stream every lake lies on: how far up a feeder is drawn, how wide a brook is, and the words for a brook and a wash |
-| `fields.json` | The field systems: what each looks like (strips, cells, how crooked, how unequal, which way the rows run), and which people, pattern of settlement, crop and ground each needs and likes |
+| `fields.json` | The field systems: what each looks like (strips, cells, how crooked, how unequal, which way the rows run), and which people, pattern of settlement, crop and ground each needs and likes; and what a plot may be used for when it is not ploughed (orchard, vineyard, paddock) and which ground each use looks for |
 | `burial.json` | What a people do with their dead: each rite, open or built, what stands on its ground and how much room it takes, where the ground is put, the building that goes with it, and the founder's tomb of a capital |
 | `setting.json` | What kind of world this is, said once: how much magic (a tale that needs magic is not told where there is little), who is counted in a town (its peoples, or kindreds inherited from them), which domains no god holds, and how the sojourner travels |
 
@@ -169,7 +170,9 @@ Towns are grown, not gridded (`js/places/city.js`):
 - **Streets.** Main roads come in from the world's roads. Side streets and lanes branch where it is dense, and lots line every street.
 - **Density.** The densest lots fill first, and yards behind them fill in, so towns thin out naturally toward the edges.
 - **Walls.** Walls wrap the dense core, straight from tower to tower, with named gates where the main streets go out and a strip kept clear on both sides. The material follows the builders and the country (`js/places/walls.js`, `js/render/walls.js`). Suburbs spill outside.
-- **The dead.** Last of all, the ground the place keeps for its dead (`graves.js`), by the rite of its people (`gen/burial.js`): outside the houses and the wall, in the place the rite chooses, as large as the town's people and age have filled it.
+- **The dead.** When the wall stands, the ground the place keeps for its dead (`graves.js`), by the rite of its people (`gen/burial.js`): outside the houses and the wall, in the place the rite chooses, as large as the town's people and age have filled it.
+- **Yards.** After that, barns and stables are raised beside the houses they belong to, where there is free ground (`buildings.json`, `beside`), and a stable may fence a paddock.
+- **Closes.** Last of all, the place's own closes are shared out among its orchards, vineyards, paddocks and ploughland by what it produces (`fields.json`, `uses`), and the trees of its orchards are planted in their rows.
 
 ## Code layout
 

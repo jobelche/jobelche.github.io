@@ -13,7 +13,7 @@ import { generateBuilding } from './building.js';
 import { TABLES } from '../gen/tables.js';
 import { allowed } from '../gen/traits.js';
 import { SEA, legText } from '../gen/sea.js';
-import { fieldSystem, farmingText } from './hexfields.js';
+import { fieldSystem, farmingText, FIELDS, USE_KEYS } from './hexfields.js';
 import { burialFor, burialText } from '../gen/burial.js';
 
 const nf = (n) => Math.round(n).toLocaleString('en-US');
@@ -180,6 +180,43 @@ export function houseFacts(world, c, b) {
 
 // Everything the page of a town or village says of it, as a plain record. `home` is the
 // place the reader is known in (for how the town takes strangers), or -1.
+// What a place's own closes are used for (places/city.js): how many are orchards, vineyards
+// and paddocks, how many of the paddocks are a stable's own, and how many are ploughed.
+export function closesOf(c) {
+  const out = { all: c.fields.length, crop: 0, stable: 0 };
+  for (const f of c.fields) {
+    if (f.u) out[f.u] = (out[f.u] || 0) + 1; else out.crop++;
+    if (f.yard != null) out.stable++;
+  }
+  return out;
+}
+// ... and in words: "its own closes: 3 paddocks, 12 under the plough" (data/fields.json, "words").
+export function closesText(c) {
+  const n = closesOf(c), W = FIELDS.words, U = FIELDS.uses;
+  if (!n.all) return '';
+  const bits = USE_KEYS.filter((u) => n[u]).map((u) => `${n[u]} ${n[u] > 1 ? U[u].name : U[u].one}`);
+  if (!bits.length) return W.all.replace('{n}', n.all);
+  if (n.crop) bits.push(W.ploughed.replace('{n}', n.crop));
+  return W.closes.replace('{list}', bits.join(', '));
+}
+// The outbuildings of a place (data/buildings.json, "beside"): for each kind, how many, and
+// how many stand beside each kind of house.
+export const OUTBUILDINGS = TABLES.buildings.filter((t) => t.beside).map((t) => t.key);
+export function yardsOf(c) {
+  const out = {};
+  for (const b of c.buildings) {
+    if (b.beside == null) continue;
+    const o = out[b.type] || (out[b.type] = { n: 0, beside: {} }), of = c.buildings[b.beside].type;
+    o.n++; o.beside[of] = (o.beside[of] || 0) + 1;
+  }
+  return out;
+}
+// ... and in words, for the count of a place's buildings: "7 barns, 1 stable".
+export function yardsText(c) {
+  const Y = yardsOf(c);
+  return OUTBUILDINGS.filter((k) => Y[k]).map((k) => `${Y[k].n} ${(Y[k].n > 1 ? TYPES[k].plural || `${TYPES[k].label}s` : TYPES[k].label).toLowerCase()}`).join(', ');
+}
+
 // The kinds of thing on a burial ground that are built, not just ground (data/burial.json).
 export const BUILT_MARKS = new Set(['tomb', 'bench', 'tower', 'tombtower', 'door', 'pyramid']);
 function deadFacts(world, s, c) {
@@ -218,6 +255,8 @@ export function townFacts(world, c, home = -1) {
     dead: deadFacts(world, s, c),
     // How the country round it is farmed (places/hexfields.js): the people's own way of cutting up their land.
     farming: s.farming && fieldSystem(s.farming) ? { key: s.farming, name: fieldSystem(s.farming).name, pattern: (s.farmed && s.farmed.pattern) || null, fields: farmingText(s.farmed) } : null,
+    // What its own closes are used for, and its barns and stables (places/city.js).
+    closes: closesOf(c), closesSaid: closesText(c) || null, yards: yardsOf(c), yardsSaid: yardsText(c) || null,
     byWater: byWater(world, s),
     housing: c.housing ? { text: housingText(c), beyond: c.housing.beyond, most: c.housing.most, household: TABLES.households.census.household } : null,
     produces: (s.produce || []).map((k) => PRODUCE[k].label), supplied: s.supply || [],
