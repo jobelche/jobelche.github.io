@@ -28,6 +28,9 @@ import { PACKS, WALLS, ECONOMIES } from '../gen/styles.js';
 import { buildWall, wallBlocks } from './walls.js';
 import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
+import { fieldSystem } from './hexfields.js';
+import { layGraves } from './graves.js';
+import { riteOf } from '../gen/burial.js';
 
 const EST = byKey(TABLES.establishments); // kinds of house of business, by key
 const WORDS = TABLES.townWords;                // the set names and phrases of a town (data/town_words.json)
@@ -1529,11 +1532,13 @@ export function generateCity(s) {
   }
 
   // ---- Fields and farms outside the built-up area.
-  const fields = [];
+  const fields = [], PLOT = (fieldSystem(s.farming) || {}).plot || 'quad';
   const placeField = (cx, cy, w, h, rot, c) => {
     if (inWater(cx, cy, 8) || !rectFree(cx, cy, w, h, rot, 2)) return false;
-    markRect(cx, cy, w, h, rot, 3);
-    fields.push({ cx, cy, w, h, rot, c });
+    markRect(cx, cy, w, h, rot, 6); // (6: one of the place's own closes)
+    // (A close is a box of ground; how it is shaped inside its box is the habit of the
+    // people who farm round here: places/hexfields.js, plotOutline.)
+    fields.push({ cx, cy, w, h, rot, c, ...(c < 4 ? { plot: PLOT } : {}) });
     return true;
   };
   if (crossroads) {
@@ -1845,10 +1850,68 @@ export function generateCity(s) {
     if (harbour) { harbour.piers = piers.length; harbour.boats = boats.length; }
   }
 
+  // ---- The ground the place keeps for its dead (gen/burial.js, places/graves.js). It is
+  // laid out last, when the wall and everything else is known, and with dice of its own,
+  // so that nothing else in the town is moved by its being there: it lies outside the
+  // wall and clear of it, on ground nobody has built on. It may take ground that has
+  // nothing on it but a field or one of the place's own closes (those closes are then
+  // gone: the dead were there first).
+  // (A wide piece of ground is looked over a little more coarsely than a house lot: every
+  // 2.4 m for what stands on it, and every third of those for water, which lies in bodies
+  // far wider than that.)
+  const groundFree = (cx, cy, w, h, rot, pad, fieldsToo) => {
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    let row = 0;
+    for (let v = -h / 2 - pad; v <= h / 2 + pad; v += 2.4, row++) {
+      let col = 0;
+      for (let u = -w / 2 - pad; u <= w / 2 + pad; u += 2.4, col++) {
+        const x = cx + u * c - v * sn, y = cy + u * sn + v * c, k = gi(x, y);
+        if (k < 0 || (grid[k] !== 0 && !(fieldsToo && (grid[k] === 4 || grid[k] === 6)))) return false;
+        if (row % 3 === 0 && col % 3 === 0 && inWater(x, y, 1)) return false;
+      }
+    }
+    return true;
+  };
+  const wallIn = wall && !wall.bars ? wallBlocks(wall, M) : null;
+  const barred = (cx, cy, w, h, rot) => {
+    if (wallIn && wallIn.rect(cx, cy, w + 8, h + 8, rot)) return true;
+    const c = Math.cos(rot), sn = Math.sin(rot);
+    if (ringPts) for (const [u, v] of [[0, 0], [-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]) if (within(cx + u * c - v * sn, cy + u * sn + v * c)) return true;
+    return !!ruins && Math.hypot(cx - ruins.x, cy - ruins.y) < Math.hypot(w, h) / 2 + 45;
+  };
+  const graves = s.rite ? layGraves({
+    s, R, B, buildings, exitRoads, elevM, inWater, barred,
+    free: (cx, cy, w, h, rot, pad) => groundFree(cx, cy, w, h, rot, pad, false), loose: (cx, cy, w, h, rot, pad) => groundFree(cx, cy, w, h, rot, pad, true),
+    mark: (cx, cy, w, h, rot) => markRect(cx, cy, w, h, rot, 3),
+  }) : null;
+  if (graves && graves.marks) {
+    // The closes and trees that stood where the ground now is are gone.
+    const gc = Math.cos(graves.rot), gs = Math.sin(graves.rot);
+    const inside = (x, y, pad) => Math.abs((x - graves.cx) * gc + (y - graves.cy) * gs) < graves.w / 2 + pad && Math.abs(-(x - graves.cx) * gs + (y - graves.cy) * gc) < graves.h / 2 + pad;
+    const left = fields.filter((f) => !inside(f.cx, f.cy, Math.max(f.w, f.h) / 2));
+    fields.splice(0, fields.length, ...left);
+    const standing = trees.filter(([x, y, r]) => !inside(x, y, r));
+    trees.splice(0, trees.length, ...standing);
+    // The trees of a grove of the dead stand among the town's own trees.
+    for (const m of graves.marks) if (m[0] === 'tree') trees.push([m[1], m[2], Math.round((2.4 + ((Math.abs(m[1] * 3 + m[2] * 7)) % 1.6)) * 10) / 10, ['tundra', 'mountain', 'snow'].includes(s.biome) ? 'pine' : 'leaf']);
+    // The one building of it, where its rite has one (a bone house, a bearers' lodge, a
+    // chapel over catacombs): the last building of the town, so every other keeps its number.
+    if (graves.house) {
+      const g = graves.house, rite = riteOf(graves.rite), id = buildings.length;
+      const bd = { id, cx: g.cx, cy: g.cy, w: g.w, h: g.h, rot: g.rot, x: g.cx - g.w / 2, y: g.cy - g.h / 2, ward: 'village', type: 'deadhouse', district: 0, seed: `${s.seed}:b${id}`, culture: ck, shape: g.shape };
+      bd.owner = personName(makeRng(`${s.seed}:gravekeeper`), ck);
+      bd.name = rite.house.label; bd.label = rite.house.label;
+      bd.form = { label: rite.house.label, rooms: rite.house.rooms, keeper: rite.house.keeper, note: rite.house.note, entered: rite.house.entered };
+      buildings.push(bd);
+      g.id = id;
+    }
+  }
+
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const b of buildings) { x0 = Math.min(x0, b.cx); y0 = Math.min(y0, b.cy); x1 = Math.max(x1, b.cx); y1 = Math.max(y1, b.cy); }
   if (!buildings.length) { x0 = y0 = -R; x1 = y1 = R; }
   if (ruins) { x0 = Math.min(x0, ruins.x - 30); y0 = Math.min(y0, ruins.y - 30); x1 = Math.max(x1, ruins.x + 30); y1 = Math.max(y1, ruins.y + 30); }
+  if (graves && graves.marks) { const d = Math.hypot(graves.w, graves.h) / 2; x0 = Math.min(x0, graves.cx - d); y0 = Math.min(y0, graves.cy - d); x1 = Math.max(x1, graves.cx + d); y1 = Math.max(y1, graves.cy + d); }
   const m = Math.max(40, R * 0.3);
 
   // (A building put to another use since the census is no longer the kind it was counted as.)
@@ -1887,7 +1950,7 @@ export function generateCity(s) {
   })();
 
   return {
-    settlement: s, profile, R, B, angle: 0, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
+    settlement: s, profile, R, B, angle: 0, graves, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
     water, river, inWater, inSea, inRiver, piers, quays, boats, ferries, harbour, crossKind, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };

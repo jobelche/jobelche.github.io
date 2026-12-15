@@ -13,7 +13,7 @@ import { cellBiome } from '../gen/terrain.js';
 import { exploreHex } from '../gen/hexcrawl.js';
 import { makeSpline } from '../gen/ground.js';
 import { makeWater } from '../render/detailtile.js';
-import { riverLines } from '../gen/riverlines.js';
+import { streamLines } from '../gen/riverlines.js';
 import { layoutFields } from './hexfields.js';
 import { makeFertility, FERTILE } from '../gen/fertility.js';
 import { FARM_DENSITY } from '../gen/population.js';
@@ -82,10 +82,13 @@ export function generateHexMap(world, i) {
 
   // ---- Rivers: the world's own river lines (the same ones the continent map draws).
   const rivers = [];
-  for (const r of riverLines(T, world.seed)) {
+  // (And the brooks the lakes lie on: houses and fields keep off a brook as they keep off
+  // a river, and a lane fords it. A wash is dry ground but for a few days a year, and is
+  // not counted.)
+  for (const r of streamLines(T, world.seed)) {
     const reach = (RAD + 1) / MI;
-    if (r.x1 < hx.x - reach || r.x0 > hx.x + reach || r.y1 < hx.y - reach || r.y0 > hx.y + reach) continue;
-    rivers.push({ pts: r.pts.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]), w: r.w / 1609.34 }); // miles
+    if (r.wash || r.x1 < hx.x - reach || r.x0 > hx.x + reach || r.y1 < hx.y - reach || r.y0 > hx.y + reach) continue;
+    rivers.push({ pts: r.pts.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]), w: r.w / 1609.34, ...(r.brook ? { brook: true } : {}) }); // miles
   }
   const distToRiver = (u, v) => {
     let best = Infinity, dir = 0, side = 1, px = 0, py = 0, w = 0;

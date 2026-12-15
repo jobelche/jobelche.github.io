@@ -18,6 +18,7 @@ import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, drawPicked, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit } from '../render/building.js';
 import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
+import { farmingText, fieldSystem } from '../places/hexfields.js';
 import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown } from '../places/townsite.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
@@ -29,6 +30,8 @@ import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
 import { defenceText, peopleText, lieOfLand, produceLines, NO_PRODUCE, docksText, byWater, housingText } from '../places/facts.js';
 import { SEA } from '../gen/sea.js';
+import { WATER } from '../gen/riverlines.js';
+import { BURIAL, burialFor, burialText } from '../gen/burial.js';
 import { yearsAgo, lineText } from '../gen/chronicle.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 
@@ -677,8 +680,17 @@ function cultureHtml(s) {
     ${faith ? `<dt>Faith</dt><dd>${esc(faith.name.charAt(0).toUpperCase() + faith.name.slice(1))}. They worship ${esc(faith.says)}${faith.where ? `; they gather ${esc(faith.where)}` : ''}.</dd>` : ''}
     ${habit ? `<dt>Names</dt><dd>${esc(habit.desc)}</dd>` : ''}
     <dt>${esc(CALENDAR.words.label)}</dt><dd>${esc(calendarText(calendarOf(W, s.culture)))}</dd>
+    ${deadRow(s, city)}
   </dl>
   ${mix.length || (s.oldCulture && CULTURES[s.oldCulture]) ? `<p>${mix.length ? `Being near other peoples, the town also shows ${mix.map(([c, w]) => `${esc(CULTURES[c].adjective)} ways (${Math.round(w * 100)}%)`).join(' and ')}: in its buildings, its names and its food.` : ''}${s.oldCulture && CULTURES[s.oldCulture] ? (s.foundedBy != null ? ` Its oldest quarter still stands in the ${esc(CULTURES[s.oldCulture].adjective)} style of the empire that founded it.` : ` Its oldest quarter is built in the ${esc(CULTURES[s.oldCulture].adjective)} style, of stone from the ruins beside it.`) : ''}</p>` : ''}`;
+}
+
+// What a place does with its dead (gen/burial.js): where its ground lies and what it is
+// called, as this town has it (places/graves.js), and the custom of its people.
+function deadRow(s, city) {
+  const rite = burialFor(st.world, s), g = city && city.graves && city.graves.marks ? city.graves : null;
+  const told = burialText(st.world, s, g);
+  return `<dt>${esc(BURIAL.words.row)}</dt><dd>${esc(told)}${rite && told !== rite.about && rite.ground !== false ? ` <span class="sub">${esc(rite.about)}</span>` : ''}</dd>`;
 }
 
 function companyBgs() {
@@ -776,6 +788,19 @@ function worldPanel() {
 }
 
 let lastRoll = null;
+// How the country round a place is farmed, as a row of its page.
+function farmedRow(s) {
+  const sys = s.farming && fieldSystem(s.farming);
+  return sys ? `<dt>Fields</dt><dd>${esc(sys.name.charAt(0).toUpperCase() + sys.name.slice(1))}</dd>` : '';
+}
+// How a hex is farmed (places/hexfields.js, data/fields.json): the ways its fields are cut
+// up, and what the commonest of them is, in a sentence. Known once the hex has been drawn.
+function fieldsRow(farming) {
+  const said = farmingText(farming);
+  if (!said) return '';
+  return `<dt>Fields</dt><dd>${esc(said.charAt(0).toUpperCase() + said.slice(1))}. <span class="sub">${esc(fieldSystem(farming.used[0].key).about)}</span></dd>`;
+}
+
 // The ways by water that pass through a hex of sea or lake (gen/sea.js).
 function lanesHtml(w, h) {
   if (!h.lane || !w.seaRoutes) return '';
@@ -827,10 +852,11 @@ function hexPanel(i) {
     return html;
   }
   html += `<dl class="stats">
-    <dt>Terrain</dt><dd>${b.name}${h.river ? ', river' : ''}${h.lakeIn ? ', lake' : ''}${h.saltIn ? ', salt lake and salt flats' : ''}${h.tarns ? `, ${h.tarns === 1 ? 'a tarn' : `${h.tarns} tarns`}` : ''}${h.road ? ', road' : ''}</dd>
+    <dt>Terrain</dt><dd>${landName(h)}${h.river ? ', river' : h.brook ? `, ${WATER.words[h.brook]}` : ''}${h.lakeIn ? ', lake' : ''}${h.saltIn ? ', salt lake and salt flats' : ''}${h.tarns ? `, ${h.tarns === 1 ? 'a tarn' : `${h.tarns} tarns`}` : ''}${h.road ? ', road' : ''}</dd>
     <dt>Elevation</dt><dd>${Math.round(Math.max(0, h.h) * 12000).toLocaleString()} ft</dd>
     <dt>Country</dt><dd>${h.pattern ? `${esc(countryLabel(h))}. <span class="sub">${esc(countryNote(h))}</span>` : '—'}</dd>
     <dt>Good farmland</dt><dd>${farmlandText(h, st.hexCache.has(i) ? st.hexCache.get(i).hm.fertileSqMi : undefined)}</dd>
+    ${fieldsRow(st.hexCache.has(i) ? st.hexCache.get(i).hm.farming : null)}
     <dt>Country folk</dt><dd>${h.ruralPop ? `about ${nf(h.ruralPop)}${h.servedBy >= 0 ? `, farming for ${esc(w.settlements[h.servedBy].name)}` : ', in scattered farmsteads'}` : 'none'}</dd>
     <dt>Crossing</dt><dd>about ${ex.travelHours} hours on foot</dd>
     <dt>Forage DC</dt><dd>${ex.forage}</dd>
@@ -890,7 +916,7 @@ function placePanel() {
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(PLACE_WORDS[s.hexItem.kind])} · about ${s.pop} people${parent ? ` · near ${esc(parent.name)}` : ''}</div>
   ${trustBanner()}
   <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
-  <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
+  <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${farmedRow(s)}${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
   ${cultureHtml(s)}
   ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${iconFor(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
@@ -931,7 +957,7 @@ function cityPanel() {
   <p class="site"><strong>Land and people:</strong> ${esc(peopleText(st.world, s))}</p>
   ${trustBanner()}
   ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
-  <p>${esc(s.name)} is a ${esc(p.age)} ${esc(p.sizeLabel)} in the ${landName(st.world.hexes[s.hex]).toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
+  <p>${esc(s.name)} is ${/^[aeiou]/i.test(p.age) ? 'an' : 'a'} ${esc(p.age)} ${esc(p.sizeLabel)} in the ${landName(st.world.hexes[s.hex]).toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
   <dl class="stats">
     <dt>Ruled by</dt><dd>${esc(cap(p.government.key))}${p.government.name ? `, ${esc(p.government.name)}` : ''}</dd>
     ${s.province >= 0 ? (() => { const pv = st.world.provinces[s.province]; const seat = st.world.settlements[pv.seat]; return `<dt>Province</dt><dd>${esc(pv.name)}${pv.seat === s.id ? ' (seat of government)' : `, governed from <a class="link" data-city="${seat.id}">${esc(seat.name)}</a>`}${pv.governor ? `; ${esc(pv.title)} ${esc(pv.governor)}` : ` (${esc(pv.title)})`}</dd>`; })() : ''}
@@ -940,6 +966,7 @@ function cityPanel() {
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
     <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
+    ${farmedRow(s)}
     ${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}
     ${(() => { const bw = byWater(st.world, s); return bw ? `<dt>${esc(bw.label)}</dt><dd>${esc(bw.text)}</dd>` : ''; })()}
     <dt>Produces</dt><dd>${producesHtml(s, c)}</dd>

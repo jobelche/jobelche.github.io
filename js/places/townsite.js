@@ -10,6 +10,7 @@ import { CULTURES } from '../gen/culture.js';
 import { styleOf } from '../gen/styles.js';
 import { defaultFaith } from '../gen/faith.js';
 import { nameThing } from '../gen/naming.js';
+import { burialFor } from '../gen/burial.js';
 // How a place builds, what it believes and what is known of its land (gen/styles.js).
 const styleFor = (world, s) => styleOf(world, s, CULTURES, (ck) => defaultFaith(ck, CULTURES));
 
@@ -92,13 +93,19 @@ export function localCrossings(world, hm, x, y, radM = 2400) {
   return out;
 }
 
-// The hex's fields near a spot, as rectangles in metres from that spot.
+// The hex's fields near a spot, in metres from that spot: each the box it was cut from
+// and, where it is not a rectangle, its true outline (pts); with the strips it is ploughed
+// in (n, and d for which way) and its field system (k: data/fields.json).
 export function localFields(hm, x, y, radM = 2400) {
   const out = [];
   for (const f of hm.fields || []) {
     const cx = (f.x - x) * M, cy = (f.y - y) * M;
     if (Math.abs(cx) > radM || Math.abs(cy) > radM) continue;
-    out.push({ cx, cy, w: f.w * M, h: f.h * M, rot: f.rot, c: f.c });
+    const g = { cx, cy, w: f.w * M, h: f.h * M, rot: f.rot, c: f.c };
+    if (f.poly) g.pts = f.poly.map(([px, py]) => [Math.round((px - x) * M * 10) / 10, Math.round((py - y) * M * 10) / 10]);
+    if (f.n) { g.n = f.n; if (f.d) g.d = f.d; }
+    if (f.k != null) g.k = f.k;
+    out.push(g);
   }
   return out;
 }
@@ -162,7 +169,7 @@ export function hexPlace(world, hm, i, idx, getHex) {
     name: hexPlaceName(world, i, it), hex: i,
     wet: wetFor(hm, it.x, it.y, size),
     culture: hx.culture || (parent && parent.culture), cultureMix: hx.cultureMix, produce, supply: parent ? parent.supply : [],
-    parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern,
+    parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern, farming: hm.farming ? hm.farming.main : null,
     river: it.riverDir != null, rivers, outerFields: fieldsAround(world, hm, it.x, it.y, size, getHex), roads: localRoads(hm, it.x, it.y),
     crossings: localCrossings(world, hm, it.x, it.y),
     // The water beside it is the sea where its hex has the sea's shore, else a lake or a tarn.
@@ -172,6 +179,7 @@ export function hexPlace(world, hm, i, idx, getHex) {
     exits: it.trackDir != null ? [{ angle: it.trackDir, kind: 'cart track', to: parent ? [parentId] : [], toNames: parent ? [parent.name] : [] }] : [],
   };
   place.style = styleFor(world, place);
+  { const rite = burialFor(world, place); place.rite = rite ? rite.key : null; }
   return place;
 }
 
@@ -183,6 +191,14 @@ export function siteTown(s, hm, world, getHex) {
   s.wet = wetFor(hm, m.x, m.y, s);
   s.rivers = localRivers(hm, m.x, m.y);
   s.outerFields = world ? fieldsAround(world, hm, m.x, m.y, s, getHex) : localFields(hm, m.x, m.y);
+  s.farming = hm.farming ? hm.farming.main : null; // (how the country round it is farmed: places/hexfields.js)
+  s.farmed = hm.farming || null;
+  // What it does with its dead (gen/burial.js), and whose tomb a capital has: its realm's founder's.
+  if (world) {
+    const rite = burialFor(world, s), realm = s.realm >= 0 ? world.realms[s.realm] : null;
+    s.rite = rite ? rite.key : null;
+    s.founderTomb = realm && realm.capital === s.id && realm.founder ? realm.founder : null;
+  }
   s.roads = localRoads(hm, m.x, m.y);
   s.crossings = world ? localCrossings(world, hm, m.x, m.y) : [];
   // Each road leaves town the way the hex's road does just outside it.

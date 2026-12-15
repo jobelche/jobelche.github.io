@@ -113,7 +113,9 @@ export function generateBuilding(b, city, world) {
   const floors = [];
   // A temple's form may say what stands in place of rooms, who keeps it, and that nobody
   // lives or goes inside (data/temples.json: a mound that is never entered has no priests in it).
-  const form = b.type === 'temple' ? TEMPLES[b.shape] || null : null;
+  // (So may the one building of a burial ground: a bone house, a tower of the dead, a
+  // chapel over catacombs. Its form comes with it from the rite: places/graves.js.)
+  const form = b.type === 'temple' ? TEMPLES[b.shape] || null : b.form || null;
   const makeFloor = (name, base) => {
     let labels = base.slice(0, 1).concat(rng.shuffle(base.slice(1)));
     if (form && form.rooms) labels = form.rooms.slice();

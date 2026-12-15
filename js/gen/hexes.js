@@ -31,6 +31,12 @@ export function sampleHexes(terrain, seed) {
   // Tarns (too small for the terrain grid): how many each hex has, and whether one is
   // big enough to build beside (250 yards or more from middle to shore).
   if (seed != null) for (const t of makeTarns(terrain, seed).list) { const i = hexAt(t.x, t.y); if (i >= 0 && !hexes[i].water) { hexes[i].tarns = (hexes[i].tarns || 0) + 1; if (t.r >= 0.24) hexes[i].tarnBig = true; } }
+  // Brooks (the stream a lake lies on, where it is too small to be a river: gen/terrain.js):
+  // which hexes one runs through, and whether it is a wash that runs only after rain.
+  for (const [x1, y1, x2, y2, , wash] of terrain.brooks || []) {
+    const i = hexAt((x1 + x2) / 2, (y1 + y2) / 2);
+    if (i >= 0 && !hexes[i].water && !hexes[i].river && hexes[i].brook !== 'brook') hexes[i].brook = wash ? 'wash' : 'brook';
+  }
   for (const hx of hexes) {
     if (hx.water) {
       hx.biome = hx.lakeHex ? 'lake' : hx.h > -0.1 ? 'coast' : hx.h > -0.4 ? 'ocean' : 'deep';

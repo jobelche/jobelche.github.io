@@ -23,6 +23,8 @@
   "great": [62, 112, 170]
  },
  "fields": ["rgba(214,198,120,.55)", "rgba(180,200,110,.5)", "rgba(200,180,110,.5)", "rgba(170,186,104,.5)"],
+ "wetField": "rgba(96,150,186,.3)",
+ "graves": { "ground": "rgba(196,186,150,.42)", "line": "rgba(60,52,40,.85)", "shade": "rgba(35,28,18,.28)", "turf": "#a9b784", "light": "rgba(240,244,214,.7)", "stone": "#aaa69c", "slab": "#5f5b55", "tomb": "#d6d0c2", "brick": "#c9b68c", "floor": "#e6e0d0", "dark": "#3a322b", "pale": "#ded6c2", "wood": "#7a5b3c", "wall": "#807a70", "fence": "#7a5b3c" },
  "town": {
   "ground": {
    "desert": "#dcc896",

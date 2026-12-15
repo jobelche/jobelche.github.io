@@ -26,6 +26,9 @@ A browser-based fantasy world generator that zooms from a whole continent down t
 - Ways by sea and lake between the places that keep boats, drawn on the map and listed on each port's page.
 - A chronicle for every world: why each old empire fell, how each people came to its country, who founded each realm and who has ruled it since, the wars between neighbours and the hard years. Each people keeps its own calendar, with months named for the work and weather of its homeland.
 - Houses that hold the people: a town's page says how many households share its houses, and a shared house says who else lives under its roof.
+- Every lake lies on a stream: a brook runs into it and out of it where no river does, drawn thinner than any river, and a salt lake has the dry wash that feeds it after rain.
+- Fields that are not all square. Thirteen field systems (open fields in strips, crooked hedged closes, long lots, terraces along the slopes, paddies, flood basins, walled gardens, round hoed plots, forest clearings, raised beds, measured squares, wedges round a village, herders' paddocks), each belonging to particular peoples and particular ground, so the look of the farmland changes with the country.
+- What each people does with its dead: seventeen rites, some open to the sky (barrows, a burying ground, pyres at the water, platforms for the birds, a grove) and some built (streets of house-tombs, towers of the dead, a bone house, catacombs under a chapel). Every town has its ground outside the houses, larger beside a large town, and a realm's capital has the tomb of its founder.
 - **The sojourner.** A traveller who walks a world from its eastern end to its western end and home again, by the same rules of travel the map uses, copies out the page of every town on the way, and counts every place where the world contradicts itself. The Sojourner panel (on the start screen) walks as many worlds as you name, several at once, on your own machine, and saves the whole record as one JSON file.
 - Tools: layers, place search, route planner (days, realms, places on the way), trust and day-walk overlays from your home town, map key, scale bar and compass, hover tips, picture export, and notes on any hex.
 
@@ -76,7 +79,7 @@ The record is one JSON file (`format: "sojourner/1"`), about 0.3 MB a world, or 
 
 ## Data
 
-Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 39 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
+Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 42 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
 
 | Table | What it holds |
 | --- | --- |
@@ -104,6 +107,9 @@ Nothing about a people, a crop, a building, a job, a price or a colour is writte
 | `sea.json` | Ways by water: what each kind of water costs to cross, how far a leg may be, a day's sail, when ice shuts a leg, and the words for it all |
 | `chronicle.json` | What a world remembers: how empires rise and why they fall, the ages after, how peoples came, how realms are founded, how reigns end, the causes and ends of wars, the hard years and great works |
 | `calendar.json` | The twelve months and the days over, the names each may bear by the people's homeland, and what years are counted from |
+| `water.json` | The stream every lake lies on: how far up a feeder is drawn, how wide a brook is, and the words for a brook and a wash |
+| `fields.json` | The field systems: what each looks like (strips, cells, how crooked, how unequal, which way the rows run), and which people, pattern of settlement, crop and ground each needs and likes |
+| `burial.json` | What a people do with their dead: each rite, open or built, what stands on its ground and how much room it takes, where the ground is put, the building that goes with it, and the founder's tomb of a capital |
 | `setting.json` | What kind of world this is, said once: how much magic (a tale that needs magic is not told where there is little), who is counted in a town (its peoples, or kindreds inherited from them), which domains no god holds, and how the sojourner travels |
 
 Draws from the tables are not random. An entry can say what it `needs`, what it must `not` have, what it `likes`, and what it `gives`, in terms of traits handed down from the land to the people to the town (`js/gen/traits.js`). So dates grow only where it is warm and dry with water near, a tent town needs a nomad people, and no timber temple is raised in a desert. `DESIGN.md` sections 10d and 10e describe the tables, the rule, and how things are named.
@@ -163,6 +169,7 @@ Towns are grown, not gridded (`js/places/city.js`):
 - **Streets.** Main roads come in from the world's roads. Side streets and lanes branch where it is dense, and lots line every street.
 - **Density.** The densest lots fill first, and yards behind them fill in, so towns thin out naturally toward the edges.
 - **Walls.** Walls wrap the dense core, straight from tower to tower, with named gates where the main streets go out and a strip kept clear on both sides. The material follows the builders and the country (`js/places/walls.js`, `js/render/walls.js`). Suburbs spill outside.
+- **The dead.** Last of all, the ground the place keeps for its dead (`graves.js`), by the rite of its people (`gen/burial.js`): outside the houses and the wall, in the place the rite chooses, as large as the town's people and age have filled it.
 
 ## Code layout
 
@@ -170,7 +177,7 @@ Towns are grown, not gridded (`js/places/city.js`):
 | --- | --- |
 | `data/` | The JSON tables everything is drawn from (see Data) |
 | `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl. `tables.js` reads the tables, `traits.js` is the rule for drawing from them, `culture.js`, `styles.js`, `faith.js` and `naming.js` make the peoples |
-| `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types; `facts.js` is what a town's page says, as plain words and data, for the page and the sojourner alike |
+| `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types; the fields of a hex in their field systems (`hexfields.js`) and a town's burial ground (`graves.js`); `facts.js` is what a town's page says, as plain words and data, for the page and the sojourner alike |
 | `js/sojourn/` | The sojourner: the journey and the record (`sojourn.js`), the count of contradictions (`audit.js`), the record told as a journal (`journal.js`), and the worker that walks one world off the main thread (`worker.js`) |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans. Roofs and temple shapes by style pack are in `roofs.js`, walls in `walls.js`. The ink style is in `ink.js` (paper, ink, washes and pigments read from `data/inks.json`, and the pen that turns any colour to ink and wash), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up). A town from the air is in `aerial.js` (the air's pen, the ground, the coats a road is painted in and where ways meet, shadows, grain), read from `data/aerial.json` |

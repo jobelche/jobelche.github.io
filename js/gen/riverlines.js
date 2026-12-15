@@ -5,14 +5,20 @@
 import { makeNoise } from './noise.js';
 import { makeRng } from './rng.js';
 import { HEX } from './hexgrid.js';
+import { TABLES } from './tables.js';
 
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
-const cache = new WeakMap(), plains = new WeakMap();
+const cache = new WeakMap(), plains = new WeakMap(), becks = new WeakMap();
 
 // How wide a river is, in metres, from its flow (in multiples of the smallest river's):
 // a brook of a dozen metres, a great river a few hundred. Width grows a little faster
 // than the square root of flow, so big rivers stand out on the map.
 export function riverWidthM(a) { return Math.min(350, 12 * Math.pow(Math.max(1, a), 0.75)); }
+// A brook's width, from the same measure of flow (which for a brook is under 1): the
+// numbers are data (data/water.json).
+export const WATER = TABLES.water;
+const BROOK = WATER.brook.widthM;
+export function brookWidthM(a) { return Math.max(BROOK.least, BROOK.at * Math.pow(Math.max(0, a), BROOK.power)); }
 
 function chaikin(p, n) {
   for (let it = 0; it < n; it++) {
@@ -26,16 +32,30 @@ function chaikin(p, n) {
 // Each line: { pts, w (width in metres), a (largest flow), x0, y0, x1, y1 }.
 export function riverLines(T, seed) { return build(T, seed, cache, false); }
 
+// The brooks: the stream every lake lies on, where it carries too little to be a river
+// (gen/terrain.js). The same kind of line as a river's, with brook: true, and wash: true
+// where it runs only after rain (the feeder of a salt lake). Kept apart from the rivers,
+// which are what farmland, the siting of river towns and the roads were worked out on.
+export function brookLines(T, seed) { return build(T, seed, becks, false, T.brooks || [], brookWidthM); }
+
+// Everything drawn as running water, great and small.
+const both = new WeakMap();
+export function streamLines(T, seed) {
+  if (!both.has(T)) both.set(T, riverLines(T, seed).concat(brookLines(T, seed)));
+  return both.get(T);
+}
+
 // The rivers as the farmland was measured along them (gen/fertility.js): each stretch as
 // wide as the river is at the end of its course, which is how far its flood plain was
 // taken to reach when the land's farmland was balanced. Kept so that the farmland of
 // every world, and so its towns and their names, stays what it was; nothing else uses it.
 export function floodLines(T, seed) { return build(T, seed, plains, true); }
 
-function build(T, seed, cache, creep) {
+function build(T, seed, cache, creep, list = T.rivers, widthOf = riverWidthM) {
   if (cache.has(T)) return cache.get(T);
   const nz = makeNoise(makeRng(`${seed}:meander`));
-  const segs = T.rivers.map(([x1, y1, x2, y2, a]) => ({ x1, y1, x2, y2, a }));
+  const brook = list !== T.rivers;
+  const segs = list.map(([x1, y1, x2, y2, a, kind]) => ({ x1, y1, x2, y2, a, kind: kind || 0 }));
   const key = (x, y) => `${Math.round(x * 4)},${Math.round(y * 4)}`;
   const byStart = new Map(), ends = new Set();
   for (const s of segs) { byStart.set(key(s.x1, s.y1), s); ends.add(key(s.x2, s.y2)); }
@@ -60,10 +80,13 @@ function build(T, seed, cache, creep) {
       if (pts.length < 2) return;
       const p = chaikin(pts, 3);
       const xs = p.map((v) => v[0]), ys = p.map((v) => v[1]);
-      out.push({ pts: p.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]), w, a, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });
+      out.push({ pts: p.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]), w, a, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2, ...(brook ? { brook: true, ...(kind ? { wash: true } : {}) } : {}) });
     };
+    let kind = chain[0].kind;
     for (const s of chain) {
-      const sw = riverWidthM(s.a);
+      const sw = widthOf(s.a);
+      if (s.kind !== kind && pts.length > 1) { flush(); pts = [pts[pts.length - 1]]; a = 0; w = 0; w0 = sw; } // a wash below a brook, or a brook below a wash
+      kind = s.kind;
       if (creep) { if (pts.length > 1 && sw > w * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; a = 0; } }
       else if (pts.length > 1 && sw > w0 * 1.25 + 0.05) { flush(); pts = [pts[pts.length - 1]]; a = 0; w = 0; w0 = sw; }
       if (!w0) w0 = sw;

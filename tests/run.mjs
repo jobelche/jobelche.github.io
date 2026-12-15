@@ -7,7 +7,8 @@ import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
 import { generateHexMap } from '../js/places/hexmap.js';
 import { siteTown, hexPlace } from '../js/places/townsite.js';
-import { fieldsOverlap, fieldCorners, segHitsField } from '../js/places/hexfields.js';
+import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem } from '../js/places/hexfields.js';
+import { riteOf } from '../js/gen/burial.js';
 import { riverLines, nearestRiver } from '../js/gen/riverlines.js';
 import { crossingKind } from '../js/gen/roadlines.js';
 import { HEX, neighbors } from '../js/gen/hexgrid.js';
@@ -156,6 +157,39 @@ function checkTown(tag, c, hm, hx0, hy0) {
   const riverInView = hm.rivers.some((rv) => rv.pts.some(([u, v]) => Math.hypot((u - hx0) * M, (v - hy0) * M) < c.B * 0.9));
   check(!riverInView || c.river, `${tag}: the river through it is missing from its map`);
 }
+// The ground a place keeps for its dead (DESIGN.md 10r). A place whose people keep one
+// has it on its map: on dry land, with nothing built on it but its own house, everything
+// that stands on it inside it, outside the town wall, and (in a capital whose rite has a
+// great tomb) with its founder's tomb. A fort and a camp have none.
+const DEAD = { byTier: {}, rites: new Set(), open: 0, built: 0, none: 0 };
+function checkGraves(tag, c, w) {
+  const s = c.settlement, rite = riteOf(s.rite), g = c.graves;
+  if (!rite) { check(!g, `${tag}: a burial ground with no rite`); return; }
+  DEAD.rites.add(rite.key);
+  if (rite.ground === false) { DEAD.none++; check(g && g.none && !g.marks, `${tag}: a ground for a people who keep none`); return; }
+  const laid = !!(g && g.marks && g.marks.length > 0);
+  check(laid, `${tag}: no burial ground laid out (${rite.label})`);
+  if (!laid) return;
+  rite.open ? DEAD.open++ : DEAD.built++;
+  (DEAD.byTier[s.tier] = DEAD.byTier[s.tier] || []).push(g.marks.length);
+  const G = { x: g.cx, y: g.cy, w: g.w, h: g.h, rot: g.rot }, cs = fieldCorners(G).concat([[g.cx, g.cy]]);
+  check(!cs.some(([x, y]) => c.inWater(x, y, 0)), `${tag}: the burial ground lies in the water`);
+  const on = c.buildings.filter((b) => !(g.house && b.id === g.house.id) && Math.hypot(b.cx - g.cx, b.cy - g.cy) < Math.hypot(g.w, g.h) / 2 + 40 && fieldsOverlap(rect(b), G, 1.5));
+  check(!on.length, `${tag}: ${on.length} buildings stand on the burial ground (${on.slice(0, 2).map((b) => b.type).join(', ')})`);
+  const gc = Math.cos(g.rot), gs = Math.sin(g.rot), inside = (x, y, pad) => Math.abs((x - g.cx) * gc + (y - g.cy) * gs) <= g.w / 2 + pad && Math.abs(-(x - g.cx) * gs + (y - g.cy) * gc) <= g.h / 2 + pad;
+  const stray = g.marks.filter((m) => !inside(m[1], m[2], 0.6)).length;
+  check(!stray, `${tag}: ${stray} of the things on the burial ground stand outside it`);
+  check(!g.house || (c.buildings[g.house.id] && c.buildings[g.house.id].type === 'deadhouse' && inside(g.house.cx, g.house.cy, 0.5)), `${tag}: the house of the burial ground is not on it`);
+  check(!!g.house === !!rite.house, `${tag}: the burial ground ${g.house ? 'has' : 'lacks'} a house its rite ${rite.house ? 'has' : 'lacks'}`);
+  const W = c.wall;
+  if (W && !W.bars && !W.citadel) check(!cs.some(([x, y]) => inRing(W.pts, x, y)), `${tag}: the burial ground lies inside the wall`);
+  const overlapClose = c.fields.filter((f) => inside(f.cx, f.cy, 0)).length;
+  check(!overlapClose, `${tag}: ${overlapClose} of the town's closes lie on its burial ground`);
+  const realm = s.realm >= 0 ? w.realms[s.realm] : null;
+  if (rite.great && realm && realm.capital === s.id && realm.founder && !s.synthetic) check(g.great && g.great.who === realm.founder, `${tag}: a capital without its founder's tomb`);
+  else check(!g.great, `${tag}: a great tomb where there is no founder to lie in it`);
+}
+
 // The waterfront. A pier stands over the water with its foot on the shore; a boat floats,
 // or lies drawn up on dry ground; nothing is built on either; and where the world's road
 // crosses by ferry or ford the place has no bridge of its own.
@@ -198,7 +232,7 @@ function checkHexFields(tag, hm) {
   for (let a = 0; a < F.length; a++) {
     const f = F[a];
     for (let b = a + 1; b < F.length; b++) if (Math.abs(f.x - F[b].x) < 0.5 && Math.abs(f.y - F[b].y) < 0.5 && fieldsOverlap(f, F[b], 0.002)) stack++;
-    if (fieldCorners(f).concat([[f.x, f.y]]).some(([x, y]) => hm.wetAt(x, y))) wet++;
+    if (fieldOutline(f).concat([[f.x, f.y]]).some(([x, y]) => hm.wetAt(x, y))) wet++;
     const lines = hm.roads.map((r) => r.pts).concat(hm.tracks, hm.rivers.map((r) => r.pts));
     if (lines.some((pts) => { for (let k = 1; k < pts.length; k++) if (segHitsField(pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1], f, 0)) return true; return false; })) cut++;
   }
@@ -211,7 +245,17 @@ function checkHexFields(tag, hm) {
   check(!stack, `${tag}: ${stack} pairs of fields overlap`);
   check(!wet, `${tag}: ${wet} fields lie on water`);
   check(!cut, `${tag}: ${cut} fields are crossed by a road, track or river`);
+  // Fields are not all square (DESIGN.md 10q): each belongs to a field system of the
+  // table, a shaped one has a true outline (convex, so the tests above hold for it), and
+  // the hex says how it is farmed.
+  const convex = (P) => { let sg = 0; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length], c = P[(k + 2) % P.length], cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(cr) < 1e-12) continue; if (sg && (cr > 0) !== (sg > 0)) return false; sg = cr > 0 ? 1 : -1; } return sg !== 0; };
+  const odd = F.filter((f) => !FIELDS.systems[f.k] || (f.poly && (f.poly.length < 3 || !convex(f.poly)))).length;
+  check(!odd, `${tag}: ${odd} fields have no system, or an outline that is not a simple convex shape`);
+  if (F.length) check(hm.farming && fieldSystem(hm.farming.main) && hm.farming.used.length > 0 && hm.farming.used.every((u) => fieldSystem(u.key)), `${tag}: the hex does not say how it is farmed`);
+  SHAPES.fields += F.length; SHAPES.shaped += F.filter((f) => f.poly).length;
+  for (const u of (hm.farming && hm.farming.used) || []) SHAPES.systems.add(u.key);
 }
+const SHAPES = { fields: 0, shaped: 0, systems: new Set() };
 
 // ---- Roads. A road keeps to one bank of a river and crosses where there is a crossing;
 // it never runs along in the water; the empire's roads are straight and everyone else's
@@ -371,6 +415,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, hm.main.x, hm.main.y);
     checkDocks(`${seed}: ${s.name}`, c);
+    checkGraves(`${seed}: ${s.name}`, c, w);
     checkNames(`${seed}: ${s.name}`, c);
     checkWall(`${seed}: ${s.name}`, c);
     checkCivics(`${seed}: ${s.name}`, s, c, civics);
@@ -388,6 +433,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
       check(pc.buildings.length > 0, `${seed}: a ${it.kind} near ${s.name} has no buildings`);
       checkTown(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc, hm, it.x, it.y);
       checkDocks(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc);
+      checkGraves(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc, w);
       places++;
     }
     check(c.buildings.length > 0, `${seed}: ${s.name} has no buildings`);
@@ -416,6 +462,14 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(tarns.list.length <= 900, `${seed}: ${tarns.list.length} tarns`);
   const saltOut = T.rivers.filter(([x1, y1, x2, y2]) => T.salt[cellAt(x1, y1)] === 1 && T.salt[cellAt(x2, y2)] !== 1).length;
   check(!saltOut, `${seed}: ${saltOut} rivers run out of a salt lake`);
+  // The stream every lake lies on (DESIGN.md 10p): a brook is less than a river, none runs
+  // out of a salt lake, a fresh lake that has a stream in or a spill onto land has it on
+  // the map, and nothing the towns were founded on has moved for it (the rivers are the
+  // list they were).
+  check(T.brooks.length > 0 && T.brooks.every((b) => b[4] < 1), `${seed}: ${T.brooks.filter((b) => b[4] >= 1).length} brooks carry a river's water (or there are none)`);
+  const brookOut = T.brooks.filter(([x1, y1, x2, y2]) => T.salt[cellAt(x1, y1)] === 1 && T.salt[cellAt(x2, y2)] !== 1).length;
+  check(!brookOut, `${seed}: ${brookOut} brooks run out of a salt lake`);
+  check(T.brooks.every((b) => !b[5] || T.lakes.some((L) => L.salt)), `${seed}: a wash with no salt lake to run to`);
   const briny = lakes.filter((l) => l.salt);
   const desert = w.hexes.filter((h) => h.biome === 'desert').length;
   if (desert > 150) check(briny.length >= 1, `${seed}: ${desert} desert hexes and no salt lake`);
@@ -438,7 +492,11 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(w.chronicle.length > 0 && w.chronicle.every((e, k) => k === 0 || e.year >= w.chronicle[k - 1].year) && w.chronicle.every((e) => e.year <= 0 && e.text && !/\{\w+\}/.test(e.text)), `${seed}: the chronicle is out of order, looks ahead, or has a blank left in it`);
   check(YEAR_DAYS === 365 && seasonOf(0) === 'spring' && seasonOf(YEAR_DAYS - 1) === 'winter' && seasonOf(YEAR_DAYS) === 'spring', `${seed}: the year does not turn as the calendar says`);
   for (const ck of w.cultures) { const cal = calendarOf(w, ck); check(cal.months.length === 12 && dateOf(cal, 0).text.includes(cal.months[0].name) && dateOf(cal, YEAR_DAYS - 1).text.includes(cal.over.name), `${seed}: ${ck} has a calendar that cannot date a day`); }
-  checkAudit(seed, auditWorld(w));
+  const audit = auditWorld(w);
+  checkAudit(seed, audit);
+  // (The audit counts the lakes on the map itself; the terrain's own list must agree.)
+  const lakeAudit = audit.checks.find((c) => c.id === 'country.lake-without-a-stream');
+  check(lakeAudit && lakeAudit.of === T.lakes.length, `${seed}: the audit counts ${lakeAudit && lakeAudit.of} lakes, the terrain ${T.lakes.length}`);
   if (!walked) { walked = true; checkSojourner(seed, w); }
   console.log(`${seed}: docks ${JSON.stringify(docks)}; ports ${S.filter((x) => x.harbour === 'sea').length} sea, ${S.filter((x) => x.harbour === 'lake').length} lake, ${S.filter((x) => x.harbour === 'river').length} river`);
   for (const k of Object.keys(docks)) docks[k] = 0;
@@ -448,5 +506,19 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   console.log(`${seed}: peoples ${w.cultures.map((k) => `${CULTURES[k].name} (${w.peoples[k].pack})`).join(', ')}; faiths ${w.faiths.map((f) => `${f.kind}/${f.form}`).join(', ')}; walls ${JSON.stringify(walls)}`);
   console.log(`${seed}: ${ms} ms, ${S.length} places (and ${places} hex villages and farms), ${buildings} buildings, ${jobs} jobs, ${(unmapped * 100).toFixed(0)}% of land unmapped; ${rd.miles} miles of road, ${rd.crossings} river crossings (${rd.bridges} bridges), ${rd.weave} weaving; ${lakes.length} lakes (${briny.length} salt), ${tarns.list.length} tarns`);
 }
+// The dead: a ground is larger beside a larger place, and across the worlds tried some
+// rites are open ground and some are built.
+{
+  const mean = (a) => (a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+  const big = mean([...(DEAD.byTier.capital || []), ...(DEAD.byTier.city || [])]), mid = mean(DEAD.byTier.town), small = mean(DEAD.byTier.village);
+  check(big > mid * 2 && mid > small * 2, `burial grounds do not grow with the place: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)} marks`);
+  check(DEAD.open > 0 && DEAD.built > 0 && DEAD.rites.size >= 6, `burial: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.rites.size} rites`);
+  console.log(`the dead: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.none} places that keep none; rites in use: ${[...DEAD.rites].join(', ')}; things on a ground: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)}`);
+}
+// Not all fields are square: across the worlds tried, most fields have a shape of their
+// own and several field systems are in use.
+check(SHAPES.shaped > SHAPES.fields * 0.4, `only ${SHAPES.shaped} of ${SHAPES.fields} fields are anything but a rectangle`);
+check(SHAPES.systems.size >= 5, `only ${SHAPES.systems.size} field systems in use (${[...SHAPES.systems].join(', ')})`);
+console.log(`fields: ${SHAPES.fields} in the hexes looked at, ${SHAPES.shaped} of them not rectangles; systems in use: ${[...SHAPES.systems].join(', ')}`);
 console.log(failures ? `${failures} failures` : 'all checks passed');
 process.exit(failures ? 1 : 0);

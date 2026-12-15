@@ -11,6 +11,7 @@ import { roofLook, drawShape, NO_SHADOW, ROUND } from './roofs.js';
 import { drawWall } from './walls.js';
 import { AIR, airPen, airCss, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
+import { plotOutline, fieldLines } from '../places/hexfields.js';
 
 // The painted town map's colours are data (data/paints.json, "town"): the ground by the
 // kind of land, fields, streets, the roads in, plazas and trees.
@@ -355,6 +356,16 @@ function drawBoat(ctx, b, px) {
   ctx.restore();
 }
 
+// A field's box as four corners, and a town's own close by the shape its people give a
+// plot (places/hexfields.js); and either put on a path.
+const boxPts = (f) => { const c = Math.cos(f.rot), s = Math.sin(f.rot); return [[-f.w / 2, -f.h / 2], [f.w / 2, -f.h / 2], [f.w / 2, f.h / 2], [-f.w / 2, f.h / 2]].map(([u, v]) => [f.cx + u * c - v * s, f.cy + u * s + v * c]); };
+const closePts = (f) => (f.plot && f.plot !== 'rect' ? plotOutline(f) : boxPts(f));
+function tracePts(P, pts) {
+  P.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) P.lineTo(pts[i][0], pts[i][1]);
+  P.closePath();
+}
+
 function rotRect(ctx, cx, cy, w, h, rot) {
   const c = Math.cos(rot), s = Math.sin(rot);
   const p = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([u, v]) => [cx + u * c - v * s, cy + u * s + v * c]);
@@ -409,26 +420,27 @@ function drawCityIn(ctx, city, cam, view, opts) {
   // country shows), with their furrows; then the closes the town keeps for itself.
   for (const f of opts.backdrop ? [] : city.outerFields || []) { // (with the hex drawn behind, they are already there)
     if (Math.abs(f.cx) > B * 1.05 + f.h || Math.abs(f.cy) > B * 1.05 + f.h) continue;
-    ctx.save(); ctx.translate(f.cx, f.cy); ctx.rotate(f.rot);
+    // (Each by its own outline, which is not always a rectangle; the strips it is ploughed
+    // in, or else furrows the long way of it: places/hexfields.js.)
+    const O = f.pts || boxPts(f), long = f.w >= f.h;
     ctx.fillStyle = FIELD_TINTS[f.c & 3];
-    ctx.fillRect(-f.w / 2, -f.h / 2, f.w, f.h);
-    ctx.strokeStyle = 'rgba(90,80,40,.16)'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); tracePts(ctx, O); ctx.fill();
+    ctx.strokeStyle = f.n ? 'rgba(86,96,52,.34)' : 'rgba(90,80,40,.16)'; ctx.lineWidth = f.n ? 0.9 : 0.7;
     ctx.beginPath();
-    for (let k = -f.w / 2 + 4; k < f.w / 2; k += 6) { ctx.moveTo(k, -f.h / 2); ctx.lineTo(k, f.h / 2); }
+    for (const [x0, y0, x1, y1] of fieldLines(O, f.n ? f.n - 1 : Math.max(1, Math.min(30, Math.round((long ? f.h : f.w) / 6) - 1)), f.n && f.d ? !long : long, f.n ? 1 : 0.97)) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); }
     ctx.stroke();
     ctx.strokeStyle = 'rgba(86,96,52,.45)'; ctx.lineWidth = Math.max(1.2, px);
-    ctx.strokeRect(-f.w / 2, -f.h / 2, f.w, f.h);
-    ctx.restore();
+    ctx.beginPath(); tracePts(ctx, O); ctx.stroke();
   }
   for (const f of city.fields) {
+    const O = closePts(f);
     ctx.fillStyle = FIELD_COLORS[f.c];
-    ctx.beginPath(); rotRect(ctx, f.cx, f.cy, f.w, f.h, f.rot); ctx.fill();
+    ctx.beginPath(); tracePts(ctx, O); ctx.fill();
     if (f.c < 4) {
-      ctx.save(); ctx.translate(f.cx, f.cy); ctx.rotate(f.rot);
       ctx.strokeStyle = 'rgba(90,80,40,.22)'; ctx.lineWidth = 0.6;
       ctx.beginPath();
-      for (let k = -f.h / 2 + 3; k < f.h / 2; k += 4) { ctx.moveTo(-f.w / 2, k); ctx.lineTo(f.w / 2, k); }
-      ctx.stroke(); ctx.restore();
+      for (const [x0, y0, x1, y1] of fieldLines(O, Math.max(1, Math.min(14, Math.round(f.h / 4) - 1)), true, 0.97)) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); }
+      ctx.stroke();
     }
   }
 
@@ -587,6 +599,9 @@ function drawCityIn(ctx, city, cam, view, opts) {
     ctx.strokeStyle = '#6c9fc8'; ctx.lineWidth = 1.4; polyline(ctx, a.pts); ctx.stroke();
   }
 
+  // The ground kept for the dead, with what stands on it (places/graves.js).
+  drawGraves(ctx, city, px, 1 / px > 1.5);
+
   // Buildings: shape and colour follow each building's culture.
   const sel = opts.selBuilding;
   const lw = Math.max(0.3, 0.7 * px);
@@ -725,24 +740,117 @@ export function cityHit(city, x, y) {
   return best;
 }
 
+// The ground a place keeps for its dead (places/graves.js): its bound, and each thing that
+// stands on it, by kind. Some rites are open ground (mounds, stones, platforms, pyres) and
+// some are built (house-tombs, benches, towers); a grove's trees are among the town's own
+// trees and are drawn with them. Sizes are in metres; nothing is drawn smaller than the
+// eye can pick out at the scale it is seen at.
+const GRAVE = TABLES.paints.graves;
+function drawGraves(ctx, city, px, named) {
+  const g = city.graves;
+  if (!g || !g.marks) return;
+  const inked = theme.ink, O = boxPts(g), lw = Math.max(0.3, 0.7 * px), least = (v, n) => Math.max(v, n * px);
+  const pen = inked ? ink(0.75) : GRAVE.line, shade = inked ? ink(0.16) : GRAVE.shade;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  // The ground itself, where it is fenced or walled off: turf kept short, or bare earth.
+  // (An open field of mounds or cairns has no edge: they stand on the land as it is.)
+  if (g.bound === 'wall' || g.bound === 'fence') {
+    ctx.fillStyle = inked ? stain('ruin', 0.1) : GRAVE.ground;
+    ctx.beginPath(); tracePts(ctx, O); ctx.fill();
+  }
+  // What is round it: a wall or a fence, open at the gate on the side toward the town.
+  if (g.bound === 'wall' || g.bound === 'fence') {
+    const wall = g.bound === 'wall';
+    ctx.strokeStyle = inked ? ink(wall ? 0.8 : 0.5) : wall ? GRAVE.wall : GRAVE.fence; ctx.lineWidth = least(wall ? 0.9 : 0.4, wall ? 1.1 : 0.7);
+    ctx.setLineDash(wall ? [] : [least(1.6, 3), least(1.2, 2)]);
+    ctx.lineCap = wall ? 'square' : 'butt';
+    ctx.beginPath();
+    for (let k = 0; k < 4; k++) {
+      const a = O[k], b = O[(k + 1) % 4], gx = (a[0] + b[0]) / 2, gy = (a[1] + b[1]) / 2;
+      if (Math.hypot(gx - g.gate[0], gy - g.gate[1]) < 1.5) {
+        // (The gate: a gap in the middle of this side.)
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.min(0.2, 2.2 / L);
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0] + (b[0] - a[0]) * (0.5 - t), a[1] + (b[1] - a[1]) * (0.5 - t));
+        ctx.moveTo(a[0] + (b[0] - a[0]) * (0.5 + t), a[1] + (b[1] - a[1]) * (0.5 + t)); ctx.lineTo(b[0], b[1]);
+      } else { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    }
+    ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'butt';
+  }
+  const box = (x, y, w, h, rot) => { const c = Math.cos(rot), sn = Math.sin(rot); return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([u, v]) => [x + u * c - v * sn, y + u * sn + v * c]); };
+  const off = theme.aerial ? 1 : 0.6; // how far a shadow falls, per metre of height
+  for (const [kind, x, y, size, rot] of g.marks) {
+    if (kind === 'tree') continue;
+    ctx.lineWidth = lw; ctx.strokeStyle = pen;
+    if (kind === 'mound' || kind === 'cairn') {
+      const r = least(size, 1.3);
+      if (!inked) { ctx.fillStyle = shade; ctx.beginPath(); ctx.ellipse(x + r * 0.22 * off, y + r * 0.22 * off, r, r, 0, 0, 7); ctx.fill(); }
+      ctx.fillStyle = inked ? stain(kind === 'cairn' ? 'ruin' : 'wood', 0.18) : kind === 'cairn' ? GRAVE.stone : GRAVE.turf;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+      // (The lit side of the mound, or the stones of the heap.)
+      ctx.strokeStyle = inked ? ink(0.35) : GRAVE.light; ctx.beginPath(); ctx.arc(x, y, r * 0.58, 3.4, 5.2); ctx.stroke();
+    } else if (kind === 'stone') {
+      const w = least(0.9, 1.1), h = least(0.4, 0.7);
+      ctx.fillStyle = inked ? ink(0.7) : GRAVE.slab;
+      ctx.beginPath(); tracePts(ctx, box(x, y, w, h, g.rot)); ctx.fill();
+    } else if (kind === 'bench' || kind === 'tomb') {
+      const w = least(size, 1.6), h = least(size * (kind === 'bench' ? 0.55 : 0.8), 1.3), B = box(x, y, w, h, rot);
+      if (!inked) { ctx.fillStyle = shade; ctx.beginPath(); tracePts(ctx, box(x + 0.5 * off, y + 0.5 * off, w, h, rot)); ctx.fill(); }
+      ctx.fillStyle = inked ? stain('ruin', 0.2) : kind === 'bench' ? GRAVE.brick : GRAVE.tomb;
+      ctx.beginPath(); tracePts(ctx, B); ctx.fill(); ctx.stroke();
+      if (kind === 'tomb' && w > 3 * px) { ctx.beginPath(); ctx.moveTo((B[0][0] + B[3][0]) / 2, (B[0][1] + B[3][1]) / 2); ctx.lineTo((B[1][0] + B[2][0]) / 2, (B[1][1] + B[2][1]) / 2); ctx.stroke(); } // the ridge of its roof
+    } else if (kind === 'tower' || kind === 'tombtower') {
+      const r = least(size, 1.5);
+      if (!inked) { ctx.fillStyle = shade; ctx.beginPath(); ctx.arc(x + r * 0.35 * off, y + r * 0.35 * off, r, 0, 7); ctx.fill(); }
+      ctx.fillStyle = inked ? stain('ruin', 0.25) : GRAVE.tomb;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+      if (kind === 'tower') {
+        // (Open to the sky: the ring where the dead are laid, and the bone well at its middle.)
+        ctx.fillStyle = inked ? paper(0.8) : GRAVE.floor; ctx.beginPath(); ctx.arc(x, y, r * 0.78, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = inked ? ink(0.7) : GRAVE.dark; ctx.beginPath(); ctx.arc(x, y, r * 0.2, 0, 7); ctx.fill();
+      }
+    } else if (kind === 'platform') {
+      const w = least(2.4, 2.2), h = least(1.1, 1.3), B = box(x, y, w, h, rot + x);
+      ctx.fillStyle = inked ? paper(0.7) : GRAVE.pale; ctx.strokeStyle = inked ? ink(0.7) : GRAVE.wood;
+      ctx.beginPath(); tracePts(ctx, B); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = inked ? ink(0.7) : GRAVE.wood;
+      for (const [cx2, cy2] of B) { ctx.beginPath(); ctx.arc(cx2, cy2, least(0.22, 0.5), 0, 7); ctx.fill(); }
+    } else if (kind === 'pyre') {
+      const w = least(size, 1.6);
+      ctx.fillStyle = inked ? stain('ruin', 0.2) : GRAVE.pale; ctx.beginPath(); tracePts(ctx, box(x, y, w * 1.9, w * 1.9, rot)); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = inked ? ink(0.75) : GRAVE.dark; ctx.beginPath(); tracePts(ctx, box(x, y, w, w * 0.6, rot)); ctx.fill();
+    } else if (kind === 'door') {
+      const w = least(size, 1.4);
+      ctx.fillStyle = inked ? ink(0.8) : GRAVE.dark; ctx.beginPath(); tracePts(ctx, box(x, y, w, w * 0.7, rot)); ctx.fill();
+    } else if (kind === 'pyramid') {
+      const B = box(x, y, size * 2, size * 2, rot);
+      if (!inked) { ctx.fillStyle = shade; ctx.beginPath(); tracePts(ctx, box(x + size * 0.3 * off, y + size * 0.3 * off, size * 2, size * 2, rot)); ctx.fill(); }
+      // (Four faces: the two that face the sun lighter.)
+      B.forEach((p, k) => {
+        const q = B[(k + 1) % 4];
+        ctx.fillStyle = inked ? stain('ruin', k < 2 ? 0.12 : 0.3) : k < 2 ? GRAVE.tomb : GRAVE.brick;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.closePath(); ctx.fill(); ctx.stroke();
+      });
+    }
+  }
+  // The scarp the rock tombs are cut in: a line of rock along the far side of the ground.
+  if (g.marks.some((m) => m[0] === 'door')) {
+    const a = O[2], b = O[3], n = Math.max(4, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5));
+    ctx.strokeStyle = inked ? ink(0.7) : GRAVE.wall; ctx.lineWidth = least(1.2, 1.2);
+    ctx.beginPath();
+    for (let k = 0; k <= n; k++) { const t = k / n, j = ((k * 7919) % 5) * 0.35 - 0.7; const X = a[0] + (b[0] - a[0]) * t, Y = a[1] + (b[1] - a[1]) * t; if (k) ctx.lineTo(X + j, Y + j * 0.6); else ctx.moveTo(X, Y); }
+    ctx.stroke();
+  }
+  if (named && g.name) label(ctx, g.name, g.cx, g.cy - g.h * 0.1, Math.max(9 * px, Math.min(13 * px, g.w * 0.09)), { serif: true });
+}
+
 // The town's closes as two pen paths for the ink map: their edges, and a few furrows.
 function closePaths(fields) {
   const edge = new Path2D(), furrows = new Path2D(), fills = FIELD_COLORS.map((col) => [col, new Path2D()]);
   for (const f of fields) {
-    const c = Math.cos(f.rot), s = Math.sin(f.rot), a = f.w / 2, b = f.h / 2;
-    const at = (u, v) => [f.cx + u * c - v * s, f.cy + u * s + v * c];
-    const p = [at(-a, -b), at(a, -b), at(a, b), at(-a, b)];
-    for (const P of [edge, (fills[f.c] || fills[0])[1]]) {
-      P.moveTo(p[0][0], p[0][1]);
-      for (let k = 1; k < 4; k++) P.lineTo(p[k][0], p[k][1]);
-      P.closePath();
-    }
+    const p = closePts(f);
+    for (const P of [edge, (fills[f.c] || fills[0])[1]]) tracePts(P, p);
     if (f.c >= 4) continue;
-    const n = Math.max(1, Math.min(5, Math.round(f.h / 8)));
-    for (let k = 1; k <= n; k++) {
-      const v = -b + (2 * b * k) / (n + 1), p0 = at(-a * 0.9, v), p1 = at(a * 0.9, v);
-      furrows.moveTo(p0[0], p0[1]); furrows.lineTo(p1[0], p1[1]);
-    }
+    for (const [x0, y0, x1, y1] of fieldLines(p, Math.max(1, Math.min(5, Math.round(f.h / 8))), true, 0.9)) { furrows.moveTo(x0, y0); furrows.lineTo(x1, y1); }
   }
   return { edge, furrows, fills };
 }
@@ -767,7 +875,7 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
     for (const f of city.fields) {
       ctx.fillStyle = FIELD_COLORS[f.c];
       ctx.globalAlpha = 0.6;
-      ctx.beginPath(); rotRect(ctx, f.cx, f.cy, f.w, f.h, f.rot); ctx.fill();
+      ctx.beginPath(); tracePts(ctx, closePts(f)); ctx.fill();
     }
     ctx.globalAlpha = 1;
   }
@@ -819,6 +927,7 @@ function drawFootprintIn(ctx, city, pxPerMetre) {
       inTown(st.pts); ctx.stroke();
     }
   } else {
+  if (pxPerMetre > 0.1) drawGraves(ctx, city, 1 / pxPerMetre, false);
   if (pxPerMetre > 0.2) { ctx.fillStyle = 'rgba(35,28,18,.25)'; for (const b of city.buildings) buildingShadow(ctx, b, 1.4); }
   const style = styleOfCity(city);
   for (const b of city.buildings) {

@@ -12,7 +12,7 @@
 // `visited` is the list of town records the sojourner copied out (places/facts.js), for
 // the checks that need a town's buildings; without it those checks are left out.
 import { exploreHex, hexTraits, nearestPlace } from '../gen/hexcrawl.js';
-import { hexDistance, neighbors, within, MILES_PER_HEX } from '../gen/hexgrid.js';
+import { hexDistance, neighbors, within, MILES_PER_HEX, HEX, hexAt } from '../gen/hexgrid.js';
 import { settlementProfile } from '../places/profile.js';
 import { styleOf } from '../gen/styles.js';
 import { CULTURES, wayOf, wayFits, peopleState } from '../gen/culture.js';
@@ -24,6 +24,9 @@ import { fallFits } from '../gen/chronicle.js';
 import { provinceTitles } from '../gen/realms.js';
 import { calendarOf, unfitMonths, YEAR_DAYS } from '../gen/calendar.js';
 import { PATTERNS, THIN_FOLK, countryNote } from '../gen/population.js';
+import { fieldSystem, farmTraits } from '../places/hexfields.js';
+import { BUILT_MARKS } from '../places/facts.js';
+import { burialOf, burialTraits } from '../gen/burial.js';
 
 const FSG = TABLES.fsg, X = TABLES.hexcrawl, REALMS = TABLES.realms, SETTING = TABLES.setting || {};
 const WORKS = /Toll bridge|Hunting lodge|Wayside shrine|Waystation|Charcoal|Ferry crossing|Outlaw camp|farmstead/;
@@ -121,6 +124,12 @@ export function auditWorld(world, visited = null) {
     const faithNames = (world.faiths || []).map((f) => f.name);
     add('gods.two-faiths-one-name', 'Gods', 'Two faiths of one name', [...new Set(faithNames.filter((n, k) => faithNames.indexOf(n) !== k))], faithNames.length);
   }
+  // ---- The dead: every people's rite is one its own table allows it.
+  {
+    const peoples = [...new Set(S.map((s) => s.culture))].filter((ck) => CULTURES[ck]), bad = [];
+    for (const ck of peoples) { const rite = burialOf(world, ck); if (!allowed(rite, burialTraits(world, ck))) bad.push(`${CULTURES[ck].name}: ${rite.label}`); }
+    add('dead.rite-unfit', 'The dead', 'Peoples whose way with their dead their own table rules out for them', bad, peoples.length);
+  }
   // ---- The calendar.
   {
     const peoples = [...new Set(S.map((s) => s.culture))].filter((ck) => CULTURES[ck]), bad = [], twice = [];
@@ -161,6 +170,41 @@ export function auditWorld(world, visited = null) {
     add('country.locals-where-nobody-lives', 'Open country', 'Settled folk named in country with no people and no road', locals, named);
     add('weather.hot-on-the-snow', 'Open country', '"Hot and still" on snow and tundra (first day of spring)', hot, cold);
     add('weather.rain-in-the-desert', 'Open country', 'Rain in the desert (first day of spring)', rain, desert);
+    // A lake is a wide place in a stream: water runs into it, and out of it unless it is
+    // a salt lake. Counted on the map itself: every lake of the terrain, and the rivers
+    // and brooks drawn to its shore (a lake that opens straight into the sea or another
+    // lake needs no outlet of its own, and none is asked of it here).
+    {
+      const T = world.terrain, bare = [];
+      let nLakes = 0;
+      if (T && T.lake) {
+        const { W: TW, H: TH, CS, lake, salt } = T, id = new Int32Array(TW * TH).fill(-1), comps = [];
+        for (let i = 0; i < TW * TH; i++) {
+          if (!lake[i] || id[i] >= 0) continue;
+          const q = [i], briny = !!salt && salt[i] === 1;
+          id[i] = comps.length;
+          for (let k = 0; k < q.length; k++) {
+            const x = q[k] % TW, y = (q[k] / TW) | 0;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+              const X = x + dx, Y = y + dy, v = Y * TW + X;
+              if (X >= 0 && Y >= 0 && X < TW && Y < TH && lake[v] && id[v] < 0 && (!!salt && salt[v] === 1) === briny) { id[v] = comps.length; q.push(v); }
+            }
+          }
+          comps.push({ at: q[0], cells: q.length, touched: 0 });
+        }
+        const cellOf = (x, y) => Math.min(TH - 1, Math.max(0, Math.floor(y / CS))) * TW + Math.min(TW - 1, Math.max(0, Math.floor(x / CS)));
+        for (const list of [T.rivers || [], T.brooks || []]) for (const r of list) {
+          const a = id[cellOf(r[0], r[1])], b = id[cellOf(r[2], r[3])];
+          if (a === b) continue;
+          if (a >= 0) comps[a].touched++;
+          if (b >= 0) comps[b].touched++;
+        }
+        nLakes = comps.length;
+        const sqmi = (CS * MILES_PER_HEX / (HEX * Math.sqrt(3))) ** 2;
+        for (const c of comps) if (!c.touched) { const h = world.hexes[hexAt(((c.at % TW) + 0.5) * CS, (((c.at / TW) | 0) + 0.5) * CS)]; bare.push(`a lake of ${Math.max(1, Math.round(c.cells * sqmi))} sq mi${h ? ` in hex ${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}` : ''}`); }
+      }
+      add('country.lake-without-a-stream', 'Open country', 'Lakes with no river or brook drawn into them or out of them', bare, nLakes);
+    }
     const thin = [];
     let nuc = 0;
     for (const r of world.realms) {
@@ -352,6 +396,42 @@ export function auditWorld(world, visited = null) {
     for (const a of onRiver) {
       const b = onRiver.filter((x) => a.flow >= x.flow * 1.5 && a.w < x.w * 0.7).sort((x, y) => x.flow - y.flow)[0];
       if (b) rivers.push(`${a.t.name}: ${a.w} m wide with flow ${a.flow.toFixed(1)}; ${b.t.name}: ${b.w} m with flow ${b.flow.toFixed(1)}`);
+    }
+    // The dead (data/burial.json). A rite said to be open ground has nothing built on it
+    // but a founder's tomb, and a rite said to be built has something built; a place that
+    // keeps a ground has one laid out; and a capital's great tomb is its realm's founder's.
+    {
+      const mixed = [], lost = [], wrong = [];
+      let kept = 0, tombs = 0;
+      for (const t of visited) {
+        const d = t.dead;
+        if (!d || !d.rite || !d.ground) continue;
+        kept++;
+        if (!d.placed) { lost.push(`${t.name}: ${d.label}`); continue; }
+        const built = Object.keys(d.marks).filter((k) => BUILT_MARKS.has(k)), great = d.great ? 1 : 0;
+        const builtN = built.reduce((a, k) => a + d.marks[k], 0);
+        if (d.open ? !!d.house || builtN > great : !d.house && !builtN) mixed.push(`${t.name}: ${d.label} (${d.open ? 'open' : 'built'}) with ${builtN} built and ${d.house || 'no house'}`);
+        if (d.great) { tombs++; const s = S[t.id], r = s.realm >= 0 ? world.realms[s.realm] : null; if (!r || r.capital !== s.id || !d.great.endsWith(r.founder)) wrong.push(`${t.name}: ${d.great}`); }
+      }
+      add('dead.open-or-built', 'The dead', 'Burial grounds said to be open ground with buildings on them, or said to be built with nothing built', mixed, kept);
+      add('dead.no-ground-laid-out', 'The dead', 'Places that keep a burial ground and have none on their map', lost, kept);
+      add('dead.great-tomb-not-the-founder', 'The dead', "Great tombs that are not in a realm's capital, or not its founder's", wrong, tombs);
+    }
+    // How a town's country is farmed (data/fields.json): the system its people drew must be
+    // one their own table allows them, on that land. (How steep each stretch is only the
+    // hex's own map knows, so a system of the slopes is taken at its word on that.)
+    {
+      const unfit = [];
+      let farmedN = 0;
+      for (const t of visited) {
+        if (!t.farming) continue;
+        farmedN++;
+        const s = S[t.id], hx = world.hexes[s.hex], sys = fieldSystem(t.farming.key);
+        const ctx = farmTraits(world, { culture: hx.culture, pattern: t.farming.pattern }, hx);
+        ctx.steep = 1; ctx.waterside = hx.biome === 'swamp' || hx.lakeside || hx.river ? 1 : 0;
+        if (!sys || !allowed(sys, ctx)) unfit.push(`${t.name}: ${t.farming.name}`);
+      }
+      add('fields.system-unfit', 'Towns', 'Towns whose fields are cut up in a way their own table rules out for that people and land', unfit, farmedN);
     }
     add('rule.priests-without-a-temple', 'Towns', 'Towns ruled by priests that have no temple', priests, visited.length);
     add('trade.shops-where-nothing-is-sold', 'Towns', 'Shops in towns where nothing is bought or sold', shops, visited.length);

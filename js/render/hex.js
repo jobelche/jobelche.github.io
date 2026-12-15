@@ -9,7 +9,8 @@ import { label } from './common.js';
 import { AIR, onGround, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
 import { drawFootprint } from './town.js';
-import { landColor, riverColor, FIELD_TINTS } from './palette.js';
+import { landColor, riverColor, FIELD_TINTS, WET_FIELD } from './palette.js';
+import { fieldOutline, fieldLines, fieldPlough, FIELDS } from '../places/hexfields.js';
 import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen } from './ink.js';
 
 const M = 1609.34; // metres per mile
@@ -110,16 +111,22 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
       if (pxPerMetre > 0.03) {
         if (!hm._furrows) hm._furrows = furrowPath(hm);
         ctx.strokeStyle = ink(0.26); ctx.lineWidth = Math.max(0.001, 0.55 * px);
-        ctx.stroke(hm._furrows);
+        ctx.stroke(hm._furrows.furrows);
+        ctx.strokeStyle = ink(0.4); ctx.stroke(hm._furrows.strips);
       }
     } else {
     for (const [fill, path] of hm._fields) { ctx.fillStyle = fill; ctx.fill(path); }
-    // Close up, a hedge line round each field.
+    // Close up, a hedge line round each field, and the strips it is ploughed in.
     if (pxPerMetre > 0.04) {
       ctx.strokeStyle = 'rgba(86,96,52,.35)'; ctx.lineWidth = Math.max(0.002, 0.8 * px);
       for (const [, path] of hm._fields) ctx.stroke(path);
+      if (!hm._furrows) hm._furrows = furrowPath(hm);
+      ctx.strokeStyle = 'rgba(86,96,52,.28)'; ctx.lineWidth = Math.max(0.0015, 0.6 * px);
+      ctx.stroke(hm._furrows.strips);
     }
     }
+    // Flooded ground (paddies, the ditches of raised beds): a wash of the water's blue.
+    ctx.fillStyle = WET_FIELD; ctx.fill(hm._fields.wet);
   }
   if (phase === 'fields') { ctx.restore(); return; }
   // Rivers
@@ -257,34 +264,35 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   label(ctx, '1 mile', sx + 0.5, sy - 0.18, 10 * px, {});
 }
 
-// The plough's furrows along each field, for the ink map: a few lines the long way of it.
+// The lines a field is ploughed in, for the ink map: the strips it is cut into, or a few
+// furrows the long way of it (places/hexfields.js). Strips are parted by a firmer line
+// than furrows, so the two are kept as two paths.
 function furrowPath(hm) {
-  const P = new Path2D();
+  const P = new Path2D(), S = new Path2D();
   for (const f of hm.fields) {
-    const long = f.w >= f.h, L = (long ? f.w : f.h) / 2, S = (long ? f.h : f.w) / 2, a = f.rot + (long ? 0 : Math.PI / 2);
-    const c = Math.cos(a), s = Math.sin(a), n = Math.max(1, Math.min(4, Math.round((S * 2) / 0.022)));
-    for (let k = 1; k <= n; k++) {
-      const o = -S + (2 * S * k) / (n + 1);
-      P.moveTo(f.x - L * 0.9 * c - o * s, f.y - L * 0.9 * s + o * c);
-      P.lineTo(f.x + L * 0.9 * c - o * s, f.y + L * 0.9 * s + o * c);
-    }
+    const how = fieldPlough(f);
+    for (const [x0, y0, x1, y1] of fieldLines(fieldOutline(f), how.n, how.along, how.keep)) { const Q = how.strips ? S : P; Q.moveTo(x0, y0); Q.lineTo(x1, y1); }
   }
-  return P;
+  return { furrows: P, strips: S };
 }
 
-// The hex's fields (hexfields.js) as one shape per colour, made once per hex.
+// The hex's fields (hexfields.js) as one shape per colour, made once per hex: each field
+// by its own outline, which is not always a rectangle. Flooded fields (paddies, the
+// ditches round raised beds) are gathered in one more shape, to be washed blue.
 const FIELD = FIELD_TINTS;
 function fieldShapes(hm) {
-  const paths = FIELD.map(() => new Path2D());
+  const paths = FIELD.map(() => new Path2D()), wet = new Path2D();
   for (const f of hm.fields) {
-    const c = Math.cos(f.rot), s = Math.sin(f.rot), a = f.w / 2, b = f.h / 2, P = paths[f.c & 3];
-    P.moveTo(f.x - a * c + b * s, f.y - a * s - b * c);
-    P.lineTo(f.x + a * c + b * s, f.y + a * s - b * c);
-    P.lineTo(f.x + a * c - b * s, f.y + a * s + b * c);
-    P.lineTo(f.x - a * c - b * s, f.y - a * s + b * c);
-    P.closePath();
+    const O = fieldOutline(f), sys = FIELDS.systems[f.k];
+    for (const P of sys && sys.wet ? [paths[f.c & 3], wet] : [paths[f.c & 3]]) {
+      P.moveTo(O[0][0], O[0][1]);
+      for (let k = 1; k < O.length; k++) P.lineTo(O[k][0], O[k][1]);
+      P.closePath();
+    }
   }
-  return FIELD.map((f, k) => [f, paths[k]]);
+  const out = FIELD.map((f, k) => [f, paths[k]]);
+  out.wet = wet;
+  return out;
 }
 
 // A single farmstead: house, barn and yard, laid out by the farm's own seed.

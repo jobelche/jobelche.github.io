@@ -22,6 +22,9 @@ function townLines(f) {
   out.push(`Wealth: ${f.wealth.toLowerCase()}. Known for: ${f.knownFor.toLowerCase()}. The land round it: ${f.plenty.toLowerCase()}; ${f.lieOfLand}.${f.produce && f.produce.length ? ` ${f.produce.join(' ')}` : f.flour ? ` Flour ${f.flour}.` : ''}${f.waterfront ? ` ${f.waterfront}.` : ''}`);
   out.push(`${f.dwellers.kind}: ${f.dwellers.list.map((d) => `${d.name} ${d.pct}%`).join(', ')}.${f.people ? ` ${f.people.name}: ${f.people.about}` : ''}`);
   if (f.faith) out.push(`Faith: ${f.faith.name}. They worship ${f.faith.says}${f.faith.gathers ? `; they gather ${f.faith.gathers}` : ''}. The town's patron is ${f.patron.name}${f.patron.office ? `, ${f.patron.office}` : ''}.`);
+  // (How its country is farmed, and what it does with its dead: sections 10q and 10r.)
+  if (f.farming) out.push(`Its fields: ${f.farming.fields || f.farming.name}.`);
+  if (f.dead && f.dead.text) out.push(f.dead.text);
   out.push(`Defences: ${f.defences}.${f.pays ? ` ${f.pays.name}. ${f.pays.says}` : ''}${f.strangers ? ` Strangers: ${f.strangers.name.toLowerCase()}. ${f.strangers.says}` : ''}`);
   if (f.trust) out.push(`How it took me: ${f.trust.label}. ${f.trust.says}`);
   const c = f.counts;

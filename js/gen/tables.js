@@ -8,6 +8,7 @@
 //   people_names  what a people may be called
 //   ways          ways of life: the "about" of a people, with what land each needs
 //   faiths        kinds of faith            temples   the shapes a temple can take
+//   burial        what a people do with their dead, and the ground a town keeps for them
 //   naming        habits of naming buildings, gates and farms
 //   naming_kinds  which pattern list each kind of building is named from
 //   names         the names of a land with no people of its own, and the patterns realms,
@@ -15,10 +16,13 @@
 // Land and history
 //   land          the kinds of land, how many people each keeps, the patterns of settlement
 //   produce       what the land yields (crops, herds, timber, fish, ores), and where
+//   fields        how the land is cut up to be farmed: strips, closes, terraces, paddies,
+//                 round plots ... and which people and which ground each belongs to
 //   tiers         the sizes of place: capital, city, town, village, fort
 //   history       what old empires were called, and why a town booms
 //   realms        the colours of realms, what provinces are called, who governs them
 //   sites         the words a place's setting is described in
+//   water         the stream every lake lies on: how far up it is drawn, how wide a brook is
 //   hexcrawl      what a party meets and finds in a hex: encounters, features, rumours
 //   setting       what kind of world this is, said once: how much magic, who is counted
 //                 in a town, which domains no god holds, how the sojourner travels
@@ -61,7 +65,7 @@
 // fetch in a browser and from disk under Node, where the tests run.
 const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
   'defences', 'economies', 'strangers', 'establishments', 'shops', 'inks',
-  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'chronicle', 'calendar'];
+  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'chronicle', 'calendar', 'water', 'fields', 'burial'];
 async function read(name) {
   const url = new URL(`../../data/${name}.json`, import.meta.url);
   if (url.protocol === 'file:') { const { readFile } = await import('node:fs/promises'); return JSON.parse(await readFile(url, 'utf8')); }

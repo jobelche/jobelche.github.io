@@ -16,6 +16,11 @@ import { TABLES } from '../gen/tables.js';
 export function crossings(world) { return world.crossings || []; }
 
 const RES = 2; // offscreen pixels per map unit for the relief image
+// Running water as the map draws it: the rivers, and with them the brooks (the stream
+// every lake lies on: gen/terrain.js), whose sixth number is 1 for a wash that runs only
+// after rain. A wash is drawn as a broken line (dash and gap in map units).
+const streams = (T) => (T.brooks && T.brooks.length ? T.rivers.concat(T.brooks) : T.rivers);
+const WASH = [1.1, 0.9];
 
 const PARCHMENT = TABLES.paints.parchment; // the sheet of the painted map (data/paints.json)
 
@@ -83,11 +88,15 @@ function prerenderInk(world) {
   // across a lake.
   ctx.strokeStyle = dye('river');
   const wetAt = (x, y) => T.water[Math.min(H - 1, Math.max(0, Math.floor(y / CS))) * W + Math.min(W - 1, Math.max(0, Math.floor(x / CS)))];
-  for (const [x1, y1, x2, y2, a] of T.rivers) {
+  // (With them the brooks: the stream each lake lies on, thinner than any river, and
+  // broken where it runs only after rain. gen/terrain.js.)
+  for (const [x1, y1, x2, y2, a, wash] of streams(T)) {
     if (wetAt(x1, y1) && wetAt(x2, y2)) continue;
     ctx.lineWidth = (0.2 + Math.min(2.8, Math.pow(a, 0.6) * 0.25)) * 0.8;
+    ctx.setLineDash(wash ? WASH : []);
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
+  ctx.setLineDash([]);
   small.width = small.height = 0;
   return big;
 }
@@ -161,12 +170,14 @@ export function prerenderWorld(world) {
 
   // 4. Rivers, widening downstream.
   ctx.lineCap = 'round';
-  for (const [x1, y1, x2, y2, a] of T.rivers) {
+  for (const [x1, y1, x2, y2, a, wash] of streams(T)) {
     const w = 0.2 + Math.min(2.8, Math.pow(a, 0.6) * 0.25); // brooks a hairline, great rivers bold
     ctx.strokeStyle = riverColor((w - 0.2) / 2.2);
     ctx.lineWidth = w;
+    ctx.setLineDash(wash ? WASH : []);
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
+  ctx.setLineDash([]);
   small.width = small.height = 0; // free it now (Safari holds canvas memory until resized)
   return big;
 }

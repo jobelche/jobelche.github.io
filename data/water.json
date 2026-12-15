@@ -1,0 +1,13 @@
+{
+ "_about": "Water that is drawn although it is less than a river: the stream every lake lies on (gen/terrain.js, 'The stream every lake lies on'). A lake is dammed on a stream, and most of those streams carry too little to be drawn as rivers; a lake with no river in or out is a rare thing, so a lake's own stream is drawn whatever it carries. 'until': a feeder is followed up from the lake until it carries this share of what it brings to the lake. 'atLeast' and 'atMost': how many cells of the map (a cell is a little over a mile) a feeder is drawn for. 'widthM': how wide a brook is, in metres, for its flow 'a' (1 is the least flow that makes a river): at × a^power, never under 'least'.",
+ "lakes": {
+  "feeder": { "until": 0.25, "atLeast": 3, "atMost": 60 }
+ },
+ "brook": {
+  "widthM": { "at": 12, "power": 0.75, "least": 2.5 }
+ },
+ "words": {
+  "brook": "brook",
+  "wash": "dry wash"
+ }
+}

@@ -414,6 +414,21 @@
   "sign": 7
  },
  {
+  "key": "deadhouse",
+  "label": "House of the Dead",
+  "color": "#bdb8ac",
+  "floors": [1, 1],
+  "wealth": 1,
+  "ground": ["Outer Room", "Inner Room"],
+  "upper": [],
+  "occ": ["keeper of the dead"],
+  "family": [0, 2],
+  "icon": "🪦",
+  "roles": ["standing"],
+  "sign": 9,
+  "named": true
+ },
+ {
   "key": "stepwell",
   "label": "Stepwell",
   "color": "#c9b48c",

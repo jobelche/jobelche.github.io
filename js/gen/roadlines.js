@@ -35,7 +35,7 @@ import { cellBiome } from './terrain.js';
 import { makeGround, HEIGHT_M } from './ground.js';
 import { makeNoise } from './noise.js';
 import { makeRng } from './rng.js';
-import { riverLines } from './riverlines.js';
+import { riverLines, brookLines } from './riverlines.js';
 import { makeWater } from '../render/detailtile.js';
 import { makeTarns } from './tarns.js';
 
@@ -595,7 +595,13 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     if (!r.pts) continue;
     for (let k = 0; k < r.pts.length; k++) { const i = hexAt(r.pts[k][0], r.pts[k][1]); if (i >= 0) hexes[i].way = true; }
   }
-  return findCrossings({ lines, roads, settlements });
+  // Where a road crosses a brook (the stream a lake lies on: gen/terrain.js) people wade,
+  // or a road with any traffic has a small bridge: the same rule, a short span. The roads
+  // were laid with no thought for a brook, as for every stream too small to be a river;
+  // these crossings are listed after the rivers' own, which keep their places in the list.
+  const becks = brookLines(T, seed).filter((r) => !r.wash);
+  const over = findCrossings({ lines, roads, settlements });
+  return becks.length ? over.concat(findCrossings({ lines: becks, roads, settlements }).map((c) => ({ ...c, brook: true }))) : over;
 }
 
 // Every place a road crosses a river, once (roads that share a line share the crossing),

@@ -2246,6 +2246,178 @@ plural where it is not plain is in `buildings.json`. Nothing about the world cha
 same buildings stand in the same places, and only the page tells them differently. The
 sojourner's record carries the lines (`facts.produce`) in place of `facts.flour`.
 
+## 10p. The stream every lake lies on *(built 15 December 2026)*
+
+A reader asked whether lakes without rivers should not be very rare. They should. A lake
+is a wide place in a stream: water runs into it, and out of it at the lowest point of its
+rim. On a map at this scale (a hex is twelve miles) the real exceptions are few: a salt
+lake in a dry basin, which has feeders and no outlet; and ponds too small to draw, which
+on this map are the tarns.
+
+The map did not show that. Counted over three worlds, 26 of 40 freshwater lakes had no
+river drawn into them or out of them, and 7 of 8 salt lakes had none drawn in. The cause
+was a threshold, not the water: lakes are dammed on streams that carry at least 0.4% of
+the greatest river's flow (section 9, step 3b), and a river is drawn only from 1.8%. So
+most lakes stood on a stream that was there in the terrain and not on the map.
+
+The mend draws the stream a lake lies on, whatever it carries (`gen/terrain.js`, "The
+stream every lake lies on"):
+
+- **Out of a fresh lake**, from its spill down to the next water on the map: a river,
+  another lake, or the sea.
+- **Into it**, by its largest feeder, up to where the feeder carries a quarter of what it
+  brings to the lake (`water.json`, `lakes.feeder`), and never for fewer than three cells.
+- **Into a salt lake** only: it keeps what runs in until the sun takes it. Its feeder
+  runs only after rain, so it is a *wash*, drawn as a broken line.
+
+These are the terrain's `brooks`: the same kind of segment as a river's, with a flow under
+1 (1 is the least flow drawn as a river) and a mark for a wash. `terrain.lakes` lists each
+lake with what runs in and out. A brook is 2.5 to 12 m wide (`water.json`, `brook`), drawn
+as a hairline thinner than any river, at every level: the continent map, the close-up and
+the hex (`riverlines.js`, `brookLines` and `streamLines`).
+
+**What a brook changes, and what it does not.** Rivers are what farmland, the siting of
+river towns, the roads and the names of rivers were worked out on, and the list of rivers
+is exactly what it was, so no town, road or name moves. Beyond the drawing, a brook does
+four things. A hex it runs through says so ("High fells, brook, lake"). In a hex's detail,
+houses and fields keep off it as they keep off a river, and a lane fords it. A town is not
+sited in its bed, and a town it runs past has it on its own map (of some six hundred
+places in six worlds, two stand within a mile of a brook: Yggdale in the world "fenwick"
+is at the mouth of its lake's feeder). And where
+a road crosses one there is a ford, or a small bridge if the road has any traffic: these
+crossings are listed after the rivers' own, which keep their places. Fingerprints of three
+worlds before and after differ in nothing but those added crossings (none in "dune", five
+in "fenwick", two in "marrow-7").
+
+**Not done.** Tarns still have no stream. A beck from every tarn down to the first river
+on the map was measured: about 7,700 miles of it in one world, four times the whole river
+network, so the close-up would be all becks. A tarn is a few hundred yards across and its
+outflow is one of the thousands of streams too small for this map. The sojourner has a
+65th check, "Lakes with no river or brook drawn into them or out of them", which counts
+on the map itself; it counts nothing in the worlds tried.
+
+## 10q. Fields that are not all square *(built 15 December 2026)*
+
+Every field was a rectangle: strips along the lanes, and everywhere else a grid of
+identical blocks, in every country and for every people. A reader pointed out that not all
+plots are square. How land is cut up is one of the most visible habits a people has, and
+it follows the ground as much as the people, so it is now a table with conditions like
+the rest (`fields.json`, read by `places/hexfields.js`).
+
+**Thirteen field systems**, each with what it needs and likes (section 10d's rules):
+
+| System | What it looks like | Whose it mostly is |
+|---|---|---|
+| open fields in strips | furlong blocks, each ploughed in 4 to 8 strips, turned every way | Hearth, Borov; villages and estates |
+| hedged closes of every shape | crooked four-sided fields, no two alike | hamlets and lone farms; Hearth, Thalassa |
+| long lots running back from the road | ribbons 500 to 900 m long and 50 to 90 m wide | Borov; forest and riverside |
+| terraces walled along the slopes | narrow bands that follow the hill | Tawan, Thalassa, Liang, Akitsu; steep ground only |
+| paddies flooded between low banks | small crooked ponds, washed blue | rice growers; warm, wet ground |
+| flood basins banked along the river | squared basins, long side to the river | Iteru; dry country beside a river |
+| walled gardens and groves | small crowded plots | Qasr; dry and desert country |
+| round plots hoed about each compound | round and oval plots, scattered | Wagar |
+| clearings burned out of the forest | ragged rounded holes | Tollan; forest only |
+| raised beds between ditches | long thin beds with water between | Tollan, Tawan; by a lake, a river or marsh |
+| square fields, eight round a ninth | the one system that is all squares | Liang; estates |
+| fields set like spokes round the village | wedges, ring on ring, narrow at the houses | Borov, Wagar; villages only |
+| wide paddocks fenced for the herds | a few large crooked enclosures | herding peoples who grow no grain |
+
+**How a hex gets its system.** The people of a hex draw one, by who they are (`kin:`), how
+they are settled (`pattern:`), what their market town grows (`makes:`) and the land. The
+draw is thrown once for a people in a province, not hex by hex, so neighbours of one
+people farm alike wherever their land is alike and the fields do not change at every hex
+edge. Then each stretch of country about a mile across keeps to that system, unless the
+ground there suits one of the four systems that answer to ground (terraces on a slope,
+basins or paddies or beds by water) much better. A people of the terraces has a second
+system for level ground. There is always chance in it (the chances are squared, as for the
+rites of section 10r, so the likeliest system is likelier still): counted over two worlds,
+three hexes in five are farmed in their people's commonest way, and the rest in that
+people's other habits, a province at a time, or as the ground calls for.
+
+**Shapes.** A field is still a box of ground that belongs to it alone, and a field that is
+not a rectangle carries its true outline as well (`poly`, a convex shape). All the tests a
+field must pass (no overlap, not on water, not across a road, lane or river, clear of the
+houses) are made on the outline, so a wedge or a crooked close is held to the same rules
+as a rectangle was. In a block of closes the corners of the cells wander, and a corner
+moves only where all four cells round it are fields, so no field can stray onto a road or
+a neighbour; a corner at the edge of the fields is drawn in a little way into its own cell
+instead. Terraces bend together along the hill. Strips are drawn as lines across the field
+they divide. A town's own small closes take the plot shape of its people's system
+(`plot`: crooked, round, tapered or square).
+
+The hex panel has a "Fields" row saying how the hex is farmed, and a town's page says it
+of the country round the town. The pattern note for villages no longer says "the fields
+lie in strips", which was only sometimes true.
+
+**Counts.** In the hexes the tests look at, about three fields in four are now something
+other than a rectangle, and all thirteen systems are in use. Laying out a hex takes about
+as long as it did (a mean of 158 ms against 142 ms for the farmed hexes of one world).
+
+**Not done.** Outlines are convex, so a terrace is a row of straight bands that bend at
+their joints, not one curved wall; there is no orchard or vineyard drawn as rows of trees;
+and fallow is not shown. The sojourner checks that a town's system is one its table allows
+that people on that land ("fields.system-unfit").
+
+## 10r. The dead *(built 15 December 2026)*
+
+A reader asked for burial sites: some cultures have them, especially next to large cities;
+some are buildings and some are open air. Nothing in a town showed where its dead went
+(the old tables could call a district "Graveyard", in name only).
+
+**A rite for each people** (`burial.json`, `gen/burial.js`). Seventeen rites, each with
+what it needs and likes. A people draws one in each world by its kin, the faith it holds
+there, what it builds in, how it lives and the land of its homeland, with its own dice
+(the chances are squared, so a people mostly buries as its kin and faith would have it and
+now and then does not).
+
+| Open to the sky | Built |
+|---|---|
+| barrow field (round mounds) | city of the dead (streets of house-tombs) |
+| burying ground (rows of stones in a walled yard) | tomb cliff (chambers cut in rock) |
+| burning ground (pyres at the water) | catacombs (galleries under the streets, a chapel over the stair) |
+| urn field (ashes under small stones) | towers of the dead (round towers open to the sky) |
+| sky ground (platforms for the birds) | ancestor hall (name tablets, with hill graves) |
+| grove of the dead | tomb field (brick benches; a pyramid for a founder) |
+| stones of the drowned (the dead go to the sea) | bone house |
+| cairn field | tomb towers on the ridge |
+
+One rite keeps no ground at all: the dead lie under the floors of their own houses.
+
+**A ground beside each place** (`places/graves.js`). A place keeps the rite of its people.
+A village keeps a simpler one where theirs needs a town (catacombs become a burying
+ground); a people who give their dead to the sea raise cairns inland; a fort, a guard post
+or a mining camp sends its dead home. The ground lies outside the houses and outside the
+wall, clear of it, in the place the rite chooses: the highest ground near, the water's
+edge, beside a road out, by the temple. It is as large as the people and the age of the
+place have filled it: in the worlds tried a village has 6 to 9 graves, a town 30 to 60, a
+city about 200, and the ground beside a capital is 200 m long. **A realm's capital has the
+tomb of its founder there**, the founder the chronicle names (section 10n): "The Pyramid
+of Koli Djeli stands there."
+
+A built rite has one building that can be gone into (a bone house, an embalmers' house,
+a bearers' lodge, a family tomb, a chapel over the catacombs), with its own rooms and
+keeper. It is a new kind of building, `deadhouse`, added as the last building of the town
+with dice of its own, so every other building keeps its number, its name and its people.
+The ground is laid out after the wall is known and may take ground that has nothing on it
+but a field or one of the town's own closes.
+
+**Where it is told.** On the town's map, in ink, in colour and from the air: the bound (a
+wall with a gate, a fence, or none), and each mound, stone, tomb, bench, tower, platform
+and pyre. In "People and customs", a row "The dead" says what this town does and what the
+custom of its people is. The sojourner's record carries it (`facts.dead`).
+
+**Checked.** Four new checks: a people's rite is one its table allows it; a rite said to
+be open has nothing built on it but a founder's tomb, and one said to be built has
+something built; a place that keeps a ground has one on its map; a great tomb is in a
+realm's capital and is its founder's.
+
+**Not done.** A ground is one rectangle beside the town: a city has no second, older
+ground, and no tombs line the roads for miles as a great city's did. The dead are not
+counted against the town's age and people beyond the number of marks drawn. Nobody is
+buried there by name, so the building pages of a town do not yet say where a family's
+dead lie. Hex villages and farms are given their people's rite but have a ground only
+when their own map is opened.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in
@@ -2335,3 +2507,7 @@ our own words.
    people a town has; traits by age; and the rest of the list. The sojourner
    (`tools/sojourner.mjs`, or `#sojourner` on the site) now counts nothing in ten worlds;
    it is the way to find what is wrong next.
+6. From what readers of the map have asked since (sections 10p to 10r): every lake on its
+   stream; fields in thirteen systems, not all square; a burial rite for each people and
+   a ground beside each town. Open still: becks for tarns, curved terraces, orchards in
+   rows, a second and older burial ground beside a great city.

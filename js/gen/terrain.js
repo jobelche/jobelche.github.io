@@ -12,6 +12,7 @@
 // its own level and its own shore.
 import { makeNoise } from './noise.js';
 import { makeRng } from './rng.js';
+import { TABLES } from './tables.js';
 
 export const CS = 2; // raster cell size in map units (a hex is 12 units in radius)
 
@@ -594,7 +595,72 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
     if (A[i] < riverThr || r === i || (water[i] && spill.get(r) !== i)) continue;
     rivers.push([(i % W + 0.5) * CS, (((i / W) | 0) + 0.5) * CS, (r % W + 0.5) * CS, (((r / W) | 0) + 0.5) * CS, A[i] / riverThr]);
   }
-  return { W, H, N, CS, elev, rain, temp, flow: A, riverThr, water, lake, salt, ocean, rivers, fromWest };
+  // ---- The stream every lake lies on.
+  // The lakes were dammed on streams (3b), and most of those streams carry too little to
+  // be drawn as rivers: so most lakes stood on the map with no river in or out, which in
+  // the world is a rare thing (a lake is a wide place in a stream). The stream a lake
+  // lies on is therefore drawn whatever it carries: out of the lake at its spill and down
+  // to the next water on the map (a river, another lake, the sea), and into the lake by
+  // its largest feeder, up to where that carries a small share of what it brings. A salt
+  // lake keeps what runs in until the sun takes it: it has feeders and no outlet, and its
+  // feeders run only after rain (a wash). These are the brooks: [x1, y1, x2, y2, a, kind],
+  // a being the flow by the same measure as a river's (so under 1) and kind 0 for a
+  // brook, 1 for a wash. Nothing but the map's drawing reads them: farmland, towns and
+  // roads take a brook as they take every other stream too small to be on the map.
+  const brooks = [], lakes = [];
+  {
+    const FEED = TABLES.water.lakes.feeder;
+    const lakeOf = new Int32Array(N).fill(-1);
+    for (let i = 0; i < N; i++) {
+      if (!lake[i] || lakeOf[i] >= 0) continue;
+      const id = lakes.length, cells = [i], briny = salt[i] === 1;
+      lakeOf[i] = id;
+      let mx = 0, my = 0;
+      for (let k = 0; k < cells.length; k++) {
+        const c = cells[k], cx = c % W, cy = (c / W) | 0;
+        mx += cx; my += cy;
+        for (let d = 0; d < 8; d++) {
+          const x = cx + NB[d][0], y = cy + NB[d][1];
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const v = y * W + x;
+          if (lake[v] && lakeOf[v] < 0 && (salt[v] === 1) === briny) { lakeOf[v] = id; cells.push(v); }
+        }
+      }
+      lakes.push({ cells: cells.length, salt: briny, x: (mx / cells.length + 0.5) * CS, y: (my / cells.length + 0.5) * CS, feeder: -1, spill: -1 });
+    }
+    // The largest stream into each lake, and the place each spills onto land.
+    for (let i = 0; i < N; i++) {
+      const r = rec[i];
+      if (r === i) continue;
+      if (!water[i] && lakeOf[r] >= 0) { const L = lakes[lakeOf[r]]; if (L.feeder < 0 || A[i] > A[L.feeder]) L.feeder = i; }
+      else if (lakeOf[i] >= 0 && !water[r]) { const L = lakes[lakeOf[i]]; if (!L.salt && (L.spill < 0 || A[i] > A[L.spill])) L.spill = i; }
+    }
+    // The stream above every cell: the one that brings it most.
+    const donor = new Int32Array(N).fill(-1);
+    for (let i = 0; i < N; i++) { const r = rec[i]; if (r !== i && (donor[r] < 0 || A[i] > A[donor[r]])) donor[r] = i; }
+    const done = new Uint8Array(N);
+    const add = (i, kind) => {
+      if (done[i]) return;
+      done[i] = 1;
+      const r = rec[i];
+      brooks.push([(i % W + 0.5) * CS, (((i / W) | 0) + 0.5) * CS, (r % W + 0.5) * CS, (((r / W) | 0) + 0.5) * CS, A[i] / riverThr, kind]);
+    };
+    for (const L of lakes) {
+      if (L.spill >= 0 && A[L.spill] < riverThr) {
+        add(L.spill, 0);
+        for (let c = rec[L.spill]; !water[c] && A[c] < riverThr && rec[c] !== c; c = rec[c]) add(c, 0);
+      }
+      if (L.feeder >= 0 && A[L.feeder] < riverThr) {
+        const least = A[L.feeder] * FEED.until;
+        for (let c = L.feeder, n = 0; c >= 0 && !water[c] && n < FEED.atMost && (n < FEED.atLeast || A[c] >= least); c = donor[c], n++) add(c, L.salt ? 1 : 0);
+      }
+      // What the map shows of it (1 is the least flow drawn as a river).
+      L.in = L.feeder >= 0 ? A[L.feeder] / riverThr : 0;
+      L.out = L.spill >= 0 ? A[L.spill] / riverThr : 0;
+      delete L.feeder; delete L.spill;
+    }
+  }
+  return { W, H, N, CS, elev, rain, temp, flow: A, riverThr, water, lake, salt, ocean, rivers, brooks, lakes, fromWest };
 }
 
 // Simple biome for a raster cell, used for map colors.

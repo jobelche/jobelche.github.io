@@ -3,7 +3,7 @@
 // are drawn as smoothed vector lines on top so they stay sharp.
 import { TILE, makeTiler, makeWater } from './detailtile.js';
 import { riverColor } from './palette.js';
-import { riverLines } from '../gen/riverlines.js';
+import { streamLines } from '../gen/riverlines.js';
 import { theme, dye, water } from './ink.js';
 
 // Tile cache budget. Phones get far less: Safari on iPhone blanks canvases once the page
@@ -145,6 +145,9 @@ export function makeDetail(world, onReady) {
         // True width (a great river is a few hundred yards across), but never thinner
         // on screen than its importance deserves.
         const w = Math.max(r.real, r.minPx / cam.s);
+        // A wash runs only after rain: a broken line (never less than a mark and a gap the
+        // eye can tell apart, never more than a quarter mile of each).
+        ctx.setLineDash(r.wash ? [Math.max(4 * px, Math.min(0.45, 9 * px)), Math.max(3 * px, Math.min(0.35, 7 * px))] : []);
         if (!theme.ink) { ctx.strokeStyle = riverColor((r.minPx - 0.6) / 3.4 * 1.2); ctx.lineWidth = w; path(r.pts); ctx.stroke(); continue; }
         if (!r.runs) r.runs = dryRuns(r.pts);
         ctx.strokeStyle = dye('river'); // (blue ink: a single line for a stream, both banks of a river)
@@ -152,6 +155,7 @@ export function makeDetail(world, onReady) {
         ctx.lineWidth = two ? w + 1.5 * px : Math.max(0.55 * px, w * 0.62);
         for (const run of r.runs) { path(run.pts); ctx.stroke(); if (two) wide.push([run, w]); }
       }
+      ctx.setLineDash([]);
       return wide;
     },
     riverWash(ctx, cam, wide) {
@@ -181,13 +185,13 @@ export function makeDetail(world, onReady) {
 function buildRivers(world) {
   // Cut into short pieces, so only the pieces in view are drawn.
   const out = [];
-  for (const r of riverLines(world.terrain, world.seed)) {
+  for (const r of streamLines(world.terrain, world.seed)) { // (rivers, and the brooks the lakes lie on)
     // True width in map units (one unit is about 929 m), and never thinner on screen
     // than a brook's hairline or a great river's bold stroke.
     const real = r.w / 929, minPx = 0.6 + Math.min(3.4, Math.sqrt(r.a) * 0.45);
     for (let k = 0; k < r.pts.length - 1; k += 48) {
       const pts = r.pts.slice(k, k + 49), xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]);
-      out.push({ pts, w: r.w, real, minPx, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });
+      out.push({ pts, w: r.w, real, minPx, wash: !!r.wash, x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 2, y1: Math.max(...ys) + 2 });
     }
   }
   return out;

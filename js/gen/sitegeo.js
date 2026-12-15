@@ -4,7 +4,7 @@
 import { HEX } from './hexgrid.js';
 import { makeRng } from './rng.js';
 import { makeWater } from '../render/detailtile.js';
-import { riverLines, nearestRiver } from './riverlines.js';
+import { riverLines, brookLines, nearestRiver } from './riverlines.js';
 import { makeSpline } from './ground.js';
 import { CULTURES } from './culture.js';
 import { townSize, boatable, dockReach } from '../places/size.js';
@@ -20,7 +20,7 @@ const inHexMi = (u, v) => { const ax = Math.abs(u), ay = Math.abs(v); return ax 
 const inHexShore = (u, v) => { const ax = Math.abs(u), ay = Math.abs(v); return ax <= 5.75 && ay <= 6.65 - ax / Math.sqrt(3); }; // a port may stand nearer the edge: the sea is beyond it
 export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
   const wet = makeWater(T, seed);
-  const lines = riverLines(T, seed);
+  const lines = riverLines(T, seed), brooks = brookLines(T, seed).filter((r) => !r.wash);
   const base = makeSpline(T, T.elev);
   const elev = (x, y) => Math.max(0, base(x, y));
   // The lie of the land at a spot: how far it stands above the land within two miles
@@ -101,6 +101,8 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
         const bank = q.r ? (q.d * M_PER_UNIT - q.r.w / 2) / 1609.34 : 9; // miles from the water's edge
         sc -= Math.abs(bank - back / 1609.34) * 6 + (bank < 0.012 ? 50 : 0);
       }
+      // Nobody builds in the bed of a brook (the stream a lake lies on: gen/terrain.js).
+      if (brooks.length) { const q = nearestRiver(brooks, x, y, 0.5); if (q.r && (q.d * M_PER_UNIT - q.r.w / 2) / 1609.34 < 0.012) sc -= 50; }
       if (shore.length) sc -= Math.abs((onShore ? shoreBack / 1609.34 : shoreMi(u, v)) - shoreBack / 1609.34) * 3.5;
       if (sc > bs) { bs = sc; best = [x, y]; }
     }

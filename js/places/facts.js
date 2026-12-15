@@ -13,6 +13,8 @@ import { generateBuilding } from './building.js';
 import { TABLES } from '../gen/tables.js';
 import { allowed } from '../gen/traits.js';
 import { SEA, legText } from '../gen/sea.js';
+import { fieldSystem, farmingText } from './hexfields.js';
+import { burialFor, burialText } from '../gen/burial.js';
 
 const nf = (n) => Math.round(n).toLocaleString('en-US');
 const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
@@ -178,6 +180,20 @@ export function houseFacts(world, c, b) {
 
 // Everything the page of a town or village says of it, as a plain record. `home` is the
 // place the reader is known in (for how the town takes strangers), or -1.
+// The kinds of thing on a burial ground that are built, not just ground (data/burial.json).
+export const BUILT_MARKS = new Set(['tomb', 'bench', 'tower', 'tombtower', 'door', 'pyramid']);
+function deadFacts(world, s, c) {
+  const rite = burialFor(world, s), g = c.graves && c.graves.marks ? c.graves : null;
+  if (!rite) return { rite: null, text: burialText(world, s, null) };
+  const kinds = {};
+  for (const m of (g && g.marks) || []) kinds[m[0]] = (kinds[m[0]] || 0) + 1;
+  return {
+    rite: rite.key, label: rite.label, open: !!rite.open, ground: rite.ground !== false, placed: !!g, name: g ? g.name : null, side: g ? g.side : null,
+    size: g ? [Math.round(g.w), Math.round(g.h)] : null, marks: kinds, house: g && g.house ? rite.house.label : null,
+    great: g && g.great ? `${g.great.label} of ${g.great.who}` : null, text: burialText(world, s, g),
+  };
+}
+
 export function townFacts(world, c, home = -1) {
   const s = c.settlement, p = c.profile, v = s.style || {};
   const realm = s.realm >= 0 ? world.realms[s.realm] : null, pv = s.province >= 0 ? world.provinces[s.province] : null;
@@ -197,6 +213,11 @@ export function townFacts(world, c, home = -1) {
     wealth: p.wealth.label, alignment: p.alignment, knownFor: p.trait, plenty: p.density,
     dwellers: { kind: p.dwellers.label, list: p.dwellers.list },
     lieOfLand: lieOfLand(c), produce: produceLines(world, s, c).map((l) => l.text), waterfront: docksText(c) || null,
+    // What it does with its dead (gen/burial.js, places/graves.js): the rite, whether it is
+    // open ground or built, what the ground is called and where it lies, what stands on it.
+    dead: deadFacts(world, s, c),
+    // How the country round it is farmed (places/hexfields.js): the people's own way of cutting up their land.
+    farming: s.farming && fieldSystem(s.farming) ? { key: s.farming, name: fieldSystem(s.farming).name, pattern: (s.farmed && s.farmed.pattern) || null, fields: farmingText(s.farmed) } : null,
     byWater: byWater(world, s),
     housing: c.housing ? { text: housingText(c), beyond: c.housing.beyond, most: c.housing.most, household: TABLES.households.census.household } : null,
     produces: (s.produce || []).map((k) => PRODUCE[k].label), supplied: s.supply || [],
