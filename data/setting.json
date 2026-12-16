@@ -16,6 +16,18 @@
   "about": "Kinds of domain that no god holds in this world (looked for in each family's list of domains).",
   "without": ["magic"]
  },
+ "defences": {
+  "about": "How great a town's wall is. Each kind of wall (data/walls.json) gives its measures as a pair: a small town's and a great city's. A town's place between the two is its 'grade': nothing at 'from' people and everything at 'to' (by the logarithm, as towns grow), more for a capital and for a rich town, less for a poor one, and moved up or down by chance by as much as 'chance'. A fort is built by its realm and not by its own few people: its grade is never less than 'fort'. An old wall left inside a newer one was built when the town was smaller: it has 'old' of the town's grade and its ditch was filled in long ago. A citadel's wall has no ditch either: the town has grown up to it. A ditch is a moat, with water in it, only where a river runs by the town to fill it and the wall's grade is at least 'moat', and then in 'moatShare' of towns.",
+  "from": 600,
+  "to": 30000,
+  "capital": 0.15,
+  "fort": 0.3,
+  "rich": 0.12,
+  "chance": 0.1,
+  "old": 0.45,
+  "moat": 0.35,
+  "moatShare": 0.6
+ },
  "sojourner": {
   "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how many years the journey may take (the year's length is the calendar's: data/calendar.json), how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",
   "years": 2,

@@ -24,7 +24,7 @@ import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
 import { theme, inkPen, cssVars } from '../render/ink.js';
 import { grainAir, vignetteAir, blankAir } from '../render/aerial.js';
-import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, drawNeatline, legendHtml, wallKeyHtml, TRUST_COL } from './maptools.js';
+import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, drawNeatline, legendHtml, wallKeyHtml, wallSectionHtml, TRUST_COL } from './maptools.js';
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
@@ -35,6 +35,7 @@ import { BURIAL, burialFor, burialText } from '../gen/burial.js';
 import { yearsAgo, lineText } from '../gen/chronicle.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 import { icon, drawIcons } from './icons.js';
+import { signSvg } from '../render/signs.js';
 
 const canvas = document.getElementById('map');
 const ctx = canvas.getContext('2d');
@@ -846,7 +847,7 @@ function companyHtml(s) {
   const mine = companyBgs();
   let html = `<h3>Your company</h3>`;
   if (!mine.length) html += `<p>Work here goes only to people the town knows. Each character's background ties them to someone in ${esc(s.name)}, and that person is who gives them work.</p>`;
-  html += mine.map(({ member, bg }, k) => `<p class="member"><strong>${esc(member.name)}</strong> <a class="link" data-act="remove" data-k="${k}" title="Remove">✕</a><br>${esc(bg.title)}${bg.bid != null ? ` · <a class="link" data-b="${bg.bid}">visit</a>` : ''}<br><span class="sub">${esc(bg.perkText)}</span></p>`).join('');
+  html += mine.map(({ member, bg }, k) => `<p class="member"><strong>${esc(member.name)}</strong> <a class="link" data-act="remove" data-k="${k}" title="Remove">${icon('close', 12)}</a><br>${esc(bg.title)}${bg.bid != null ? ` · <a class="link" data-b="${bg.bid}">visit</a>` : ''}<br><span class="sub">${esc(bg.perkText)}</span></p>`).join('');
   const groups = {};
   for (const b of bgs) (groups[b.kind] ||= []).push(b);
   html += `<form class="addmember"><input name="n" placeholder="Character name" required maxlength="40"><select name="bg">${Object.entries(groups).map(([k, list]) => `<optgroup label="${KIND_LABEL[k]}">${list.map((b) => `<option value="${esc(b.id)}">${esc(b.title)}</option>`).join('')}</optgroup>`).join('')}</select><button class="btn">Add character</button></form>`;
@@ -877,7 +878,7 @@ function patronHtml(b) {
 // (The cross that shuts the gazetteer, at the head of each of its pages.)
 const collapseBtn = `<button type="button" class="chip drawerx" data-act="closedrawer" title="Shut the gazetteer">${icon('close', 16)}</button>`;
 // A building's sign beside its name in the text: the picture of the map's medallion, in sepia.
-const signOf = (b) => { const ic = iconFor(b); return ic ? `<span class="sign" aria-hidden="true">${ic}</span>` : ''; };
+const signOf = (b) => signSvg(iconFor(b));
 
 // What the world remembers (gen/chronicle.js), oldest first, folded away until asked for.
 function chronicleHtml(w) {
@@ -1147,7 +1148,7 @@ function buildingPanel(b = st.building, d = st.detail, inside = true) {
     <h3>Talk at the bar</h3><ul>${d.gossip.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>`;
   }
   if (d.shop) {
-    html += `<h3><span class="sign" aria-hidden="true">${d.shop.icon}</span> ${esc(d.shop.kind)} — for sale</h3><p class="sub">${esc(d.shop.quality)} quality · prices ${d.shop.markup > 1.05 ? 'a little above' : d.shop.markup < 0.97 ? 'a little below' : 'around'} the going rate</p>${trust && trust.level >= 3 ? `<p class="sub">Strangers' prices (×${trust.mult})${trust.arms ? '' : '. Arms are not sold to foreigners'}.</p>` : ''}${(() => {
+    html += `<h3>${signSvg(d.shop.icon)} ${esc(d.shop.kind)} — for sale</h3><p class="sub">${esc(d.shop.quality)} quality · prices ${d.shop.markup > 1.05 ? 'a little above' : d.shop.markup < 0.97 ? 'a little below' : 'around'} the going rate</p>${trust && trust.level >= 3 ? `<p class="sub">Strangers' prices (×${trust.mult})${trust.arms ? '' : '. Arms are not sold to foreigners'}.</p>` : ''}${(() => {
       const credit = st.home === c.settlement.id && companyBgs().some((x) => x.bg.kind === 'merchant' && x.bg.bid === b.id);
       return (credit ? '<p class="sub">Your patron\'s shop: credit given, 15% off.</p>' : '') + priceTable(d.shop.items, true, trust && credit ? { ...trust, mult: trust.mult * 0.85 } : trust);
     })()}`;
@@ -1776,9 +1777,9 @@ function signKeyHtml() {
     k.n++; kinds.set(name, k);
   }
   const rows = [...kinds].sort((x, y) => x[1].rank - y[1].rank || x[0].localeCompare(y[0]));
-  return rows.length ? `<div class="legend land">${rows.map(([name, k]) => `<div><span class="medal"><span class="sign">${k.ic}</span></span>${esc(name)}${k.n > 1 ? ` <small>×${k.n}</small>` : ''}</div>`).join('')}</div>` : '<p class="sub">No building here hangs out a sign.</p>';
+  return rows.length ? `<div class="legend land">${rows.map(([name, k]) => `<div><span class="medal">${signSvg(k.ic)}</span>${esc(name)}${k.n > 1 ? ` <small>×${k.n}</small>` : ''}</div>`).join('')}</div>` : '<p class="sub">No building here hangs out a sign.</p>';
 }
-$('townKeyBtn').onclick = () => openPop('townkey', `<h3>Key to the town</h3><h4>Signs</h4>${signKeyHtml()}<h4>Walls</h4>${wallKeyHtml()}`, true);
+$('townKeyBtn').onclick = () => openPop('townkey', `<h3>Key to the town</h3><h4>Signs</h4>${signKeyHtml()}<h4>Walls</h4>${wallSectionHtml(st.city.wall, st.city.wall && st.city.wall.citadel ? 'The citadel’s wall' : 'This town’s wall')}${wallSectionHtml(st.city.innerWall, 'The old wall')}${wallKeyHtml()}`, true);
 // ---- A building's: its floors, and the way back to the street.
 const toFloor = (k) => { if (k < 0) return; st.floor = k; st.selRoom = null; renderPanel(); requestDraw(); };
 $('floorUp').onclick = () => toFloor(floorSteps()[1]);

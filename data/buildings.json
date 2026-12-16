@@ -51,7 +51,7 @@
   "upper": ["Owner's Quarters", "Guest Room", "Guest Room", "Staff Room"],
   "occ": ["tavernkeeper"],
   "staff": ["barkeep", "cook", "serving maid", "bouncer", "pot boy"],
-  "icon": "🍺",
+  "icon": "mug",
   "roles": ["front"],
   "sign": 5,
   "named": true
@@ -67,7 +67,7 @@
   "upper": ["Guest Room", "Guest Room", "Guest Room", "Guest Room", "Suite"],
   "occ": ["innkeeper"],
   "staff": ["cook", "stable hand", "maid", "barkeep", "porter"],
-  "icon": "🛏️",
+  "icon": "bed",
   "roles": ["hall", "front"],
   "sign": 4,
   "named": true
@@ -84,7 +84,7 @@
   "occ": ["blacksmith"],
   "staff": ["apprentice", "striker"],
   "sells": { "kind": "Blacksmith" },
-  "icon": "⚒️",
+  "icon": "anvil",
   "sign": 8
  },
  {
@@ -113,7 +113,7 @@
   "occ": ["baker"],
   "staff": ["apprentice"],
   "sells": { "kind": "Baker" },
-  "icon": "🍞",
+  "icon": "loaf",
   "sign": 8
  },
  {
@@ -127,7 +127,7 @@
   "upper": ["Meeting Room", "Masters' Chamber", "Archive"],
   "occ": ["guildmaster"],
   "staff": ["clerk", "treasurer", "guard"],
-  "icon": "🏛️",
+  "icon": "hall",
   "roles": ["hall", "standing"],
   "sign": 3,
   "named": true
@@ -144,7 +144,7 @@
   "occ": ["noble", "wealthy merchant", "retired general", "magistrate"],
   "staff": ["butler", "cook", "maid", "footman", "groundskeeper", "guard"],
   "family": [2, 5],
-  "icon": "🏡",
+  "icon": "manor",
   "roles": ["hall", "standing"],
   "sign": 6,
   "named": true
@@ -160,7 +160,7 @@
   "upper": [],
   "occ": ["high priest"],
   "staff": ["acolyte", "priest", "temple guard"],
-  "icon": "⛪",
+  "icon": "temple",
   "roles": ["standing"],
   "sign": 2,
   "named": true
@@ -175,7 +175,7 @@
   "upper": [],
   "occ": ["priest"],
   "staff": ["acolyte"],
-  "icon": "🕯️",
+  "icon": "candle",
   "sign": 10
  },
  {
@@ -191,7 +191,7 @@
   "staff": ["steward", "captain of the guard", "chamberlain", "court physician", "cook"],
   "family": [2, 4],
   "garrison": [20, 80],
-  "icon": "🏰",
+  "icon": "keep",
   "roles": ["hall", "standing"],
   "sign": 1,
   "named": true
@@ -219,7 +219,7 @@
   "upper": [],
   "occ": ["shipwright", "boatbuilder"],
   "staff": ["apprentice", "sawyer", "caulker"],
-  "icon": "⚓",
+  "icon": "anchor",
   "roles": ["standing"],
   "sign": 6
  },
@@ -234,7 +234,7 @@
   "occ": ["fishmonger"],
   "staff": ["gutter"],
   "sells": { "kind": "Fishmonger" },
-  "icon": "🐟",
+  "icon": "fish",
   "sign": 9
  },
  {
@@ -262,7 +262,7 @@
   "upper": ["Hopper Loft", "Miller's Rooms"],
   "occ": ["miller"],
   "sells": { "kind": "Miller" },
-  "icon": "🌾",
+  "icon": "sheaf",
   "sign": 6,
   "named": true
  },
@@ -275,7 +275,7 @@
   "ground": ["Grain Bins", "Threshing Floor"],
   "upper": ["Loft"],
   "occ": ["reeve"],
-  "icon": "🌾",
+  "icon": "sheaf",
   "plainRoof": true,
   "sign": 10
  },
@@ -289,7 +289,7 @@
   "upper": [],
   "occ": ["woodcutter", "charcoal burner", "sawyer"],
   "sells": { "kind": "Woodyard" },
-  "icon": "🪓",
+  "icon": "axe",
   "plainRoof": true,
   "roles": ["home"],
   "sign": 11
@@ -304,7 +304,7 @@
   "upper": [],
   "occ": ["fisher", "eel-catcher", "salt boiler"],
   "sells": { "chance": 0.7, "kind": "Fishmonger" },
-  "icon": "🐟",
+  "icon": "fish",
   "plainRoof": true,
   "roles": ["plain", "home"],
   "sign": 11
@@ -318,7 +318,7 @@
   "ground": ["Shaft House", "Ore Store", "Tool Room"],
   "upper": ["Overseer's Room"],
   "occ": ["mine overseer"],
-  "icon": "⛏️",
+  "icon": "pick",
   "roles": ["standing"],
   "sign": 6,
   "named": true
@@ -333,7 +333,7 @@
   "upper": ["Hopper Loft", "Miller's Rooms"],
   "occ": ["miller"],
   "sells": { "kind": "Miller" },
-  "icon": "💧",
+  "icon": "millwheel",
   "works": true,
   "roles": ["standing"],
   "sign": 6,
@@ -349,7 +349,7 @@
   "upper": ["Stone Floor", "Cap and Sails"],
   "occ": ["miller"],
   "sells": { "kind": "Miller" },
-  "icon": "🌬️",
+  "icon": "windmill",
   "works": true,
   "sign": 6,
   "named": true
@@ -364,7 +364,7 @@
   "upper": [],
   "occ": ["miller", "ox-driver"],
   "sells": { "kind": "Miller" },
-  "icon": "🐂",
+  "icon": "ox",
   "works": true,
   "sign": 6
  },
@@ -378,7 +378,7 @@
   "upper": ["Grain Loft"],
   "occ": ["miller"],
   "sells": { "kind": "Miller" },
-  "icon": "🌊",
+  "icon": "waves",
   "works": true,
   "roles": ["standing"],
   "sign": 6,
@@ -393,7 +393,7 @@
   "ground": ["Wheel", "Aqueduct Trough", "Keeper's Hut"],
   "upper": [],
   "occ": ["wheel-keeper"],
-  "icon": "🎡",
+  "icon": "noria",
   "works": true,
   "roles": ["standing"],
   "sign": 7
@@ -408,7 +408,7 @@
   "ground": ["Well Head", "Steps Down"],
   "upper": [],
   "occ": ["water-warden"],
-  "icon": "🚰",
+  "icon": "basin",
   "works": true,
   "roles": ["standing"],
   "sign": 7
@@ -443,7 +443,7 @@
   "occ": ["groom"],
   "staff": ["stable boy"],
   "family": [0, 0],
-  "icon": "🐎",
+  "icon": "horseshoe",
   "plainRoof": true,
   "sign": 11,
   "not": ["kin:tollan"],
@@ -471,7 +471,7 @@
   "upper": [],
   "occ": ["keeper of the dead"],
   "family": [0, 2],
-  "icon": "🪦",
+  "icon": "stele",
   "roles": ["standing"],
   "sign": 9,
   "named": true
@@ -485,7 +485,7 @@
   "ground": ["Upper Terrace", "Pavilion", "Steps"],
   "upper": [],
   "occ": ["well-keeper"],
-  "icon": "🪜",
+  "icon": "steps",
   "works": true,
   "roles": ["standing"],
   "sign": 7
@@ -501,7 +501,7 @@
   "occ": ["sheriff"],
   "staff": ["deputy", "jailer", "watchman"],
   "garrison": [6, 20],
-  "icon": "⚖️",
+  "icon": "scales",
   "roles": ["standing"],
   "sign": 3,
   "named": true

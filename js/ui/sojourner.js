@@ -8,6 +8,7 @@ import { randomSeed } from '../gen/rng.js';
 import { GEN_VERSION } from '../gen/version.js';
 import { FORMAT } from '../sojourn/sojourn.js';
 import { journalText } from '../sojourn/journal.js';
+import { drawIcons } from './icons.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nf = (n) => Math.round(n).toLocaleString('en-US');
@@ -40,9 +41,9 @@ function markup() {
     <div id="sjStatus" class="loadlabel" role="status"></div>
     <div id="sjRows" class="sjrows"></div>
     <div id="sjSave" class="startrow" hidden>
-      <button type="button" id="sjJson" class="btn">⬇ Save the record (.json)</button>
-      <button type="button" id="sjGz" class="btn secondary">⬇ Smaller (.json.gz)</button>
-      <button type="button" id="sjTxt" class="btn secondary">⬇ Journals (.txt)</button>
+      <button type="button" id="sjJson" class="btn" data-icon="save" data-icon-size="16">Save the record (.json)</button>
+      <button type="button" id="sjGz" class="btn secondary" data-icon="save" data-icon-size="16">Smaller (.json.gz)</button>
+      <button type="button" id="sjTxt" class="btn secondary" data-icon="save" data-icon-size="16">Journals (.txt)</button>
     </div>
     <div id="sjSummary"></div>
     <div id="sjRead" hidden><div class="startrow"><button type="button" id="sjClose" class="btn secondary">Close the journal</button></div><pre id="sjJournal" class="sjjournal"></pre></div>
@@ -189,6 +190,7 @@ export function openSojourner(host, onBack, seeds) {
   box = host;
   if (!box.firstChild) {
     box.innerHTML = markup();
+    drawIcons(box);
     $('sjAdd').onclick = () => {
       const n = Math.max(1, Math.min(500, Number($('sjCount').value) || 1)), have = seedsWanted();
       for (let k = 0; k < n; k++) have.push(randomSeed());

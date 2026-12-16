@@ -420,17 +420,19 @@ function quad(ctx, p, q, dx, dy) {
 export function wallShadow(ctx, wall, T) {
   if (!wall || !wall.runs) return;
   const [sx, sy] = AIR.sun.to, len = AIR.sun.length, H = AIR.heights, n = 4;
+  // (A wall's own height and the width of its top, where it has them: places/walls.js.)
+  const high = wall.high || H.wall, towerHigh = high + (H.wallTower - H.wall), wide = Math.max(2, wall.top || T);
   ctx.save();
-  ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.lineWidth = T; ctx.strokeStyle = ctx.fillStyle = airCss(AIR.shadow);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt'; ctx.lineWidth = wide; ctx.strokeStyle = ctx.fillStyle = airCss(AIR.shadow);
   ctx.beginPath();
   for (let k = 1; k <= n; k++) {
-    const d = (H.wall * len * k) / n, dx = sx * d, dy = sy * d;
+    const d = (high * len * k) / n, dx = sx * d, dy = sy * d;
     for (const run of wall.runs) run.forEach(([x, y], i) => (i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
   }
   ctx.stroke();
   ctx.beginPath();
   for (const t of wall.towers || []) {
-    const r = T * 0.9, d = H.wallTower * len, dx = sx * d, dy = sy * d, nx = -sy * r, ny = sx * r;
+    const r = wall.towerR || T * 0.9, d = towerHigh * len, dx = sx * d, dy = sy * d, nx = -sy * r, ny = sx * r;
     ctx.moveTo(t.x + dx + r, t.y + dy); ctx.arc(t.x + dx, t.y + dy, r, 0, Math.PI * 2);
     quad(ctx, [t.x + nx, t.y + ny], [t.x - nx, t.y - ny], dx, dy);
   }

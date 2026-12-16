@@ -14,6 +14,43 @@
 //  - At the sea or a lake the town lies open to its harbour, as before, but each end of
 //    the wall now runs down to the water and finishes in a tower standing at its edge.
 
+import { TABLES } from '../gen/tables.js';
+
+// ---- How great a wall is ----------------------------------------------------------------
+// A kind of wall gives its measures twice over, a small town's and a great city's
+// (data/walls.json): how thick it is at the foot, how high, how wide and deep its ditch,
+// how far apart and how large its towers. A town's place between the two is its grade
+// (data/setting.json, "defences"): by its people, more for a capital and for wealth, and
+// a little by chance.
+const RULE = (TABLES.setting && TABLES.setting.defences) || { from: 600, to: 30000, capital: 0.15, fort: 0.3, rich: 0.12, chance: 0.1, old: 0.45, moat: 0.35, moatShare: 0.6 };
+export const WALL_RULE = RULE;
+export function wallGrade(s, traits = {}, roll = 0.5) {
+  const byPeople = (Math.log(Math.max(1, s.pop || 1)) - Math.log(RULE.from)) / (Math.log(RULE.to) - Math.log(RULE.from));
+  const g = byPeople + (s.tier === 'capital' ? RULE.capital : 0) + (traits.rich || 0) * RULE.rich + (roll * 2 - 1) * RULE.chance;
+  return Math.max(s.tier === 'fort' ? RULE.fort ?? 0 : 0, Math.min(1, g));
+}
+const between = (v, g) => (Array.isArray(v) ? v[0] + (v[1] - v[0]) * g : v);
+const round1 = (v) => Math.round(v * 10) / 10;
+// The measures of a wall of kind M at grade g. o.ditch false: no ditch (an old wall, a
+// citadel); o.water: a river runs by to fill it, and a great enough wall's ditch is a moat.
+export function wallSizes(M, g, o = {}) {
+  const T = round1(between(M.thickness, g)), D = M.ditch, dug = D && o.ditch !== false;
+  return {
+    grade: Math.round(g * 100) / 100,
+    T,                                              // through, at the foot
+    top: round1(T * (M.top ?? 0.9)),                // through, at the walk
+    high: round1(between(M.height ?? 6.5, g)),
+    ditch: dug ? round1(between(D.width, g)) : 0,
+    deep: dug ? round1(between(D.depth, g)) : 0,
+    berm: dug ? round1(between(D.berm, g)) : 0,
+    wet: !!(dug && o.water && g >= RULE.moat),
+    towerR: round1(between(M.towerSize, g)),
+    every: Math.round(between(M.towerEvery, g)),
+  };
+}
+// How far out from its middle line a wall's works reach: its own foot, the berm, the ditch.
+export const wallReach = (wall) => (wall.T || 0) / 2 + (wall.ditch ? (wall.berm || 0) + wall.ditch : 0);
+
 function simplify(ring, tol) {
   const n = ring.length;
   if (n < 8) return ring.slice();
@@ -39,7 +76,7 @@ function simplify(ring, tol) {
 }
 
 // `every`: how far apart towers stand (it depends on what the wall is made of).
-export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt, material, tower, gate, T, every, towerSize, exitRoads, nameGate, gateToward }) {
+export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt, material, tower, gate, T, every, towerSize, exitRoads, nameGate, gateToward, sizes }) {
   // 1. The corners, pushed out a little so that cutting them straight costs the town
   //    no ground.
   let V = corners;
@@ -181,6 +218,8 @@ export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt,
   }
   return {
     pts: V, cx, cy, gates, towers, water, spurs, material, tower, gate, T,
+    // (Its measures: places/walls.js, wallSizes.)
+    ...(sizes ? { grade: sizes.grade, top: sizes.top, high: sizes.high, ditch: sizes.ditch, deep: sizes.deep, berm: sizes.berm, wet: sizes.wet, towerR: sizes.towerR } : {}),
     // Each dry stretch as its corners only: the wall is straight between them.
     runs: runs.map((run) => run.filter((p, k) => k === 0 || k === run.length - 1 || p.vertex).map((p) => [p.x, p.y])),
   };
@@ -191,9 +230,18 @@ export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt,
 // can come up to it unseen); the same goes for its towers and gatehouses. Returns tests
 // for a building's rectangle and for a round thing (a tree, a stock pen).
 export function wallBlocks(wall, M) {
-  const T = wall.T || M.thickness, clear = M.clear ?? 2.5, r = M.towerSize || Math.max(3.6, T * 1.25);
+  const T = wall.T || between(M.thickness, 0.5), clear = M.clear ?? 2.5, r = wall.towerR || between(M.towerSize, 0.5) || Math.max(3.6, T * 1.25);
   const segs = []; // [ax, ay, bx, by, how far to either side is kept clear]
-  for (const run of [...wall.runs, ...wall.spurs]) for (let k = 1; k < run.length; k++) segs.push([run[k - 1][0], run[k - 1][1], run[k][0], run[k][1], T / 2 + clear]);
+  // (Inside, the strip the watch passes along. Outside, the berm and the ditch, where
+  // there is one: the band kept clear is then wider on that side, so the line it is
+  // measured from is moved out to its middle.)
+  const inn = T / 2 + clear, out = wall.ditch && clear >= 0 ? Math.max(inn, T / 2 + (wall.berm || 0) + wall.ditch + 1) : inn, shift = (out - inn) / 2, half = (out + inn) / 2;
+  for (const run of [...wall.runs, ...wall.spurs]) for (let k = 1; k < run.length; k++) {
+    const [ax, ay] = run[k - 1], [bx, by] = run[k], L = Math.hypot(bx - ax, by - ay) || 1;
+    let nx = (by - ay) / L, ny = -(bx - ax) / L;
+    if (nx * ((ax + bx) / 2 - wall.cx) + ny * ((ay + by) / 2 - wall.cy) < 0) { nx = -nx; ny = -ny; }
+    segs.push([ax + nx * shift, ay + ny * shift, bx + nx * shift, by + ny * shift, half]);
+  }
   for (const w of wall.water) segs.push([w.ax, w.ay, w.bx, w.by, T / 2 + 1]);
   for (const g of wall.gates) {
     // The gatehouse and its towers along the wall; before a barbican, its outer court.

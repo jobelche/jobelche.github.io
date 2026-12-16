@@ -459,6 +459,26 @@ export function auditWorld(world, visited = null) {
       add('yards.outbuilding-unfit', 'Towns', 'Barns and stables of a kind their people do not build, or beside a house their table does not give them', wrong, nOut);
       add('fields.close-use-unfit', 'Towns', 'Orchards, vineyards or paddocks among the closes of a town that grows or keeps nothing that wants one', unfit, nUsed);
     }
+    // A wall's measures (data/walls.json; data/setting.json "defences"). Each lies between
+    // its kind's least and greatest; a town's own wall has its ditch and an old wall or a
+    // citadel has none; a moat has a river to fill it; and of two walls of one kind in one
+    // world, the town with ten times the people does not have the thinner.
+    {
+      const KINDS = new Map(TABLES.walls.map((r) => [r.key, r])), odd = [], walls = [];
+      const inside = (v, r) => v >= Math.min(...r) - 0.06 && v <= Math.max(...r) + 0.06;
+      for (const t of visited) for (const [w, old] of [[t.wall, false], [t.oldWall, true]]) {
+        if (!w) continue;
+        const M = KINDS.get(w.material);
+        if (!M) { odd.push(`${t.name}: a wall of ${w.material}, which is in no table`); continue; }
+        walls.push([t, w, old]);
+        if (!inside(w.thick, M.thickness) || !inside(w.high, M.height)) odd.push(`${t.name}: a ${M.name} wall ${w.thick} m thick and ${w.high} m high`);
+        else if (old || w.citadel ? w.ditch > 0 : !(w.ditch > 0)) odd.push(`${t.name}: ${old ? 'an old wall' : w.citadel ? 'a citadel' : 'a town wall'} with ${w.ditch ? `a ditch ${w.ditch} m wide` : 'no ditch'}`);
+        else if (w.wet && !w.riverBy) odd.push(`${t.name}: a moat and no river`);
+      }
+      const own = walls.filter(([, w, old]) => !old && !w.citadel);
+      for (const [a, wa] of own) for (const [b, wb] of own) if (wa.material === wb.material && S[a.id].pop >= S[b.id].pop * 10 && wa.thick < wb.thick) odd.push(`${a.name} (${S[a.id].pop} people) has a ${wa.thick} m wall and ${b.name} (${S[b.id].pop}) one of ${wb.thick} m`);
+      add('walls.size-unfit', 'Towns', "Walls thicker or thinner than their kind's, without their ditch, or thinner than a far smaller town's", odd, walls.length);
+    }
     add('rule.priests-without-a-temple', 'Towns', 'Towns ruled by priests that have no temple', priests, visited.length);
     add('trade.shops-where-nothing-is-sold', 'Towns', 'Shops in towns where nothing is bought or sold', shops, visited.length);
     add('homes.too-few-for-the-people', 'Towns', 'Towns whose houses, households and soldiers do not come to their people', crowded, visited.length);

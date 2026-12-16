@@ -1,6 +1,6 @@
 // Town map: organic streets, lots, water, walls and fields. Local coordinates are in
 // metres with the same orientation as the world map (x east, y south).
-import { theme, ink, paper, css, inkPen, tonePixels, trace, KEEP, SYMBOLS, washed, water, dye, stain, hued, handMark } from './ink.js';
+import { theme, ink, paper, css, inkPen, trace, KEEP, SYMBOLS, washed, water, dye, stain, hued, handMark } from './ink.js';
 import { TYPES } from '../places/types.js';
 import { SHOPS } from '../rules/economy.js';
 import { label, SC_TYPE, BOOK_TYPE } from './common.js';
@@ -9,6 +9,7 @@ import { riverColor, FIELD_TINTS } from './palette.js';
 import { PACKS } from '../gen/styles.js';
 import { roofLook, drawShape, NO_SHADOW, ROUND } from './roofs.js';
 import { drawWall } from './walls.js';
+import { drawSign } from './signs.js';
 import { AIR, airPen, airCss, asIs, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
 import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/hexfields.js';
@@ -111,42 +112,14 @@ function grain(ctx) {
   return grainPat;
 }
 
-// A shop's sign is a little picture (an emoji, which comes in bright colours of its own).
-// On no map is it shown so: each is drawn once and its colours taken out. On the ink map
-// it is turned to ink like everything else; on the painted map and from the air it is
-// turned to sepia, dark where the picture was dark and fading into its medallion where
-// the picture was light (data/paints.json, "signs").
+// A shop's sign is a line drawing (render/signs.js, data/signs.json), set on a medallion:
+// in ink on the ink map, and in the sepia of data/paints.json ("signs") on the painted map
+// and from the air.
 const SIGNS = TABLES.paints.signs;
-const signIcons = new Map();
-function signIcon(ch, inked) {
-  if (!ch || typeof document === 'undefined') return null;
-  const key = (inked ? 'i' : 's') + ch;
-  let c = signIcons.get(key);
-  if (c === undefined) {
-    c = document.createElement('canvas'); c.width = c.height = 48;
-    const g = c.getContext('2d', { willReadFrequently: true });
-    try {
-      g.font = '36px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 24, 26);
-      const img = g.getImageData(0, 0, 48, 48), d = img.data;
-      if (inked) {
-        tonePixels(d);
-        // Strengthen it a little: a sign in thin wash is hard to read.
-        for (let o = 0; o < d.length; o += 4) { d[o] *= 0.82; d[o + 1] *= 0.82; d[o + 2] *= 0.82; }
-      } else {
-        const [ir, ig, ib] = SIGNS.ink, [pr, pg, pb] = SIGNS.disc;
-        for (let o = 0; o < d.length; o += 4) {
-          if (!d[o + 3]) continue;
-          // (Its middle tones are drawn darker than they were, so that a pale picture still reads.)
-          const t = Math.pow(Math.max(0, Math.min(1, ((0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2]) / 255 - 0.06) / 0.8)), 1.7);
-          d[o] = ir + (pr - ir) * t; d[o + 1] = ig + (pg - ig) * t; d[o + 2] = ib + (pb - ib) * t;
-        }
-      }
-      g.putImageData(img, 0, 0);
-    } catch (e) { c = null; }
-    signIcons.set(key, c);
-  }
-  return c;
-}
+// (How wide a medallion is on the map, and the square its sign is drawn in, in pixels:
+// a sign keeps to the round middle of its square, so the square is wider than the disc's
+// inside.)
+const SIGN_DISC = 9.5, SIGN_ACROSS = 17;
 
 export function iconFor(b) {
   return b.type === 'shop' ? SHOPS[b.shop].icon : TYPES[b.type].icon || '';
@@ -635,7 +608,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     // mottling; what stands on it is drawn after, in full light, each thing throwing a
     // shadow as long as it is high.
     groundAir(ctx, cam, view);
-    for (const w of [city.innerWall, city.wall]) if (w && w.runs) wallShadow(ctx, w, Math.max(2, w.T || 3));
+    for (const w of [city.innerWall, city.wall]) if (w && w.runs) wallShadow(ctx, w, Math.max(2, w.top || w.T || 3));
     castShadows(ctx, seen);
   } else {
     ctx.fillStyle = 'rgba(35,28,18,.28)';
@@ -792,7 +765,7 @@ function drawNames(ctx, city, cam, view, opts, px, inked) {
   // Signs: a steady-sized icon on a pale badge, so it reads at any zoom. Where two would
   // lie over each other, the one that matters more is shown.
   if (zoom > 1.6) {
-    const fs = 12 * px, r = 9 * px, gap = r * 0.86;
+    const fs = 12 * px, r = SIGN_DISC * px, gap = r * 0.86;
     const signed = city.buildings.filter((b) => (b.type === 'shop' || TYPES[b.type].icon) && seen(b.cx, b.cy));
     signed.sort((a, b) => (TYPES[a.type].sign || 99) - (TYPES[b.type].sign || 99) || b.w * b.h - a.w * a.h || a.id - b.id);
     const shown = [];
@@ -805,9 +778,7 @@ function drawNames(ctx, city, cam, view, opts, px, inked) {
       if (theme.aerial) { ctx.fillStyle = asIs(SIGNS.shade); ctx.beginPath(); ctx.arc(b.cx + 1.1 * px, b.cy + 1.5 * px, r * 1.04, 0, 7); ctx.fill(); }
       ctx.fillStyle = disc; ctx.strokeStyle = ring; ctx.lineWidth = (inked ? 1 : 1.3) * px;
       ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
-      if (!inked) { ctx.lineWidth = 0.5 * px; ctx.beginPath(); ctx.arc(b.cx, b.cy, r - 1.9 * px, 0, 7); ctx.stroke(); }
-      const sign = signIcon(iconFor(b), inked);
-      if (sign) ctx.drawImage(sign, b.cx - 7.4 * px, b.cy - 7.4 * px, 14.8 * px, 14.8 * px);
+      drawSign(ctx, iconFor(b), b.cx, b.cy, SIGN_ACROSS * px, inked ? 'rgba(52,38,24,0.95)' : theme.aerial ? airCss(SIGNS.ink) : css(SIGNS.ink));
     }
     // Their names: the great houses first and from farther off, the rest close up.
     for (const b of shown) {

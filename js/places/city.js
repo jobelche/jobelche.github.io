@@ -25,7 +25,7 @@ import { CULTURES } from '../gen/culture.js';
 import { nameThing, nameKind } from '../gen/naming.js';
 import { defaultFaith, TEMPLES, patronOf } from '../gen/faith.js';
 import { PACKS, WALLS, ECONOMIES } from '../gen/styles.js';
-import { buildWall, wallBlocks } from './walls.js';
+import { buildWall, wallBlocks, wallGrade, wallSizes, wallReach, WALL_RULE } from './walls.js';
 import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
 import { fieldSystem, fieldsOverlap, fieldCorners, plotOutline, plotRows, FIELDS, USE_KEYS } from './hexfields.js';
@@ -1629,7 +1629,15 @@ export function generateCity(s) {
   // A wall round a set of buildings. o.square: a planned city's four straight walls;
   // o.centre: where the line is measured from; o.passes and o.reach: how readily the
   // line moves out to take in houses just beyond it; o.clear: the strip kept free.
+  // (How great this town's wall is: its place between a small town's wall and a great
+  // city's, by its people, its rank, its wealth and a little chance of its own.)
+  const wallRng = makeRng(`${s.seed}:wall`), wallG = wallGrade(s, style.traits || {}, wallRng.range(0, 1));
+  // (A ditch can be a moat only where a river runs by to fill it, and is not always then.)
+  const moated = !!river && wallRng.chance(WALL_RULE.moatShare ?? 0.6);
   const wallRound = (core, M, o = {}) => {
+    // Its measures: o.grade, another grade than the town's (an old wall's); o.ditch false,
+    // no ditch.
+    const Z = wallSizes(M, o.grade ?? wallG, { ditch: o.ditch, water: moated });
     const wc = o.centre || (core.length ? [core.reduce((a, b) => a + b.cx, 0) / core.length, core.reduce((a, b) => a + b.cy, 0) / core.length] : [first.x, first.y]);
     const BINS = 72, rad = new Float32Array(BINS);
     for (const b of core) {
@@ -1650,7 +1658,7 @@ export function generateCity(s) {
     // However the line was smoothed, it stays clear of every building it was drawn
     // round, by the wall's own thickness and the strip kept free behind it.
     const MB = o.clear != null ? { ...M, clear: o.clear } : M;
-    const room = M.thickness / 2 + (MB.clear ?? 2.5) + 1.5;
+    const room = Z.T / 2 + (MB.clear ?? 2.5) + 1.5;
     const goRound = (b, within = Infinity) => {
       const d = Math.hypot(b.cx - wc[0], b.cy - wc[1]), half = Math.hypot(b.w, b.h) / 2, a = Math.atan2(b.cy - wc[1], b.cx - wc[0]);
       const span = Math.atan2(half + room, Math.max(1, d)) / (2 * Math.PI) * BINS, at = (a / (2 * Math.PI)) * BINS, need = d + half + room;
@@ -1671,7 +1679,7 @@ export function generateCity(s) {
       return buildWall({
         ring: line.pts, cx: line.cx, cy: line.cy, corners: line.corners, mains: mainsOut, inRiver, inSea, seaAt: seaD ? seaAt : null,
         // (Towers and gates in the builders' own fashion, unless the material allows one kind only.)
-        material: M.key, T: M.thickness, every: o.every || M.towerEvery, towerSize: M.towerSize, tower: M.tower || style.tower || P.tower || 'round', gate: M.gate || style.gate || P.gate || 'twin', exitRoads,
+        material: M.key, T: Z.T, sizes: Z, every: o.every || Z.every, towerSize: Z.towerR, tower: M.tower || style.tower || P.tower || 'round', gate: M.gate || style.gate || P.gate || 'twin', exitRoads,
         gateToward: o.gateToward,
         nameGate: named ? (ctx) => nameThing(rng, ck, 'gate', { ...ctx, town: s.name, taken }) : null,
       });
@@ -1720,9 +1728,9 @@ export function generateCity(s) {
       if (old.length >= 30 && all.length >= 160 && old.length < all.length * 0.6) {
         const MO = { ...(WALLS[style.wallOld] || M), clear: 0.8 };
         // (Of its towers only those at the corners and the gates are left.)
-        innerWall = wallRound(old, MO, { clear: 0.8, passes: 1, reach: 10, every: 100000, gateToward: [first.x, first.y] });
+        innerWall = wallRound(old, MO, { clear: 0.8, passes: 1, reach: 10, every: 100000, gateToward: [first.x, first.y], grade: wallG * WALL_RULE.old, ditch: false });
         innerWall.old = true;
-        clearFor(innerWall, { ...MO, clear: -MO.thickness / 4 }, true);
+        clearFor(innerWall, { ...MO, clear: -innerWall.T / 4 }, true);
       }
     }
     wall = wallRound(planned ? [] : denser(fort || village ? 0 : 0.32), M, { square: planned, gateToward: [first.x, first.y] });
@@ -1732,13 +1740,13 @@ export function generateCity(s) {
     const keep = buildings.find((b) => b.type === 'keep');
     if (keep) {
       const reach = Math.max(36, Math.max(keep.w, keep.h) * 1.4);
-      wall = wallRound(buildings.filter((b) => Math.hypot(b.cx - keep.cx, b.cy - keep.cy) < reach), M, { centre: [keep.cx, keep.cy], passes: 2, reach: 10, gateToward: [first.x, first.y] });
+      wall = wallRound(buildings.filter((b) => Math.hypot(b.cx - keep.cx, b.cy - keep.cy) < reach), M, { centre: [keep.cx, keep.cy], passes: 2, reach: 10, gateToward: [first.x, first.y], ditch: false });
       wall.citadel = true;
       clearFor(wall, M);
     }
   } else if (defence === 'gates') {
     // No wall: a ditch, and bars across the roads where the tolls are taken.
-    const line = wallRound(denser(village ? 0 : 0.32), WALLS.timber || M, { passes: 0 });
+    const line = wallRound(denser(village ? 0 : 0.32), WALLS.timber || M, { passes: 0, ditch: false });
     if (line.gates.length) wall = { bars: true, pts: line.pts, cx: line.cx, cy: line.cy, gates: line.gates, towers: [], water: [], spurs: [], runs: [], material: (WALLS.timber || M).key, tower: 'platform', gate: 'timber', T: 1.4 };
   }
 
@@ -1773,9 +1781,12 @@ export function generateCity(s) {
       // (A house put up outside the gate, beside the road.)
       let nx = -g.ty, ny = g.tx;
       if (nx * (g.x - wall.cx) + ny * (g.y - wall.cy) < 0) { nx = -nx; ny = -ny; }
-      for (const side of [1, -1]) {
-        const x = g.x + nx * 22 + g.tx * side * (g.w / 2 + 9), y = g.y + ny * 22 + g.ty * side * (g.w / 2 + 9);
-        if (placed || inWater(x, y, 8) || !rectFree(x, y, 14, 9, g.ta, 0.5)) continue;
+      // (Beyond the ditch, where the wall has one; and further off where the wall turns
+      // towards it.)
+      const outBy = Math.max(22, wallReach(wall) + 8.5), ditchOf = wallBlocks(wall, M);
+      for (const [more, side] of [[0, 1], [0, -1], [7, 1], [7, -1], [15, 1], [15, -1], [26, 1], [26, -1]]) {
+        const x = g.x + nx * (outBy + more) + g.tx * side * (g.w / 2 + 9), y = g.y + ny * (outBy + more) + g.ty * side * (g.w / 2 + 9);
+        if (placed || inWater(x, y, 8) || !rectFree(x, y, 14, 9, g.ta, 0.5) || ditchOf.rect(x, y, 14, 9, g.ta)) continue;
         markRect(x, y, 14, 9, g.ta);
         const b = addBuilding({ cx: x, cy: y, w: 14, h: 9, rot: g.ta, shape: 'rect' }, 'inn', 'residential', { district: districtOf(x, y) });
         b.est = 'strangers'; rename(b); placed++;

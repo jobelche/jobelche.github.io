@@ -294,10 +294,46 @@ export function wallKeyHtml() {
     return `<img src="${cv.toDataURL()}" width="${W}" height="${H}" alt="">`;
   };
   const y = H / S / 2, x1 = W / S;
-  const rows = Object.values(WALLS).map((M) => [pic({ material: M.key, T: Math.min(M.thickness, 4.4), tower: M.tower || (M.draw === 'buttressed' ? 'square' : 'round'), runs: [[[-1, y], [x1 + 1, y]]], towers: [{ x: x1 / 2, y, a: -Math.PI / 2, t: 0, kind: 'mid' }] }), `${M.name.charAt(0).toUpperCase()}${M.name.slice(1)}`]);
-  const over = (kind, material, text) => [pic({ material, T: WALLS[material].thickness, water: [{ ax: 0.5, ay: y, bx: x1 - 0.5, by: y, w: x1 - 1, kind }] }), text];
+  // (Each kind as a small town builds it, with what it measures from a small town's to a great city's.)
+  const least = (v) => (Array.isArray(v) ? Math.min(...v) : v), most = (v) => (Array.isArray(v) ? Math.max(...v) : v), m = (v) => (v < 3 ? Math.round(v * 2) / 2 : Math.round(v));
+  const rows = Object.values(WALLS).map((M) => [pic({ material: M.key, T: Math.min(least(M.thickness) * 1.4, 4.6), top: Math.min(least(M.thickness) * 1.4, 4.6) * (M.top ?? 0.9), towerR: Math.min(least(M.towerSize), 3.4), tower: M.tower || (M.draw === 'buttressed' ? 'square' : 'round'), runs: [[[-1, y], [x1 + 1, y]]], towers: [{ x: x1 / 2, y, a: -Math.PI / 2, t: 0, kind: 'mid' }] }),
+    `${M.name.charAt(0).toUpperCase()}${M.name.slice(1)} <small>${m(least(M.thickness))} to ${m(most(M.thickness))} m through, ${m(least(M.height))} to ${m(most(M.height))} m high</small>`]);
+  const over = (kind, material, text) => [pic({ material, T: Math.min(least(WALLS[material].thickness) * 1.4, 3.4), towerR: 3, water: [{ ax: 0.5, ay: y, bx: x1 - 0.5, by: y, w: x1 - 1, kind }] }), text];
   rows.push(over('arches', 'stone', 'Water gate'), over('boom', 'stone', 'Chain or boom'), over('piles', 'timber', 'River piles'));
   return `<div class="legend land walls">${rows.map(([img, text]) => `<div><span class="pics">${img}</span>${text}</div>`).join('')}</div>`;
+}
+
+// A town's own wall in section, as a mason would draw it: the ditch (or the moat), the
+// berm, the wall from its foot to its walk with what the defenders stand behind, and a
+// man beside it. Measured off the wall itself (places/walls.js).
+export function wallSectionHtml(wall, what) {
+  if (!wall || wall.bars || !wall.high) return '';
+  const M = WALLS[wall.material] || Object.values(WALLS)[0], bank = M.draw === 'palisade' || M.draw === 'rampart', timber = M.draw === 'palisade';
+  const T = wall.T, top = Math.min(T, wall.top || T), ditch = wall.ditch || 0, berm = ditch ? wall.berm || 0 : 0, deep = ditch ? wall.deep || 2 : 0;
+  // (What stands on the walk: a palisade's logs, a breastwork, or the battlements.)
+  const guard = timber ? 2.4 : bank ? 1.4 : 1.8, body = Math.max(1, wall.high - (timber ? guard : 0));
+  const out = 2.5, inn = 6, wide = out + ditch + berm + T + inn, tall = body + guard + 1.2, low = deep + 1.4;
+  const k = Math.min(300 / wide, 120 / (tall + low)), W = Math.round(wide * k) + 2, H = Math.round((tall + low) * k) + 16, gy = tall * k + 2;
+  const X = (m) => (1 + m * k).toFixed(1), Y = (m) => (gy - m * k).toFixed(1), m1 = (v) => (v < 3 ? Math.round(v * 2) / 2 : Math.round(v));
+  const d0 = out, d1 = out + ditch, w0 = d1 + berm, w1 = w0 + T, t0 = w0 + (T - top) / 2, t1 = t0 + top, slope = Math.min(ditch * 0.3, deep * 1.1);
+  const ink = '#38261a', fill = (M.colors && M.colors.top) || '#cdbf9f', parts = [];
+  // The ground, with the ditch cut into it.
+  parts.push(`<path d="M${X(0)} ${Y(0)}L${X(d0)} ${Y(0)}${ditch ? `L${X(d0 + slope)} ${Y(-deep)}L${X(d1 - slope)} ${Y(-deep)}L${X(d1)} ${Y(0)}` : ''}L${X(wide)} ${Y(0)}" fill="none" stroke="${ink}" stroke-width="1.2"/>`);
+  if (ditch && wall.wet) { const lv = Math.min(deep * 0.7, deep - 0.4), sx = slope * (1 - lv / deep); parts.push(`<path d="M${X(d0 + sx)} ${Y(-(deep - lv))}L${X(d1 - sx)} ${Y(-(deep - lv))}L${X(d1 - slope)} ${Y(-deep)}L${X(d0 + slope)} ${Y(-deep)}z" fill="#a9c6dc" stroke="#5f86a6" stroke-width=".7"/>`); }
+  // The wall, and what stands along the front of its walk.
+  parts.push(`<path d="M${X(w0)} ${Y(0)}L${X(t0)} ${Y(body)}L${X(t1)} ${Y(body)}L${X(w1)} ${Y(0)}z" fill="${fill}" stroke="${ink}" stroke-width="1.2" stroke-linejoin="round"/>`);
+  const gw = timber ? 0.45 : bank ? 0.25 : Math.min(0.7, top * 0.3);
+  parts.push(`<path d="M${X(t0)} ${Y(body)}L${X(t0)} ${Y(body + guard)}L${X(t0 + gw)} ${Y(body + guard)}L${X(t0 + gw)} ${Y(body)}" fill="${timber || bank ? '#8a6a45' : fill}" stroke="${ink}" stroke-width="1"/>`);
+  // A man on the ground inside, for scale.
+  const px = w1 + inn * 0.5;
+  parts.push(`<circle cx="${X(px)}" cy="${Y(1.56)}" r="${Math.max(1, 0.14 * k).toFixed(1)}" fill="${ink}"/><path d="M${X(px)} ${Y(1.4)}L${X(px)} ${Y(0.7)}M${X(px - 0.28)} ${Y(1.15)}L${X(px + 0.28)} ${Y(1.15)}M${X(px - 0.22)} ${Y(0)}L${X(px)} ${Y(0.7)}L${X(px + 0.22)} ${Y(0)}" fill="none" stroke="${ink}" stroke-width="1"/>`);
+  // Its measures, written where they are measured.
+  const txt = (x, y, t, anchor = 'middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="10" font-style="italic" fill="${ink}">${t}</text>`;
+  parts.push(txt(X((w0 + w1) / 2), (gy + 11).toFixed(1), `${m1(T)} m`));
+  parts.push(txt(X(w1 + 0.5), Y(body * 0.55), `${m1(wall.high)} m`, 'start'));
+  if (ditch) parts.push(txt(X((d0 + d1) / 2), Y(0.5), `${m1(ditch)} m`));
+  const says = `${what} in section: ${timber ? 'a bank' : 'the wall'} ${m1(T)} m through at the foot and ${m1(top)} m at the ${timber ? 'crest' : 'walk'}, ${m1(wall.high)} m high${timber ? ' to the top of its logs' : ''}${ditch ? `; before it a berm of ${m1(berm)} m and a ${wall.wet ? 'moat' : 'ditch'} ${m1(ditch)} m wide and ${m1(deep)} m deep` : ''}. The man is 1.7 m.`;
+  return `<div class="wallsection"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${says}" font-family="Georgia, serif">${parts.join('')}</svg><p class="sub">${says}</p></div>`;
 }
 
 // The key. On the ink map it begins with the symbols of the land, two to a row.

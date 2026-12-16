@@ -25,9 +25,24 @@ export function defenceText(c) {
   const stuff = (w) => (WALLS[w.material] || {}).name || 'stone';
   if (!W) return 'No walls';
   if (W.bars) return `No wall: a ditch, and bars across the roads at ${gates(W)}`;
-  if (W.citadel) return `A citadel alone, walled in ${stuff(W)}, with ${gates(W)}; the town lies open`;
+  if (W.citadel) return `A citadel alone, walled in ${stuff(W)}${sizeText(W)}, with ${gates(W)}; the town lies open`;
   const cap = (x) => x.replace(/^./, (y) => y.toUpperCase());
-  return `${cap(stuff(W))} walls, ${gates(W)}${c.innerWall ? `; inside them the old ${stuff(c.innerWall)} wall still stands round the old town, with ${gates(c.innerWall)}` : ''}`;
+  return `${cap(stuff(W))} walls${sizeText(W)}, ${gates(W)}${c.innerWall ? `; inside them the old ${stuff(c.innerWall)} wall still stands round the old town${sizeText(c.innerWall)}, with ${gates(c.innerWall)}` : ''}`;
+}
+// A wall's measures, in a traveller's words: how high, how far through at the foot, and
+// what lies before it. (Metres to the nearest one; a thin wall to the nearest half.)
+const metres = (v) => (v < 3 ? Math.round(v * 2) / 2 : Math.round(v));
+export function sizeText(W) {
+  if (!W || !W.high) return '';
+  const draw = (WALLS[W.material] || {}).draw;
+  const body = draw === 'palisade' ? ` on a bank ${metres(W.T)} m through, ${metres(W.high)} m to the top of its logs`
+    : draw === 'curtain' ? ` ${metres(W.high)} m high and ${metres(W.T)} m thick` : ` ${metres(W.high)} m high and ${metres(W.T)} m through at the foot`;
+  return `${body}${W.ditch ? `, behind a ${W.wet ? 'moat' : 'ditch'} ${metres(W.ditch)} m wide` : ''}`;
+}
+// The same as numbers, for whoever counts (the sojourner's record).
+export function wallFacts(W, c) {
+  if (!W || W.bars || !W.T) return null;
+  return { riverBy: !!(c && c.river), material: W.material, grade: W.grade ?? null, thick: W.T, top: W.top ?? null, high: W.high ?? null, ditch: W.ditch || 0, deep: W.deep || 0, berm: W.berm || 0, wet: !!W.wet, towers: W.towers.length, towerRadius: W.towerR ?? null, gates: W.gates.length, old: !!W.old, citadel: !!W.citadel };
 }
 
 
@@ -250,6 +265,8 @@ export function townFacts(world, c, home = -1) {
     wealth: p.wealth.label, alignment: p.alignment, knownFor: p.trait, plenty: p.density,
     dwellers: { kind: p.dwellers.label, list: p.dwellers.list },
     lieOfLand: lieOfLand(c), produce: produceLines(world, s, c).map((l) => l.text), waterfront: docksText(c) || null,
+    // Its wall's measures (places/walls.js): how thick and high, its ditch, its towers.
+    oldWall: wallFacts(c.innerWall, c),
     // What it does with its dead (gen/burial.js, places/graves.js): the rite, whether it is
     // open ground or built, what the ground is called and where it lies, what stands on it.
     dead: deadFacts(world, s, c),
@@ -265,7 +282,7 @@ export function townFacts(world, c, home = -1) {
     patron: { name: c.god.name, office: c.god.office || '' },
     faith: faith ? { name: faith.name, kind: faith.kind, oneGod: !!faith.oneGod, says: faith.says, gathers: faith.where || '', temple: faith.label, shrine: faith.shrineLabel, gods: (faith.pantheon || []).map((g) => ({ name: g.name, office: g.office })) } : null,
     defences: defenceText(c),
-    wall: c.wall && !c.wall.bars ? { of: (WALLS[c.wall.material] || {}).name || null, towers: c.wall.towers.length, gates: c.wall.gates.map((g) => g.name).filter(Boolean), citadel: !!c.wall.citadel, older: !!c.innerWall } : null,
+    wall: c.wall && !c.wall.bars ? { ...wallFacts(c.wall, c), of: (WALLS[c.wall.material] || {}).name || null, towers: c.wall.towers.length, gates: c.wall.gates.map((g) => g.name).filter(Boolean), citadel: !!c.wall.citadel, older: !!c.innerWall } : null,
     pays: civics ? civics.pay : null, strangers: civics ? civics.lodging : null,
     roads: (s.exits || []).map((e) => ({ kind: e.kind, to: e.to.length ? e.to.map((id) => world.settlements[id].name) : (e.toNames || []).slice(0, 1), ruin: e.ruin || null })),
     counts: {

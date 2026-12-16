@@ -2602,12 +2602,155 @@ walls slanted 4,107, crossed 1,490, inked 807, dotted 36. The older tests pass a
 did (the start screen, zooming out of a building, the sojourner's panel and its 72
 checks).
 
-**Not done.** A sign's picture is still one of the system's emoji, shown in one ink; they
-are not yet drawn as line icons of their own, so their shapes differ a little from one
-device to another. The two types come from Google Fonts, and Georgia stands in where they
+**Not done.** A sign's picture was still one of the system's emoji, shown in one ink
+(drawn since: section 10u). The two types come from Google Fonts, and Georgia stands in where they
 cannot be fetched. The page was checked in a browser at a phone's size, not on a phone.
 The book's columns go beside the map only on a wide page; between a phone's width and
 1100 px the town's page is as it was.
+
+## 10u. Signs drawn in ink *(built 16 December 2026)*
+
+The last pictures on the page that were not its own were the signs over doors: each was
+one of the system's emoji, toned to sepia, so a mug on one phone was not the mug on
+another, and none of them was drawn with the pen that drew the rest of the page.
+
+**The table.** `data/signs.json` holds 58 signs, each a line drawing on a square of 24
+units: an SVG path of lines with round ends and joins, never filled (a dot is a line of no
+length), kept within ten units of the middle so that it sits on a round medallion. The
+tables that describe houses name their sign where they carried an emoji (`icon` in
+`buildings.json` and `shops.json`: "mug", "anvil", "shears"), so which house hangs which
+sign is still data, and a new sign is a new row.
+
+| Hung by | Sign |
+|---|---|
+| tavern, brewery | mug |
+| inn | bed |
+| smithy, blacksmith | anvil |
+| temple; shrine, chandler | an arch with a flame; a candle |
+| keep; guildhall; manor | a crenellated tower; a columned hall; a house |
+| sheriff's office; moneychanger | scales; a stack of coins |
+| mill, granary, miller; watermill; windmill; tide mill; animal mill; water wheel | an ear of grain; a wheel in water; sails; waves; an ox; a wheel of buckets |
+| boatyard; fishmonger, fisher's hut; cistern; stepwell | anchor; fish; a drop over a basin; steps down to water |
+| stable; saddler; house of the dead; minehead; woodcutter | horseshoe; stirrup; a standing stone; a pick; an axe |
+| the shops | basket, pack, crossed swords, shield, bow, sprig, ring, shears, boot, hide, loaf, chart, scroll, key, bottle, lute, saw, jar, gear, dice, gate, logs, cleaver, steaming bath, bolt of cloth, chilli, barrel, goblet, teapot, rug, feather, fox, barber's pole |
+
+Some houses that shared an emoji now have signs of their own: a saddler's stirrup is not
+a stable's horseshoe, a moneychanger's coins are not the sheriff's scales, a mercer's bolt
+of cloth is not a tailor's shears, a leatherworker's hide is not the ox of an animal mill.
+
+**Where they are drawn** (`render/signs.js`). On a town's map the drawing is stroked on
+its medallion in the ink of the map it is on (the ink map's ink; the sepia of
+`paints.json` `signs` on the painted map and from the air), a little heavier than on the
+page because it is small. On the page it is an SVG in the ink of the words beside it: in
+the lists of a town's inns, shops and landmarks, at the head of a building's page, in the
+finder, and on a medallion in the key to the town. The sojourner's three save buttons,
+which carried an arrow that a phone may show as a coloured emoji, have the tools' own
+drawing instead. No table now holds a pictograph.
+
+**Checks.** The tests of worlds check that every sign named is drawn, that every drawing
+is hung by something, that each keeps to the round middle of its square (the widest, the
+mill wheel, reaches 9.92 of 12), and that no table carries a pictograph. The page's
+browser test checks, in a town, that signs are drawn and that no pictograph is typed
+anywhere on the page.
+
+**Not done.** A temple has one sign whatever its faith. A people does not yet hang a
+sign of its own for a house it calls by its own name (a pulque house and a millet-beer
+yard both hang the mug).
+
+## 10v. Town walls at their real width *(built 16 December 2026)*
+
+A reader asked for a deep dive into how wide town walls were and how they were built,
+supposing them much thicker than the map drew them. He was right in the main, though not
+of every kind of wall.
+
+**What walls measured.**
+
+| Wall | Built of | Through | High | Before it |
+|---|---|---|---|---|
+| Conwy, a new town of 1283 | stone | 1.7 m | 9 m (5.2 m to the walk) | a ditch; 21 towers in 1.3 km |
+| Ávila | stone | 3 m | 12 m | 88 towers in 2.5 km |
+| Rome, Aurelian's wall | brick-faced concrete | 3.5 m | 8 m, later 16 | a tower every 30 m |
+| Roman town walls generally | stone, brick | 1.5 to 2.5 m | up to 10 m | |
+| Constantinople, the inner wall | stone and brick | 4.5 to 5 m | 12 m | towers every 55 m; a terrace 15 to 20 m; an outer wall 2 m thick; a moat 18 to 20 m wide and over 6 m deep: 60 m of works |
+| Xi'an | rammed earth faced with brick | 15 to 18 m at the foot, 12 to 14 m at the top | 12 m | a moat 18 m wide and 6 m deep; a platform every 120 m |
+| Ming prefectural capitals | rammed earth | 10 to 20 m at the foot | | |
+| Khiva, the inner town | mud brick | 5 to 6 m at the foot, sometimes 8 | 8 to 10 m | towers every 30 m; a walk at 6 to 7 m behind a parapet |
+| Kano | mud | 12 m at the foot | 9 to 15 m | a wide ditch |
+| A lesser Hausa town | mud | 3 m at the foot | 6 m | two walls and three ditches |
+| Trelleborg, a ring fort | earth and turf faced with oak, a palisade on top | 17 m | 5 m | a berm of 5 m, a ditch 17 m wide and 4 m deep |
+| An English burh | bank and ditch | about 8 m | 2 to 3 m | |
+
+**What that made of the map.** A wall had one thickness for its kind, whatever the town:
+stone 3.2 m, brick 3.4, mud brick 4.6, rammed earth 9, and a palisade 1.8 m, which was
+its logs and not its bank.
+
+- Stone and brick were about right for a middling city (Ávila, Rome) and wrong at both
+  ends: too thick for a small town, too thin for a capital.
+- Mud brick and rammed earth were right for a small town and far too thin for a city:
+  a great city's wall of earth is five or six times as thick as its wall of stone would be.
+- A palisade's bank is as wide as an earth rampart, and was drawn as a line.
+- No wall had a ditch, and the ditch is as wide as the wall or wider: at Constantinople
+  and Xi'an four times the width of a stone curtain.
+
+**The measures** (`data/walls.json`). Each kind of wall gives its measures as a pair, a
+small town's and a great city's:
+
+| Kind | Through at the foot | At the top | High | Ditch | Towers |
+|---|---|---|---|---|---|
+| stone | 1.8 to 4.8 m | 0.88 of the foot | 7 to 12 m | 8 to 18 m wide, 2.5 to 6 deep | every 60 to 36 m |
+| brick | 2.2 to 4.2 m | 0.9 | 6.5 to 11 m | 7 to 16 m | every 52 to 30 m |
+| mud brick | 3 to 12 m | 0.45 | 6 to 13 m | 6 to 15 m | every 46 to 30 m |
+| rammed earth | 8 to 18 m | 0.76 | 6 to 12 m | 8 to 18 m | every 72 to 110 m, the greater the broader |
+| timber | a bank 6 to 15 m | 0.34 | 3.5 to 6.5 m to the top of the logs | 5 to 14 m | every 84 to 60 m |
+
+A town's place between the two is its grade (`data/setting.json`, `defences`): nothing at
+600 people and everything at 30,000, by the logarithm; more for a capital and for a rich
+town; never less than 0.3 for a fort, which its realm built; and a tenth either way by
+the town's own chance. An old wall left inside a newer one has less than half the town's
+grade, and its ditch was filled in long ago; a citadel has no ditch, the town having
+grown up to it. Where a river runs by, the ditch of a great enough wall is a moat, in six
+towns of ten.
+
+**The ground it takes** (`places/walls.js`). Nothing stands in the ditch or on the berm:
+the band kept clear outside the wall is now the berm and the ditch (up to 25 m), where it
+was the 2.5 m kept inside. The line is still moved out to take in houses near it, so few
+are pulled down (in the capital of the first world tried, 11 of 1,901). A lodge for
+strangers outside a gate stands beyond the ditch. At a gate the road goes over on a
+causeway and the ditch stops short of it.
+
+**The drawing** (`render/walls.js`). From far off a wall is still a firm line with dots
+for towers. Once it is 3.4 pixels wide it is drawn to its measures: the ditch with its two
+slopes hachured, or the moat's water between its banks; masonry as its two faces and its
+walk, with the battlements along the outer edge only (they stood on both); mud brick
+with its faces sloping in to a walk under half as wide as its foot, and buttresses on the
+outside; earth and timber as a bank hachured down both slopes, with a breastwork of
+stakes or the palisade's own logs along the front of the crest. From the air a wall
+throws the shadow of its own height. Towers are the size of their wall.
+
+**The page.** A town's Defences row gives the measures ("Stone walls 12 m high and 5 m
+thick, behind a moat 18 m wide, 3 gates"), and the key to the town draws its wall in
+section, with a man beside it, and gives each kind's measures.
+
+**Checks.** The tests hold each wall to its kind's measures, a town's own wall to its
+ditch and an old wall or a citadel to none, a moat to a river, and nothing to stand in
+the ditch; and over every world tried, the walls of the greater towns to be thicker than
+those of the smaller of the same kind. The sojourner has a 73rd check,
+"walls.size-unfit", and copies a wall's measures into each town's record (`wall`,
+`oldWall`).
+
+**Not done.** A second, lower wall before the first (Constantinople's) and the terrace
+between them. Chinese platforms and gate barbicans as large as they were (Xi'an's stand
+12 m out and 20 m across). Thorns in a dry ditch (Kano). Stairs and ramps up to the walk.
+A wall's height shows only in its shadow and in the section. Battlements on the inner
+edge of the walk.
+
+**Sources.** Wikipedia: Fortifications of Xi'an; Defensive wall; Walls of
+Constantinople; Aurelian Walls; Walls of Ávila; Conwy town walls; Ancient Kano City
+Walls; Itchan Kala; Trelleborg (Slagelse); List of town walls in England and Wales.
+Shaanxi provincial government, "Xi'an City Wall". The Byzantine Legacy, "Theodosian
+Walls". Medieval Heritage, "Conwy: town defensive walls". Ávila Turismo, "The Wall".
+National Museum of Denmark, "Facts about the fortress" (Trelleborg). AFP, "People and
+politics threaten Kano's ancient walls" (2018). Turkestan Travel, "Walls of Ichan Kala".
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
@@ -2707,5 +2850,8 @@ our own words.
 7. The page itself, from a reader's review (section 10t): tools in ink, one typography,
    a framed map with its furniture, floor plans as a draughtsman's, the map with the
    whole page and its book in a drawer, a card and a way in beside a town, tools by view.
-   Open still: the signs' pictures drawn as line icons of their own; the page tried on a
-   phone in the hand.
+   The signs over doors are line drawings of their own (section 10u). Open still: the
+   page tried on a phone in the hand.
+8. Town walls at the width and height such walls had, greater for greater towns, each
+   with its ditch or moat (section 10v). Open still: an outer wall before a great
+   city's, platforms and barbicans at their real size, the way up to the walk.

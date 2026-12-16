@@ -61,6 +61,7 @@
    "palm": ["#5e8a3e", "#7ea852", "#a4c46a"]
   }
  },
+ "ditch": { "about": "The ditch outside a town wall: its floor in shadow, the line of each lip and the hachures of its slopes, and how great a river a moat's water is painted as (0 a brook, 1 a great river).", "floor": [84, 66, 42, 0.34], "lip": [72, 55, 34, 0.7], "moat": 0.35 },
  "signs": {
   "about": "The sign over a shop or an inn on a town's map: a small medallion with the picture of its trade (the pictures themselves are in buildings.json and shops.json). The medallion is muted parchment inside a sepia ring, and the picture is drawn in sepia, dark where it was dark and fading into the medallion where it was light: never in its own bright colours. 'shade' is the shadow the medallion throws on a view from the air.",
   "disc": [229, 216, 184],

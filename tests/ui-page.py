@@ -97,6 +97,9 @@ def run(p, tag, opts, narrow):
     # The town's own tools.
     if narrow: pg.click('#trayBtn'); time.sleep(0.2)
     check(f'{tag}: a town has a town\'s tools', all(shown(pg, s) for s in ['#planBtn', '#findBtn', '#townKeyBtn']) and not any(shown(pg, s) for s in ['#layers', '#routeBtn', '#floorUp']))
+    # (No sign on the page is one of the system's pictographs: each is drawn.)
+    signs = pg.evaluate("(() => { const re = /[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}]/u; return { typed: re.test(document.body.innerText), drawn: document.querySelectorAll('#panel svg.sign, #stats svg.sign').length }; })()")
+    check(f'{tag}: a town\'s signs are drawn in ink, not typed', not signs['typed'] and signs['drawn'] > 0, str(signs))
     pg.click('#planBtn'); time.sleep(0.8)
     plan = pg.evaluate("JSON.parse(localStorage.getItem('layers')).plan")
     check(f'{tag}: its plan is asked for without leaving it', plan is True and 'town=' in pg.evaluate('location.hash'))

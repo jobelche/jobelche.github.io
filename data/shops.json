@@ -1,7 +1,7 @@
 [
  {
   "key": "General Store",
-  "icon": "🧺",
+  "icon": "basket",
   "min": "village",
   "per": 300,
   "wards": ["market", "residential", "slums", "docks", "fort", "village"],
@@ -28,7 +28,7 @@
  },
  {
   "key": "Outfitter",
-  "icon": "🎒",
+  "icon": "pack",
   "min": "town",
   "per": 2500,
   "wards": ["market", "docks"],
@@ -51,7 +51,7 @@
  },
  {
   "key": "Weaponsmith",
-  "icon": "⚔️",
+  "icon": "swords",
   "min": "town",
   "per": 1800,
   "wards": ["market"],
@@ -76,7 +76,7 @@
  },
  {
   "key": "Armorer",
-  "icon": "🛡️",
+  "icon": "shield",
   "min": "town",
   "per": 2500,
   "wards": ["market"],
@@ -98,7 +98,7 @@
  },
  {
   "key": "Blacksmith",
-  "icon": "⚒️",
+  "icon": "anvil",
   "min": "village",
   "per": 1500,
   "wards": ["craft", "fort", "village"],
@@ -119,7 +119,7 @@
  },
  {
   "key": "Fletcher",
-  "icon": "🏹",
+  "icon": "bow",
   "min": "town",
   "per": 2000,
   "wards": ["craft"],
@@ -139,7 +139,7 @@
  },
  {
   "key": "Herbalist",
-  "icon": "🌿",
+  "icon": "herb",
   "min": "village",
   "per": 1700,
   "wards": ["market", "residential", "noble", "slums", "fort", "village"],
@@ -160,7 +160,7 @@
  },
  {
   "key": "Jeweler",
-  "icon": "💍",
+  "icon": "ring",
   "min": "town",
   "per": 400,
   "wards": ["market", "noble"],
@@ -179,7 +179,7 @@
  },
  {
   "key": "Tailor",
-  "icon": "🧵",
+  "icon": "shears",
   "min": "village",
   "per": 250,
   "wards": ["market", "residential", "noble", "village"],
@@ -198,7 +198,7 @@
  },
  {
   "key": "Cobbler",
-  "icon": "👢",
+  "icon": "boot",
   "min": "village",
   "per": 150,
   "wards": ["market", "residential"],
@@ -213,7 +213,7 @@
  },
  {
   "key": "Leatherworker",
-  "icon": "🐂",
+  "icon": "hide",
   "min": "village",
   "per": 600,
   "wards": ["craft"],
@@ -230,7 +230,7 @@
  },
  {
   "key": "Baker",
-  "icon": "🍞",
+  "icon": "loaf",
   "min": "village",
   "per": 800,
   "wards": ["residential"],
@@ -246,7 +246,7 @@
  },
  {
   "key": "Brewery",
-  "icon": "🍺",
+  "icon": "mug",
   "min": "village",
   "per": 1400,
   "wards": [],
@@ -262,7 +262,7 @@
  },
  {
   "key": "Cartographer",
-  "icon": "🗺️",
+  "icon": "chart",
   "min": "town",
   "per": 6000,
   "wards": ["market", "docks"],
@@ -279,7 +279,7 @@
  },
  {
   "key": "Scribe & Books",
-  "icon": "📜",
+  "icon": "scroll",
   "min": "town",
   "per": 2000,
   "wards": ["market", "noble"],
@@ -297,7 +297,7 @@
  },
  {
   "key": "Locksmith",
-  "icon": "🔐",
+  "icon": "key",
   "min": "town",
   "per": 1900,
   "wards": ["craft"],
@@ -313,7 +313,7 @@
  },
  {
   "key": "Glassblower",
-  "icon": "🫙",
+  "icon": "bottle",
   "min": "town",
   "per": 2500,
   "wards": ["market", "craft"],
@@ -329,7 +329,7 @@
  },
  {
   "key": "Instrument Maker",
-  "icon": "🎻",
+  "icon": "lute",
   "min": "town",
   "per": 4000,
   "wards": ["market", "craft", "noble"],
@@ -347,7 +347,7 @@
  },
  {
   "key": "Stable",
-  "icon": "🐎",
+  "icon": "horseshoe",
   "min": "village",
   "per": 2300,
   "wards": ["market", "noble", "fort", "village"],
@@ -367,7 +367,7 @@
  },
  {
   "key": "Carpenter",
-  "icon": "🪚",
+  "icon": "saw",
   "min": "village",
   "per": 550,
   "wards": ["craft", "docks"],
@@ -384,7 +384,7 @@
  },
  {
   "key": "Potter",
-  "icon": "🏺",
+  "icon": "jar",
   "min": "village",
   "per": 900,
   "wards": ["residential", "craft"],
@@ -398,7 +398,7 @@
  },
  {
   "key": "Chandler",
-  "icon": "🕯️",
+  "icon": "candle",
   "min": "village",
   "per": 700,
   "wards": ["residential", "slums", "docks"],
@@ -413,7 +413,7 @@
  },
  {
   "key": "Tinker",
-  "icon": "⚙️",
+  "icon": "gear",
   "min": "village",
   "per": 1200,
   "wards": ["craft", "slums"],
@@ -428,7 +428,7 @@
  },
  {
   "key": "Gambling House",
-  "icon": "🎲",
+  "icon": "dice",
   "min": "town",
   "per": 3000,
   "wards": ["market", "slums"],
@@ -443,7 +443,7 @@
  },
  {
   "key": "Fishmonger",
-  "icon": "🐟",
+  "icon": "fish",
   "min": "village",
   "per": 1200,
   "wards": ["docks"],
@@ -459,7 +459,7 @@
  },
  {
   "key": "Farm Gate",
-  "icon": "🥚",
+  "icon": "gate",
   "min": "village",
   "per": 400,
   "wards": [],
@@ -478,7 +478,7 @@
  },
  {
   "key": "Miller",
-  "icon": "🌾",
+  "icon": "sheaf",
   "min": "village",
   "per": 1500,
   "wards": [],
@@ -491,7 +491,7 @@
  },
  {
   "key": "Woodyard",
-  "icon": "🪵",
+  "icon": "logs",
   "min": "village",
   "per": 2400,
   "wards": [],
@@ -507,7 +507,7 @@
  },
  {
   "key": "Butcher",
-  "icon": "🥩",
+  "icon": "cleaver",
   "min": "village",
   "per": 1200,
   "wards": ["market", "residential", "village"],
@@ -521,7 +521,7 @@
  },
  {
   "key": "Bathhouse",
-  "icon": "♨️",
+  "icon": "bath",
   "min": "town",
   "per": 1900,
   "wards": ["market", "residential", "docks"],
@@ -537,7 +537,7 @@
  },
  {
   "key": "Moneychanger",
-  "icon": "⚖️",
+  "icon": "coins",
   "min": "city",
   "per": 5000,
   "wards": ["market", "noble", "docks"],
@@ -552,7 +552,7 @@
  },
  {
   "key": "Mercer",
-  "icon": "🧵",
+  "icon": "bolt",
   "min": "town",
   "per": 700,
   "wards": ["market", "noble"],
@@ -570,7 +570,7 @@
  },
  {
   "key": "Spice Merchant",
-  "icon": "🌶️",
+  "icon": "pepper",
   "min": "city",
   "per": 1400,
   "wards": ["market", "docks"],
@@ -588,7 +588,7 @@
  },
  {
   "key": "Cooper",
-  "icon": "🛢️",
+  "icon": "barrel",
   "min": "town",
   "per": 700,
   "wards": ["craft", "docks"],
@@ -604,7 +604,7 @@
  },
  {
   "key": "Saddler",
-  "icon": "🐎",
+  "icon": "stirrup",
   "min": "town",
   "per": 1000,
   "wards": ["craft", "market"],
@@ -620,7 +620,7 @@
  },
  {
   "key": "Wine Seller",
-  "icon": "🍷",
+  "icon": "goblet",
   "min": "town",
   "per": 900,
   "wards": ["market", "noble", "docks"],
@@ -636,7 +636,7 @@
  },
  {
   "key": "Tea Merchant",
-  "icon": "🍵",
+  "icon": "teapot",
   "min": "town",
   "per": 1200,
   "wards": ["market", "residential"],
@@ -652,7 +652,7 @@
  },
  {
   "key": "Carpet Weaver",
-  "icon": "🧶",
+  "icon": "rug",
   "min": "town",
   "per": 2000,
   "wards": ["craft", "market"],
@@ -668,7 +668,7 @@
  },
  {
   "key": "Featherworker",
-  "icon": "🪶",
+  "icon": "feather",
   "min": "town",
   "per": 2500,
   "wards": ["craft", "noble"],
@@ -683,7 +683,7 @@
  },
  {
   "key": "Furrier",
-  "icon": "🦊",
+  "icon": "fox",
   "min": "town",
   "per": 250,
   "wards": ["market", "craft"],
@@ -699,7 +699,7 @@
  },
  {
   "key": "Barber-Surgeon",
-  "icon": "💈",
+  "icon": "pole",
   "min": "town",
   "per": 350,
   "wards": ["market", "residential", "slums"],

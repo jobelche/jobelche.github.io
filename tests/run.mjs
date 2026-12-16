@@ -87,6 +87,9 @@ function checkNames(tag, c) {
   for (const b of c.buildings) if (b.type === 'guildhall') check(!/Bards|Thieves|Mages|Assassins/.test(b.name), `${tag}: guild house named "${b.name}"`);
 }
 const WALL_SPARES = new Set(['temple', 'keep', 'manor', 'guildhall', 'barracks', 'boatyard', 'watermill', 'tidemill', 'noria', 'cistern', 'stepwell', 'minehead']);
+// A wall's measures (data/walls.json, data/setting.json "defences"): tallied over every
+// world tried, to see that greater towns have the greater walls.
+const WALLSIZE = { n: 0, ditched: 0, moats: 0, by: {} };
 function checkWall(tag, c) {
   for (const [W, old] of [[c.wall, false], [c.innerWall, true]]) {
     if (!W) continue;
@@ -97,11 +100,22 @@ function checkWall(tag, c) {
     check(W.gates.length > 0, `${tag}: ${W.bars ? 'bars' : W.citadel ? 'a citadel' : old ? 'an old wall' : 'a wall'} with no gate`);
     if (W.bars) { check(!W.runs.length && !W.towers.length, `${tag}: toll bars with a wall behind them`); continue; }
     check(W.runs.length > 0 && W.towers.length >= 2, `${tag}: wall with ${W.runs.length} stretches and ${W.towers.length} towers`);
+    // Its measures are its kind's, between a small town's and a great city's; a town's own
+    // wall has a ditch before it, an old wall and a citadel's have none; and a moat needs a river.
+    const within = (v, [a, b]) => v >= Math.min(a, b) - 0.06 && v <= Math.max(a, b) + 0.06;
+    check(within(W.T, M.thickness) && within(W.high, M.height) && within(W.towerR, M.towerSize), `${tag}: a ${M.key} wall ${W.T} m thick and ${W.high} m high, with towers of ${W.towerR} m`);
+    check(W.top > 0 && W.top <= W.T, `${tag}: a wall ${W.T} m through at the foot and ${W.top} m at the top`);
+    check(old || W.citadel ? !W.ditch : W.ditch > 0 && within(W.ditch, M.ditch.width) && W.berm > 0, `${tag}: ${old ? 'an old wall' : W.citadel ? 'a citadel' : 'a wall'} with a ditch of ${W.ditch} m`);
+    check(!W.wet || (W.ditch > 0 && !!c.river), `${tag}: a moat with no river to fill it`);
+    if (!old && !W.citadel) {
+      const t = (WALLSIZE.by[M.key] = WALLSIZE.by[M.key] || []);
+      t.push([c.settlement.pop, W.T, W.high]); WALLSIZE.n++; WALLSIZE.ditched += W.ditch > 0 ? 1 : 0; WALLSIZE.moats += W.wet ? 1 : 0;
+    }
     check(M.key !== 'timber' || W.water.every((x) => x.kind === 'piles'), `${tag}: a palisade crosses water on something other than piles`);
     for (const x of W.water) check(x.kind !== 'arches' || x.w <= 46.5, `${tag}: arches ${x.w.toFixed(0)} m long`);
     // Nothing but the town's great buildings stands in the wall's way.
     const front = c.underworld && c.underworld.front >= 0 ? c.buildings[c.underworld.front] : null;
-    const bl = wallBlocks(W, old ? { ...M, clear: -M.thickness / 4 } : M), inWay = c.buildings.filter((b) => b !== front && !b.estateHouse && !WALL_SPARES.has(b.type) && (old ? bl.disc(b.cx, b.cy, Math.min(b.w, b.h) * 0.25) : bl.rect(b.cx, b.cy, b.w, b.h, b.rot)));
+    const bl = wallBlocks(W, old ? { ...M, clear: -W.T / 4 } : M), inWay = c.buildings.filter((b) => b !== front && !b.estateHouse && !WALL_SPARES.has(b.type) && (old ? bl.disc(b.cx, b.cy, Math.min(b.w, b.h) * 0.25) : bl.rect(b.cx, b.cy, b.w, b.h, b.rot)));
     check(!inWay.length, `${tag}: ${inWay.length} buildings stand in the ${old ? 'old ' : ''}wall (${inWay.slice(0, 3).map((b) => b.type).join(', ')})`);
     check((W.cleared || 0) <= Math.max(12, c.buildings.length * 0.09), `${tag}: ${W.cleared} of ${c.buildings.length + (W.cleared || 0)} buildings cleared for the wall`);
   }
@@ -628,6 +642,78 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(PLANS.kinds.size > 40 && PLANS.floors > 400, `plans: ${PLANS.kinds.size} kinds and shapes of building, ${PLANS.floors} floors drawn`);
   check(PLANS.hatches.cross > 0 && PLANS.hatches.diagonal > 0 && PLANS.hatches.solid > 0, `plans: hatchings used ${JSON.stringify(PLANS.hatches)}`);
   console.log(`plans: ${PLANS.floors} floors of ${PLANS.kinds.size} kinds and shapes of building drawn; walls hatched ${Object.entries(PLANS.hatches).map(([k, n]) => `${k} ${n}`).join(', ')}; ${PLANS.doors} floors of several rooms, each with a door`);
+}
+// Walls: among the walls of one kind, those of the greater towns are the thicker.
+{
+  const lines = [];
+  for (const [key, list] of Object.entries(WALLSIZE.by)) {
+    list.sort((a, b) => a[0] - b[0]);
+    const half = Math.floor(list.length / 2), mean = (l, k) => l.reduce((a, x) => a + x[k], 0) / Math.max(1, l.length);
+    const small = list.slice(0, half), great = list.slice(list.length - half);
+    if (half >= 3) check(mean(great, 1) > mean(small, 1), `walls: ${key} walls of the greater towns are ${mean(great, 1).toFixed(1)} m thick and of the smaller ${mean(small, 1).toFixed(1)} m`);
+    lines.push(`${key} ${list.length} (${Math.min(...list.map((x) => x[1]))} to ${Math.max(...list.map((x) => x[1]))} m thick, ${Math.min(...list.map((x) => x[2]))} to ${Math.max(...list.map((x) => x[2]))} m high)`);
+  }
+  check(WALLSIZE.n > 20 && WALLSIZE.ditched === WALLSIZE.n, `walls: ${WALLSIZE.ditched} of ${WALLSIZE.n} town walls have a ditch`);
+  console.log(`walls: ${WALLSIZE.n} town walls, ${WALLSIZE.moats} with a moat: ${lines.join('; ')}`);
+}
+// Signs: every sign a building or a shop is said to hang out is drawn, every drawing is
+// hung by something, no table still carries a pictograph of the system's, and each drawing
+// keeps to the round middle of its square (so that it sits on a medallion).
+{
+  // (The points a path passes through: enough of SVG's path language for these drawings.)
+  const pathPoints = (d) => {
+    const t = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || [], pts = [];
+    let i = 0, x = 0, y = 0, sx = 0, sy = 0, cmd = '', lx = null, ly = null;
+    const take = (n) => { const v = t.slice(i, i + n).map(Number); if (v.length < n || v.some(Number.isNaN)) throw new Error(`a broken path near "${t.slice(i, i + n).join(' ')}"`); i += n; return v; };
+    const arc = (x0, y0, rx, ry, fa, fs, x1, y1) => {
+      const dx = (x0 - x1) / 2, dy = (y0 - y1) / 2, lam = dx * dx / (rx * rx) + dy * dy / (ry * ry);
+      if (lam > 1) { rx *= Math.sqrt(lam); ry *= Math.sqrt(lam); }
+      const num = rx * rx * ry * ry - rx * rx * dy * dy - ry * ry * dx * dx, den = rx * rx * dy * dy + ry * ry * dx * dx;
+      const co = (fa === fs ? -1 : 1) * Math.sqrt(Math.max(0, den ? num / den : 0)), cxp = co * rx * dy / ry, cyp = -co * ry * dx / rx;
+      const cx = cxp + (x0 + x1) / 2, cy = cyp + (y0 + y1) / 2, ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+      const t1 = ang(1, 0, (dx - cxp) / rx, (dy - cyp) / ry);
+      let dt = ang((dx - cxp) / rx, (dy - cyp) / ry, (-dx - cxp) / rx, (-dy - cyp) / ry);
+      if (!fs && dt > 0) dt -= 2 * Math.PI; if (fs && dt < 0) dt += 2 * Math.PI;
+      for (let k = 1; k <= 24; k++) pts.push([cx + rx * Math.cos(t1 + dt * k / 24), cy + ry * Math.sin(t1 + dt * k / 24)]);
+    };
+    while (i < t.length) {
+      if (/[A-Za-z]/.test(t[i])) cmd = t[i++];
+      const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase(), ox = rel ? x : 0, oy = rel ? y : 0;
+      if (C === 'Z') { x = sx; y = sy; pts.push([x, y]); lx = null; continue; }
+      if (C === 'M' || C === 'L') { const [a, b] = take(2); x = ox + a; y = oy + b; if (C === 'M') { sx = x; sy = y; cmd = rel ? 'l' : 'L'; } pts.push([x, y]); lx = null; }
+      else if (C === 'H') { x = ox + take(1)[0]; pts.push([x, y]); lx = null; }
+      else if (C === 'V') { y = oy + take(1)[0]; pts.push([x, y]); lx = null; }
+      else if (C === 'C' || C === 'S') {
+        let x1, y1, x2, y2, a, b;
+        if (C === 'C') [x1, y1, x2, y2, a, b] = take(6).map((v, k) => v + (k % 2 ? oy : ox));
+        else { [x2, y2, a, b] = take(4).map((v, k) => v + (k % 2 ? oy : ox)); x1 = lx === null ? x : 2 * x - lx; y1 = lx === null ? y : 2 * y - ly; }
+        for (let k = 1; k <= 16; k++) { const u = k / 16, v = 1 - u; pts.push([v ** 3 * x + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u ** 3 * a, v ** 3 * y + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u ** 3 * b]); }
+        lx = x2; ly = y2; x = a; y = b;
+      } else if (C === 'Q') {
+        const [x1, y1, a, b] = take(4).map((v, k) => v + (k % 2 ? oy : ox));
+        for (let k = 1; k <= 16; k++) { const u = k / 16, v = 1 - u; pts.push([v * v * x + 2 * v * u * x1 + u * u * a, v * v * y + 2 * v * u * y1 + u * u * b]); }
+        x = a; y = b; lx = null;
+      } else if (C === 'A') { const [rx, ry, , fa, fs, a, b] = take(7); arc(x, y, Math.abs(rx), Math.abs(ry), !!fa, !!fs, ox + a, oy + b); x = ox + a; y = oy + b; lx = null; }
+      else throw new Error(`a path command these checks do not know: ${cmd}`);
+    }
+    return pts;
+  };
+  const SG = ALL_TABLES.signs, drawn = new Set(Object.keys(SG.signs)), hung = new Map();
+  for (const r of ALL_TABLES.buildings) if (r.icon) hung.set(r.icon, r.key);
+  for (const r of ALL_TABLES.shops) if (r.icon) hung.set(r.icon, r.key);
+  for (const [name, by] of hung) check(drawn.has(name), `signs: "${name}", hung by ${by}, is not drawn in data/signs.json`);
+  for (const name of drawn) check(hung.has(name), `signs: "${name}" is drawn and hung by nothing`);
+  check(ALL_TABLES.shops.every((r) => r.icon), 'signs: a shop with no sign');
+  let reach = 0, widest = '';
+  for (const [name, d] of Object.entries(SG.signs)) {
+    let r = 0;
+    try { for (const [px, py] of pathPoints(d)) r = Math.max(r, Math.hypot(px - SG.box / 2, py - SG.box / 2)); } catch (e) { check(false, `signs: "${name}": ${e.message}`); continue; }
+    check(r > SG.box * 0.25 && r <= SG.box * 0.435, `signs: "${name}" reaches ${r.toFixed(2)} from the middle of a square of ${SG.box}`);
+    if (r > reach) { reach = r; widest = name; }
+  }
+  const pictograph = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
+  for (const [table, rows] of Object.entries(ALL_TABLES)) check(!pictograph.test(JSON.stringify(rows)), `signs: data/${table}.json still carries a pictograph`);
+  console.log(`signs: ${drawn.size} drawn, hung by ${ALL_TABLES.buildings.filter((r) => r.icon).length} kinds of building and ${ALL_TABLES.shops.length} kinds of shop; the widest ("${widest}") reaches ${reach.toFixed(2)} of ${SG.box / 2}`);
 }
 // Not all fields are square: across the worlds tried, most fields have a shape of their
 // own and several field systems are in use.

@@ -153,6 +153,7 @@ table.price td.p { text-align: right; white-space: nowrap; font-variant-numeric:
 table.price td.q { text-align: right; color: var(--muted); width: 1%; white-space: nowrap; font-size: 12px; }
 .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #d9e6c3; color: #3c5a1d; margin-left: 4px; }
 .list a, a.link { color: var(--accent); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); }
+a.link .ico { display: inline-block; vertical-align: -1px; }
 .list li { margin: 2px 0; }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 8px 0; }
 .tabs button { padding: 4px 10px; border-radius: 4px; border: 1px solid var(--rule); background: var(--paper-2); cursor: pointer; font: inherit; font-size: 13px; }
@@ -160,7 +161,8 @@ table.price td.q { text-align: right; color: var(--muted); width: 1%; white-spac
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; border: 1px solid rgba(46, 36, 25, .35); }
 .flavor { font-style: italic; background: var(--paper-2); padding: 8px 10px; border-left: 3px solid var(--accent); }
 /* (A shop's sign beside its name in the text: the same picture as on the map, in sepia.) */
-.sign { display: inline-block; filter: grayscale(1) sepia(1) saturate(1.7) brightness(.7) contrast(1.35); }
+/* A house's sign beside its name: a line drawing in the ink of the words (render/signs.js). */
+.sign { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; }
 .tag.imp { background: #f2d6c9; color: #7a2e12; }
 .trust { padding: 8px 10px; border-radius: 4px; background: #e6edd8; border-left: 4px solid #4b7a2a; }
 .trust.t2 { background: #eef0d6; border-color: #9a9a35; }
@@ -395,7 +397,7 @@ body.sheet.mapbig #stats, body.sheet.mapbig #panel { display: none; }
 .legend div { padding: 2px 0; }
 .legend.land { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(60,45,30,.25); font-size: 12.5px; line-height: 1.15; }
 .legend.land div { display: flex; align-items: center; gap: 5px; min-height: 28px; padding: 0; }
-.legend.land.walls { border-bottom: 0; margin-bottom: 2px; padding-bottom: 0; }
+.legend.land.walls { border-bottom: 0; margin-bottom: 2px; padding-bottom: 0; grid-template-columns: 1fr; }
 .legend .pics { display: inline-flex; align-items: flex-end; justify-content: center; gap: 2px; width: 40px; flex: none; }
 .legend .pics img { max-width: 40px; height: auto; }
 body.ink .legend .cap, body.ink .legend .city, body.ink .legend .town, body.ink .legend .vil, body.ink .legend .fort, body.ink .legend .post { color: var(--paint-place, #be3426); }
@@ -417,7 +419,12 @@ body.ink .legend .hear { border-top: 1.5px dotted #5a544a; }
 .legend .border { border-top: 3px solid rgba(176,58,46,.6); } .legend .prov { border-top: 1px dashed #5f4632; }
 .legend .hear { border-top: 1.5px dotted #6e5032; }
 .legend .river { border-top: 2.5px solid #5b8fbd; }
-.legend .medal { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #e5d8b8; border: 1px solid #543e28; box-shadow: 0 0 0 1.5px #e5d8b8 inset, 0 0 0 2px rgba(84, 62, 40, .5) inset; font-size: 12px; margin-right: 6px; flex: none; }
+.legend .medal { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #e5d8b8; border: 1px solid #543e28; color: #38261a; font-size: 14px; margin-right: 6px; flex: none; }
+.legend .medal .sign { vertical-align: 0; }
+.wallsection { margin: 4px 0 10px; }
+.wallsection svg { display: block; max-width: 100%; height: auto; }
+.wallsection .sub { margin: 4px 0 0; }
+.legend.walls small { color: var(--sepia); margin-left: 6px; }
 .trustkey span { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
 textarea.note { width: 100%; min-height: 70px; box-sizing: border-box; padding: 6px; font: inherit; }
 @media (max-width: 760px) {

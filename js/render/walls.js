@@ -14,7 +14,15 @@
 // of dots, so that what a wall is made of can be read from the drawing; and each is laid
 // in the colour of its stuff (grey stone, red brick, sandy mud brick, brown timber).
 import { WALLS } from '../gen/styles.js';
-import { theme, hued, KEEP } from './ink.js';
+import { theme, hued, KEEP, water } from './ink.js';
+import { AIR, onGround } from './aerial.js';
+import { riverColor } from './palette.js';
+import { TABLES } from '../gen/tables.js';
+
+// The colours of a ditch (data/paints.json): its floor in shadow, its lips, and how great
+// a river a moat's water is painted as.
+const DITCH = TABLES.paints.ditch;
+const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`, rgba = (c) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] ?? 1})`;
 
 const path = (ctx, pts) => { ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
 const rect = (ctx, cx, cy, w, h, a) => {
@@ -43,36 +51,98 @@ const solid = (M) => (theme.ink ? hued(0.88, M.colors.edge, KEEP.walls) : M.colo
 const fillIn = (ctx, M, part) => { ctx.fillStyle = laid(M, part); ctx.fill(); };
 const strokeIn = (ctx, M, part, w, pts) => { ctx.lineWidth = w; ctx.strokeStyle = laid(M, part); path(ctx, pts); ctx.stroke(); };
 
+// A stretch of wall at its true width, as it is seen from above: the faces sloping in from
+// its foot (hardly at all in masonry, a good deal in mud brick, most of all in a bank of
+// earth), the walk along its top, and along the walk's outer edge what the defenders
+// stand behind: battlements, a breastwork of stakes, or the palisade itself.
 function band(ctx, M, T, pts, px, wall) {
   const C = M.colors, lw = Math.max(0.35, 0.7 * px);
+  const top = Math.min(T, Math.max(0.6, (wall && wall.top) || T * (M.top ?? 0.9)));
+  const out = (d) => (wall ? offset(pts, wall.cx, wall.cy, d) : pts);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter'; ctx.setLineDash([]);
-  if (M.draw === 'palisade') {
-    ctx.strokeStyle = 'rgba(150,125,85,.4)'; ctx.lineWidth = 5.5; ctx.lineJoin = 'round'; path(ctx, pts); ctx.stroke(); // the bank
-    ctx.strokeStyle = C.edge; ctx.lineWidth = Math.max(0.5, lw); path(ctx, pts); ctx.stroke();
-    ctx.lineCap = 'round'; ctx.lineWidth = T + 0.2; ctx.setLineDash(M.dash); path(ctx, pts); ctx.stroke(); // the posts
-    ctx.setLineDash([]); ctx.lineCap = 'butt';
-    return;
-  }
   ctx.strokeStyle = C.edge;
-  if (M.draw === 'rampart') {
-    // Hachures down both slopes, close-set and fine; the walk between them; and along
-    // the walk's outer edge a breastwork of stakes.
-    const walk = Math.max(2.2, T * 0.3);
+  if (M.draw === 'palisade' || M.draw === 'rampart') {
+    // A bank of earth: hachures down both slopes, close-set and fine, and the walk on its
+    // crest. A palisade's bank is grassed and its logs stand along the front of the crest;
+    // a rampart of rammed earth has a breastwork of stakes there.
+    const timber = M.draw === 'palisade', walk = Math.max(timber ? 1.6 : 2.2, top);
     ctx.lineJoin = 'round';
-    ctx.lineWidth = T; ctx.setLineDash(M.dash); path(ctx, pts); ctx.stroke(); ctx.setLineDash([]);
+    if (timber) { ctx.strokeStyle = theme.ink ? hued(0.16, C.top, KEEP.walls) : 'rgba(128,118,78,.5)'; ctx.lineWidth = T; path(ctx, pts); ctx.stroke(); ctx.strokeStyle = C.edge; }
+    ctx.lineWidth = T; ctx.setLineDash(timber ? [Math.max(0.3, 0.6 * px), Math.max(1.7, 2.4 * px)] : M.dash); path(ctx, pts); ctx.stroke(); ctx.setLineDash([]);
     ctx.lineWidth = walk + Math.max(0.5, 1.2 * px); path(ctx, pts); ctx.stroke();
     strokeIn(ctx, M, 'top', walk, pts);
     if (wall && T > 5 * px) {
-      ctx.strokeStyle = C.edge; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(0.7, 1.3 * px); ctx.setLineDash([0.01, 1.5]);
-      path(ctx, offset(pts, wall.cx, wall.cy, walk / 2)); ctx.stroke();
+      ctx.strokeStyle = C.edge; ctx.lineCap = 'round';
+      if (timber) { ctx.lineWidth = Math.max(M.posts || 1.4, 1.6 * px); ctx.setLineDash([0.01, Math.max(M.dash[1], 2.2 * px)]); }
+      else { ctx.lineWidth = Math.max(0.7, 1.3 * px); ctx.setLineDash([0.01, 1.5]); }
+      path(ctx, out(walk / 2)); ctx.stroke();
       ctx.setLineDash([]); ctx.lineCap = 'butt';
     }
     return;
   }
-  // Teeth (a curtain wall) or buttresses (a mud wall) standing out on either side.
-  ctx.lineWidth = T + (M.draw === 'buttressed' ? 3.2 : 1.5); ctx.setLineDash(M.dash); path(ctx, pts); ctx.stroke(); ctx.setLineDash([]);
+  // Masonry, or mud brick. Its foot, seen as the dark line of each face.
+  if (M.draw === 'buttressed') {
+    // (Buttresses standing out from the outer face.)
+    ctx.lineWidth = 3.2; ctx.setLineDash(M.dash); path(ctx, out(T / 2)); ctx.stroke(); ctx.setLineDash([]);
+  }
   ctx.lineWidth = T; path(ctx, pts); ctx.stroke();
-  strokeIn(ctx, M, 'top', Math.max(0.6, T - Math.max(1.2, 1.8 * px)), pts);
+  // The faces sloping in to the walk, where they slope enough to be seen.
+  const face = T - Math.max(1.2, 1.8 * px);
+  if (face > top + 0.8) strokeIn(ctx, M, 'tower', face, pts);
+  if (face > top + 0.8) { ctx.strokeStyle = C.edge; ctx.lineWidth = top + Math.max(0.4, 0.9 * px); path(ctx, pts); ctx.stroke(); }
+  strokeIn(ctx, M, 'top', Math.max(0.6, Math.min(face, top)), pts);
+  // The battlements, along the outer edge of the walk: merlons with gaps between.
+  if (wall && top > 3.2 * px) {
+    const deep = Math.max(0.5, Math.min(0.9, top * 0.22));
+    ctx.strokeStyle = C.edge; ctx.lineWidth = deep; ctx.setLineDash(M.dash); path(ctx, out(Math.min(face, top) / 2 - deep / 2)); ctx.stroke(); ctx.setLineDash([]);
+  }
+}
+
+// The ditch a wall's earth was dug from, beyond the berm at its foot: a trough with its
+// two slopes hachured, or a moat with water in it. At a gate the road goes over on a
+// causeway, and the ditch stops short of it on either side.
+function ditch(ctx, wall, T, run, px) {
+  const w = wall.ditch, mid = T / 2 + (wall.berm || 0) + w / 2;
+  const lip = theme.ink ? hued(0.5, rgb(DITCH.lip), KEEP.walls) : rgba(DITCH.lip), fine = Math.max(0.3, 0.8 * px);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  for (const piece of shortOfGates(offset(run, wall.cx, wall.cy, mid), wall, mid + w / 2 + 3)) {
+    const edge = (d) => offset(piece, wall.cx, wall.cy, d);
+    ctx.setLineDash([]);
+    if (wall.wet) {
+      ctx.strokeStyle = lip; ctx.lineWidth = w; path(ctx, piece); ctx.stroke();
+      ctx.strokeStyle = theme.ink ? water() : theme.aerial ? onGround(AIR.water.river) : riverColor(DITCH.moat);
+      ctx.lineWidth = Math.max(w * 0.55, w - 2 * Math.max(1, 1.6 * px)); path(ctx, piece); ctx.stroke();
+      continue;
+    }
+    if (!theme.ink) { ctx.strokeStyle = rgba(DITCH.floor); ctx.lineWidth = w; path(ctx, piece); ctx.stroke(); }
+    // (Its slopes, hachured down from each lip; and the lips themselves.)
+    ctx.strokeStyle = lip; ctx.lineWidth = w * 0.3; ctx.setLineDash([Math.max(0.3, 0.75 * px), Math.max(1.2, 2.3 * px)]);
+    for (const side of [-1, 1]) { path(ctx, edge(side * w * 0.35)); ctx.stroke(); }
+    ctx.setLineDash([]); ctx.lineWidth = fine;
+    for (const side of [-1, 1]) { path(ctx, edge(side * w / 2)); ctx.stroke(); }
+  }
+}
+// A line cut where it comes to a gate's road: the pieces of it that are left.
+function shortOfGates(pts, wall, reach) {
+  const gates = wall.gates || [];
+  if (!gates.length) return [pts];
+  const near = (x, y) => gates.some((g) => { const dx = x - g.x, dy = y - g.y; return Math.abs(dx * g.tx + dy * g.ty) < g.w / 2 + 2.4 && Math.abs(dy * g.tx - dx * g.ty) < reach; });
+  const out = [];
+  let piece = [], prev = null, was = false;
+  const end = () => { if (piece.length > 1) out.push(piece); piece = []; };
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ax, ay] = pts[k], [bx, by] = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 1.5));
+    for (let j = k ? 1 : 0; j <= n; j++) {
+      const x = ax + (bx - ax) * (j / n), y = ay + (by - ay) * (j / n);
+      if (near(x, y)) { if (prev && piece.length && piece[piece.length - 1] !== prev) piece.push(prev); end(); prev = null; was = true; continue; }
+      prev = [x, y];
+      // (Kept: the line's own corners, and the first point after a gate.)
+      if (j === 0 || j === n || was || !piece.length) piece.push(prev);
+      was = false;
+    }
+  }
+  end();
+  return out;
 }
 
 function tower(ctx, M, kind, t, r, px) {
@@ -197,11 +267,12 @@ function crossing(ctx, M, w, T, px) {
 // far: seen from the country, where a wall is a line and its towers are dots.
 export function drawWall(ctx, wall, px, far) {
   if (!wall || !wall.runs) return;
-  const M = WALLS[wall.material] || Object.values(WALLS)[0], T = wall.T || M.thickness, r = M.towerSize || Math.max(3.6, T * 1.25), C = M.colors;
+  const M = WALLS[wall.material] || Object.values(WALLS)[0], mid = (v) => (Array.isArray(v) ? (v[0] + v[1]) / 2 : v);
+  const T = wall.T || mid(M.thickness), r = wall.towerR || mid(M.towerSize) || Math.max(3.6, T * 1.25), C = M.colors;
   ctx.save();
   // From far enough off that the wall would be a hair's breadth, it is drawn as a firm
   // line whatever it is made of, its towers as dots and its gates as gaps.
-  if (far || Math.min(T, 4) < 3.4 * px) {
+  if (far || T < 3.4 * px) {
     ctx.strokeStyle = theme.ink ? solid(M) : C.edge; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(Math.min(T, 3.4) * 0.9, 1.9 * px);
     if (M.draw === 'palisade') ctx.setLineDash([0.01, Math.max(2.4, 2.6 * px)]);
     if (M.draw === 'rampart') { ctx.lineCap = 'butt'; ctx.setLineDash([Math.max(0.5, 0.9 * px), Math.max(0.6, 1.1 * px)]); ctx.lineWidth = Math.max(Math.min(T, 5), 2.6 * px); }
@@ -218,12 +289,8 @@ export function drawWall(ctx, wall, px, far) {
     ctx.restore();
     return;
   }
-  if (M.draw === 'palisade' || M.draw === 'rampart') {
-    // The ditch the bank was dug from.
-    ctx.strokeStyle = 'rgba(70,55,35,.55)'; ctx.lineWidth = Math.max(0.5, 0.9 * px); ctx.setLineDash([2.6, 1.6]);
-    for (const run of wall.runs) { path(ctx, offset(run, wall.cx, wall.cy, T / 2 + (M.draw === 'rampart' ? 2.2 : 5.6))); ctx.stroke(); }
-    ctx.setLineDash([]);
-  }
+  if (wall.ditch) for (const run of wall.runs) ditch(ctx, wall, T, run, px);
+  ctx.setLineDash([]); ctx.lineCap = 'butt';
   for (const w of wall.water) crossing(ctx, M, w, T, px);
   for (const run of [...wall.runs, ...wall.spurs]) band(ctx, M, T, run, px, wall);
   for (const t of wall.towers) tower(ctx, M, wall.tower, t, t.kind === 'bank' || t.kind === 'end' ? r * 1.2 : r, px);
