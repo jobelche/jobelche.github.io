@@ -4,6 +4,7 @@
 // realm, the land is divided into provinces, each governed from a seat: the capital's
 // own crown lands, and the realm's other cities and largest towns. Every hex belongs to
 // the province whose seat is cheapest to reach.
+import { makeGround, landCell, cellAt, spread, readInto } from './domains.js';
 import { TABLES } from './tables.js';
 import { neighbors } from './hexgrid.js';
 import { BIOMES } from './land.js';
@@ -51,20 +52,32 @@ function growFrom(hexes, seeds, limit, assign) {
   }
 }
 
-export function growRealms({ rng, hexes, settlements }) {
+// Where a place stands on the ground: its own spot, or its hex's middle.
+const spot = (G, hexes, s) => landCell(G, s.x ?? hexes[s.hex].x, s.y ?? hexes[s.hex].y);
+
+export function growRealms(world) {
+  const { rng, hexes, settlements } = world;
+  // (Borders are drawn on the land itself: gen/domains.js. The hexes read them off after.)
+  const G = world.ground || (world.ground = makeGround(world.terrain));
+  const D = world.domains = { W: G.W, H: G.H, CS: G.CS, land: Uint8Array.from(G.cost, (c) => (Number.isFinite(c) ? 1 : 0)), sphere: new Int8Array(G.N).fill(-1), sphereProvince: new Int16Array(G.N).fill(-1), realm: new Int8Array(G.N).fill(-1), province: new Int16Array(G.N).fill(-1) };
   const capitals = settlements.filter((s) => s.tier === 'capital');
   const realms = capitals.map((s, k) => ({
     id: k, name: realmName(rng), capital: s.id, color: REALM_COLORS[k % REALM_COLORS.length], hexes: 0,
     founded: -(rng.chance(0.4) ? rng.int(25, 120) : rng.int(150, 600)), provinces: [],
   }));
-  growFrom(hexes, capitals.map((s, k) => [s.hex, k]), () => 60, (i, k) => { hexes[i].realm = k; });
+  spread(G, capitals.map((s, k) => [spot(G, hexes, s), k]), () => 60, D.sphere);
+  D.realm.set(D.sphere);
+  readInto(G, hexes, D.realm, 'realm');
+  // (A capital's own hex is its realm's, wherever in the hex it stands.)
+  capitals.forEach((s, k) => { hexes[s.hex].realm = k; });
   for (const hx of hexes) if (hx.realm >= 0) realms[hx.realm].hexes++;
   for (const s of settlements) s.realm = hexes[s.hex].realm;
   return realms;
 }
 
 
-export function formProvinces({ rng, hexes, settlements, realms }) {
+export function formProvinces(world) {
+  const { rng, hexes, settlements, realms } = world, G = world.ground, D = world.domains;
   const provinces = [];
   for (const realm of realms) {
     // Seats: the capital, every city, and the bigger towns until the realm is covered.
@@ -82,8 +95,17 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
       realm.provinces.push(id);
     }
   }
-  growFrom(hexes, provinces.map((p) => [settlements[p.seat].hex, p.id]),
-    (n, k) => (hexes[n].realm === provinces[k].realm ? 60 : 0), (i, k) => { hexes[i].province = k; });
+  spread(G, provinces.map((p) => [spot(G, hexes, settlements[p.seat]), p.id]), (n, k) => (D.sphere[n] === provinces[k].realm ? 60 : 0), D.sphereProvince);
+  D.province.set(D.sphereProvince);
+  readInto(G, hexes, D.province, 'province');
+  // (A hex is of a province of its own realm: where its middle reads otherwise, it has none
+  // until a neighbour's is given it below; and a seat's hex is its own province's.)
+  for (const hx of hexes) if (hx.province >= 0 && provinces[hx.province].realm !== hx.realm) hx.province = -1;
+  for (const p of provinces) { const hx = hexes[settlements[p.seat].hex]; if (hx.realm === p.realm) hx.province = p.id; }
+  for (let pass = 0; pass < 4; pass++) for (const hx of hexes) {
+    if (hx.water || hx.realm < 0 || hx.province >= 0) continue;
+    for (const n of neighbors(hx.i)) if (n >= 0 && hexes[n].realm === hx.realm && hexes[n].province >= 0) { hx.province = hexes[n].province; break; }
+  }
   for (const hx of hexes) if (hx.province >= 0) provinces[hx.province].hexes++;
   for (const s of settlements) {
     s.province = hexes[s.hex].province;
@@ -98,8 +120,12 @@ export function formProvinces({ rng, hexes, settlements, realms }) {
 // place's rank (data/realms.json, "claims"), over land, and never beyond its sphere. The
 // rest of the sphere is nobody's, and any people there answer to no one. Run once every
 // place has been founded.
-export function holdClaims({ seed, hexes, settlements, realms, provinces }) {
+export function holdClaims(world) {
+  const { seed, hexes, settlements, realms, provinces } = world, G = world.ground, D = world.domains;
   const C = REALMS.claims, rng = makeRng(`${seed}:claims`);
+  // On the land: each place holds the ground within its reach (so many hex steps, over
+  // land, inside its own realm's sphere). What no place reaches is nobody's.
+  const reaches = [];
   const left = new Int8Array(hexes.length).fill(-1);
   let top = 0;
   for (const hx of hexes) { hx.sphere = hx.realm ?? -1; hx.sphereProvince = hx.province ?? -1; }
@@ -109,6 +135,7 @@ export function holdClaims({ seed, hexes, settlements, realms, provinces }) {
     if (rng.chance(C.less)) reach -= 1;
     if (reach > left[s.hex]) left[s.hex] = reach;
     top = Math.max(top, reach);
+    reaches.push([s, reach]);
   }
   // Each hex keeps the longest reach still left when it is come to.
   for (let r = top; r > 0; r--) {
@@ -120,11 +147,19 @@ export function holdClaims({ seed, hexes, settlements, realms, provinces }) {
       }
     }
   }
+  const held = new Int8Array(G.N).fill(-1);
+  {
+    // (A head start of what the greatest reach has over this one, so that one spreading serves all.)
+    spread(G, reaches.map(([s, reach]) => [spot(G, hexes, s), hexes[s.hex].sphere, top - reach]), (n, k) => (D.sphere[n] === k ? top + 0.5 : 0), held, true);
+    for (let k = 0; k < G.N; k++) { D.realm[k] = held[k]; D.province[k] = held[k] >= 0 ? D.sphereProvince[k] : -1; }
+  }
   for (const r of realms) r.hexes = 0;
   for (const p of provinces) p.hexes = 0;
   for (const hx of hexes) {
     if (hx.water || hx.sphere < 0) continue;
-    if (left[hx.i] < 0) { hx.realm = -1; hx.province = -1; continue; }
+    // (A hex is held if the land at its middle is, or a place stands in it.)
+    const mid = cellAt(G, hx.x, hx.y), onLand = Number.isFinite(G.cost[mid]);
+    if (hx.settlement < 0 && (onLand ? held[mid] < 0 : left[hx.i] < 0)) { hx.realm = -1; hx.province = -1; continue; }
     realms[hx.realm].hexes++;
     if (hx.province >= 0) provinces[hx.province].hexes++;
   }

@@ -2752,6 +2752,48 @@ Walls". Medieval Heritage, "Conwy: town defensive walls". Ávila Turismo, "The W
 National Museum of Denmark, "Facts about the fortress" (Trelleborg). AFP, "People and
 politics threaten Kano's ancient walls" (2018). Turkestan Travel, "Walls of Ichan Kala".
 
+## 10w. Hexes last: borders decided on the land *(begun 16 December 2026)*
+
+A reader pointed out that the hexes make boundaries in the world that no real world has:
+a world is not built round hexes; hexes are laid over a finished world to help a reader
+find his way. He asked that the hex be only something seen, and no part of how a world
+is made. That is the aim. This is the first stage of it.
+
+**Where hexes are in the making of a world.** The land is made on a fine raster (cells
+of 2 map units, about ten to a hex's width) with no hex in it. Then it is sampled into
+hexes, and every later stage works hex by hex: how many the land can feed, where towns
+and villages stand, fallen empires, realms and provinces, peoples, roads (found hex to
+hex, then laid on the land), forts and guard posts, what is known, the ways by sea, the
+chronicle. The page too is hex by hex: a hex's villages, farms and fields are laid out
+inside that hex and stop at its edge.
+
+**Stage one, built** (`gen/domains.js`, `render/borders.js`). Whose land is whose is
+decided on the land's own raster:
+
+- A realm spreads from its capital over the ground itself, slowed by rough country and
+  checked at rivers, so its border runs along a river or a ridge.
+- A province spreads from its seat the same way, inside its realm.
+- What a realm holds is the ground within reach of its own places, measured over the land.
+- Each hex then reads off what lies at its middle, for the stages that still ask a hex.
+- The map draws borders, and the wash of each realm's colour, from the land's raster as
+  rounded lines; none follows the side of a hex.
+
+Worlds are different for it (a saved world is rebuilt once), but of the same kind: in the
+first world tried the three realms hold 535, 182 and 166 hexes where they held 519, 181
+and 184.
+
+**Still on the hexes, in the order they should come off.**
+
+1. What is known and the fog's edge (`knowledge.js`), which is drawn hex by hex.
+2. Where places stand: a town is still put in the best hex and then on the best ground in
+   it; it should be put on the best ground.
+3. The road network's first finding of its way, hex to hex.
+4. Peoples, whose blend is kept per hex and tinted per hex.
+5. The country close up: villages, farms, fields and lanes laid out a hex at a time,
+   which is where a hex's edge shows most.
+6. Last, the hex panel and the hex crawl read everything off the land, and the hex is
+   only a way of pointing.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

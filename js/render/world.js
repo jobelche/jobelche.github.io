@@ -10,6 +10,7 @@ import { theme, ink, paper, css, WATER, UNKNOWN, paperAt, grain, shoreField, SHO
 import { makeInkLines } from './inklines.js';
 import { makeInkSymbols } from './inksymbols.js';
 import { TABLES } from '../gen/tables.js';
+import { bordersOf, realmWash } from './borders.js';
 
 // Where roads cross rivers, and what stands there: worked out with the roads themselves
 // (gen/roadlines.js), by what the traffic over each crossing will pay for.
@@ -316,15 +317,20 @@ export function drawWorld(ctx, world, cam, view, opts) {
     K.symbols.draw(ctx, cam, view, opts.dpr || 1);
   }
 
-  // Political layer
-  if (L.political) {
-    ctx.globalAlpha = 0.14;
-    for (const h of world.hexes) {
-      if (h.realm < 0 || h.water || !vis(h)) continue;
-      ctx.fillStyle = world.realms[h.realm].color;
-      ctx.beginPath(); hexPath(ctx, h.x, h.y, HEX + 0.5); ctx.fill();
+  // Political layer: each realm's colour washed over the land it holds (as it lies on the
+  // ground: render/borders.js).
+  const lines = bordersOf(world), seen = (l) => l.box[0] <= vx1 && l.box[2] >= vx0 && l.box[1] <= vy1 && l.box[3] >= vy0;
+  const draw = (pts, side = 0) => {
+    // (side: the line set off to the left of its going, which is the owner's side.)
+    for (let k = 0; k < pts.length; k++) {
+      let x = pts[k][0], y = pts[k][1];
+      if (side) { const p = pts[Math.max(0, k - 1)], q = pts[Math.min(pts.length - 1, k + 1)], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; x += (q[1] - p[1]) / L * side; y += -(q[0] - p[0]) / L * side; }
+      k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
-    ctx.globalAlpha = 1;
+  };
+  if (L.political) {
+    const wash = realmWash(world);
+    if (wash) { ctx.globalAlpha = 0.14; ctx.imageSmoothingEnabled = true; ctx.drawImage(wash, 0, 0, world.domains.W * world.domains.CS, world.domains.H * world.domains.CS); ctx.globalAlpha = 1; }
   }
   // Peoples: each hex tinted by its blend of cultures
   if (L.culture) {
@@ -345,17 +351,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     ctx.lineWidth = inked ? 1.2 * px : Math.min(Math.max(0.5, 0.8 * px), 1.6 * px);
     ctx.setLineDash(inked ? [0.01 * px, 3.4 * px] : [1 * px + 0.6, 2.5 * px + 1]); // (in ink, a line of dots)
     ctx.beginPath();
-    for (const h of world.hexes) {
-      if (h.water || h.province < 0 || !vis(h)) continue;
-      neighbors(h.i).forEach((n, d) => {
-        if (n < 0 || n < h.i) return;
-        const o = world.hexes[n];
-        if (o.water || o.province < 0 || o.province === h.province || o.realm !== h.realm) return;
-        const [a, b] = EDGE_CORNERS[d];
-        ctx.moveTo(h.x + CORNERS[a][0] * HEX, h.y + CORNERS[a][1] * HEX);
-        ctx.lineTo(h.x + CORNERS[b][0] * HEX, h.y + CORNERS[b][1] * HEX);
-      });
-    }
+    if (lines) for (const l of lines.provinces) if (seen(l)) draw(l.pts);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -369,20 +365,9 @@ export function drawWorld(ctx, world, cam, view, opts) {
   for (const realm of world.realms) {
     // (On the ink map the ribbon is the same colour laid thinner, as a mapmaker tints
     // the edge of each country.)
-    ctx.strokeStyle = realm.color;
+    ctx.strokeStyle = realm.color; ctx.lineJoin = 'round';
     ctx.beginPath();
-    for (const h of world.hexes) {
-      if (h.water || h.realm !== realm.id || !vis(h)) continue;
-      neighbors(h.i).forEach((n, d) => {
-        const o = n >= 0 ? world.hexes[n] : null;
-        if (!o || o.water || o.realm === h.realm) return;
-        const [a, b] = EDGE_CORNERS[d];
-        const ax = h.x + CORNERS[a][0] * HEX, ay = h.y + CORNERS[a][1] * HEX, bx = h.x + CORNERS[b][0] * HEX, by = h.y + CORNERS[b][1] * HEX;
-        const mx = (ax + bx) / 2, my = (ay + by) / 2, L = Math.hypot(h.x - mx, h.y - my) || 1;
-        const nx = ((h.x - mx) / L) * rib / 2, ny = ((h.y - my) / L) * rib / 2;
-        ctx.moveTo(ax + nx, ay + ny); ctx.lineTo(bx + nx, by + ny);
-      });
-    }
+    if (lines) for (const l of lines.realms) if (l.owner === realm.id && seen(l)) draw(l.pts, -rib / 2);
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
@@ -393,17 +378,8 @@ export function drawWorld(ctx, world, cam, view, opts) {
   ctx.lineWidth = Math.min(Math.max(0.7, 1.1 * px), 2.4 * px);
   if (inked) ctx.setLineDash([5 * px, 2.2 * px, 0.01 * px, 2.2 * px]); // a long stroke and a dot
   ctx.beginPath();
-  for (const h of world.hexes) {
-    if (h.water || h.realm < 0 || !vis(h)) continue;
-    neighbors(h.i).forEach((n, d) => {
-      if (n < 0 || n < h.i) return;
-      const o = world.hexes[n];
-      if (o.water || o.realm === h.realm || o.realm < 0) return;
-      const [a, b] = EDGE_CORNERS[d];
-      ctx.moveTo(h.x + CORNERS[a][0] * HEX, h.y + CORNERS[a][1] * HEX);
-      ctx.lineTo(h.x + CORNERS[b][0] * HEX, h.y + CORNERS[b][1] * HEX);
-    });
-  }
+  // (Each border between two realms is traced once from either side: one side's is drawn.)
+  if (lines) for (const l of lines.realms) if (l.kind === 'between' && seen(l)) { const o = l.owner; if (lines.realms.length && o >= 0) draw(l.pts); }
   ctx.stroke();
   ctx.setLineDash([]);
   }

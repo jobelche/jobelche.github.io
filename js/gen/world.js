@@ -150,7 +150,7 @@ export function generateWorld(seed, onProgress = () => {}) {
   }
   onProgress(1, 'Done');
   return {
-    seed, name: worldName(rng), hexes: W.hexes, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
+    seed, name: worldName(rng), hexes: W.hexes, domains: W.domains, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
     provinces: W.provinces, cultures: W.cultures, peoples: W.peoples, faiths: W.faiths, roads: W.roads, crossings: W.crossings, seaRoutes: W.seaRoutes, chronicle: W.chronicle, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
   };
 }

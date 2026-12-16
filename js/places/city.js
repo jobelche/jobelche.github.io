@@ -1687,7 +1687,7 @@ export function generateCity(s) {
     // A wall is laid out to take in the houses standing just outside its first line
     // rather than pull them down: the line is moved out round whatever it would have
     // run through, if that is near.
-    for (let pass = 0; pass < (o.passes ?? 3) && !o.square; pass++) {
+    for (let pass = 0; pass < (o.passes ?? 6) && !o.square; pass++) {
       const trial = wallBlocks(raise(false), MB);
       let moved = false;
       for (const b of buildings) if (trial.rect(b.cx, b.cy, b.w, b.h, b.rot) && goRound(b, o.reach ?? 26)) moved = true;
