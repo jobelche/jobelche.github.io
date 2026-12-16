@@ -63,6 +63,8 @@ export function bordersOf(world) {
       realms: trace(D.realm, D.land, D.W, D.H, D.CS, (v, o) => (o < 0 ? 'edge' : v < o ? 'between' : 'other')),
       provinces: trace(D.province, D.land, D.W, D.H, D.CS, (v, o) => (o > v && provinces[o] && provinces[v] && provinces[o].realm === provinces[v].realm ? 'between' : '')),
       fill: null,
+      // Where trustworthy maps end and hearsay begins (gen/knowledge.js: the land's own raster).
+      known: D.know ? trace(Int8Array.from(D.know, (v) => (v >= 0.4 * 255 ? 1 : v >= 0.08 * 255 ? 0 : -2)), D.land, D.W, D.H, D.CS, (v, o) => (v === 1 && o === 0 ? 'edge' : '')) : [],
     };
     KEPT.set(D, B);
   }

@@ -102,3 +102,44 @@ export function readInto(G, hexes, raster, field) {
     hx[field] = best;
   }
 }
+
+// ---- What is known of the land ----------------------------------------------------------
+// Maps are made by people who travel: knowledge is strongest round the great towns and
+// along the roads, and fades with the going into rumour and then blank parchment. Worked
+// out over the land (and the water) itself, so that the edge of the known world is a
+// line on the ground: reach[tier] = [how many hex steps a place's knowledge goes, how sure it is].
+export function knowOn(world, reach, stepOver) {
+  const T = world.terrain, G = world.ground, { W, H, N } = G;
+  // How far each cell of water lies from land, in cells (near shore, off shore, the deep).
+  const off = new Uint8Array(N).fill(255), q = [];
+  for (let k = 0; k < N; k++) if (!T.water[k]) { off[k] = 0; q.push(k); }
+  for (let h = 0; h < q.length; h++) {
+    const k = q[h], d = off[k];
+    if (d >= 30) continue;
+    const x = k % W, y = (k / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x1 = x + dx, y1 = y + dy; if (x1 < 0 || y1 < 0 || x1 >= W || y1 >= H) continue; const n = y1 * W + x1; if (off[n] === 255) { off[n] = d + 1; q.push(n); } }
+  }
+  // Where the roads run (as far as they are known at this stage: from place to place).
+  const way = new Uint8Array(N);
+  const mark = (ax, ay, bx, by, v) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (G.CS * 0.7))); for (let j = 0; j <= n; j++) { const k = cellAt(G, ax + (bx - ax) * j / n, ay + (by - ay) * j / n); if (way[k] < v) way[k] = v; } };
+  for (const r of world.roads || []) for (let j = 1; j < (r.path || []).length; j++) { const a = world.hexes[r.path[j - 1]], b = world.hexes[r.path[j]]; mark(a.x, a.y, b.x, b.y, 2); }
+  for (const [a, b] of world.oldWays || []) mark(a.x, a.y, b.x, b.y, 1);
+  const cost = new Float32Array(N);
+  for (let k = 0; k < N; k++) {
+    let c;
+    if (T.water[k]) c = T.lake[k] || off[k] <= 6 ? stepOver.shore : off[k] <= 18 ? stepOver.sea : stepOver.deep;
+    else if (way[k] === 2) c = stepOver.road;
+    else if (way[k] === 1) c = stepOver.oldRoad;
+    else c = G.cost[k] * STEP * (G.ford[k] ? stepOver.river : 1);
+    cost[k] = c / STEP;
+  }
+  const K = { W, H, N, CS: G.CS, cost, ford: new Float32Array(N) }, know = new Float32Array(N), scrap = new Int8Array(N);
+  const tiers = new Map();
+  for (const s of world.settlements) { if (!tiers.has(s.tier)) tiers.set(s.tier, []); tiers.get(s.tier).push([landCell(G, s.x ?? world.hexes[s.hex].x, s.y ?? world.hexes[s.hex].y), 0]); }
+  for (const [tier, seeds] of tiers) {
+    const [R, strength] = reach[tier] || reach.village;
+    const best = spread(K, seeds, () => R, scrap);
+    for (let k = 0; k < N; k++) if (best[k] < R) { const v = strength * (1 - best[k] / R); if (v > know[k]) know[k] = v; }
+  }
+  return know;
+}

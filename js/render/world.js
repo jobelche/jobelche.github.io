@@ -193,7 +193,9 @@ export function prerenderFog(world) {
   const alpha = new Float32Array(fw * fh), sea = new Uint8Array(fw * fh);
   for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
     const i = hexAt((x + 0.5) * FS, (y + 0.5) * FS);
-    const k = i >= 0 ? world.hexes[i].know : 0;
+    // (What is known is kept for every cell of the land: gen/knowledge.js. A world made before that has it by the hex.)
+    const KD = world.domains && world.domains.know ? world.domains : null;
+    const k = KD ? KD.know[Math.min(KD.H - 1, Math.floor(((y + 0.5) * FS) / KD.CS)) * KD.W + Math.min(KD.W - 1, Math.floor(((x + 0.5) * FS) / KD.CS))] / 255 : i >= 0 ? world.hexes[i].know : 0;
     const t = Math.max(0, Math.min(1, (k - 0.05) / 0.45));
     alpha[y * fw + x] = 1 - t * t * (3 - 2 * t);
     const cx = Math.min(T.W - 1, Math.floor(((x + 0.5) * FS) / T.CS)), cy = Math.min(T.H - 1, Math.floor(((y + 0.5) * FS) / T.CS));
@@ -529,16 +531,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   ctx.lineWidth = Math.min(Math.max(0.5, 0.9 * px), 1.8 * px);
   ctx.setLineDash([Math.min(0.6 * px + 0.3, 3 * px), Math.min(2.4 * px + 0.8, 6 * px)]);
   ctx.beginPath();
-  for (const h of world.hexes) {
-    if (h.water || h.know < 0.4 || !vis(h)) continue;
-    neighbors(h.i).forEach((n, d) => {
-      const o = n >= 0 ? world.hexes[n] : null;
-      if (!o || o.water || o.know >= 0.4 || o.know < 0.08) return;
-      const [a, b] = EDGE_CORNERS[d];
-      ctx.moveTo(h.x + CORNERS[a][0] * HEX, h.y + CORNERS[a][1] * HEX);
-      ctx.lineTo(h.x + CORNERS[b][0] * HEX, h.y + CORNERS[b][1] * HEX);
-    });
-  }
+  if (lines) for (const l of lines.known) if (seen(l)) draw(l.pts);
   ctx.stroke();
   ctx.setLineDash([]);
 

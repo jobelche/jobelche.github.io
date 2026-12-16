@@ -2,7 +2,7 @@
 // strongest around major towns and along roads, and fades with distance into rumor
 // and then into blank parchment.
 import { neighbors } from './hexgrid.js';
-import { BIOMES } from './land.js';
+import { knowOn, cellAt } from './domains.js';
 
 const REACH = { capital: [17, 1], city: [14, 1], town: [10, 0.95], fort: [7, 0.85], village: [4, 0.75] };
 
@@ -14,53 +14,21 @@ export const KNOW_LEVELS = [
 ];
 export const knowLevel = (k) => KNOW_LEVELS.findIndex((l) => k >= l.min);
 
-function stepCost(hx) {
-  if (hx.water) return hx.biome === 'coast' || hx.biome === 'lake' ? 1.2 : hx.biome === 'ocean' ? 2 : 4;
-  if (hx.road) return 0.5;
-  if (hx.oldRoad) return 0.8;
-  return (BIOMES[hx.biome].move || 1) * (hx.river ? 0.8 : 1);
-}
+// What a hex step costs a traveller who carries word of the land: over water near the
+// shore, at sea and in the deep; along a road and an old road; and what a river saves him
+// (he follows it). Over open land it is the land's own going.
+const STEP_OVER = { shore: 1.2, sea: 2, deep: 4, road: 0.5, oldRoad: 0.8, river: 0.8 };
 
+// Worked out on the land itself (gen/domains.js), cell by cell; a hex then reads off what
+// lies at its middle, and the map draws the fog and the edge of the known world from the
+// land's own raster.
 export function computeKnowledge(world) {
-  const { hexes, settlements } = world;
-  const N = hexes.length;
-  const know = new Float32Array(N);
-  const cost = new Float32Array(N);
-  for (const s of settlements) {
-    const [R, strength] = REACH[s.tier];
-    cost.fill(Infinity);
-    cost[s.hex] = 0;
-    const heap = [[0, s.hex]];
-    while (heap.length) {
-      // tiny binary heap
-      const [c, i] = heap[0];
-      const last = heap.pop();
-      if (heap.length) {
-        heap[0] = last;
-        for (let k = 0; ;) {
-          let m = k; const l = 2 * k + 1, r = l + 1;
-          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-          if (m === k) break;
-          [heap[k], heap[m]] = [heap[m], heap[k]]; k = m;
-        }
-      }
-      if (c > cost[i]) continue;
-      know[i] = Math.max(know[i], strength * (1 - c / R));
-      for (const n of neighbors(i)) {
-        if (n < 0) continue;
-        const nc = c + stepCost(hexes[n]);
-        if (nc < cost[n] && nc < R) {
-          cost[n] = nc;
-          heap.push([nc, n]);
-          for (let k = heap.length - 1; k > 0;) {
-            const p = (k - 1) >> 1;
-            if (heap[p][0] <= heap[k][0]) break;
-            [heap[k], heap[p]] = [heap[p], heap[k]]; k = p;
-          }
-        }
-      }
-    }
-  }
-  hexes.forEach((hx, i) => { hx.know = Math.min(1, know[i]); });
+  const { hexes } = world, G = world.ground, D = world.domains;
+  // (Old roads, as the pairs of neighbouring hexes they pass through.)
+  world.oldWays = [];
+  for (const hx of hexes) if (hx.oldRoad) for (const n of neighbors(hx.i)) if (n > hx.i && hexes[n].oldRoad) world.oldWays.push([hx, hexes[n]]);
+  const know = knowOn(world, REACH, STEP_OVER);
+  delete world.oldWays;
+  D.know = Uint8Array.from(know, (v) => Math.round(Math.min(1, v) * 255));
+  for (const hx of hexes) hx.know = D.know[cellAt(G, hx.x, hx.y)] / 255;
 }

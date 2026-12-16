@@ -2782,16 +2782,27 @@ Worlds are different for it (a saved world is rebuilt once), but of the same kin
 first world tried the three realms hold 535, 182 and 166 hexes where they held 519, 181
 and 184.
 
+**Stage two, built: what is known.** Word of the land is carried from each place over
+the land's own raster (and the water's): cheaply along a road, dearly across the deep,
+as far as a place of its rank is heard of. The fog and the dotted line where trustworthy
+maps end are drawn from that raster, so the edge of the known world is a line on the
+ground; a hex reads off what lies at its middle. (In the first world tried 600 hexes are
+surveyed where 536 were.)
+
 **Still on the hexes, in the order they should come off.**
 
-1. What is known and the fog's edge (`knowledge.js`), which is drawn hex by hex.
-2. Where places stand: a town is still put in the best hex and then on the best ground in
-   it; it should be put on the best ground.
-3. The road network's first finding of its way, hex to hex.
-4. Peoples, whose blend is kept per hex and tinted per hex.
-5. The country close up: villages, farms, fields and lanes laid out a hex at a time,
+1. Where places stand: a town is still put in the best hex and then on the best ground in
+   it; it should be put on the best ground. This is the root of the rest: how much the
+   land can feed, where towns, villages, mines and forts are founded, and how many people
+   each has are all reckoned by the hex, a place is known by its hex everywhere in the
+   code, and there is one place to a hex. Taking it off the hexes means reckoning food
+   and water on the land's raster, founding places at points, and giving every later
+   stage and every page a place's point where it now has a hex.
+2. The road network's first finding of its way, hex to hex.
+3. Peoples, whose blend is kept per hex and tinted per hex.
+4. The country close up: villages, farms, fields and lanes laid out a hex at a time,
    which is where a hex's edge shows most.
-6. Last, the hex panel and the hex crawl read everything off the land, and the hex is
+5. Last, the hex panel and the hex crawl read everything off the land, and the hex is
    only a way of pointing.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
