@@ -12,7 +12,7 @@
 //   grainAir     the grain, over the finished picture     vignetteAir  the corners darkened
 // Every number and colour is data (data/aerial.json).
 import { TABLES } from '../gen/tables.js';
-import { parseColor } from './ink.js';
+import { parseColor, MARKED } from './ink.js';
 import { NO_SHADOW, ROUND } from './roofs.js';
 import { TYPES } from '../places/types.js';
 
@@ -31,7 +31,7 @@ export const airCss = (c, a) => asIs(css(c, a));
 let TINT = AIR.ground.tint;
 export function groundFor(biome) { TINT = (AIR.ground.tints && AIR.ground.tints[biome]) || AIR.ground.tint; }
 export const onGround = (c, a = c[3] ?? 1) => airCss([0, 1, 2].map((k) => Math.min(255, (c[k] * 255) / TINT[k])), a);
-const KEPT = new Set(['#ffd54a', '#2e7d32', 'rgba(255,213,74,.35)']); // the marks a reader makes stay as they are
+const KEPT = new Set(Object.values(MARKED)); // the marks a reader makes stay as they are
 const memo = [new Map(), new Map()];
 function graded(col, line) {
   if (typeof col !== 'string' || OWN.has(col) || KEPT.has(col)) return col;

@@ -18,16 +18,23 @@ export function hexPath(ctx, x, y, size) {
 }
 
 
+// The two types of every map: small capitals for what is named in large, and the book's
+// own type for the rest. (The pages beside the maps are set in the same two.)
+export const SC_TYPE = "'IM Fell English SC', Georgia, serif", BOOK_TYPE = "Georgia, 'Book Antiqua', Palatino, serif";
 export function label(ctx, text, x, y, size, opts = {}) {
-  ctx.font = `${opts.bold ? '600 ' : ''}${size}px ${opts.serif ? "'IM Fell English SC', serif" : 'Inter, sans-serif'}`;
+  ctx.font = `${opts.bold ? 'bold ' : ''}${size}px ${opts.serif ? SC_TYPE : BOOK_TYPE}`;
   ctx.textAlign = opts.align || 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = size * 0.28;
   // (On a view from the air, lettering is white with a dark edge, as on any photograph.)
   ctx.strokeStyle = theme.aerial ? airCss(AIR.label.halo) : theme.ink ? paper(0.9) : opts.halo || 'rgba(244,236,216,0.9)';
-  ctx.strokeText(text, x, y);
   ctx.fillStyle = theme.aerial ? airCss(AIR.label.text) : theme.ink ? ink() : opts.color || '#2e2419';
+  // (A name may be written faintly: one that is fading out as the map is brought closer.)
+  const faint = opts.alpha != null && opts.alpha < 1, was = ctx.globalAlpha;
+  if (faint) ctx.globalAlpha = was * Math.max(0, opts.alpha);
+  ctx.strokeText(text, x, y);
   ctx.fillText(text, x, y);
+  if (faint) ctx.globalAlpha = was;
 }
 

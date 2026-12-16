@@ -12,7 +12,7 @@ import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS, WET_FIELD } from './palette.js';
 import { fieldOutline, fieldLines, fieldPlough, plotRows, FIELDS, USE_KEYS } from '../places/hexfields.js';
 const PLOTS = TABLES.paints.plots; // the colours of orchards, vineyards and paddocks, and of what stands on them
-import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen } from './ink.js';
+import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen, handMark } from './ink.js';
 
 const M = 1609.34; // metres per mile
 
@@ -253,8 +253,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
       ctx.closePath(); ctx.fill();
     }
     if (sel === it) {
-      ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
-      ctx.beginPath(); ctx.arc(it.x, it.y, Math.max(0.15, 10 * px), 0, 7); ctx.stroke();
+      handMark(ctx, px, (inset) => ctx.arc(it.x, it.y, Math.max(0.15, 11 * px) - inset, 0, 7));
     }
   }
   ctx.restore();

@@ -7,44 +7,67 @@
   <meta name="claude:search" content="An interactive fantasy map generator. Explore a seeded continent with kingdoms, rivers and roads, zoom into a numbered hex grid for a hex crawl, then open towns with streets, walls and districts. Tap inns, taverns and shops for floor plans, menus, prices and inventories. Similar to Azgaar's map generator and Watabou's city generator.">
   <meta name="description" content="Generate a fantasy world, explore it hex by hex, and zoom into towns, shops and taverns.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="cover">
   <header>
     <div class="brand">Fantasy World Generator</div>
     <nav id="crumbs"></nav>
-    <form id="seedForm" class="seed">
-      <input id="seed" aria-label="World seed" autocomplete="off" spellcheck="false">
-      <button type="submit" title="Generate this seed">Go</button>
-      <button type="button" id="random" title="New random world">🎲</button>
-    </form>
+    <button type="button" id="menuBtn" class="chip quiet" data-icon="globe" title="This world, and other worlds" aria-haspopup="true" aria-expanded="false"></button>
+    <div id="menu" class="pop menu" hidden>
+      <button type="button" class="popx" data-close data-icon="close" data-icon-size="16" title="Close"></button>
+      <h3>This world</h3>
+      <p class="sub" id="menuWorld"></p>
+      <form id="seedForm" class="seed">
+        <label for="seed">Build a world from another seed</label>
+        <div class="seedrow">
+          <input id="seed" aria-label="World seed" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button type="submit" class="btn">Build</button>
+        </div>
+      </form>
+      <button type="button" id="random" class="btn secondary wide" data-icon="die" data-icon-size="18">A world left to chance</button>
+      <button type="button" id="toStart" class="linkish">The worlds opened here before →</button>
+    </div>
   </header>
   <main>
     <div class="stage">
       <canvas id="map"></canvas>
-      <div class="tools">
-        <button id="zoomIn" title="Zoom in">+</button>
-        <button id="zoomOut" title="Zoom out">−</button>
-        <button id="zoomFit" title="Fit to screen">⤢</button>
-        <button id="layers" title="Map layers">🗺️</button>
-        <button id="search" title="Find a place">🔍</button>
-        <button id="routeBtn" title="Plan a route">📏</button>
-        <button id="legendBtn" title="Map key">🔑</button>
-        <button id="exportBtn" title="Save this view as a picture">⬇️</button>
+      <div class="tools" id="tools">
+        <button type="button" id="zoomIn" class="chip" data-icon="plus" title="Zoom in"></button>
+        <button type="button" id="zoomOut" class="chip" data-icon="minus" title="Zoom out"></button>
+        <button type="button" id="trayBtn" class="chip narrowonly" data-icon="more" title="More tools" aria-expanded="false"></button>
+        <div class="tray" id="tray">
+          <button type="button" id="zoomFit" class="chip" data-icon="fit" title="Fit to the page"></button>
+          <button type="button" id="layers" class="chip" data-icon="layers" data-views="world" title="Map layers"></button>
+          <button type="button" id="search" class="chip" data-icon="lens" data-views="world" title="Find a place"></button>
+          <button type="button" id="routeBtn" class="chip" data-icon="dividers" data-views="world" title="Plan a route"></button>
+          <button type="button" id="legendBtn" class="chip" data-icon="scroll" data-views="world" title="Map key"></button>
+          <button type="button" id="planBtn" class="chip" data-icon="plan" data-views="city" title="Show the town as a drawn plan"></button>
+          <button type="button" id="findBtn" class="chip" data-icon="lens" data-views="city" title="Find a building"></button>
+          <button type="button" id="townKeyBtn" class="chip" data-icon="scroll" data-views="city" title="Key to the town's map"></button>
+          <button type="button" id="floorUp" class="chip" data-icon="stairsUp" data-views="building" title="Up a floor"></button>
+          <button type="button" id="floorDown" class="chip" data-icon="stairsDown" data-views="building" title="Down a floor"></button>
+          <button type="button" id="backBtn" class="chip" data-icon="back" data-views="building" title="Back to the town"></button>
+          <button type="button" id="exportBtn" class="chip" data-icon="save" data-views="world city" title="Save this view as a picture"></button>
+          <button type="button" id="helpBtn" class="chip" data-icon="help" data-views="world city" title="How to use the map"></button>
+        </div>
       </div>
-      <button id="bigMap" class="corner" title="Give the map the whole page" hidden>↕️</button>
-      <div id="pop" class="pop" hidden></div>
+      <button type="button" id="bigMap" class="chip corner" data-icon="map" title="Give the map the whole page" hidden></button>
+      <button type="button" id="gazTab" class="gaztab" data-icon="book" data-icon-size="17" title="Open the gazetteer"><span>Gazetteer</span></button>
+      <div id="card" class="card" hidden></div>
       <div id="tip" class="tip" hidden></div>
       <div id="hint" class="hint"></div>
       <div id="start" class="loading start" hidden>
         <form id="startForm" class="loadbox startbox">
-          <div class="loadtitle">Choose a world</div>
-          <p>Every world grows from a seed: any word or phrase you like. The same seed always builds the same world, so you can come back to it or share it.</p>
+          <div class="covertop">An Atlas of Lands Not Yet Surveyed</div>
+          <div class="loadtitle covertitle">Fantasy World Generator</div>
+          <div class="coverrule" aria-hidden="true"><svg viewBox="0 0 120 24" width="120" height="24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M2 12h40M78 12h40"/><circle cx="60" cy="12" r="8.5"/><circle cx="60" cy="12" r="5.6" stroke-width=".7"/><path d="M60 1.5 62.2 12 60 22.5 57.8 12zM49.5 12 60 9.8 70.5 12 60 14.2z" fill="currentColor" stroke-width=".6"/></svg></div>
+          <p class="covertext">Every world grows from a seed: any word or phrase you like. The same seed always builds the same world, so you can come back to it or share it.</p>
           <input id="startSeed" aria-label="World seed" placeholder="Type a seed" autocomplete="off" autocapitalize="off" spellcheck="false">
           <div class="startrow">
             <button type="submit" class="btn">Build this world</button>
-            <button type="button" id="startRandom" class="btn">🎲 A random world</button>
+            <button type="button" id="startRandom" class="btn secondary" data-icon="die" data-icon-size="18">A world left to chance</button>
           </div>
           <div id="startKept" class="kept"></div>
           <p class="startmore"><button type="button" id="startSojourner" class="linkish">Or send a sojourner across many worlds →</button></p>
@@ -61,6 +84,7 @@
     </div>
     <aside id="stats" hidden></aside>
     <aside id="panel"></aside>
+    <div id="pop" class="pop" hidden></div>
   </main>
   <script type="module" src="js/ui/main.js"></script>
 </body>

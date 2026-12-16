@@ -51,5 +51,12 @@
    "salt": "snow", "snow": "snow",
    "rock": "rock", "hill": "rock", "mount": "rock", "crag": "rock", "peak": "rock"
   }
+ },
+ "reader": {
+  "about": "The marks a reader makes on the map, which no pen thins and no light from the air changes. What is picked out (a hex, a place, a building, a room) is ringed twice in vermilion, a heavier line and a finer one inside it ('inner' is how strong the finer line is), over a faint tint of the same ('tint'), as if marked by hand. The hex of the home town is ringed in green.",
+  "select": [176, 48, 28],
+  "inner": 0.6,
+  "tint": 0.1,
+  "home": [46, 125, 50]
  }
 }

@@ -1,0 +1,61 @@
+{
+ "about": "How the plan of a building's floor is drawn (render/building.js): a draughtsman's plan in ink, not a diagram. The outer wall is a band, hatched by what the house is built of; the rooms inside are parted by thinner walls with a door in each, drawn with the arc its leaf swings through; each floor is laid with boards, flags, cobbles or bare earth; and the names of the rooms are lettered in the map's own type. Lengths are metres. Colours are as painted: on the ink map the pen thins them like every other colour.",
+ "sheet": "#e6dcc2",
+ "grid": { "about": "The 5-foot squares of the game, kept faint under the drawing.", "size": 1.524, "line": "rgba(80,60,40,.09)" },
+ "ink": "#2b2117",
+ "floor": "#f5edd9",
+ "court": "#ded2b0",
+ "rooms": { "about": "A room whose use tints its floor.", "Stairs": "#dccfae", "Steps": "#dccfae", "Steps Down": "#dccfae", "Kitchen": "#f0dfc4", "Cellar": "#ddd5c2", "Bar": "#ecd8b6", "Forge": "#e6caae", "Hearth": "#e4c29a", "Ovens": "#e8cdae", "Bakehouse": "#eed9b8" },
+ "walls": {
+  "about": "The outer wall, by what the house is built of: the first row one of whose words is found in the wall's material (data/styles.json 'built', data/households.json 'materials'), or 'other'. 'thick' is the band's width; 'hatch' is how it is filled: 'cross' (two ways), 'diagonal' (one way), 'solid' (inked in) or 'dots'; 'gap' is the distance between its lines. 'inner' is the width of a wall between two rooms. Where the lines of a hatch would stand closer than 'fine' pixels the band is washed in grey instead.",
+  "kinds": [
+   { "of": ["stone", "rubble", "marble", "granite", "flint", "slate"], "thick": 0.56, "hatch": "cross", "gap": 0.17 },
+   { "of": ["brick", "mud", "earth", "adobe", "cob", "daub", "turf", "clay"], "thick": 0.46, "hatch": "diagonal", "gap": 0.13 },
+   { "of": ["felt", "lattice", "hide", "canvas", "woven", "reed", "wicker"], "thick": 0.2, "hatch": "dots", "gap": 0.2 },
+   { "of": ["timber", "log", "plank", "wood", "bamboo"], "thick": 0.3, "hatch": "solid" }
+  ],
+  "other": { "thick": 0.44, "hatch": "diagonal", "gap": 0.14 },
+  "inner": 0.13,
+  "fine": 2.6,
+  "wash": "rgba(43,33,23,.5)",
+  "face": "#efe5cd"
+ },
+ "floors": {
+  "about": "What a floor is laid with. By its name first ('named'); then a floor above the ground is 'upper'; the ground floor goes by the walls ('ground': the first row one of whose words is in the wall's material, else 'other'); an open court is 'court'. 'planks' are boards the long way of the room, 'plank' wide; 'flags' are stone flags in courses, each 'flag' long and wide; 'cobbles' and 'earth' are stippled, a dot to every 'dot' square metres. Nothing is drawn where its lines would stand closer than 'fine' pixels.",
+  "named": { "Cellar": "flags" },
+  "upper": "planks",
+  "ground": [
+   { "of": ["stone", "rubble", "marble", "brick"], "lay": "flags" },
+   { "of": ["mud", "earth", "turf", "daub", "felt", "reed", "woven"], "lay": "earth" }
+  ],
+  "other": "planks",
+  "court": "cobbles",
+  "plank": 0.34,
+  "flag": [0.95, 0.62],
+  "dot": { "cobbles": 0.11, "earth": 0.5 },
+  "line": "rgba(96,74,48,.26)",
+  "fine": 3
+ },
+ "doors": {
+  "about": "A door between two rooms is 'width' wide, the street door 'front'; its leaf is drawn open and the arc it swings through is drawn thin. 'sill' is the colour of the street door's threshold.",
+  "width": 0.86,
+  "front": 1.15,
+  "swing": "rgba(43,33,23,.5)",
+  "sill": "#8a3b1f"
+ },
+ "windows": {
+  "about": "A window is a break in the hatching with a line down it, one to each outside wall of a room at least 'wall' long; none below ground ('not', by the floor's name).",
+  "width": 0.85,
+  "wall": 2.3,
+  "not": ["Cellar"]
+ },
+ "stairs": { "tread": 0.36, "line": "rgba(43,33,23,.62)" },
+ "labels": {
+  "about": "The names of the rooms: the type, the tallest a letter is drawn on the page ('most' pixels, however close the plan is brought: a name is a label, not a banner) and the smallest it is still shown at ('least' pixels). Between the two a name is as large as its room allows.",
+  "font": "'IM Fell English SC', Georgia, 'Book Antiqua', serif",
+  "color": "#33271b",
+  "most": 17,
+  "least": 7.5
+ },
+ "scale": { "about": "The scale drawn over the plan: so many squares of the grid, lettered in feet.", "squares": 2, "feet": 5, "font": "italic {size}px Georgia, 'Book Antiqua', serif" }
+}

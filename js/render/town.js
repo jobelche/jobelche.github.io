@@ -1,15 +1,15 @@
 // Town map: organic streets, lots, water, walls and fields. Local coordinates are in
 // metres with the same orientation as the world map (x east, y south).
-import { theme, ink, paper, inkPen, tonePixels, trace, KEEP, SYMBOLS, washed, water, dye, stain, hued } from './ink.js';
+import { theme, ink, paper, css, inkPen, tonePixels, trace, KEEP, SYMBOLS, washed, water, dye, stain, hued, handMark } from './ink.js';
 import { TYPES } from '../places/types.js';
 import { SHOPS } from '../rules/economy.js';
-import { label } from './common.js';
+import { label, SC_TYPE, BOOK_TYPE } from './common.js';
 import { CULTURES } from '../gen/culture.js';
 import { riverColor, FIELD_TINTS } from './palette.js';
 import { PACKS } from '../gen/styles.js';
 import { roofLook, drawShape, NO_SHADOW, ROUND } from './roofs.js';
 import { drawWall } from './walls.js';
-import { AIR, airPen, airCss, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
+import { AIR, airPen, airCss, asIs, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
 import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/hexfields.js';
 
@@ -111,24 +111,39 @@ function grain(ctx) {
   return grainPat;
 }
 
-// A shop's sign is a little coloured picture (an emoji). For the ink map each is drawn
-// once and its colours turned to ink, like everything else.
-const inkIcons = new Map();
-function inkIcon(ch) {
+// A shop's sign is a little picture (an emoji, which comes in bright colours of its own).
+// On no map is it shown so: each is drawn once and its colours taken out. On the ink map
+// it is turned to ink like everything else; on the painted map and from the air it is
+// turned to sepia, dark where the picture was dark and fading into its medallion where
+// the picture was light (data/paints.json, "signs").
+const SIGNS = TABLES.paints.signs;
+const signIcons = new Map();
+function signIcon(ch, inked) {
   if (!ch || typeof document === 'undefined') return null;
-  let c = inkIcons.get(ch);
+  const key = (inked ? 'i' : 's') + ch;
+  let c = signIcons.get(key);
   if (c === undefined) {
     c = document.createElement('canvas'); c.width = c.height = 48;
     const g = c.getContext('2d', { willReadFrequently: true });
     try {
       g.font = '36px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 24, 26);
-      const img = g.getImageData(0, 0, 48, 48);
-      tonePixels(img.data);
-      // Strengthen it a little: a sign in thin wash is hard to read.
-      for (let o = 0; o < img.data.length; o += 4) { img.data[o] *= 0.82; img.data[o + 1] *= 0.82; img.data[o + 2] *= 0.82; }
+      const img = g.getImageData(0, 0, 48, 48), d = img.data;
+      if (inked) {
+        tonePixels(d);
+        // Strengthen it a little: a sign in thin wash is hard to read.
+        for (let o = 0; o < d.length; o += 4) { d[o] *= 0.82; d[o + 1] *= 0.82; d[o + 2] *= 0.82; }
+      } else {
+        const [ir, ig, ib] = SIGNS.ink, [pr, pg, pb] = SIGNS.disc;
+        for (let o = 0; o < d.length; o += 4) {
+          if (!d[o + 3]) continue;
+          // (Its middle tones are drawn darker than they were, so that a pale picture still reads.)
+          const t = Math.pow(Math.max(0, Math.min(1, ((0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2]) / 255 - 0.06) / 0.8)), 1.7);
+          d[o] = ir + (pr - ir) * t; d[o + 1] = ig + (pg - ig) * t; d[o + 2] = ib + (pb - ib) * t;
+        }
+      }
       g.putImageData(img, 0, 0);
     } catch (e) { c = null; }
-    inkIcons.set(ch, c);
+    signIcons.set(key, c);
   }
   return c;
 }
@@ -382,13 +397,8 @@ function polyline(ctx, pts) {
 // The building the reader has picked out, ringed. (On its own, so that a kept picture
 // of the town can have it drawn over it: ui/main.js.)
 export function drawPicked(ctx, sel, px) {
-  ctx.save();
-  ctx.lineJoin = 'round'; ctx.setLineDash([]);
-  ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
-  ctx.beginPath();
-  if (ROUND.has(sel.shape)) ctx.arc(sel.cx, sel.cy, sel.w / 2 + px * 2, 0, 7); else rotRect(ctx, sel.cx, sel.cy, sel.w + px * 4, sel.h + px * 4, sel.rot);
-  ctx.stroke();
-  ctx.restore();
+  // (Ringed twice, the finer line outside: the roof itself is left clear.)
+  handMark(ctx, px, (inset) => { if (ROUND.has(sel.shape)) ctx.arc(sel.cx, sel.cy, sel.w / 2 + px * 2.5 + inset, 0, 7); else rotRect(ctx, sel.cx, sel.cy, sel.w + px * 5 + inset * 2, sel.h + px * 5 + inset * 2, sel.rot); });
 }
 
 export function drawCity(ctx, city, cam, view, opts) {
@@ -663,37 +673,116 @@ function textWidth(ctx, text, serif) {
   const key = (serif ? 's:' : 'p:') + text;
   let w = widths.get(key);
   if (w === undefined) {
-    ctx.font = `100px ${serif ? "'IM Fell English SC', serif" : 'Inter, sans-serif'}`;
+    ctx.font = `100px ${serif ? SC_TYPE : BOOK_TYPE}`;
     w = ctx.measureText(text).width / 100;
     if (widths.size > 8000) widths.clear();
     widths.set(key, w);
   }
   return w;
 }
+// How large each quarter of a town is: how many of its buildings stand in it, and the
+// ground they stand on (a disc as wide as they are spread). The larger quarters are named
+// first, and all the names together are given a share of the town's ground to lie on.
+const QUARTERS = new WeakMap();
+function quartersOf(city) {
+  let q = QUARTERS.get(city);
+  if (q) return q;
+  q = city.districts.map(() => ({ n: 0, x: 0, y: 0, d2: 0, area: 0 }));
+  for (const b of city.buildings) { const k = q[b.district]; if (k) { k.n++; k.x += b.cx; k.y += b.cy; } }
+  for (const k of q) if (k.n) { k.x /= k.n; k.y /= k.n; }
+  for (const b of city.buildings) { const k = q[b.district]; if (k) k.d2 += (b.cx - k.x) ** 2 + (b.cy - k.y) ** 2; }
+  for (const k of q) if (k.n) k.area = Math.PI * 2 * k.d2 / k.n; // (buildings spread evenly over a disc lie, on the mean, at its radius over the root of two)
+  QUARTERS.set(city, q);
+  return q;
+}
+// The names of a town's quarters may cover this share of the town's own ground, and no
+// more (or of this much of the page, where the town is larger than that); and on a page
+// narrower than this (a phone's) everything is lettered smaller, down to this much of its
+// size.
+const NAMES_SHARE = 0.24, NAMES_PAGE = 0.5, SMALL_PAGE = 420, SMALL_TYPE = 0.8;
 function drawNames(ctx, city, cam, view, opts, px, inked) {
   const zoom = cam.s / opts.fitS;
+  // (The page is what the reader sees: the picture drawn may be wider than it.)
+  const page = opts.page || view, small = Math.max(SMALL_TYPE, Math.min(1, Math.min(page.w, page.h) / SMALL_PAGE));
   const mx = view.w / 2 * px + 160 * px, my = view.h / 2 * px + 160 * px;
   const seen = (x, y) => Math.abs(x - cam.x) < mx && Math.abs(y - cam.y) < my;
   const taken = [];                                   // the boxes already written in: [x0, y0, x1, y1]
+  // (What lies over the map on the page, its tools and the chip at its corner, has its place already.)
+  const fixed = (opts.avoid || []).map(([x0, y0, x1, y1]) => [cam.x + (x0 - page.w / 2) * px, cam.y + (y0 - page.h / 2) * px, cam.x + (x1 - page.w / 2) * px, cam.y + (y1 - page.h / 2) * px]);
+  taken.push(...fixed);
   const free = (b) => { for (const o of taken) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return false; return true; };
   const boxOf = (text, x, y, size, serif) => { const w = textWidth(ctx, text, serif) * size / 2 + size * 0.25, h = size * 0.62; return [x - w, y - h, x + w, y + h]; };
   const later = [];                                   // written last, over the signs
   const write = (text, x, y, size, o) => { taken.push(boxOf(text, x, y, size, o.serif)); later.push([text, x, y, size, o]); };
   // The names of the quarters, from far off; the roads out; the ruins beside the town.
-  if (zoom < 3) for (const d of city.districts) {
-    const o = { serif: true, color: 'rgba(110,30,25,.9)', halo: 'rgba(244,236,216,.75)' }, size = 14 * px;
-    // (A quarter's name may be moved up or down a line to clear another's.)
-    for (const dy of [0, -1.3, 1.3, -2.6, 2.6]) { const y = d.y + dy * size; if (free(boxOf(d.name, d.x, y, size, true))) { write(d.name, d.x, y, size, o); break; } }
+  // (The names of quarters that lie close together are first moved gently apart, each
+  // staying over its own quarter, so that they do not pile up in the middle of the town;
+  // and as the map is brought close enough for the signs of single buildings to be read,
+  // they fade and are gone.) Where the town is small on the page, so that the names of all
+  // its quarters would hide it, the largest quarters are named and the rest wait until the
+  // map is brought closer.
+  if (zoom < 2.6) {
+    const o = { serif: true, color: 'rgba(110,30,25,.9)', halo: 'rgba(244,236,216,.75)', alpha: Math.min(1, (2.6 - zoom) / 0.9) }, size = 14 * px * small;
+    const Q = quartersOf(city), ground = Math.min(Q.reduce((a, k) => a + k.area, 0), page.w * page.h * px * px * NAMES_PAGE) * NAMES_SHARE;
+    const edgeX = page.w / 2 * px - 6 * px, onPage = (x, y) => Math.abs(x - cam.x) < page.w / 2 * px && Math.abs(y - cam.y) < page.h / 2 * px;
+    const all = city.districts.map((d, i) => ({ d, i, x: d.x, y: d.y, w: textWidth(ctx, d.name, true) * size / 2 + size * 0.25, h: size * 0.62 })).sort((a, b) => Q[b.i].n - Q[a.i].n || a.i - b.i);
+    const L = [];
+    let covered = 0;
+    for (const l of all) { covered += 4 * l.w * l.h; if (L.length && covered > ground) break; L.push(l); }
+    for (let turn = 0; turn < 16; turn++) {
+      let pushed = false;
+      // (out from under the page's tools first)
+      for (const l of L) for (const f of fixed) {
+        const ox = Math.min(l.x + l.w, f[2]) - Math.max(l.x - l.w, f[0]), oy = Math.min(l.y + l.h, f[3]) - Math.max(l.y - l.h, f[1]);
+        if (ox <= 0 || oy <= 0) continue;
+        pushed = true;
+        if (ox < oy) l.x += l.x > (f[0] + f[2]) / 2 ? ox : -ox; else l.y += l.y > (f[1] + f[3]) / 2 ? oy : -oy;
+      }
+      for (let a = 0; a < L.length; a++) for (let b = a + 1; b < L.length; b++) {
+        const A = L[a], B = L[b], ox = A.w + B.w + size * 0.7 - Math.abs(A.x - B.x), oy = A.h + B.h + size * 0.45 - Math.abs(A.y - B.y);
+        if (ox <= 0 || oy <= 0) continue;
+        pushed = true;
+        if (oy < ox * 0.7) { const s = ((A.y < B.y || (A.y === B.y && a < b)) ? -1 : 1) * oy / 2; A.y += s; B.y -= s; } else { const s = (A.x <= B.x ? -1 : 1) * ox / 2; A.x += s; B.x -= s; }
+      }
+      for (const l of L) {
+        l.x = l.d.x + Math.max(-l.w * 0.9, Math.min(l.w * 0.9, l.x - l.d.x)); l.y = l.d.y + Math.max(-size * 4.6, Math.min(size * 4.6, l.y - l.d.y));
+        // (The name of a quarter that is on the page is not cut off by the page's edge.)
+        if (edgeX > l.w && onPage(l.d.x, l.d.y)) l.x = Math.max(cam.x - edgeX + l.w, Math.min(cam.x + edgeX - l.w, l.x));
+      }
+      if (!pushed) break;
+    }
+    for (const l of L) {
+      const box = [l.x - l.w, l.y - l.h, l.x + l.w, l.y + l.h];
+      if (!free(box)) continue;
+      if (o.alpha > 0.35) taken.push(box); // (a name nearly gone does not keep a sign from its place)
+      later.push([l.d.name, l.x, l.y, size, o]);
+    }
   }
   for (const e of city.exitRoads) {
     if (!e.names.length) continue;
     const P = e.street.pts, n = P.length;
     const [x, y] = e.labelAt || P[Math.max(0, n - 8)];
     const [x2, y2] = e.labelAt || P[Math.max(0, n - 12)];
-    const text = `to ${e.names.join(' & ')}`, lx = x + (x2 - x) * 0.5, ly = y + (y2 - y) * 0.5 - 10 * px, size = 12 * px, o = { serif: true, color: 'rgba(60,45,30,.95)' };
-    for (const dy of [0, -1.3, 1.3, -2.6, 2.6]) { const yy = ly + dy * size; if (free(boxOf(text, lx, yy, size, true))) { write(text, lx, yy, size, o); break; } }
+    const size = 12 * px * small, o = { serif: true, color: 'rgba(60,45,30,.95)' };
+    // (Where a road goes to more places than the page is wide, the nearest is named.)
+    let text = `to ${e.names.join(' & ')}`;
+    if (e.names.length > 1 && textWidth(ctx, text, true) * size > (page.w - 28) * px) text = `to ${e.names[0]} & beyond`;
+    let lx = x + (x2 - x) * 0.5, ly = y + (y2 - y) * 0.5 - 10 * px;
+    // (A road that leaves at the page's edge has its name kept on the page.)
+    const half = textWidth(ctx, text, true) * size / 2 + size * 0.25, limX = page.w / 2 * px - half - 8 * px, limY = page.h / 2 * px - size * 1.4;
+    const kept = limX > 0 && limY > 0 && Math.abs(x - cam.x) < page.w / 2 * px && Math.abs(y - cam.y) < page.h / 2 * px;
+    if (kept) { lx = Math.max(cam.x - limX, Math.min(cam.x + limX, lx)); ly = Math.max(cam.y - limY, Math.min(cam.y + limY, ly)); }
+    for (const dy of [0, -1.3, 1.3, -2.6, 2.6]) {
+      const yy = ly + dy * size;
+      if (kept && Math.abs(yy - cam.y) > limY) continue;
+      // (moved sideways out from under the page's tools, where it would lie under them)
+      let xx = lx;
+      for (const f of fixed) { const b = boxOf(text, xx, yy, size, true); if (b[0] < f[2] && b[2] > f[0] && b[1] < f[3] && b[3] > f[1]) xx += f[0] - b[2] > b[0] - f[2] ? f[0] - b[2] - px : f[2] - b[0] + px; }
+      if (kept && Math.abs(xx - cam.x) > limX) continue;
+      if (free(boxOf(text, xx, yy, size, true))) { write(text, xx, yy, size, o); break; }
+    }
   }
-  if (city.ruins) { const text = `Ruins of ${city.ruins.name}`, size = 13 * px; if (free(boxOf(text, city.ruins.x, city.ruins.y, size, true))) write(text, city.ruins.x, city.ruins.y, size, { serif: true, color: 'rgba(80,65,50,.95)' }); }
+  if (city.ruins) { const text = `Ruins of ${city.ruins.name}`, size = 13 * px * small; if (free(boxOf(text, city.ruins.x, city.ruins.y, size, true))) write(text, city.ruins.x, city.ruins.y, size, { serif: true, color: 'rgba(80,65,50,.95)' }); }
   // Each gate by its name, once there is room to read it.
   if (zoom > 1.3) for (const g of [...((city.wall && city.wall.gates) || []), ...((city.innerWall && city.innerWall.gates) || [])]) {
     if (!g.name || !seen(g.x, g.y)) continue;
@@ -711,15 +800,14 @@ function drawNames(ctx, city, cam, view, opts, px, inked) {
       const box = [b.cx - gap, b.cy - gap, b.cx + gap, b.cy + gap];
       if (!free(box)) continue;
       taken.push(box); shown.push(b);
-      ctx.fillStyle = 'rgba(250,244,228,0.92)'; ctx.strokeStyle = 'rgba(60,45,30,0.7)'; ctx.lineWidth = px;
+      // The medallion: muted parchment in a sepia ring (and, from the air, its shadow).
+      const disc = inked ? 'rgba(250,244,228,0.92)' : theme.aerial ? airCss(SIGNS.disc, 0.96) : css(SIGNS.disc, 0.96), ring = inked ? 'rgba(60,45,30,0.7)' : theme.aerial ? airCss(SIGNS.ring) : css(SIGNS.ring);
+      if (theme.aerial) { ctx.fillStyle = asIs(SIGNS.shade); ctx.beginPath(); ctx.arc(b.cx + 1.1 * px, b.cy + 1.5 * px, r * 1.04, 0, 7); ctx.fill(); }
+      ctx.fillStyle = disc; ctx.strokeStyle = ring; ctx.lineWidth = (inked ? 1 : 1.3) * px;
       ctx.beginPath(); ctx.arc(b.cx, b.cy, r, 0, 7); ctx.fill(); ctx.stroke();
-      const sign = inked && inkIcon(iconFor(b));
-      if (sign) ctx.drawImage(sign, b.cx - 8 * px, b.cy - 8 * px, 16 * px, 16 * px);
-      else {
-        ctx.font = `${12 * px}px sans-serif`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
-        ctx.fillText(iconFor(b), b.cx, b.cy + px * 0.5);
-      }
+      if (!inked) { ctx.lineWidth = 0.5 * px; ctx.beginPath(); ctx.arc(b.cx, b.cy, r - 1.9 * px, 0, 7); ctx.stroke(); }
+      const sign = signIcon(iconFor(b), inked);
+      if (sign) ctx.drawImage(sign, b.cx - 7.4 * px, b.cy - 7.4 * px, 14.8 * px, 14.8 * px);
     }
     // Their names: the great houses first and from farther off, the rest close up.
     for (const b of shown) {

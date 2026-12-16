@@ -3,6 +3,7 @@
 import { generateWorld } from '../js/gen/world.js';
 import { generateCity } from '../js/places/city.js';
 import { generateBuilding } from '../js/places/building.js';
+import { drawBuilding } from '../js/render/building.js';
 import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
 import { generateHexMap } from '../js/places/hexmap.js';
@@ -245,6 +246,43 @@ function checkYards(tag, c) {
   check(!walled, `${tag}: ${walled} closes lie under the wall`);
 }
 
+// The plan of a floor (render/building.js, data/plans.json). Every kind of building there
+// is, of every shape, on every floor, is drawn without a fault on a pen that only counts
+// what it is asked to draw; a floor of several rooms has the swing of at least one door
+// drawn on it; and every material a wall is built of has its own hatching in the table,
+// none left to "other".
+const PLANS = { drawn: 0, floors: 0, doors: 0, kinds: new Set(), lays: {}, hatches: {} };
+function countingPen() {
+  const n = { arc: 0, fillText: 0, clip: 0, stroke: 0 };
+  const pen = new Proxy({}, {
+    get: (t, k) => (k === 'measureText' ? (text) => ({ width: String(text).length * 55 }) : k in t ? t[k] : (...a) => { if (k in n) n[k]++; }),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  return { pen, n };
+}
+function checkPlans(tag, c, w) {
+  const seen = new Set();
+  for (const b of c.buildings) {
+    const key = `${b.type}|${b.shape || 'rect'}`;
+    if (seen.has(key)) continue;
+    seen.add(key); PLANS.kinds.add(key);
+    const d = generateBuilding(b, c, w), material = String((d.built && d.built.walls) || '').toLowerCase();
+    const kind = TABLES.plans.walls.kinds.find((k) => k.of.some((x) => material.includes(x)));
+    check(!!kind, `${tag}: no hatching in data/plans.json for a wall of "${material}"`);
+    if (kind) PLANS.hatches[kind.hatch] = (PLANS.hatches[kind.hatch] || 0) + 1;
+    d.floors.forEach((f, k) => {
+      const { pen, n } = countingPen();
+      let fault = null;
+      try { drawBuilding(pen, b, d, k, { x: 0, y: 0, s: 40 }, { selRoom: f.rooms[0] }); } catch (e) { fault = e; }
+      check(!fault, `${tag}: the plan of ${b.name} (${key}), ${f.name}, cannot be drawn: ${fault && fault.message}`);
+      PLANS.drawn++; PLANS.floors++;
+      const rect = f.rooms.filter((r) => r.kind !== 'sector' && !r.court);
+      if (rect.length > 1 && f.shape !== 'round' && f.shape !== 'ring') { PLANS.doors += n.arc > 0 ? 1 : 0; check(n.arc > 0, `${tag}: ${b.name} (${key}), ${f.name}: ${rect.length} rooms and not one door`); }
+      check(n.fillText >= 1, `${tag}: ${b.name} (${key}), ${f.name}: nothing is lettered on its plan`);
+    });
+  }
+}
+
 // The waterfront. A pier stands over the water with its foot on the shore; a boat floats,
 // or lies drawn up on dry ground; nothing is built on either; and where the world's road
 // crosses by ferry or ford the place has no bridge of its own.
@@ -472,6 +510,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     checkDocks(`${seed}: ${s.name}`, c);
     checkGraves(`${seed}: ${s.name}`, c, w);
     checkYards(`${seed}: ${s.name}`, c);
+    checkPlans(`${seed}: ${s.name}`, c, w);
     checkNames(`${seed}: ${s.name}`, c);
     checkWall(`${seed}: ${s.name}`, c);
     checkCivics(`${seed}: ${s.name}`, s, c, civics);
@@ -582,6 +621,13 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check((u.paddock || 0) > 50 && (u.orchard || 0) > 10, `closes: ${JSON.stringify(u)} of ${YARDS.closes}`);
   check(YARDS.stablePaddocks > 10, `yards: ${YARDS.stablePaddocks} stables with a paddock`);
   console.log(`yards: ${k.barn || 0} barns, ${k.stable || 0} stables in ${YARDS.with} of ${YARDS.places} places (${Object.entries(YARDS.beside).sort((a, b) => b[1] - a[1]).map(([x, n]) => `${x} ${n}`).join(', ')}); also called ${[...YARDS.labels].join(', ') || 'nothing else'}; closes: ${YARDS.closes}, of them ${Object.entries(u).map(([x, n]) => `${n} ${x}`).join(', ')}; ${YARDS.stablePaddocks} paddocks are a stable's own`);
+}
+// Floor plans: many kinds and shapes of building were drawn, and walls of stone, of mud
+// and brick, and of timber each have their own hatching.
+{
+  check(PLANS.kinds.size > 40 && PLANS.floors > 400, `plans: ${PLANS.kinds.size} kinds and shapes of building, ${PLANS.floors} floors drawn`);
+  check(PLANS.hatches.cross > 0 && PLANS.hatches.diagonal > 0 && PLANS.hatches.solid > 0, `plans: hatchings used ${JSON.stringify(PLANS.hatches)}`);
+  console.log(`plans: ${PLANS.floors} floors of ${PLANS.kinds.size} kinds and shapes of building drawn; walls hatched ${Object.entries(PLANS.hatches).map(([k, n]) => `${k} ${n}`).join(', ')}; ${PLANS.doors} floors of several rooms, each with a door`);
 }
 // Not all fields are square: across the worlds tried, most fields have a shape of their
 // own and several field systems are in use.

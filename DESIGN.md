@@ -2539,6 +2539,76 @@ dovecotes or cart sheds. An inn with no free ground beside it has no stable of i
 only the stable office among its rooms; giving it one would mean laying out its lot when
 the inn is placed, which would move the rest of the town.
 
+## 10t. The page as one book *(built 16 December 2026)*
+
+A reader sent a review of the page in two lists, how it looks and how it is used: thirteen
+things. The world itself is not touched by any of them (the same seed builds the same
+world, and worlds kept in a browser are still good); what changed is the page round it.
+
+**How it looks.**
+
+| Asked for | What was done |
+|---|---|
+| Ink and parchment tools in place of system emoji on dark buttons | Every tool is a line drawing in the page's ink on a chip of parchment (`js/ui/icons.js`: 23 drawings on a 24-unit square, one weight of line; an element says which it wants with `data-icon`). A shop's sign on a town's map is a medallion: a muted disc in a sepia ring with its picture in one ink (`paints.json`, `signs`), where it was a white circle with a coloured emoji. The same pictures beside names in the book and in the keys are toned to sepia. |
+| One typography | Two types and no third: small capitals (IM Fell English SC) for names and headings, a book face (IM Fell English, then Georgia) for everything else, on the page (`--caps`, `--book`) and on the canvas (`SC_TYPE`, `BOOK_TYPE` in `render/common.js`): panels, cards, sheets, the hover label, the plan's lettering. The sans face is gone. Boxes to tick take the page's rust (`accent-color`). |
+| Map furniture and a frame | Round every map a neatline of two rules with a square at each corner. On the map of the world a compass rose of eight points on two rings, a scale of miles in four parts lettered in the book face with no box behind it, and a cartouche with the world's name in spaced capitals over "12 miles to the hex" (`ui/maptools.js`, `drawFurniture`): bottom left on a wide page, top middle on a narrow one. |
+| Softer selection and hints | What the reader has picked (a hex, a place in a hex, a building, a room) is ringed twice in vermilion over a faint warm tint, by one function (`handMark`, `render/ink.js`) from one row of `inks.json` (`reader`), where each view had its own yellow. The advice at the foot of the map is a chip of parchment that fades once the map has been moved, and comes back only when there is something new to say (a route being planned). |
+| Architectural floor plans | Section below. |
+| A clean start and a quiet top bar | The page opens on a cover and nothing else: no bar, no tools, no empty panel. With a world open the bar is one line (38 px; 34 on a phone): the way back up (world, hex, town, building) and one chip, a globe, behind which are the world's name and seed, a box for another seed, the die, and the way back to the cover. |
+| Town names that do not pile up | The names of a town's quarters are moved gently apart, each staying over its own quarter, and fade as the map is brought close enough for the signs of single buildings. Together they may cover a share of the town's ground and no more, largest quarter first, so a metropolis on a phone names four quarters at first and the rest as it is brought closer. A page narrower than 420 px is lettered smaller, by up to a fifth. A name is kept on the page and out from under the tools, and a road to more places than the page is wide names the nearest ("to Nanabugu & beyond"). |
+
+**How it is used.**
+
+| Asked for | What was done |
+|---|---|
+| The map fills the screen | The map of the world has the whole page. Its book, the gazetteer, is a drawer: opened by the tab at the map's edge or by "More" on a card, shut by its cross. On a wide page it opens by itself when something is picked, on a narrow one only when asked (or when a route has been found, to tell it). Opening it changes neither the map's scale nor which names are written (what is "far off" is measured against the whole page). The gazetteer tells of the world (realms, peoples, faiths, fallen empires, roads and waters, the chronicle) and no longer of the page; how the page is used is behind the `?`. |
+| A direct way into a town | The pointer is a hand over a town. A tap on its mark picks it and puts a card beside it: name, kind, people, Enter, More. A second tap, or a double-click, goes straight in. A hex with no town has a card too while the book is shut. |
+| Tools that fit the view | Each tool says which views it belongs to (`data-views`). The world: layers, find a place, route, key, save, help. A town: its plan or the view from the air, find a building (by name, by what it is called here, or by the plain word: an inn is found as "inn" where inns are Strangers' Lodges), the key to its signs and walls, save, help. A building: up a floor, down a floor, back to the street. Zooming and "fit" are everywhere. On a phone everything past the first two is folded behind a third chip. |
+| Sheets that shut, tools that show they are on | Every sheet (layers, finder, key, help, the world's menu) shuts by its cross, by Escape, or by a touch outside it, and that touch picks nothing on the map. A tool whose sheet is open, or that is on (the route, the plan), is inked in. Escape gives up a route being planned, then a route found, then whatever is picked. |
+| Proportions | On a page 1100 px wide or more a town's or a building's map has the whole height at the left, and the particulars and the book's columns are beside it. On a phone the bar is one line, the tools one short column, and the map and its particulars share the top of the page. A building's plan is fitted beside the tools where it would lie under them. |
+| The country told twice | Close in on a hex, what its country is like was printed in the panel twice. Once now. |
+
+**A floor as a draughtsman draws it** (`render/building.js`, `data/plans.json`). The sheet
+is the page's parchment under a faint grid of the game's five-foot squares. The outer wall
+is a band hatched by what the house is built of, which the building already knows
+(`styles.json` `built`, `households.json` `materials`): the first row of the table one of
+whose words is in the material.
+
+| Wall of | Drawn |
+|---|---|
+| stone, rubble, marble, flint | crossed two ways, the thickest |
+| brick, mud brick, rammed earth, daub, turf | slanted one way |
+| timber, logs, planks, bamboo | inked in, thin |
+| felt, lattice, hide, reed | dotted, thinnest |
+
+Each room is laid with what its floor would be: boards on an upper floor, flags in a
+cellar and on a stone or brick ground floor, bare earth under mud, turf and felt, cobbles
+in a courtyard, each clipped to its room. A door is a gap with its leaf and the quarter
+circle it swings through; the street door has a sill; windows are in the outer wall except
+underground; stairs have their treads and an arrow. In a round house each wedge has its
+door to the hearth. A room's name is measured before it is written, on one line or two,
+no larger than the room allows and no larger than 17 px, and left out where it could not
+be read. A scale of two squares, lettered in feet, stands over the plan.
+
+**Checks.** A fourth browser test, `tests/ui-page.py`, goes through the page at a desk's
+width and a phone's, 31 checks each: the cover alone; the map with the whole page under a
+bar of one line; the tools of each view; the gazetteer's tab and cross; each way a sheet
+shuts; the route and Escape; a town's card, the hand over it, Enter, the second tap and
+the double-click; the finder; a plan clear of the tools; no fault on the page. The tests
+of worlds draw every floor of every kind and shape of building on a pen that counts and
+check that none faults, that each floor of several rooms has a door, and that the table
+has a hatching for every wall material in use: 11,660 floors of 131 kinds and shapes;
+walls slanted 4,107, crossed 1,490, inked 807, dotted 36. The older tests pass as they
+did (the start screen, zooming out of a building, the sojourner's panel and its 72
+checks).
+
+**Not done.** A sign's picture is still one of the system's emoji, shown in one ink; they
+are not yet drawn as line icons of their own, so their shapes differ a little from one
+device to another. The two types come from Google Fonts, and Georgia stands in where they
+cannot be fetched. The page was checked in a browser at a phone's size, not on a phone.
+The book's columns go beside the map only on a wide page; between a phone's width and
+1100 px the town's page is as it was.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in
@@ -2634,3 +2704,8 @@ our own words.
    barns and stables beside the houses they belong to (section 10s). Open still: becks
    for tarns, curved terraces, a second and older burial ground beside a great city, hay
    meadow and common pasture, a stable for an inn in a crowded street.
+7. The page itself, from a reader's review (section 10t): tools in ink, one typography,
+   a framed map with its furniture, floor plans as a draughtsman's, the map with the
+   whole page and its book in a drawer, a card and a way in beside a town, tools by view.
+   Open still: the signs' pictures drawn as line icons of their own; the page tried on a
+   phone in the hand.

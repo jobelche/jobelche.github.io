@@ -44,7 +44,7 @@ async def run(b, device, tag, p):
         print(tag, 'pinch out:', ' > '.join(seq), errs[:2]); assert seq == ['building', 'town', 'map'] and not errs
     # a new world after having been inside a building
     await pg.goto('http://localhost:8000/#seed=test&town=5&b=12'); await pg.reload(); await ready(pg)
-    await pg.click('#random'); await pg.wait_for_timeout(800); await ready(pg)
+    await pg.click('#menuBtn'); await pg.click('#random'); await pg.wait_for_timeout(800); await ready(pg)
     print(tag, 'new world after a building:', await pg.evaluate('location.hash'), errs[:2]); assert not errs
     await ctx.close()
 async def main():

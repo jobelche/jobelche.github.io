@@ -6,7 +6,7 @@ import { hexPath, label } from './common.js';
 import { seaDepthField } from './detailtile.js';
 import { landColor, riverColor } from './palette.js';
 import { drawLabels } from './labels.js';
-import { theme, ink, paper, css, WATER, UNKNOWN, paperAt, grain, shoreField, SHORE_LINES, trace, washOf, waterAt, dye, paint, stain } from './ink.js';
+import { theme, ink, paper, css, WATER, UNKNOWN, paperAt, grain, shoreField, SHORE_LINES, trace, washOf, waterAt, dye, paint, stain, MARKED, handMark } from './ink.js';
 import { makeInkLines } from './inklines.js';
 import { makeInkSymbols } from './inksymbols.js';
 import { TABLES } from '../gen/tables.js';
@@ -584,13 +584,13 @@ export function drawWorld(ctx, world, cam, view, opts) {
 
   if (opts.home >= 0) {
     const h = world.hexes[world.settlements[opts.home].hex];
-    ctx.strokeStyle = '#2e7d32'; ctx.lineWidth = 3 * px;
+    ctx.strokeStyle = MARKED.home; ctx.lineWidth = 2.4 * px;
     ctx.beginPath(); hexPath(ctx, h.x, h.y, HEX - px); ctx.stroke();
   }
   if (opts.selHex >= 0) {
     const h = world.hexes[opts.selHex];
-    ctx.strokeStyle = '#ffd54a'; ctx.lineWidth = 3 * px;
-    ctx.beginPath(); hexPath(ctx, h.x, h.y, HEX - px); ctx.stroke();
+    // (The hex picked out: ringed twice in vermilion over a faint tint, as marked by hand.)
+    handMark(ctx, px, (inset) => hexPath(ctx, h.x, h.y, HEX - px - inset), Math.min(1, 90 / Math.max(1, hexPx)));
     if (hexPx > 30) label(ctx, `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.x, h.y - HEX * 0.62, 10 * px, { color: '#2e2419', halo: 'rgba(255,255,255,.6)' });
   }
 

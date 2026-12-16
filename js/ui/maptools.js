@@ -123,7 +123,7 @@ export function drawOverlays(ctx, world, cam, opts) {
       acc += (H[opts.route.path[k - 1]] + H[opts.route.path[k]]) / 2;
       if (acc >= next) {
         ctx.fillStyle = '#7a3b2a'; ctx.beginPath(); ctx.arc(p[k].x, p[k].y, 4.5 * px, 0, 7); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = `600 ${7 * px}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff'; ctx.font = `bold ${7 * px}px Georgia, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(String(Math.round(next / 8)), p[k].x, p[k].y);
         next += 8;
       }
@@ -144,38 +144,112 @@ export function drawOverlays(ctx, world, cam, opts) {
   }
 }
 
-// Scale bar and compass, in screen pixels.
-export function drawFurniture(ctx, view, cam, dpr, unitsPerMile) {
+// ---- The map's furniture, in screen pixels ------------------------------------------------
+// What a map-maker draws round a map and on it: the neatline (two rules round the sheet,
+// squared off at the corners), a compass rose of eight points, a scale of miles, and the
+// title in its cartouche. Nothing stands in a box of its own: each is drawn on the
+// parchment, with only a breath of the paper under it where the land would hide it.
+const SC = "'IM Fell English SC', Georgia, 'Book Antiqua', serif", BOOK = "Georgia, 'Book Antiqua', Palatino, serif";
+const pens = () => (theme.aerial ? { dark: 'rgba(250,244,228,.82)', light: 'rgba(20,16,12,.35)', red: 'rgba(250,244,228,.9)' } : { dark: theme.ink ? ink() : '#2e2419', light: theme.ink ? paper() : '#f4ecd8', red: theme.ink ? ink() : '#7a3b2a' });
+
+// The neatline: round any map, at the very edge of the page it is drawn on.
+export function drawNeatline(ctx, view, dpr) {
+  const { dark } = pens(), a = 5.5, b = 9.5, c = 15;
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.strokeStyle = dark; ctx.lineJoin = 'miter';
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = 1.6; ctx.strokeRect(a, a, view.w - 2 * a, view.h - 2 * a);
+  ctx.lineWidth = 0.7; ctx.strokeRect(b, b, view.w - 2 * b, view.h - 2 * b);
+  // (A small square where the rules meet at each corner.)
+  ctx.beginPath();
+  for (const [x, y, dx, dy] of [[b, b, 1, 1], [view.w - b, b, -1, 1], [b, view.h - b, 1, -1], [view.w - b, view.h - b, -1, -1]]) {
+    ctx.moveTo(x + dx * (c - b), y); ctx.lineTo(x + dx * (c - b), y + dy * (c - b)); ctx.lineTo(x, y + dy * (c - b));
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// The rose, the scale and the title of the map of the world. `opts.title` is the world's
+// name and `opts.note` the line under it; `opts.narrow` says the page is a phone's.
+export function drawFurniture(ctx, view, cam, dpr, unitsPerMile, opts = {}) {
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const { dark, light, red } = pens(), halo = theme.ink ? paper(0.62) : 'rgba(244,236,216,0.62)';
+  const narrow = !!opts.narrow;
+
+  // ---- The scale of miles: a ruled bar in four parts, lettered at its ends and middle.
   const pxPerMile = cam.s * unitsPerMile;
   // Whole miles from far off; close in, parts of a mile, then yards.
-  const nice = [[50 / 1760, '50 yards'], [100 / 1760, '100 yards'], [200 / 1760, '200 yards'], [0.25, '¼ mile'], [0.5, '½ mile'], ...[1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].map((m) => [m, `${m} mile${m > 1 ? 's' : ''}`])];
+  const nice = [[50 / 1760, '50', 'yards'], [100 / 1760, '100', 'yards'], [200 / 1760, '200', 'yards'], [0.25, '¼', 'mile'], [0.5, '½', 'mile'], ...[1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].map((m) => [m, String(m), m > 1 ? 'miles' : 'mile'])];
   let pick = nice[0];
-  for (const m of nice) if (m[0] * pxPerMile <= 140) pick = m;
-  const dark = theme.ink ? ink() : '#2e2419', light = theme.ink ? paper(0.88) : 'rgba(244,236,216,0.85)';
-  const w = pick[0] * pxPerMile, x = view.w - w - 18, y = view.h - 52; // bottom right, above the hint
-  ctx.fillStyle = light; ctx.fillRect(x - 8, y - 18, w + 16, 30);
+  for (const m of nice) if (m[0] * pxPerMile <= (narrow ? 110 : 150)) pick = m;
+  const w = pick[0] * pxPerMile, x = view.w - w - (narrow ? 22 : 30), y = view.h - (narrow ? 24 : 30), hgt = 5;
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = light; ctx.fillRect(x, y, w, hgt);
   ctx.fillStyle = dark;
-  ctx.fillRect(x, y, w, 4);
-  ctx.fillStyle = theme.ink ? paper() : '#f4ecd8'; ctx.fillRect(x + w / 2, y + 0.8, w / 2 - 0.8, 2.4);
-  ctx.font = '11px Inter, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'left';
-  ctx.fillStyle = dark; ctx.fillText(pick[1], x, y - 2);
-  // Compass rose.
-  const cx = view.w - 34, cy = 34, r = 18;
-  ctx.fillStyle = light; ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, 7); ctx.fill();
-  ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
-  for (let k = 0; k < 4; k++) {
-    const a = (k * Math.PI) / 2 - Math.PI / 2, l = k === 0 ? r : r * 0.75;
-    ctx.fillStyle = k === 0 && !theme.ink ? '#7a3b2a' : dark;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * l, cy + Math.sin(a) * l);
-    ctx.lineTo(cx + Math.cos(a + Math.PI / 2) * 4, cy + Math.sin(a + Math.PI / 2) * 4);
-    ctx.lineTo(cx + Math.cos(a - Math.PI / 2) * 4, cy + Math.sin(a - Math.PI / 2) * 4);
-    ctx.closePath(); ctx.fill();
+  for (let k = 0; k < 4; k++) ctx.fillRect(x + (w * k) / 4, y + (k % 2 ? hgt / 2 : 0), w / 4, hgt / 2);
+  ctx.strokeStyle = dark; ctx.lineWidth = 0.9; ctx.strokeRect(x, y, w, hgt);
+  ctx.beginPath(); for (const u of [0, 0.5, 1]) { ctx.moveTo(x + w * u, y - 3); ctx.lineTo(x + w * u, y); } ctx.stroke();
+  const letter = (text, tx, ty, font, align = 'center', colour = dark) => {
+    ctx.font = font; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+    ctx.strokeStyle = halo; ctx.lineWidth = 3.2; ctx.strokeText(text, tx, ty);
+    ctx.fillStyle = colour; ctx.fillText(text, tx, ty);
+  };
+  letter('0', x, y - 5, `11px ${SC}`);
+  letter(`${pick[1]} ${pick[2]}`, x + w, y - 5, `11px ${SC}`, 'right');
+
+  // ---- The compass rose: eight points on two rings, north lettered.
+  const r = narrow ? 21 : 27, cx = view.w - r - (narrow ? 20 : 28), cy = r + (narrow ? 26 : 34);
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, r + 5, 0, 7); ctx.fill();
+  ctx.strokeStyle = dark; ctx.lineWidth = 0.9;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+  ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(cx, cy, r - 3.2, 0, 7); ctx.stroke();
+  ctx.beginPath();
+  for (let k = 0; k < 32; k++) { const a = (k * Math.PI) / 16, r0 = k % 4 ? r - 3.2 : r - 5.6; ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+  ctx.stroke();
+  // Each point is a blade in two halves, one inked and one left as paper.
+  const blade = (a, len, wid) => {
+    const tx = cx + Math.cos(a) * len, ty = cy + Math.sin(a) * len;
+    for (const side of [-1, 1]) {
+      const b = a + side * Math.PI / 4, bx = cx + Math.cos(b) * wid, by = cy + Math.sin(b) * wid;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx, ty); ctx.lineTo(bx, by); ctx.closePath();
+      ctx.fillStyle = side < 0 ? dark : light; ctx.fill();
+      ctx.lineWidth = 0.7; ctx.strokeStyle = dark; ctx.stroke();
+    }
+  };
+  for (let k = 0; k < 4; k++) blade(Math.PI / 4 + (k * Math.PI) / 2, r * 0.62, r * 0.17);
+  for (let k = 0; k < 4; k++) blade((k * Math.PI) / 2 - Math.PI / 2, k === 0 ? r * 1.18 : r * 0.96, r * 0.2);
+  ctx.fillStyle = light; ctx.strokeStyle = dark; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(cx, cy, 2.1, 0, 7); ctx.fill(); ctx.stroke();
+  letter('N', cx, cy - r * 1.18 - 3, `${narrow ? 11 : 12.5}px ${SC}`, 'center', red);
+
+  // ---- The title, in its cartouche: the name of the world between two rules, and a
+  // line under it. In a lower corner of a wide page; at the head of a narrow one.
+  if (opts.title) {
+    const size = narrow ? 15 : 19, small = narrow ? 9.5 : 10.5, title = opts.title.toUpperCase();
+    ctx.font = `${size}px ${SC}`;
+    const spaced = title.split('').join(' '), tw = ctx.measureText(spaced).width;
+    ctx.font = `italic ${small}px ${BOOK}`;
+    const nw = opts.note ? ctx.measureText(opts.note).width : 0;
+    const bw = Math.max(tw, nw) + (narrow ? 26 : 36), bh = size + (opts.note ? small + 8 : 0) + (narrow ? 13 : 17);
+    const bx = narrow ? Math.round((view.w - bw) / 2) : 24, by = narrow ? 18 : view.h - bh - 24;
+    // The panel: paper, a rule round it, a finer rule inside, and its corners cut in.
+    const cut = 5, panel = (g) => { ctx.beginPath(); ctx.moveTo(bx + g + cut, by + g); ctx.lineTo(bx + bw - g - cut, by + g); ctx.lineTo(bx + bw - g, by + g + cut); ctx.lineTo(bx + bw - g, by + bh - g - cut); ctx.lineTo(bx + bw - g - cut, by + bh - g); ctx.lineTo(bx + g + cut, by + bh - g); ctx.lineTo(bx + g, by + bh - g - cut); ctx.lineTo(bx + g, by + g + cut); ctx.closePath(); };
+    panel(0); ctx.fillStyle = theme.ink ? paper(0.9) : 'rgba(244,236,216,0.9)'; ctx.fill();
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.1; ctx.stroke();
+    panel(3); ctx.lineWidth = 0.55; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `${size}px ${SC}`; ctx.fillStyle = red;
+    ctx.fillText(spaced, bx + bw / 2, by + (narrow ? 8 : 10) + size * 0.82);
+    if (opts.note) {
+      const ny = by + (narrow ? 8 : 10) + size + 4;
+      ctx.strokeStyle = dark; ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.moveTo(bx + bw / 2 - Math.min(tw, bw - 20) / 2, ny); ctx.lineTo(bx + bw / 2 + Math.min(tw, bw - 20) / 2, ny); ctx.stroke();
+      ctx.font = `italic ${small}px ${BOOK}`; ctx.fillStyle = dark;
+      ctx.fillText(opts.note, bx + bw / 2, ny + small + 1.5);
+    }
   }
-  ctx.font = "600 10px 'IM Fell English SC', serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = theme.ink ? ink() : '#7a3b2a';
-  ctx.fillText('N', cx, cy - r - 7);
   ctx.restore();
 }
 

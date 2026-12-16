@@ -25,12 +25,27 @@ export const theme = { ink: true, aerial: false };
 const P = TABLES.inks;
 export const PAPER = P.paper, INK = P.ink, UNKNOWN = P.unknown;
 export const WATER = P.water.shore, DEEP = P.water.deep;
-export const KEEP = P.keep, PIGMENT = P.pigments, MARK = P.marks, SYMBOLS = P.symbols;
+export const KEEP = P.keep, PIGMENT = P.pigments, MARK = P.marks, SYMBOLS = P.symbols, READER = P.reader;
 // Ink thinned with so much water (0 paper .. 1 full ink), as an [r, g, b].
 export const wash = (k) => [PAPER[0] + (INK[0] - PAPER[0]) * k, PAPER[1] + (INK[1] - PAPER[1]) * k, PAPER[2] + (INK[2] - PAPER[2]) * k];
 export const css = (c, a = 1) => (a >= 1 ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`);
 export const ink = (a = 1) => css(INK, a);
 export const paper = (a = 1) => css(PAPER, a);
+// The reader's own marks (data/inks.json, "reader"): the line and the finer line of what is
+// picked out, the tint under them, and the ring round the home town's hex. They are the
+// same on every map, in ink, in paint and from the air.
+export const MARKED = { line: css(READER.select), thin: css(READER.select, READER.inner), tint: css(READER.select, READER.tint), home: css(READER.home) };
+// What is picked out, marked as by hand: `trace(inset)` draws its outline, drawn in by
+// `inset` (in the map's own units) for the finer line inside; `px` is one pixel.
+// (`tint` is how much of the tint is laid, 0 to 1: a thing that fills the page is tinted less.)
+export function handMark(ctx, px, trace, tint = 1) {
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.setLineDash([]);
+  if (tint > 0) { const was = ctx.globalAlpha; ctx.globalAlpha = was * Math.min(1, tint); ctx.fillStyle = MARKED.tint; ctx.beginPath(); trace(0); ctx.fill(); ctx.globalAlpha = was; }
+  ctx.strokeStyle = MARKED.line; ctx.lineWidth = 1.8 * px; ctx.beginPath(); trace(0); ctx.stroke();
+  ctx.strokeStyle = MARKED.thin; ctx.lineWidth = 0.9 * px; ctx.beginPath(); trace(3.4 * px); ctx.stroke();
+  ctx.restore();
+}
 
 // ---- Colour on the sheet ---------------------------------------------------------------
 const clamp8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
@@ -188,7 +203,7 @@ function toneOf(r, g, b, line) {
   if (g > r * 1.04 && g > b * 1.08) t = Math.max(t, Math.min(0.98, 0.8 + lum * 0.28)); // grass and leaves
   return t;
 }
-const MARKS = new Set(['#ffd54a', '#2e7d32', 'rgba(255,213,74,.35)']); // the marks a reader makes on the map stay as they are
+const MARKS = new Set(Object.values(MARKED)); // the marks a reader makes on the map stay as they are
 const isWater = (r, g, b) => b > r * 1.25 && b > g * 1.08;
 const isLeaf = (r, g, b) => g > r * 1.04 && g > b * 1.08;
 // How much of its own colour a thing keeps: grass and leaves a little, the rest (which

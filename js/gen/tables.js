@@ -56,6 +56,8 @@
 // Drawing
 //   inks          the colours of the ink map       paints   the colours of the painted map
 //   aerial        how a town looks on its own page, seen from the air: sun, shadows, haze
+//   plans         how the plan of a building's floor is drawn: walls hatched by what they are
+//                 built of, doors with their swing, boards and flags, the lettering
 //
 // A people is put together from one entry of each of the first group (gen/culture.js),
 // under the rules in gen/traits.js, so the same name can go with a different way of life
@@ -65,7 +67,7 @@
 // fetch in a browser and from disk under Node, where the tests run.
 const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
   'defences', 'economies', 'strangers', 'establishments', 'shops', 'inks',
-  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'chronicle', 'calendar', 'water', 'fields', 'burial'];
+  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'chronicle', 'calendar', 'water', 'fields', 'burial', 'plans'];
 async function read(name) {
   const url = new URL(`../../data/${name}.json`, import.meta.url);
   if (url.protocol === 'file:') { const { readFile } = await import('node:fs/promises'); return JSON.parse(await readFile(url, 'utf8')); }
