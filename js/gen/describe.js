@@ -22,13 +22,13 @@ export function describeSite(st, hexes) {
   let setting;
   if (highland >= 4 && st.river) setting = A.mountainValley;
   else if (highland >= 4) setting = say(A.mountains, vars);
-  else if (hx.biome === 'desert') setting = say(A.desert, vars);
+  else if ((st.biome || hx.biome) === 'desert') setting = say(A.desert, vars);
   else if (st.coastal && st.river) setting = A.riverMouth;
-  else if (st.coastal) setting = hx.biome === 'beach' ? A.beach : say(A.coast, vars);
+  else if (st.coastal) setting = (st.biome || hx.biome) === 'beach' ? A.beach : say(A.coast, vars);
   else if (st.river && rich) setting = A.farmRiver;
-  else if (hx.biome === 'forest') setting = say(A.forest, vars);
-  else if (hx.biome === 'hills') setting = say(A.hills, vars);
-  else if (hx.biome === 'swamp') setting = say(A.swamp, vars);
+  else if ((st.biome || hx.biome) === 'forest') setting = say(A.forest, vars);
+  else if ((st.biome || hx.biome) === 'hills') setting = say(A.hills, vars);
+  else if ((st.biome || hx.biome) === 'swamp') setting = say(A.swamp, vars);
   else setting = say(A.other, vars);
   const parts = [], L = S.land;
   if (rich) parts.push(L.farmRich);

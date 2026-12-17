@@ -1,6 +1,7 @@
 // Stages: where civilization sits, and its towns, villages and mines.
 import { TABLES, byKey } from './tables.js';
-import { neighbors, hexDistance, within, hexAt, HEX } from './hexgrid.js';
+import { hexDistance, hexAt, HEX } from './hexgrid.js';
+import { cellBiome, CS } from './terrain.js';
 import { landKeep } from './habitability.js';
 import { PRODUCE, produceFor, minedAt } from './land.js';
 import { placeName } from './names.js';
@@ -18,18 +19,48 @@ export function uniqueName(rng, culture, settlements) {
 }
 
 // Everything that adds a settlement goes through here, so ids, names and seeds agree.
+// The ground a place stands on, told the way a hex is told (so that every table that asks
+// a hex can be asked of it): the kind of country at that very spot, how warm and wet and
+// high it is, and what water lies within reach of it. The sea, a lake or a river counts
+// if it is within `water[tier]` miles of the spot (data/setting.json, founding.places.ground):
+// as far as a place of that size will shift to stand by it. A place takes these from its
+// own ground and not from its hex: a village five miles inland in a hex that touches the
+// sea is not on the coast, and one in a wood in a hex of open plain is in the wood.
+// (Springs and cisterns are still the hex's: the land's raster knows nothing of them.)
+const MILES = 12 / (HEX * Math.sqrt(3)); // miles per map unit
+export function groundAt(world, at, hx, tier = 'village') {
+  const T = world.terrain;
+  if (!T || !at) return hx;
+  const cx = Math.max(0, Math.min(T.W - 1, Math.floor(at[0] / CS))), cy = Math.max(0, Math.min(T.H - 1, Math.floor(at[1] / CS))), k = cy * T.W + cx;
+  const far = TABLES.setting.founding.places.ground.water[tier] ?? 1.5, r = Math.ceil(far / (CS * MILES)) + 1;
+  let coastal = false, lake = false, river = false;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = cx + dx, y = cy + dy;
+    if (x < 0 || y < 0 || x >= T.W || y >= T.H) continue;
+    // (To the near edge of that cell of the land's raster.)
+    const ex = Math.max(Math.abs((x + 0.5) * CS - at[0]) - CS / 2, 0), ey = Math.max(Math.abs((y + 0.5) * CS - at[1]) - CS / 2, 0);
+    if (Math.hypot(ex, ey) * MILES > far) continue;
+    const c = y * T.W + x;
+    if (T.water[c]) { if (T.lake[c]) lake = true; else coastal = true; } else if (T.flow[c] > T.riverThr * 2) river = true;
+  }
+  if (T.water[k]) return { ...hx, coastal: coastal || !!hx.coastal, river: river || !!hx.river, lakeside: lake || !!hx.lakeside };
+  return { ...hx, biome: cellBiome(T.elev[k], T.rain[k], T.temp[k]), h: T.elev[k], m: T.rain[k], t: T.temp[k], coastal, river, lakeside: (lake && !hx.saltIn) || !!hx.tarnBig };
+}
 export function makeSettlementFactory(seed, rng, hexes, settlements, ctx = {}) {
-  return function addSettlement(hx, tier, parent = -1) {
+  // at: the spot of the land the place is founded on (it has the facts of that ground).
+  return function addSettlement(hx, tier, parent = -1, at = null) {
     const culture = ctx.cultureAt ? ctx.cultureAt(hx, parent) : undefined;
     const id = settlements.length;
     const [lo, hi] = TIERS[tier].pop;
     const mul = TIERS[tier].perFood;
+    const g = at ? groundAt(ctx, at, hx, tier) : hx;
     const st = {
       id, tier, hex: hx.i, name: uniqueName(rng, culture, settlements), parent, culture,
       pop: Math.round(Math.max(lo, Math.min(hi, (hx.cap || hx.food * 6) * mul * rng.range(0.8, 1.2))) / 10) * 10,
-      coastal: !!hx.coastal, river: !!hx.river, biome: hx.biome, spring: !!hx.spring, lakeside: !!hx.lakeside, cistern: !!hx.cistern,
+      coastal: !!g.coastal, river: !!g.river, biome: g.biome, spring: !!hx.spring, lakeside: !!g.lakeside, cistern: !!hx.cistern,
       cap: Math.round(hx.cap * 10) / 10, seed: `${seed}:s${id}`, villages: [], realm: hx.realm, province: hx.province,
     };
+    if (at) st.at = at;
     hx.settlement = id;
     settlements.push(st);
     return st;
@@ -41,7 +72,18 @@ export function makeSettlementFactory(seed, rng, hexes, settlements, ctx = {}) {
 export function findCore(rng, hexes) {
   const coreHex = hexes.reduce((best, hx) => (hx.cap > best.cap ? hx : best), hexes[0]).i;
   const coreR = rng.int(19, 25);
-  return { coreHex, coreR, inCore: (i, extra = 0) => hexDistance(i, coreHex) <= coreR + extra };
+  // How far the settled country reaches is measured on the land, not in hex steps (which
+  // gave it six straight sides): a rough round about the heart, as far across as the
+  // hexagon was, that bulges and draws in a little as it goes round (data/setting.json,
+  // founding.heart). inCoreAt asks it of a point of the land; inCore of a hex's middle.
+  const C = TABLES.setting.founding.heart, core = hexes[coreHex], STEP_U = HEX * Math.sqrt(3), turn = C.bulges.map(() => rng.range(0, Math.PI * 2));
+  const inCoreAt = (x, y, extra = 0) => {
+    const a = Math.atan2(y - core.y, x - core.x);
+    let k = 1;
+    C.bulges.forEach(([lobes, by], n) => { k += by * Math.sin(lobes * a + turn[n]); });
+    return Math.hypot(x - core.x, y - core.y) <= (coreR + extra) * C.round * k * STEP_U;
+  };
+  return { coreHex, coreR, inCoreAt, inCore: (i, extra = 0) => inCoreAt(hexes[i].x, hexes[i].y, extra) };
 }
 
 // Capitals, cities and towns on the best-watered, best-fed ground, spaced apart by rank.
@@ -50,19 +92,20 @@ export function findCore(rng, hexes) {
 // the land round it can feed, and towns keep their distance from one another as the crow
 // flies. The hex a spot falls in then holds the town, for the stages that still ask a hex.
 export function placeTowns(world) {
-  const { rng, hexes, addSettlement, settlements, inCore, coreHex, coreR } = world;
-  const STEP = HEX * Math.sqrt(3), core = hexes[coreHex], founded = [];
-  const sites = landKeep(world).filter((p) => p.cap > 0 && Math.hypot(p.x - core.x, p.y - core.y) <= (coreR + 0.5) * STEP)
-    .map((p) => ({ p, hx: hexes[hexAt(p.x, p.y)], s: p.cap + rng.next() * 2 })).filter((c) => c.hx && !c.hx.water && c.hx.cap > 0 && inCore(c.hx.i)).sort((x, y) => y.s - x.s);
+  const { rng, hexes, addSettlement, settlements, inCoreAt } = world;
+  const STEP = HEX * Math.sqrt(3), founded = [];
+  const sites = landKeep(world).filter((p) => p.cap > 0 && inCoreAt(p.x, p.y))
+    .map((p) => ({ p, hx: hexes[hexAt(p.x, p.y)], s: p.cap + rng.next() * 2 })).filter((c) => c.hx && !c.hx.water && c.hx.cap > 0).sort((x, y) => y.s - x.s);
   // A place is founded only where the land can keep it: a city where a spot's worth (what
   // the land feeds, raised where mining country is in reach) is a city's and there is water;
   // a town where it is a town's. As many as the land supports (data/setting.json, "founding").
   const F = TABLES.setting.founding, worth = (p) => p.cap * (1 + F.ore * Math.min(1, p.ore / F.oreFull) + F.routes.worth * p.routes + (p.crossing ? F.routes.atCrossing[p.crossing] : 0));
-  for (const c of sites) c.worth = worth(c.p);
+  // (A spot with the sea by it is worth the more for its harbour: fish, salt and whatever comes by ship.)
+  for (const c of sites) c.worth = worth(c.p) * (c.p.water && groundAt(world, [c.p.x, c.p.y], c.hx, 'town').coastal ? 1 + F.harbour : 1);
   sites.sort((x, y) => y.worth + (y.s - y.p.cap) - (x.worth + (x.s - x.p.cap)));
   const made = { city: 0, town: 0 }, places = [];
   const found = (c, tier) => {
-    const st = addSettlement(c.hx, tier);
+    const st = addSettlement(c.hx, tier, -1, [c.p.x, c.p.y]);
     st.at = [c.p.x, c.p.y]; st.cap = Math.round(c.p.cap * 10) / 10; st.worth = Math.round(c.worth * 10) / 10; st.ore = Math.round(c.p.ore * 100) / 100; st.routes = Math.round(c.p.routes * 100) / 100; if (c.p.crossing) st.crossing = c.p.crossing;
     // (Its people by its own worth, not its hex's.)
     const [lo, hi] = TIERS[tier].pop;
@@ -74,7 +117,9 @@ export function placeTowns(world) {
   for (const tier of ['city', 'town']) for (const c of sites) {
     if (made[tier] >= F.most[tier] || c.worth < F[tier]) break;
     if (c.hx.settlement >= 0 || !clear(c, F.apart[tier])) continue;
-    if (tier === 'city' && !(c.p.water || c.hx.hasWater)) continue;
+    // (A place founded for its water stands by it: a city must have water by its own ground,
+    // and a town with water in the country round it is founded at the water, not a few miles off.)
+    if (tier === 'city' || c.p.water) { const g = groundAt(world, [c.p.x, c.p.y], c.hx, tier); if (!(g.river || g.coastal || g.lakeside || c.hx.spring)) continue; }
     found(c, tier);
   }
   // (A world so poor that nothing was founded still has its best spot lived in.)
@@ -111,7 +156,8 @@ const PLACES = TABLES.setting.founding.places;
 
 // Villages: farmland within a day or so of each market town, as many as the land can feed.
 // (On spots of the land: the best-fed ground round the town, a village's walk apart.)
-export function placeVillages({ rng, hexes, addSettlement, settlements, landGrid: G }) {
+export function placeVillages(world) {
+  const { rng, hexes, addSettlement, settlements, landGrid: G } = world;
   const V = PLACES.village, reach = V.reach * STEP;
   // What the ground right round a spot feeds (within a couple of miles of it).
   const fed = (p) => {
@@ -124,14 +170,14 @@ export function placeVillages({ rng, hexes, addSettlement, settlements, landGrid
     const want = Math.max(1, Math.min(V.most, Math.round(town.cap / V.per))), A = foundedAt(town, hexes);
     const near = G.spots.filter((p) => Math.abs(p.x - A[0]) <= reach && Math.abs(p.y - A[1]) <= reach && p.food >= V.food)
       .filter((p) => { const d = stepsApart(A, [p.x, p.y]); return d >= V.from && d <= V.reach; })
-      .map((p) => ({ p, s: fed(p) + (p.water ? 1 : 0) + rng.next() * 1.5 }))
+      .map((p) => { const g = groundAt(world, [p.x, p.y], hexes[hexAt(p.x, p.y)] || {}, 'village'); return { p, s: fed(p) + (p.water ? 1 : 0) + (g.river || g.coastal || g.lakeside ? V.byWater : 0) + rng.next() * 1.5 }; }) // (people settle by water where there is any)
       .sort((x, y) => y.s - x.s);
     for (const { p } of near) {
       if (town.villages.length >= want) break;
       const hx = hexes[hexAt(p.x, p.y)], at = [p.x, p.y];
       if (!hx || hx.water || hx.settlement >= 0) continue;
       if (settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < (o.tier === 'village' ? V.apart : V.from))) continue;
-      const v = addSettlement(hx, 'village', town.id);
+      const v = addSettlement(hx, 'village', town.id, at);
       v.at = at; v.cap = Math.round(p.cap * 10) / 10;
       town.villages.push(v.id);
     }
@@ -141,7 +187,7 @@ export function placeVillages({ rng, hexes, addSettlement, settlements, landGrid
 // Mines: ore in the high country, water to drink (spring, stream or cisterns), and a
 // market town close enough to buy the ore and send up food.
 // (On spots of the land: hill ground with mountain close above it.)
-export function placeMines({ rng, hexes, addSettlement, settlements, inCore, landGrid: G }) {
+export function placeMines({ rng, hexes, addSettlement, settlements, inCoreAt, landGrid: G }) {
   const M = PLACES.mine, peak = Math.ceil((M.peak * STEP) / G.SPOT);
   let camps = 0;
   const maxCamps = rng.int(M.camps[0], M.camps[1]);
@@ -151,7 +197,7 @@ export function placeMines({ rng, hexes, addSettlement, settlements, inCore, lan
     return false;
   };
   const campSites = G.spots.filter((p) => p.ore >= M.ore && (p.hill || underPeaks(p))).map((p) => ({ p, hx: hexes[hexAt(p.x, p.y)] }))
-    .filter(({ p, hx }) => hx && !hx.water && hx.settlement < 0 && inCore(hx.i, 3) && (hx.hasWater || hx.cistern || p.water) && underPeaks(p));
+    .filter(({ p, hx }) => hx && !hx.water && hx.settlement < 0 && inCoreAt(p.x, p.y, 3) && (hx.hasWater || hx.cistern || p.water) && underPeaks(p));
   rng.shuffle(campSites);
   const markets = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort');
   for (const { p, hx } of campSites) {
@@ -160,7 +206,7 @@ export function placeMines({ rng, hexes, addSettlement, settlements, inCore, lan
     if (hx.settlement >= 0 || settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < M.apart)) continue;
     const town = markets.slice().sort((a, b) => stepsApart(foundedAt(a, hexes), at) - stepsApart(foundedAt(b, hexes), at))[0];
     if (!town || stepsApart(foundedAt(town, hexes), at) > M.market) continue;
-    const camp = addSettlement(hx, 'village', town.id);
+    const camp = addSettlement(hx, 'village', town.id, at);
     camp.at = at;
     camp.kind = 'mining camp';
     camp.pop = rng.int(3, 12) * 10;
@@ -170,15 +216,24 @@ export function placeMines({ rng, hexes, addSettlement, settlements, inCore, lan
 }
 
 // What each settlement's land produces, and what its market can get locally.
-export function assignProduce({ rng, hexes, settlements }) {
+export function assignProduce(world) {
+  const { rng, hexes, settlements } = world, G = world.landGrid;
+  // (Mining country within two hex steps of where the place stands, as the crow flies.)
+  const roughNear = (at) => {
+    if (!G) return false;
+    const R = Math.ceil((2 * STEP) / G.SPOT), i0 = Math.floor(at[0] / G.SPOT), j0 = Math.floor(at[1] / G.SPOT);
+    for (let dj = -R; dj <= R; dj += 2) for (let di = -R; di <= R; di += 2) { const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= G.w || j >= G.h || di * di + dj * dj > R * R) continue; const q = j * G.w + i; if (G.hilly[q] || G.kind[q] === 3) return true; }
+    return false;
+  };
   for (const st of settlements) {
     if (st.produce) continue;
-    st.produce = st.kind === 'mining camp' ? minedAt(hexes[st.hex], rng) : produceFor(hexes[st.hex], rng);
+    const ground = groundAt(world, st.at, hexes[st.hex], st.tier);
+    st.produce = st.kind === 'mining camp' ? minedAt(ground, rng) : produceFor(ground, rng);
   }
   for (const st of settlements) {
     const cats = new Set(st.produce.map((p) => PRODUCE[p].cat));
     for (const v of st.villages) settlements[v].produce.forEach((p) => cats.add(PRODUCE[p].cat));
-    for (const [i] of within(st.hex, 2)) if (['hills', 'mountain'].includes(hexes[i].biome)) cats.add('mining');
+    if (roughNear(foundedAt(st, hexes))) cats.add('mining');
     st.supply = [...cats];
   }
 }

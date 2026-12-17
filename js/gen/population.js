@@ -17,7 +17,7 @@ import { neighbors, hexDistance, hexAt, HEX } from './hexgrid.js';
 import { landGrid } from './habitability.js';
 import { cellAt } from './domains.js';
 import { makeNoise } from './noise.js';
-import { foundedAt, stepsApart } from './settlements.js';
+import { foundedAt, stepsApart, groundAt } from './settlements.js';
 import { produceFor, PRODUCE, BIOMES } from './land.js';
 import { makeRng } from './rng.js';
 
@@ -41,7 +41,7 @@ export function ruralDensity(hx) {
 // (On the land: it stands at a spot of the road's own way, and keeps its distance from the
 // places there are as the crow flies.)
 export function addSatellites(world) {
-  const { rng, hexes, settlements, addSettlement, findPath, roads, inCore } = world;
+  const { rng, hexes, settlements, addSettlement, findPath, roads, inCoreAt } = world;
   const added = [], S = TABLES.setting.founding.places.daughter;
   // (Whether the ground can keep a village is judged where it would stand: what the country
   // within half a hex or so of the spot carries, not what its hex does.)
@@ -54,13 +54,13 @@ export function addSatellites(world) {
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const i1 = i + di, j1 = j + dj, p = j1 * G.w + i1; if (i1 < 0 || j1 < 0 || i1 >= G.w || j1 >= G.h || !G.kind[p]) continue; sum += (WILD_DENSITY[G.biomes[G.bio[p] - 1]] || 0) + (G.fert[p] / 4) * FARM_DENSITY.villages; m++; }
     return m ? sum / m : 0;
   };
-  const fits = (hx) => hx && hx.road && !hx.water && hx.settlement < 0 && hx.realm >= 0 && inCore(hx.i, 2);
+  const fits = (hx) => hx && hx.road && !hx.water && hx.settlement < 0 && hx.realm >= 0;
   // Where the roads run: the spots of each road's way, or the middle of a hex whose road
   // has none.
   const candidates = [], seen = new Set();
   for (const r of roads) for (const [x, y, h] of r.path.way || r.path.map((i) => [hexes[i].x, hexes[i].y, i])) {
     const key = `${Math.round(x)},${Math.round(y)}`;
-    if (seen.has(key) || !fits(hexes[h]) || carries(x, y) < S.carries) continue;
+    if (seen.has(key) || !fits(hexes[h]) || !inCoreAt(x, y, 2) || carries(x, y) < S.carries) continue;
     seen.add(key); candidates.push({ hx: hexes[h], at: [x, y] });
   }
   rng.shuffle(candidates);
@@ -69,10 +69,10 @@ export function addSatellites(world) {
     const parent = settlements.filter((o) => o.tier !== 'fort' && stepsApart(foundedAt(o, hexes), at) <= S.parent)
       .sort((a, b) => stepsApart(foundedAt(a, hexes), at) - stepsApart(foundedAt(b, hexes), at))[0];
     if (!parent) continue;
-    const v = addSettlement(hx, 'village', parent.id);
+    const v = addSettlement(hx, 'village', parent.id, at);
     v.at = at;
     v.satellite = true;
-    v.produce = produceFor(hx, rng);
+    v.produce = produceFor(groundAt(world, at, hx, 'village'), rng);
     v.supply = [...new Set(v.produce.map((p) => PRODUCE[p].cat))];
     v.realm = hx.realm;
     parent.villages.push(v.id);

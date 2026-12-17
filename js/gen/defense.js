@@ -14,16 +14,16 @@ const STEP = HEX * Math.sqrt(3), PLACES = TABLES.setting.founding.places;
 
 // (On spots of the land: each reason is read off the land round the spot, a hex step off
 // on its eight sides, and not off the six hexes next to its hex.)
-export function placeForts({ rng, hexes, settlements, addSettlement, inCore, landGrid: G, domains: D }) {
+export function placeForts({ rng, hexes, settlements, addSettlement, inCoreAt, landGrid: G, domains: D }) {
   const F = PLACES.fort, AROUND = [...Array(8)].map((_, k) => [Math.cos(k * Math.PI / 4) * STEP, Math.sin(k * Math.PI / 4) * STEP]);
   const realmAt = (x, y) => (x < 0 || y < 0 || x >= D.W * D.CS || y >= D.H * D.CS ? -2 : D.land[cellAt(D, x, y)] ? D.realm[cellAt(D, x, y)] : -2); // (-2: no land there)
   const kindAt = (x, y) => { const i = Math.floor(x / G.SPOT), j = Math.floor(y / G.SPOT); return i < 0 || j < 0 || i >= G.w || j >= G.h ? 0 : G.kind[j * G.w + i]; };
   const clear = (at) => !settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < F.apart);
-  const fortOK = (hx, at) => hx && !hx.water && hx.settlement < 0 && hx.biome !== 'snow' && inCore(hx.i, 4) && clear(at);
+  const fortOK = (hx, at) => hx && !hx.water && hx.settlement < 0 && hx.biome !== 'snow' && inCoreAt(at[0], at[1], 4) && clear(at);
   const sites = [];
   for (const p of G.spots) {
     const hx = hexes[hexAt(p.x, p.y)], at = [p.x, p.y];
-    if (!hx || hx.water || hx.settlement >= 0 || hx.biome === 'snow' || !inCore(hx.i, 4)) continue;
+    if (!hx || hx.water || hx.settlement >= 0 || hx.biome === 'snow' || !inCoreAt(p.x, p.y, 4)) continue;
     const here = realmAt(p.x, p.y), round = AROUND.map(([dx, dy]) => ({ k: kindAt(p.x + dx, p.y + dy), r: realmAt(p.x + dx, p.y + dy) }));
     const why = [];
     if (hx.spring && hx.biome === 'desert') why.push(['spring', 3]);
@@ -41,7 +41,7 @@ export function placeForts({ rng, hexes, settlements, addSettlement, inCore, lan
     const parent = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort' && o.realm === f.hx.realm)
       .sort((x, y) => stepsApart(foundedAt(x, hexes), f.at) - stepsApart(foundedAt(y, hexes), f.at))[0];
     if (!parent || stepsApart(foundedAt(parent, hexes), f.at) > F.parent) continue;
-    const fort = addSettlement(f.hx, 'fort', parent.id);
+    const fort = addSettlement(f.hx, 'fort', parent.id, f.at);
     fort.at = f.at;
     fort.fortWhy = f.why;
     if (!fort.spring && !fort.river && f.hx.m >= 0.35) fort.cistern = true;
@@ -61,10 +61,10 @@ export function placeGuardPosts({ rng, hexes, settlements, addSettlement, roads,
     const parent = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort' && o.realm === hx.realm)
       .sort((x, y) => stepsApart(foundedAt(x, hexes), at) - stepsApart(foundedAt(y, hexes), at))[0];
     if (!parent) return;
-    const made = addSettlement(hx, 'fort', parent.id);
+    const made = addSettlement(hx, 'fort', parent.id, at);
     made.at = at;
     made.kind = 'guard post';
-    made.fortWhy = hx.river ? 'ford' : 'crossing';
+    made.fortWhy = made.river ? 'ford' : 'crossing';
     made.pop = rng.int(1, 4) * 10;
     made.produce = ['game'];
     made.supply = parent.supply ? parent.supply.slice() : [];

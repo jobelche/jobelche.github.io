@@ -288,7 +288,15 @@ export function layTracks(world, i, env) {
   const tracks = [];
   for (const t of raw) {
     let line = [], piece2 = [t.pts[0]];
-    const flush = () => { const p = piece2.length > 2 ? chaikin(piece2, 2) : piece2; line = line.concat(line.length ? p.slice(1) : p); };
+    // (A stretch between two fixed points that is a single long stride does not run ruler
+    // straight: it goes by the ground half way along.)
+    const flush = () => {
+      if (piece2.length === 2 && Math.hypot(piece2[1][0] - piece2[0][0], piece2[1][1] - piece2[0][1]) > TS * 2) {
+        const c = cellAt((piece2[0][0] + piece2[1][0]) / 2, (piece2[0][1] + piece2[1][1]) / 2);
+        if (c >= 0 && look(c) !== 3) piece2 = [piece2[0], pos(c), piece2[1]];
+      }
+      const p = piece2.length > 2 ? chaikin(piece2, 2) : piece2; line = line.concat(line.length ? p.slice(1) : p);
+    };
     for (let k = 1; k < t.pts.length; k++) {
       piece2.push(t.pts[k]);
       if (k < t.pts.length - 1 && t.pins.has(t.at[k])) { flush(); piece2 = [t.pts[k]]; }

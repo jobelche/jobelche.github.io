@@ -216,6 +216,13 @@ export function buildWall({ ring, cx, cy, corners, mains, inRiver, inSea, seaAt,
   for (const run of runs) {
     for (let k = 1; k < run.length - 1; k++) if (free(run[k].x, run[k].y, gap * 0.8)) put(run[k], 'mid');
   }
+  // (A work so small that its gatehouses leave no corner clear of them still has two
+  // towers: at the corners furthest from its gates.)
+  if (towers.length < 2) {
+    const far = (p) => Math.min(...gates.map((g) => Math.hypot(g.x - p.x, g.y - p.y)), Infinity);
+    const corners = runs.flatMap((run) => run.filter((p) => p.corner)).sort((a, b) => far(b) - far(a));
+    for (const p of corners) { if (towers.length >= 2) break; if (!towers.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < tr * 2.5)) put(p, 'corner'); }
+  }
   return {
     pts: V, cx, cy, gates, towers, water, spurs, material, tower, gate, T,
     // (Its measures: places/walls.js, wallSizes.)

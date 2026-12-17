@@ -2996,6 +2996,32 @@ the middle on eight sides, not off the six hexes next to it. A town's or village
 land (`cap`) is that of its founding spot, and a daughter village is judged by what the
 ground carries where it would stand.
 
+**A place has the facts of its own ground** (`gen/settlements.js`, `groundAt`). A town or
+village used to take its kind of country, its coast, river and lake, and so its produce,
+from its hex: a village five miles inland was "coastal" because its hex touched the sea,
+and one in a wood in a hex of open plain grew the plain's crops. Now the kind of country
+is that of the spot it was founded on, and the sea, a lake or a river counts only if it
+lies within reach of that spot (`founding.places.ground.water`: two miles for a village,
+three for a city: as far as a place of that size will shift to stand by it). Produce is
+drawn for that ground. Since a place is no longer dragged across its hex to the water,
+it is founded at the water in the first place: a city must have water by its own ground,
+a town with water in the country round it is founded at the water, villages much prefer
+ground with water by it, and a spot with the sea by it is worth more for its harbour
+(`founding.harbour`). About a third of places stand in country unlike their hex's.
+(Springs and cisterns are still the hex's.)
+
+**The settled country has no six-sided edge** (`findCore`; `founding.heart`). How far
+villages, mines and forts may be founded from the heart of the country was so many hex
+steps, which gave civilisation six straight sides. It is measured on the land: a rough
+round as large as the hexagon was, that swells and draws in a little as it goes round,
+asked of the spot a place is founded on.
+
+Found by the new worlds and mended: a lane that was one long stride between two fixed
+points ran ruler straight (it now goes by the ground half way); a guard post so small
+that its two gatehouses left no corner clear had one tower (it has two, at the corners
+furthest from its gates); and the test that a lane leads somewhere still looked for the
+hex's ruled edge where a lane now ends at the district's true bound.
+
 **What a hex still is.** A hex is now a reading of the land and a way of pointing at it:
 its realm, province, knowledge, peoples, country folk, custom and market are all read
 off rasters of the land; its kind of country, height and water are a sample of the

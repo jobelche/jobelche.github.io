@@ -1,5 +1,7 @@
 // Builds a few worlds and checks that the rules of the setting hold.
 // Run with: node tests/run.mjs
+import { gateway } from '../js/places/hextracks.js';
+import { groundAt } from '../js/gen/settlements.js';
 import { countryAt } from '../js/gen/population.js';
 import { nearestPlace } from '../js/gen/hexcrawl.js';
 import { generateWorld } from '../js/gen/world.js';
@@ -68,13 +70,25 @@ function checkPeoples(seed, w) {
     if (PACKS[p.pack].gives.includes('build:tent')) check((WAYS[p.way].gives || []).includes('nomad'), `${seed}: ${p.name} live in tents but are no nomads`);
   }
   for (const f of w.faiths) check(TEMPLES[f.form] && f.name && f.label, `${seed}: faith ${f.name} has no temple form`);
+  // A place has the facts of its own ground: its kind of country is that of the spot it was
+  // founded on, and it is by the sea, a lake or a river only if that lies within reach of
+  // the spot (data/setting.json, founding.places.ground.water).
+  {
+    const wrong = w.settlements.filter((s) => s.at && s.biome !== groundAt(w, s.at, w.hexes[s.hex], s.tier).biome);
+    check(!wrong.length, `${seed}: ${wrong.length} places are not of the country of their own ground (${wrong.slice(0, 3).map((s) => s.name).join(', ')})`);
+    const far = w.settlements.filter((s) => s.at && s.coastal && !['village', 'town', 'city', 'capital'].some((t) => groundAt(w, s.at, w.hexes[s.hex], t).coastal));
+    check(!far.length, `${seed}: ${far.length} places are said to be on the coast with no sea within reach of them (${far.slice(0, 3).map((s) => s.name).join(', ')})`);
+    console.log(`${seed}: ground: ${w.settlements.filter((s) => s.biome !== w.hexes[s.hex].biome).length} of ${w.settlements.length} places stand in country unlike their hex's; ${w.settlements.filter((s) => s.coastal).length} on the coast`);
+  }
   for (const s of w.settlements) {
-    const hx = w.hexes[s.hex], ctx = landTraits(hx);
+    // (By the ground the place stands on, not its hex: gen/settlements.js, groundAt. A place
+    // that has grown since reaches further for its water, so either reckoning will do.)
+    const hx = w.hexes[s.hex], grounds = [groundAt(w, s.at, hx, s.tier), groundAt(w, s.at, hx, 'village')], ctxs = grounds.map(landTraits), g0 = grounds[0];
     for (const k of s.produce || []) {
       const e = PRODUCE[k];
       check(!!e, `${seed}: ${s.name} produces ${k}, which is in no table`);
       // (Forts and posts are given goats or game whatever the land; mining camps dig.)
-      if (e && s.tier !== 'fort' && !s.kind) check(allowed(e, ctx), `${seed}: ${s.name} (${hx.biome}, t ${hx.t.toFixed(2)}, m ${hx.m.toFixed(2)}) produces ${k}, which cannot grow there`);
+      if (e && s.tier !== 'fort' && !s.kind) check(ctxs.some((ctx) => allowed(e, ctx)), `${seed}: ${s.name} (${g0.biome}, t ${g0.t.toFixed(2)}, m ${g0.m.toFixed(2)}) produces ${k}, which cannot grow there`);
     }
     check(CULTURES[s.culture] && w.peoples[s.culture], `${seed}: ${s.name} belongs to no people of this world`);
   }
@@ -427,9 +441,11 @@ function checkRoads(seed, w) {
 }
 // The lanes of a hex: each runs from a place to a way that is already there, bends with
 // the ground, keeps out of the water, and wades a river only at a ford of its own.
-function checkLanes(tag, hm) {
+function checkLanes(tag, hm, world = null) {
   let straight = 0, wet = 0, adrift = 0, wide = 0;
   const seg = (x, y, pts) => toLine(x, y, pts);
+  // (A lane may end at the district's bound, where it passes to the next: places/hextracks.js, gateway.)
+  const hx0 = world ? world.hexes[hm.i] : null, gates = hx0 ? neighbors(hm.i).filter((n) => n >= 0).map((n) => gateway(world, n, hm.i)).filter(Boolean).map((g) => [(g[0] - hx0.x) * 12 / (HEX * Math.sqrt(3)), (g[1] - hx0.y) * 12 / (HEX * Math.sqrt(3))]) : [];
   hm.tracks.forEach((t, ti) => {
     let len = 0;
     for (let k = 1; k < t.length; k++) len += Math.hypot(t[k][0] - t[k - 1][0], t[k][1] - t[k - 1][1]);
@@ -437,7 +453,7 @@ function checkLanes(tag, hm) {
     if (t.slice(1, -1).some(([x, y]) => hm.wetAt(x, y))) wet++;
     const [ex, ey] = t[t.length - 1];
     const onWay = (hm.main && Math.hypot(hm.main.x - ex, hm.main.y - ey) < 0.1) || hm.roads.some((r) => seg(ex, ey, r.pts) < 0.1) || hm.tracks.some((o, oi) => oi !== ti && seg(ex, ey, o) < 0.02)
-      || hm.items.some((it) => it.seed && Math.hypot(it.x - ex, it.y - ey) < 0.02) || Math.abs(ex) > 5.6 || Math.abs(ey) > 12 / Math.sqrt(3) - Math.abs(ex) / Math.sqrt(3) - 0.4;
+      || hm.items.some((it) => it.seed && Math.hypot(it.x - ex, it.y - ey) < 0.02) || gates.some((g) => Math.hypot(g[0] - ex, g[1] - ey) < 0.05);
     if (!onWay) adrift++;
   });
   for (const f of hm.fords || []) if (f.w > 45 && f.kind !== 'ferry') wide++;
@@ -540,7 +556,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     if (s.harbour && s.tier === 'village' && s.pop >= 110) check(!!c.harbour, `${seed}: ${s.name} (village of ${s.pop}) stands on the ${s.harbour} and keeps no boats`);
     if (!s.harbour) check(!c.harbour || c.harbour.kind === 'mooring' || s.tier === 'fort', `${seed}: ${s.name} has a ${c.harbour && c.harbour.kind} where the world sees no water for boats`);
     checkHexFields(`${seed}: hex of ${s.name}`, hm);
-    checkLanes(`${seed}: hex of ${s.name}`, hm);
+    checkLanes(`${seed}: hex of ${s.name}`, hm, w);
     // A few of the hex's own villages and farms as well.
     if (s.id % 6 === 0) for (const it of hm.items.filter((x) => x.idx != null && x.seed).slice(0, 3)) {
       const pc = generateCity(hexPlace(w, hm, s.hex, it.idx, getHex));
@@ -561,7 +577,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   for (const hx of w.hexes) exploreHex(w, hx);
   check(w.roads.every((r) => !r.path || r.path.length < 2 || r.pts), `${seed}: ${w.roads.filter((r) => r.path && r.path.length > 1 && !r.pts).length} roads have no line on the map`);
   // Unsettled country too: a sample of other hexes.
-  w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm); } });
+  w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm, w); } });
   // Peoples are blended on the land (gen/culture.js): a raster of the land with each people's
   // share of every cell. Every cell with land has shares that add up; a hex reads the blend
   // at its middle; a hex of a people's own country has a blend; and next to one another on
