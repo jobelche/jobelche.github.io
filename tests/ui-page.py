@@ -88,7 +88,9 @@ def run(p, tag, opts, narrow):
     if narrow: check(f'{tag}: the book stays shut on a narrow page until asked for', not has(pg, 'drawer') and 'More' in card)
     mx, my = middle(pg)
     if not narrow:
-        pg.mouse.move(mx + 1, my + 1); pg.mouse.move(mx, my); time.sleep(0.2)
+        # (Over the town's own mark, which is where its card is hung: a town need not stand in the middle of its hex.)
+        hx, hy = pg.evaluate("(() => { const c = document.getElementById('card'), r = document.getElementById('map').getBoundingClientRect(); return [r.x + +c.dataset.ax, r.y + +c.dataset.ay]; })()")
+        pg.mouse.move(hx + 1, hy + 1); pg.mouse.move(hx, hy); time.sleep(0.2)
         check(f'{tag}: the pointer is a hand over a town', pg.evaluate("document.getElementById('map').classList.contains('over')"))
     pg.evaluate("document.querySelector('#map').dispatchEvent(new WheelEvent('wheel', { deltaY: -240, clientX: %f, clientY: %f, bubbles: true, cancelable: true }))" % (mx, my)); time.sleep(1.3)
     check(f'{tag}: the advice goes once the map has been moved', pg.evaluate("document.getElementById('hint').classList.contains('gone')"))
