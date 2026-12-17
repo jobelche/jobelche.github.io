@@ -86,3 +86,49 @@ export function realmWash(world) {
   }
   return B.fill;
 }
+
+// The peoples as a wash over the land: each cell of land tinted by the blend of peoples
+// there (domains.peoples, a raster a third of a hex across, read smoothly between its
+// cells), so that one people shades into the next across the country and not hex by hex.
+const WASHES = new WeakMap();
+export function peopleWash(world, colors) {
+  const D = world.domains, P = D && D.peoples;
+  if (!P || typeof document === 'undefined') return null;
+  const made = WASHES.get(world);
+  if (made && made.colors === colors) return made.canvas;
+  const n = P.W * P.H, rgb = new Float32Array(n * 3), ok = new Uint8Array(n);
+  const tint = P.keys.map((c) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(colors[c] || '#888888') || [0, '88', '88', '88']; return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)]; });
+  for (let q = 0; q < n; q++) {
+    if (!P.has[q]) continue;
+    let tot = 0, r = 0, g = 0, b = 0;
+    for (let k = 0; k < tint.length; k++) { const w = P.share[k * n + q]; if (!w) continue; tot += w; r += tint[k][0] * w; g += tint[k][1] * w; b += tint[k][2] * w; }
+    if (!tot) continue;
+    rgb[q * 3] = r / tot; rgb[q * 3 + 1] = g / tot; rgb[q * 3 + 2] = b / tot; ok[q] = 1;
+  }
+  // (Cells with no land of their own take their neighbours' tint, so the shore's is not faded.)
+  for (let pass = 0; pass < 3; pass++) {
+    const add = [];
+    for (let q = 0; q < n; q++) {
+      if (ok[q]) continue;
+      const i = q % P.W, j = (q / P.W) | 0;
+      let m = 0, r = 0, g = 0, b = 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i1 = i + di, j1 = j + dj; if (i1 < 0 || j1 < 0 || i1 >= P.W || j1 >= P.H || !ok[j1 * P.W + i1]) continue; const p = j1 * P.W + i1; m++; r += rgb[p * 3]; g += rgb[p * 3 + 1]; b += rgb[p * 3 + 2]; }
+      if (m) add.push([q, r / m, g / m, b / m]);
+    }
+    for (const [q, r, g, b] of add) { rgb[q * 3] = r; rgb[q * 3 + 1] = g; rgb[q * 3 + 2] = b; ok[q] = 1; }
+  }
+  const c = document.createElement('canvas'); c.width = D.W; c.height = D.H;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(D.W, D.H), d = img.data, f = D.CS / P.CS;
+  for (let y = 0; y < D.H; y++) for (let x = 0; x < D.W; x++) {
+    const k = y * D.W + x;
+    if (!D.land[k]) continue;
+    const u = Math.max(0, Math.min(P.W - 1.001, (x + 0.5) * f - 0.5)), v = Math.max(0, Math.min(P.H - 1.001, (y + 0.5) * f - 0.5)), i = Math.floor(u), j = Math.floor(v), tx = u - i, ty = v - j;
+    let w = 0, r = 0, g = 0, b = 0;
+    for (const [q, s] of [[j * P.W + i, (1 - tx) * (1 - ty)], [j * P.W + i + 1, tx * (1 - ty)], [(j + 1) * P.W + i, (1 - tx) * ty], [(j + 1) * P.W + i + 1, tx * ty]]) { if (!ok[q] || !s) continue; w += s; r += rgb[q * 3] * s; g += rgb[q * 3 + 1] * s; b += rgb[q * 3 + 2] * s; }
+    if (!w) continue;
+    d[k * 4] = r / w; d[k * 4 + 1] = g / w; d[k * 4 + 2] = b / w; d[k * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  WASHES.set(world, { colors, canvas: c });
+  return c;
+}

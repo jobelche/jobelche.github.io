@@ -19,6 +19,7 @@
 // ('hearth.wealdmen'), which is what a settlement's `culture` holds.
 import { makeRng } from './rng.js';
 import { neighbors, hexDistance } from './hexgrid.js';
+import { spread, landCell } from './domains.js';
 import { TABLES, byKey } from './tables.js';
 import { landTraits, plus, blend, fit, allowed, best, draw, offers } from './traits.js';
 import { PACKS, packForLand } from './styles.js';
@@ -245,45 +246,95 @@ export function settleStyles({ seed, hexes, settlements, provinces, cultures, pe
   return { faiths: F.faiths };
 }
 
-// Cultures fade and mix with distance. Each hex gets a blend: its own province's people
-// strongest, neighbouring peoples leaking in near the borders, and the culture of any old
-// empire whose heartland it was surviving as an older layer underneath (like Roman
-// stones in a Turkish town).
-export function blendCultures({ hexes, settlements, empires, ruins }) {
-  const N = hexes.length;
-  const dist = (sources) => {
-    const d = new Float32Array(N).fill(1e9);
-    const q = [];
-    for (const i of sources) { d[i] = 0; q.push(i); }
-    for (let k = 0; k < q.length; k++) {
-      const c = q[k];
-      for (const n of neighbors(c)) if (n >= 0 && !hexes[n].water && d[n] > d[c] + 1) { d[n] = d[c] + 1; q.push(n); }
-    }
-    return d;
-  };
-  const layers = [], homelands = {};
-  hexes.forEach((h, i) => { if (h.culture && !h.water) (homelands[h.culture] = homelands[h.culture] || []).push(i); });
-  for (const [culture, src] of Object.entries(homelands)) layers.push({ culture, d: dist(src), scale: 3.5, w: 1 });
-  for (const e of empires) {
-    layers.push({ culture: e.culture, d: dist([e.center]), scale: e.radius * 0.6, w: 0.35, old: true, empire: e.id });
+// Cultures fade and mix with distance: a people is strongest on its own ground, its
+// neighbours leak in near the borders, and the culture of any old empire whose heartland
+// a place was survives as an older layer underneath (like Roman stones in a Turkish town).
+//
+// The blend is worked out on the land, not hex by hex: how far each piece of ground lies
+// from each people's own country, going over the land itself (round a bay, not across it),
+// and from the middle of each old empire. It is kept as a raster of the land a third of a
+// hex across (domains.peoples: for each people, its share of every cell). A hex reads the
+// blend at its middle, and a place at the spot it was founded on.
+const PEOPLE_CELL = 4; // cells of the land's raster to one cell of the peoples'
+const HOME = { scale: 3.5, w: 1 }, OLD = { scale: 0.6, w: 0.35, shows: 0.08 }, LEAST = 0.02;
+export function peoplesAt(world, x, y) {
+  const P = world.domains && world.domains.peoples;
+  if (!P) return { mix: [], old: null };
+  const i0 = Math.max(0, Math.min(P.W - 1, Math.floor(x / P.CS))), j0 = Math.max(0, Math.min(P.H - 1, Math.floor(y / P.CS))), n = P.W * P.H;
+  // (The cell the spot is in, or the nearest one that has land in it.)
+  let q = -1;
+  search: for (let r = 0; r < 6; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+    const i = i0 + di, j = j0 + dj;
+    if (i < 0 || j < 0 || i >= P.W || j >= P.H || !P.has[j * P.W + i]) continue;
+    q = j * P.W + i; break search;
   }
+  if (q < 0) return { mix: [], old: null };
+  const mix = [];
+  P.keys.forEach((c, k) => { const v = P.share[k * n + q]; if (v) mix.push([c, v / 255]); });
+  const tot = mix.reduce((a, [, w]) => a + w, 0) || 1;
+  for (const m of mix) m[1] /= tot;
+  mix.sort((a, b) => b[1] - a[1]);
+  const e = P.old[q];
+  return { mix, old: e >= 0 ? { culture: world.empires[e].culture, w: P.oldW[q] / 255, empire: e } : null };
+}
+export function blendCultures(world) {
+  const { hexes, settlements, empires, ruins, provinces, realms } = world, G = world.ground, D = world.domains, N = G.N;
+  const keys = [], idx = (c) => { let i = keys.indexOf(c); if (i < 0) { i = keys.length; keys.push(c); } return i; };
+  // Whose country each cell of the land is: its province's people, or its realm's.
+  const own = new Int16Array(N).fill(-1);
+  for (let k = 0; k < N; k++) {
+    if (!D.land[k]) continue;
+    const p = D.sphereProvince[k], r = D.sphere[k], c = p >= 0 ? provinces[p].culture : r >= 0 ? realms[r].culture : null;
+    if (c) own[k] = idx(c);
+  }
+  for (const e of empires) idx(e.culture);
+  // The peoples' raster: each of its cells stands for the land at its middle (or, where
+  // that is water, for some land in it).
+  const pw = Math.ceil(G.W / PEOPLE_CELL), ph = Math.ceil(G.H / PEOPLE_CELL), n = pw * ph, at = new Int32Array(n).fill(-1);
+  for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) {
+    const cx = Math.min(G.W - 1, i * PEOPLE_CELL + (PEOPLE_CELL >> 1)), cy = Math.min(G.H - 1, j * PEOPLE_CELL + (PEOPLE_CELL >> 1));
+    if (D.land[cy * G.W + cx]) { at[j * pw + i] = cy * G.W + cx; continue; }
+    find: for (let dy = 0; dy < PEOPLE_CELL; dy++) for (let dx = 0; dx < PEOPLE_CELL; dx++) { const x = i * PEOPLE_CELL + dx, y = j * PEOPLE_CELL + dy; if (x < G.W && y < G.H && D.land[y * G.W + x]) { at[j * pw + i] = y * G.W + x; break find; } }
+  }
+  const acc = keys.map(() => new Float32Array(n)), old = new Int8Array(n).fill(-1), oldW = new Float32Array(n), scratch = new Int16Array(N);
+  const layer = (seeds, key, scale, w, empire = -1) => {
+    const reach = scale * Math.log(w / LEAST), d = spread(G, seeds, () => reach, scratch, true), a = acc[key];
+    for (let q = 0; q < n; q++) {
+      if (at[q] < 0 || !(d[at[q]] < Infinity)) continue;
+      const wgt = w * Math.exp(-d[at[q]] / scale);
+      if (wgt < LEAST) continue;
+      a[q] += wgt;
+      if (empire >= 0 && wgt > OLD.shows && wgt > oldW[q]) { oldW[q] = wgt; old[q] = empire; }
+    }
+  };
+  keys.forEach((c, key) => {
+    const seeds = [];
+    for (let k = 0; k < N; k++) if (own[k] === key) seeds.push([k, 0]);
+    if (seeds.length) layer(seeds, key, HOME.scale, HOME.w);
+  });
+  for (const e of empires) layer([[landCell(G, hexes[e.center].x, hexes[e.center].y), 0]], keys.indexOf(e.culture), e.radius * OLD.scale, OLD.w, e.id);
+  const share = new Uint8Array(keys.length * n), has = new Uint8Array(n), oldB = new Uint8Array(n);
+  for (let q = 0; q < n; q++) {
+    let tot = 0;
+    for (const a of acc) tot += a[q];
+    if (at[q] < 0 || !tot) { old[q] = -1; continue; }
+    has[q] = 1;
+    acc.forEach((a, k) => { share[k * n + q] = a[q] ? Math.max(1, Math.round((a[q] / tot) * 255)) : 0; });
+    oldB[q] = Math.min(255, Math.round(oldW[q] * 255));
+  }
+  D.peoples = { W: pw, H: ph, CS: G.CS * PEOPLE_CELL, keys, share, has, old, oldW: oldB };
+  // What each hex reads off it: the blend at its middle.
   for (const hx of hexes) {
     if (hx.water) continue;
-    const mix = {};
-    let old = null;
-    for (const L of layers) {
-      const wgt = L.w * Math.exp(-L.d[hx.i] / L.scale);
-      if (wgt < 0.02) continue;
-      mix[L.culture] = (mix[L.culture] || 0) + wgt;
-      if (L.old && wgt > 0.08 && (!old || wgt > old.w)) old = { culture: L.culture, w: wgt, empire: L.empire };
-    }
-    const tot = Object.values(mix).reduce((a, b) => a + b, 0) || 1;
-    hx.cultureMix = Object.entries(mix).map(([c, w]) => [c, w / tot]).sort((a, b) => b[1] - a[1]);
-    hx.oldLayer = old;
+    const here = peoplesAt(world, hx.x, hx.y);
+    hx.cultureMix = here.mix;
+    hx.oldLayer = here.old;
   }
   for (const s of settlements) {
-    const hx = hexes[s.hex];
-    const mix = (hx.cultureMix || [[s.culture, 1]]).slice();
+    // (At the spot the place was founded on, not its hex's middle.)
+    const hx = hexes[s.hex], spot = s.at || [hx.x, hx.y], here = peoplesAt(world, spot[0], spot[1]).mix;
+    const mix = (here.length ? here : hx.cultureMix || [[s.culture, 1]]).map(([c, w]) => [c, w]);
     // The people of the place dominate in their own towns even near a border.
     const own = mix.find(([c]) => c === s.culture);
     if (own) own[1] = Math.max(own[1], 0.55); else mix.unshift([s.culture, 0.55]);

@@ -2953,6 +2953,17 @@ house becomes a home, but a factory standing hard against the citadel's wall had
 spared when the wall went up for being a great house, and as a home it stood in the
 wall. It stays what it was.
 
+**Peoples are blended on the land** (`gen/culture.js`, `blendCultures`). How far each
+piece of ground lies from each people's own country is measured over the land itself
+(round a bay, not across it), and from the middle of each old empire; the blend is kept
+as a raster of the land a third of a hex across (`domains.peoples`: each people's share of
+every cell, and which old empire's layer lies under it). A hex reads the blend at its
+middle, a town or village at the spot it was founded on, a hamlet where it stands. The
+map's Peoples layer is drawn from the raster, read smoothly between its cells, so one
+people shades into the next across the country and no hex is one flat tint. Still by the
+hex: a people's own country is its provinces, whose bounds are on the land already, but
+the people a hex is said to be "of" is read at the hex's middle.
+
 **Still on the hexes, in the order they should come off.**
 
 1. One place to a hex. A spot's hex still holds its place, a hex holds only one, and
@@ -2964,8 +2975,7 @@ wall. It stays what it was.
    crowding of the land can still change at a district's bound.
 3. The districts themselves: each is laid out on its own. Laying the whole country out
    from the land, with villages that plough across any line, is the end of this road.
-4. Peoples, whose blend is kept per hex and tinted per hex.
-5. Last, the hex panel and the hex crawl read everything off the land, and the hex is
+4. Last, the hex panel and the hex crawl read everything off the land, and the hex is
    only a way of pointing.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules

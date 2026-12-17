@@ -16,7 +16,7 @@ import { crossingKind } from '../js/gen/roadlines.js';
 import { HEX, neighbors } from '../js/gen/hexgrid.js';
 import { makeTarns } from '../js/gen/tarns.js';
 import { makeWater } from '../js/render/detailtile.js';
-import { CULTURES } from '../js/gen/culture.js';
+import { CULTURES, peoplesAt } from '../js/gen/culture.js';
 import { TABLES, byKey } from '../js/gen/tables.js';
 import { landTraits, allowed, plus } from '../js/gen/traits.js';
 import { PRODUCE } from '../js/gen/land.js';
@@ -560,6 +560,29 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(w.roads.every((r) => !r.path || r.path.length < 2 || r.pts), `${seed}: ${w.roads.filter((r) => r.path && r.path.length > 1 && !r.pts).length} roads have no line on the map`);
   // Unsettled country too: a sample of other hexes.
   w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm); } });
+  // Peoples are blended on the land (gen/culture.js): a raster of the land with each people's
+  // share of every cell. Every cell with land has shares that add up; a hex reads the blend
+  // at its middle; a hex of a people's own country has a blend; and next to one another on
+  // the land the blend changes by degrees, not in steps.
+  {
+    const P = w.domains.peoples, n = P ? P.W * P.H : 0;
+    check(!!P && P.keys.length > 0, `${seed}: no raster of peoples`);
+    let off = 0, cells = 0, jump = 0, pairs = 0;
+    for (let q = 0; q < n; q++) {
+      if (!P.has[q]) continue;
+      cells++;
+      let tot = 0; for (let k = 0; k < P.keys.length; k++) tot += P.share[k * n + q];
+      if (Math.abs(tot - 255) > P.keys.length) off++;
+      if ((q + 1) % P.W && P.has[q + 1]) { pairs++; let d = 0; for (let k = 0; k < P.keys.length; k++) d += Math.abs(P.share[k * n + q] - P.share[k * n + q + 1]); if (d > 255 * 0.5) jump++; }
+    }
+    check(cells > 500 && off === 0, `${seed}: ${off} of ${cells} cells of the peoples' raster have shares that do not add up`);
+    check(jump <= pairs * 0.01, `${seed}: the blend of peoples jumps by half between ${jump} of ${pairs} neighbouring cells`);
+    const bare = w.hexes.filter((h) => !h.water && h.culture && !(h.cultureMix && h.cultureMix.length));
+    check(!bare.length, `${seed}: ${bare.length} hexes of a people's own country have no blend of peoples`);
+    const wrong = w.hexes.filter((h) => !h.water && h.cultureMix && h.cultureMix.length && JSON.stringify(peoplesAt(w, h.x, h.y).mix) !== JSON.stringify(h.cultureMix));
+    check(!wrong.length, `${seed}: ${wrong.length} hexes do not read the land's blend of peoples at their middle`);
+    console.log(`${seed}: peoples: ${P.keys.length} on a raster of ${P.W} by ${P.H}; ${jump} of ${pairs} neighbouring cells differ by half`);
+  }
   // The country is laid out by districts whose bounds wander (places/cells.js), and a point
   // of the land is in one district only: so every field and every place of a hex's own map
   // is in that hex's district by the world's own reckoning, and the fields of two

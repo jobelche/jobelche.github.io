@@ -6,7 +6,9 @@ import { placeName, personName } from '../gen/names.js';
 import { produceFor } from '../gen/land.js';
 import { hexPlacePop, hexPlaceKind, townSize } from './size.js';
 import { neighbors, HEX } from '../gen/hexgrid.js';
-import { CULTURES } from '../gen/culture.js';
+import { CULTURES, peoplesAt } from '../gen/culture.js';
+
+const MI_U = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 import { styleOf } from '../gen/styles.js';
 import { defaultFaith } from '../gen/faith.js';
 import { nameThing } from '../gen/naming.js';
@@ -169,7 +171,8 @@ export function hexPlace(world, hm, i, idx, getHex) {
     id: `h${i}:${idx}`, synthetic: true, hexItem: it, ...size,
     name: hexPlaceName(world, i, it), hex: i,
     wet: wetFor(hm, it.x, it.y, size),
-    culture: hx.culture || (parent && parent.culture), cultureMix: hx.cultureMix, produce, supply: parent ? parent.supply : [],
+    // (Its blend of peoples is the land's where it stands, not its hex's.)
+    culture: hx.culture || (parent && parent.culture), cultureMix: ((m) => (m.length ? m : hx.cultureMix))(peoplesAt(world, hx.x + it.x / MI_U, hx.y + it.y / MI_U).mix), produce, supply: parent ? parent.supply : [],
     parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern, farming: hm.farming ? hm.farming.main : null,
     river: it.riverDir != null, rivers, outerFields: fieldsAround(world, hm, it.x, it.y, size, getHex), roads: localRoads(hm, it.x, it.y),
     crossings: localCrossings(world, hm, it.x, it.y),
