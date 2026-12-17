@@ -129,7 +129,11 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     // (Whether boats can use it is judged on the river's true width, as the town's own map
     // judges it: a river an inch under the mark carries no boats in either.)
     let riverW = 0, riverTrue = 0;
-    if (s.river) { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; } }
+    // (Asked of the land and not of the hex: a river that runs by the place is by it whether
+    // or not the hex was counted a river's, and a place whose hex has a lake or the sea in
+    // it but which stands out of reach of the water is not beside it.)
+    { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; if (boatable(riverTrue, hx.biome)) s.river = true; } }
+    if (shoreM == null && !fort) { if (s.lakeside && !s.coastal) s.lakeside = false; }
     if (riverW) s.riverW = riverW;
     if (shoreM != null) s.shoreM = shoreM;
     s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverTrue, hx.biome) ? 'river' : null;
