@@ -99,8 +99,8 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
 }
 
 // The direction a road leaves a place, from its line on the land a few miles out.
-function leaveAngle(r, k, dir, hexes) {
-  const h = hexes[r.path[k]];
+function leaveAngle(r, k, dir, hexes, at = null) {
+  const h = at ? { x: at[0], y: at[1] } : hexes[r.path[k]];
   if (!r.pts) { const nb = hexes[r.path[k + dir]]; return Math.atan2(nb.y - h.y, nb.x - h.x); }
   let best = 0, bd = Infinity;
   r.pts.forEach(([x, y], i) => { const d = Math.hypot(x - h.x, y - h.y); if (d < bd) { bd = d; best = i; } });
@@ -140,6 +140,24 @@ export function computeExits({ hexes, settlements, roads, ruins }) {
           if (rank[kind] > rank[ex.kind]) ex.kind = kind;
           if (ruin && !ex.ruin) ex.ruin = ruin;
         } else st.exits.push({ via: nb, angle, kind, to: dest >= 0 && dest !== sid ? [dest] : [], ruin });
+      }
+    }
+    // The hexes' other places that this road goes through (its stops: gen/roadlines.js): each
+    // has the road leaving it both ways, measured from where the place itself stands.
+    if (r.pts && r.stops) for (const id of r.stops) {
+      const st = settlements[id];
+      if (!st || st.x == null || hexes[st.hex].settlement === id) continue;
+      let at = 0, bd = Infinity;
+      r.pts.forEach(([x, y], i) => { const d = Math.hypot(x - st.x, y - st.y); if (d < bd) { bd = d; at = i; } });
+      const kind = r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track';
+      for (const dir of [-1, 1]) {
+        let far = null;
+        for (let i = at + dir; i >= 0 && i < r.pts.length; i += dir) { far = r.pts[i]; if (Math.hypot(far[0] - st.x, far[1] - st.y) >= 5) break; }
+        if (!far || Math.hypot(far[0] - st.x, far[1] - st.y) < 1) continue;
+        const angle = Math.atan2(far[1] - st.y, far[0] - st.x), end = dir < 0 ? p[0] : p[p.length - 1], dest = placeAt(end), via = `by${Math.round(angle * 3)}`;
+        const ex = st.exits.find((e) => e.via === via);
+        if (ex) { if (dest >= 0 && dest !== id && !ex.to.includes(dest)) ex.to.push(dest); if (rank[kind] > rank[ex.kind]) ex.kind = kind; }
+        else st.exits.push({ via, angle, kind, to: dest >= 0 && dest !== id ? [dest] : [], ruin: null });
       }
     }
   }

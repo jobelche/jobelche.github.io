@@ -3059,13 +3059,25 @@ the rule changed and the hex opened.
 - The finder lists greater places first among names that match alike (a city is not
   lost behind thirty villages), and goes to where a place stands.
 
+**A road goes through the places that stand by its way** (`gen/roadlines.js`). Looked at
+again, most of what was thought hex-bound in the roads was already on the land: a road's
+way is found over the land, its line is laid by a finer search that follows roadbeds
+already there, and two roads join wherever their lines meet. What was still by the hex:
+a road tried to go through the *chief place of each hex it passed* and no other. It now
+tries every place of those hexes, companions too, in the order its way comes to them,
+goes through each one that costs it less than the place is worth and passes the rest
+by. A companion the road goes through is on the map's road, with the road leaving it
+both ways on its own page; in one world 27 of 45 companions are. The others keep their
+lanes. Left as they are, because travel is by the hex: a road keeps to hexes counted as
+land, a hex is marked as having a road, and traffic is reckoned over the roads' hexes.
+
 **What a hex still is.** A hex is now a reading of the land and a way of pointing at it:
 its realm, province, knowledge, peoples, country folk, custom and market are all read
 off rasters of the land; its kind of country, height and water are a sample of the
 terrain. What is still made by the hex:
 
-1. A place's ground is kept inside its hex, and the map's roads go to a hex's chief
-   place only: a companion is reached by a lane.
+1. A place's ground is kept inside its hex, and a road ends at a hex's chief place: a
+   companion is on a road only where one goes through it, and otherwise has a lane.
 2. The districts. The country close up is still laid out one district at a time (a hex
    with wandering bounds), each on its own: field systems change at a bound and a village
    cannot plough across it. Laying the whole country out from the land is the end of

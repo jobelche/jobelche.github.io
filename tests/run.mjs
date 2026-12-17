@@ -415,10 +415,11 @@ function checkRoads(seed, w) {
         if (h.ri === lastLine && (at - lastAt) * MI < 8 && !weaves.some((q) => Math.hypot(q[0] - x, q[1] - y) < 2)) { weave++; weaves.push([x, y]); }
         lastAt = at; lastLine = h.ri;
       }
+      const halts = (r.stops || []).map((id) => w.settlements[id]).filter((h2) => h2 && h2.x != null);
       for (let q = 0; q < n; q++) {
         const x = ax + (rx * (q + 0.5)) / n, y = ay + (ry * (q + 0.5)) / n, nr = nearestRiver(lines, x, y, 1);
-        // In the water away from any crossing (and away from the road's own ends, where a riverside place stands at the water's edge).
-        if (nr.r && nr.d < nr.r.w / 2 / (MI * 1609.34) && !X.some((c) => Math.hypot(c.x - x, c.y - y) < 0.6) && Math.min(Math.hypot(x - r.pts[0][0], y - r.pts[0][1]), Math.hypot(x - r.pts[r.pts.length - 1][0], y - r.pts[r.pts.length - 1][1])) > 0.4) wade += d / n;
+        // In the water away from any crossing (and away from the road's own ends and the places it goes through, where a riverside place stands at the water's edge).
+        if (nr.r && nr.d < nr.r.w / 2 / (MI * 1609.34) && !X.some((c) => Math.hypot(c.x - x, c.y - y) < 0.6) && Math.min(Math.hypot(x - r.pts[0][0], y - r.pts[0][1]), Math.hypot(x - r.pts[r.pts.length - 1][0], y - r.pts[r.pts.length - 1][1])) > 0.4 && !halts.some((h2) => Math.hypot(h2.x - x, h2.y - y) < 0.4)) wade += d / n;
       }
       if (k > 1) { const a0 = Math.atan2(ay - r.pts[k - 2][1], ax - r.pts[k - 2][0]), a1 = Math.atan2(by - ay, bx - ax); let da = Math.abs(a1 - a0); if (da > Math.PI) da = 2 * Math.PI - da; turn[r.ancient ? 'imperial' : 'other'][0] += da * 57.3; }
       turn[r.ancient ? 'imperial' : 'other'][1] += d * MI;
@@ -540,7 +541,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     if (!mine) continue;
     check(!hm.isWet(mine.x, mine.y), `${seed}: ${s.name} sits in water on its hex map`);
     // A place the world's roads lead to stands on those roads.
-    if (s.exits && s.exits.length && hm.roads.length) check(mine.companion || Math.min(...hm.roads.map((r) => toLine(mine.x, mine.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
+    if (s.exits && s.exits.length && hm.roads.length) check(Math.min(...hm.roads.map((r) => toLine(mine.x, mine.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, mine.x, mine.y);
     checkDocks(`${seed}: ${s.name}`, c);

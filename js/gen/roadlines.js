@@ -674,8 +674,21 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     const spine = r.path.map((i) => { const st = siteOf(i); return st ? [st.x, st.y] : through(i); });
     const end = (k) => (siteOf(r.path[k]) ? spine[k].slice() : dry(spine[k][0], spine[k][1]));
     const start = end(0), goal = end(last);
-    const mids = [];
-    for (let k = 1; k < last; k++) { const st = siteOf(r.path[k]); if (st) mids.push({ p: spine[k].slice(), st, hex: r.path[k] }); }
+    // The places a road may go through on its way: every place of the hexes it passes (a
+    // hex may hold several: gen/settlements.js), in the order the way comes to them. Each
+    // is gone through if that costs the road less than the place is worth to it, and
+    // passed by if not: so it is where a place stands by the way that decides it, not
+    // whose hex the road is in.
+    const mids = [], endSites = [siteOf(r.path[0]), siteOf(r.path[last])];
+    const along = (x, y, k) => { const w = r.path.way; if (!w) return k; let b = 0, bd = Infinity; for (let j = 0; j < w.length; j++) { const d = (w[j][0] - x) ** 2 + (w[j][1] - y) ** 2; if (d < bd) { bd = d; b = j; } } return b; };
+    r.path.forEach((h, k) => {
+      for (const id of hexes[h].places || (hexes[h].settlement >= 0 ? [hexes[h].settlement] : [])) {
+        const st = settlements[id];
+        if (!st || st.x == null || ((k === 0 || k === last) && st === endSites[k === 0 ? 0 : 1])) continue;
+        mids.push({ p: [st.x, st.y], st, hex: h, o: along(st.x, st.y, k) });
+      }
+    });
+    mids.sort((a, b) => a.o - b.o);
     // A town keeps a crossing at its own door, so a new one there costs a road less.
     const ctx = { towns: [] };
     const keeps = (st) => (st.tier === 'village' || st.tier === 'fort' ? 0.85 : 0.5);
@@ -697,7 +710,7 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
       const on = pathFrom(F, F.A, m.p, cls, ctx);
       let leg = null;
       if (on) { spread(F, F.B, m.p, [cur], cls, ctx); leg = pathFrom(F, F.B, cur, cls, ctx); }
-      if (!leg || leg.cost + on.cost - curCost > pullOf(m.st)) { bypass.push(m.hex); continue; }
+      if (!leg || leg.cost + on.cost - curCost > pullOf(m.st)) { if (hexes[m.hex].settlement === m.st.id) bypass.push(m.hex); continue; }
       chain.push(...leg.cells, m.p);
       cur = m.p; curCost = on.cost; stops.push(m.st.id);
     }
