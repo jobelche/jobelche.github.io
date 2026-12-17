@@ -1648,6 +1648,16 @@ export function generateCity(s) {
       rad[k] = Math.max(rad[k], Math.hypot(b.cx - wc[0], b.cy - wc[1]) + Math.max(b.w, b.h) / 2 + 6);
     }
     const sm = new Float32Array(BINS);
+    // (A yard walled round one house, a citadel's, has few buildings to go by, and none at
+    // all on some sides: there the line keeps o.least from the middle, and is nowhere much
+    // nearer than it is on the sides that are built. Without it the line ran in to the
+    // middle on an empty side, and across the town to get back.)
+    if (o.least) {
+      let sum = 0, n = 0;
+      for (let k = 0; k < BINS; k++) if (rad[k] > 0) { sum += rad[k]; n++; }
+      const floor = Math.max(o.least, n ? (sum / n) * 0.75 : 0);
+      for (let k = 0; k < BINS; k++) rad[k] = Math.max(rad[k], floor);
+    }
     // Fill gaps, then smooth: walls run in long straight-ish stretches between towers.
     for (let pass = 0; pass < 3; pass++) {
       for (let k = 0; k < BINS; k++) sm[k] = Math.max(rad[k], (rad[(k + 1) % BINS] + rad[(k + BINS - 1) % BINS]) / 2 * 0.97, rad[(k + 2) % BINS] * 0.9, rad[(k + BINS - 2) % BINS] * 0.9);
@@ -1661,14 +1671,19 @@ export function generateCity(s) {
     // round, by the wall's own thickness and the strip kept free behind it.
     const MB = o.clear != null ? { ...M, clear: o.clear } : M;
     const room = Z.T / 2 + (MB.clear ?? 2.5) + 1.5;
+    let first0 = null;
     const goRound = (b, within = Infinity) => {
       const d = Math.hypot(b.cx - wc[0], b.cy - wc[1]), half = Math.hypot(b.w, b.h) / 2, a = Math.atan2(b.cy - wc[1], b.cx - wc[0]);
       const span = Math.atan2(half + room, Math.max(1, d)) / (2 * Math.PI) * BINS, at = (a / (2 * Math.PI)) * BINS, need = d + half + room;
-      if (need > rad[((Math.round(at) % BINS) + BINS) % BINS] + within) return false;
+      if (need > (first0 || rad)[((Math.round(at) % BINS) + BINS) % BINS] + within) return false;
       for (let k = Math.floor(at - span); k <= Math.ceil(at + span); k++) { const kk = ((k % BINS) + BINS) % BINS; rad[kk] = Math.max(rad[kk], need); }
       return true;
     };
     for (const b of core) goRound(b);
+    // (A citadel's yard, o.hold, goes out round its neighbours no further than `reach` from
+    // where it was first drawn, however many times it is looked over: left to creep a
+    // street at a time it took in a quarter of the town, and pulled down a wide ring of it.)
+    first0 = o.hold ? Float32Array.from(rad) : null;
     // The wall itself (places/walls.js): straight stretches between towers, gates where
     // the main roads go out, and water gates, booms and shore towers where it meets
     // water.
@@ -1765,8 +1780,16 @@ export function generateCity(s) {
     // Only the lord's stronghold is walled, with whatever stands in its yard.
     const keep = buildings.find((b) => b.type === 'keep');
     if (keep) {
+      // (How much of the town its yard takes in was settled by what had to come down for
+      // it: of a wide yard, a middling and a close one, the one that cleared fewest houses.)
       const reach = Math.max(36, Math.max(keep.w, keep.h) * 1.4);
-      wall = wallRound(buildings.filter((b) => Math.hypot(b.cx - keep.cx, b.cy - keep.cy) < reach), M, { centre: [keep.cx, keep.cy], passes: 4, reach: 18, gateToward: [first.x, first.y], ditch: false, grade: wallG * (WALL_RULE.citadel ?? 0.4) });
+      let fewest = Infinity;
+      for (const part of [1, 0.82, 0.66]) {
+        const yard = Math.max(reach * part, Math.max(keep.w, keep.h) * 0.9 + 8);
+        const trial = wallRound(buildings.filter((b) => Math.hypot(b.cx - keep.cx, b.cy - keep.cy) < yard), M, { centre: [keep.cx, keep.cy], least: Math.hypot(keep.w, keep.h) / 2 + 10, hold: true, passes: 4, reach: 18, gateToward: [first.x, first.y], ditch: false, grade: wallG * (WALL_RULE.citadel ?? 0.4) });
+        const blocks = wallBlocks(trial, M), down = buildings.filter((b) => !b.estateHouse && !WALL_SPARES.has(b.type) && blocks.rect(b.cx, b.cy, b.w, b.h, b.rot)).length;
+        if (down < fewest) { fewest = down; wall = trial; }
+      }
       wall.citadel = true;
       clearFor(wall, M);
     }

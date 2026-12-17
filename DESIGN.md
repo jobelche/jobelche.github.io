@@ -2901,6 +2901,23 @@ them; travel by water (along a coast, down a river) is not counted.
 chance had dented is given its hull, and a town on a bent bank gets a shorter wharf
 rather than none.)
 
+**Roads find their way over the land** (`gen/landways.js`). Every way that is asked
+for (a village's track to its market, the links between towns, a fort's supply road, an
+old empire's roads) is now looked for on the land's own grid of spots, a fifth of a hex
+apart, and not from hex to hex: by the easiest going, round water, over a river where
+the ways of travel ford, ferry or bridge it (the same crossings the founding of towns
+used), and along a road already made rather than beside it. The hexes a way passes
+through are read off it afterwards, each once and each next to the last, for the stages
+that still ask a hex; and the road is laid on the ground through each hex where the way
+passed, not through the hex's middle. Still by the hex: a way keeps to hexes counted as
+land, and a road "already made" is known by its hexes being marked.
+
+A citadel's yard no longer creeps (found by the new worlds): looked over four times, its
+wall went out a street further each time round whatever stood in its way, until one took
+in a quarter of its city and pulled down fifty houses. It now goes round its neighbours
+no further than `reach` from where it was first drawn, and of a wide, a middling and a
+close yard takes the one that costs fewest houses.
+
 **Still on the hexes, in the order they should come off.**
 
 1. Where places stand: a town is still put in the best hex and then on the best ground in
@@ -2910,8 +2927,7 @@ rather than none.)
    code, and there is one place to a hex. Taking it off the hexes means reckoning food
    and water on the land's raster, founding places at points, and giving every later
    stage and every page a place's point where it now has a hex.
-2. The road network's first finding of its way, hex to hex.
-3. Peoples, whose blend is kept per hex and tinted per hex.
+2. Peoples, whose blend is kept per hex and tinted per hex.
 4. The country close up: villages, farms, fields and lanes laid out a hex at a time,
    which is where a hex's edge shows most.
 5. Last, the hex panel and the hex crawl read everything off the land, and the hex is

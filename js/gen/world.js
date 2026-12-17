@@ -9,6 +9,7 @@
 //   Connections roads → guard posts at border crossings → daughter villages along roads
 //   People      knowledge of the land → how the countryside is organised → population
 //   Finishing   water around each town → road exits → descriptions
+import { makeLandPathfinder } from './landways.js';
 import { validateWorld } from './validate.js';
 import { nameFeatures } from './features.js';
 import { makeRng } from './rng.js';
@@ -52,7 +53,8 @@ export function generateWorld(seed, onProgress = () => {}) {
       placeTowns(W);
     }],
     ['Remembering the fallen empires', 6, () => {
-      W.findPath = makePathfinder(W.hexes);
+      // (Ways are found over the land itself: gen/landways.js.)
+      W.findPath = makeLandPathfinder(W);
       Object.assign(W, buildEmpires(W));
       for (const r of W.ruins) if (r.beside != null) W.settlements[r.beside].ruinBeside = r.name;
     }],

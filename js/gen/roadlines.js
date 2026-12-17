@@ -666,7 +666,12 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     delete r.pts; delete r.bypass;
     if (!r.path || r.path.length < 2) continue;
     const cls = ROAD_KINDS[roadKind(r)], last = r.path.length - 1;
-    const spine = r.path.map((i) => { const st = siteOf(i); return st ? [st.x, st.y] : [hexes[i].x, hexes[i].y]; });
+    // (Where the way was found over the land, gen/landways.js, the road is laid along it:
+    // through each hex by the middle of the way's passage through it, not by the hex's middle.)
+    const passage = new Map();
+    if (r.path.way) for (const [x, y, h] of r.path.way) { if (!passage.has(h)) passage.set(h, []); passage.get(h).push([x, y]); }
+    const through = (i) => { const p = passage.get(i); return p && p.length ? p[p.length >> 1] : [hexes[i].x, hexes[i].y]; };
+    const spine = r.path.map((i) => { const st = siteOf(i); return st ? [st.x, st.y] : through(i); });
     const end = (k) => (siteOf(r.path[k]) ? spine[k].slice() : dry(spine[k][0], spine[k][1]));
     const start = end(0), goal = end(last);
     const mids = [];

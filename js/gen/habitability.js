@@ -45,8 +45,13 @@ export function assessLand(rng, hexes) {
 // a hex's "cap"), and whether there is water to drink at the spot. Towns are founded on
 // the best of these spots (gen/settlements.js), wherever in a hex they fall.
 const SPOT = 4; // map units between spots
-export function landKeep({ seed, terrain: T }) {
-  const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX, F = makeFertility(T, seed);
+// The land as a grid of spots (SPOT map units apart), made once for a world: what each
+// spot grows, what kind of ground it is, how hard its going, and whether its river is
+// too wide to wade. The founding of towns and the finding of roads both work on it.
+export const SPOT_UNITS = SPOT;
+export function landGrid(world) {
+  if (world.landGrid) return world.landGrid;
+  const { seed, terrain: T } = world, F = makeFertility(T, seed);
   const w = Math.floor((T.W * CS) / SPOT), h = Math.floor((T.H * CS) / SPOT), n = w * h;
   const hilly = new Uint8Array(n), going = new Float32Array(n), wide = new Uint8Array(n);
   const food = new Float32Array(n), kind = new Uint8Array(n); // kind: 0 water, 1 land, 2 land with running water, 3 land no town can stand on
@@ -63,6 +68,11 @@ export function landKeep({ seed, terrain: T }) {
     if (biome === 'hills') hilly[q] = 1;
     going[q] = (BIOMES[biome] && BIOMES[biome].move) || 1;
   }
+  return (world.landGrid = { w, h, n, SPOT, hilly, going, wide, food, kind, toll: null });
+}
+export function landKeep(world) {
+  const { seed, terrain: T } = world, G = landGrid(world), { w, h, n, hilly, going, wide, food, kind } = G;
+  const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX;
   const R = Math.ceil((2.5 * STEP) / SPOT), near = Math.ceil((0.55 * STEP) / SPOT), share = (SPOT * SPOT) / AREA, spots = [];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const q = j * w + i;
@@ -81,7 +91,8 @@ export function landKeep({ seed, terrain: T }) {
     }
     spots.push({ q, x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
   }
-  const { traffic, bridged } = naturalRoutes(spots, { w, h, kind, going, wide, STEP });
+  const { traffic, bridged, toll } = naturalRoutes(spots, { w, h, kind, going, wide, STEP });
+  G.toll = toll; // (what each crossing costs, the busy ones bridged: the roads use it too)
   for (const p of spots) {
     // (How much passes by: the busiest ground within a spot or two of it; and whether a
     // route fords a river there.)
@@ -155,5 +166,5 @@ function naturalRoutes(spots, { w, h, kind, going, wide, STEP }) {
   // gathers at the bridges.
   if (round === 0) for (let q = 0; q < n; q++) if (kind[q] === 2 && traffic[q] >= (wide[q] ? R.bridgeAt.wide : R.bridgeAt.narrow)) { bridged[q] = 1; toll[q] = R.bridge; }
   }
-  return { traffic, bridged };
+  return { traffic, bridged, toll };
 }
