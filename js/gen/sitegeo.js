@@ -49,6 +49,7 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     const shoreBack = square ? back + 60 : Math.max(72, Math.min(200, townSize(s).R * 0.62));
     // (Its ground is looked for round the spot it was founded on, s.at, and not round the
     // middle of its hex; within the hex still, which holds it for the stages that ask one.)
+    const spot = s.at || [hx.x, hx.y];
     const u0 = s.at ? Math.max(-4.5, Math.min(4.5, (s.at[0] - hx.x) * MI)) : 0, v0 = s.at ? Math.max(-4.5, Math.min(4.5, (s.at[1] - hx.y) * MI)) : 0;
     const cands = [[u0, v0, 0], [0, 0, 0]];
     for (let k = 0; k < 70; k++) cands.push(k % 2 ? [rng.range(-4.5, 4.5), rng.range(-4.5, 4.5), 0] : [u0 + rng.range(-2.5, 2.5), v0 + rng.range(-2.5, 2.5), 0]);
@@ -97,7 +98,8 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
       if (wet(x, y) > (onShore ? 0.49 : 0.42)) continue; // dry, with a little margin (a spot measured back from the waterline needs less)
       let sc = -Math.hypot(u - u0, v - v0) * NEAR.pull;
       // (Nor does it crowd a place that already has its ground: the greater places choose first.)
-      for (const o of sited) if (Math.hypot(o[0] - x, o[1] - y) < NEAR.sited * STEP_U) { sc -= 40; break; }
+      // (Two places founded near one another keep half of what lay between their spots.)
+      for (const o of sited) if (Math.hypot(o[0] - x, o[1] - y) < Math.min(NEAR.sited * STEP_U, 0.5 * Math.hypot(o[2] - spot[0], o[3] - spot[1]))) { sc -= 40; break; }
       // Forts take the high ground; towns and villages sit low, in the valley or on its
       // edge, on gentle ground, and in hill country on the slope that faces the sun.
       const L = lie(x, y);
@@ -114,7 +116,7 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
       if (sc > bs) { bs = sc; best = [x, y]; }
     }
     s.x = Math.round(best[0] * 1000) / 1000; s.y = Math.round(best[1] * 1000) / 1000;
-    sited.push([s.x, s.y]);
+    sited.push([s.x, s.y, spot[0], spot[1]]);
     // The water boats can use from here (s.harbour): the sea or a lake within reach of
     // the place, or else a river wide enough to carry them. The town map builds its docks
     // on this water; the world only needs to know which it is.

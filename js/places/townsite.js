@@ -192,9 +192,14 @@ export function hexPlace(world, hm, i, idx, getHex) {
 
 // A town of the world map takes its land from its hex: the rivers themselves, the shore on
 // the same side, the fields around it, the slopes, and roads leaving the way the hex's do.
+// The mark of a place of the map in its hex's close-up: its own, whether it is the hex's
+// chief place or a companion of it.
+export const placeItem = (hm, s) => hm.items.find((it) => it.kind === 'main' && it.sid === s.id) || null;
 export function siteTown(s, hm, world, getHex) {
-  const m = hm.main;
-  if (!m || m.sid !== s.id) return s;
+  const m = placeItem(hm, s);
+  if (!m) return s;
+  // (A companion has no road of the map's own: its way out is the lane the country gave it.)
+  if (m.companion && !(s.exits && s.exits.length) && m.trackDir != null) { const parent = world && s.parent >= 0 ? world.settlements[s.parent] : null; s.exits = [{ angle: m.trackDir, kind: 'cart track', to: parent ? [parent.id] : [], toNames: parent ? [parent.name] : [] }]; }
   s.wet = wetFor(hm, m.x, m.y, s);
   s.rivers = localRivers(hm, m.x, m.y);
   s.outerFields = world ? fieldsAround(world, hm, m.x, m.y, s, getHex) : localFields(hm, m.x, m.y);

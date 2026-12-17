@@ -61,7 +61,9 @@ export function makeSettlementFactory(seed, rng, hexes, settlements, ctx = {}) {
       cap: Math.round(hx.cap * 10) / 10, seed: `${seed}:s${id}`, villages: [], realm: hx.realm, province: hx.province,
     };
     if (at) st.at = at;
-    hx.settlement = id;
+    // (A hex may hold several places: hx.places has them all, hx.settlement its chief one.)
+    (hx.places = hx.places || []).push(id);
+    if (!(hx.settlement >= 0)) hx.settlement = id;
     settlements.push(st);
     return st;
   };
@@ -143,13 +145,28 @@ export function placeTowns(world) {
   }
   // (Seats first in the list, as the stages that follow expect.)
   const order = [...settlements].sort((a, b) => (a.tier === 'capital' ? 0 : 1) - (b.tier === 'capital' ? 0 : 1) || a.id - b.id);
-  order.forEach((s, k) => { settlements[k] = s; s.id = k; s.seed = s.seed.replace(/:s\d+$/, `:s${k}`); hexes[s.hex].settlement = k; });
+  order.forEach((s, k) => { settlements[k] = s; s.id = k; s.seed = s.seed.replace(/:s\d+$/, `:s${k}`); });
+  seatPlaces(hexes, settlements);
 }
 
 // Where a place was founded (map units), and how far apart two spots are in hex steps as
 // the crow flies. Every place is founded on a spot of the land (gen/habitability.js); the
 // hex the spot falls in then holds it, for the stages that still ask a hex.
 const STEP = HEX * Math.sqrt(3);
+// Which places each hex holds (hx.places) and which is its chief one (hx.settlement): the
+// greatest of them, the one the hex is known by. The others are its companions: they stand
+// in the same hex, are joined to the roads by lanes, and have pages of their own.
+const RANK = { capital: 5, city: 4, town: 3, fort: 2, village: 1 };
+export function seatPlaces(hexes, settlements) {
+  for (const hx of hexes) { if (hx.places) hx.places = []; hx.settlement = -1; }
+  for (const s of settlements) (hexes[s.hex].places = hexes[s.hex].places || []).push(s.id);
+  for (const hx of hexes) {
+    if (!hx.places || !hx.places.length) { delete hx.places; continue; }
+    hx.places.sort((a, b) => (RANK[settlements[b].tier] || 0) - (RANK[settlements[a].tier] || 0) || (settlements[b].pop || 0) - (settlements[a].pop || 0) || a - b);
+    hx.settlement = hx.places[0];
+  }
+}
+export const isCompanion = (s, hexes) => hexes[s.hex].settlement !== s.id;
 export const foundedAt = (s, hexes) => s.at || [hexes[s.hex].x, hexes[s.hex].y];
 export const stepsApart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / STEP;
 const PLACES = TABLES.setting.founding.places;
@@ -167,16 +184,18 @@ export function placeVillages(world) {
     return n ? sum / n : 0;
   };
   for (const town of settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort')) {
-    const want = Math.max(1, Math.min(V.most, Math.round(town.cap / V.per))), A = foundedAt(town, hexes);
+    const want = Math.max(1, Math.min(V.most[town.tier] ?? V.most.town, Math.round(town.cap / V.per))), A = foundedAt(town, hexes);
     const near = G.spots.filter((p) => Math.abs(p.x - A[0]) <= reach && Math.abs(p.y - A[1]) <= reach && p.food >= V.food)
       .filter((p) => { const d = stepsApart(A, [p.x, p.y]); return d >= V.from && d <= V.reach; })
-      .map((p) => { const g = groundAt(world, [p.x, p.y], hexes[hexAt(p.x, p.y)] || {}, 'village'); return { p, s: fed(p) + (p.water ? 1 : 0) + (g.river || g.coastal || g.lakeside ? V.byWater : 0) + rng.next() * 1.5 }; }) // (people settle by water where there is any)
+      .map((p) => { const g = groundAt(world, [p.x, p.y], hexes[hexAt(p.x, p.y)] || {}, 'village'), f = fed(p); return { p, f, s: f + (p.water ? 1 : 0) + (g.river || g.coastal || g.lakeside ? V.byWater : 0) + rng.next() * 1.5 }; }) // (people settle by water where there is any)
       .sort((x, y) => y.s - x.s);
-    for (const { p } of near) {
+    for (const { p, f } of near) {
       if (town.villages.length >= want) break;
+      // (Villages stand close on good ground and far apart on poor: V.apart from the best to the worst.)
+      const apart = V.apart[1] + (V.apart[0] - V.apart[1]) * Math.max(0, Math.min(1, f / V.rich));
       const hx = hexes[hexAt(p.x, p.y)], at = [p.x, p.y];
-      if (!hx || hx.water || hx.settlement >= 0) continue;
-      if (settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < (o.tier === 'village' ? V.apart : V.from))) continue;
+      if (!hx || hx.water) continue; // (the hex may hold a place already: a village is kept from it by its distance, not by the hex)
+      if (settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < (o.tier === 'village' ? apart : V.from))) continue;
       const v = addSettlement(hx, 'village', town.id, at);
       v.at = at; v.cap = Math.round(p.cap * 10) / 10;
       town.villages.push(v.id);

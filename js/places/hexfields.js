@@ -319,8 +319,8 @@ export function layoutFields(world, hm, i) {
   // A town just over the edge in the next hex keeps its own ground clear too.
   const hx = world.hexes[i], MI = 12 / (HEX * Math.sqrt(3));
   for (const n of neighbors(i)) {
-    const o = n >= 0 ? world.hexes[n] : null, s = o && o.settlement >= 0 ? world.settlements[o.settlement] : null;
-    if (s && s.x != null) places.push({ x: (s.x - hx.x) * MI, y: (s.y - hx.y) * MI, clear: clearRadius(s) / M, reach: 0 });
+    const o = n >= 0 ? world.hexes[n] : null;
+    for (const id of (o && (o.places || (o.settlement >= 0 ? [o.settlement] : []))) || []) { const s = world.settlements[id]; if (s && s.x != null) places.push({ x: (s.x - hx.x) * MI, y: (s.y - hx.y) * MI, clear: clearRadius(s) / M, reach: 0 }); }
   }
   const free = (f) => {
     const cs = fieldOutline(f), n = cs.length;

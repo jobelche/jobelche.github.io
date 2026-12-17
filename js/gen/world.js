@@ -19,7 +19,7 @@ import { BIOMES, landName, PRODUCE, TIER_LABEL, placeKind } from './land.js';
 import { generateTerrain } from './terrain.js';
 import { sampleHexes } from './hexes.js';
 import { assessLand } from './habitability.js';
-import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages, placeMines, assignProduce } from './settlements.js';
+import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages, placeMines, assignProduce, seatPlaces } from './settlements.js';
 import { buildEmpires, datesForTheRest } from './history.js';
 import { growRealms, formProvinces, nameProvinces, crownRealms, seatRulers, holdClaims, supplyForts } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
@@ -124,6 +124,7 @@ export function generateWorld(seed, onProgress = () => {}) {
       // and what trade added is added again.
       const passing = growTogether(W.roads, W.hexes, W.settlements);
       const changed = promotePlaces(W, passing);
+      seatPlaces(W.hexes, W.settlements); // (a hex is known by the greatest place in it)
       if (changed.length) {
         computePopulation(W);
         for (const s of W.settlements) if (s.trade && !changed.includes(s)) s.pop = Math.round((s.pop * (1 + s.trade)) / 10) * 10;

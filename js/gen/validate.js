@@ -17,7 +17,8 @@ export function validateWorld(W) {
     const hx = H[s.hex];
     if (!hx) { problems.push(`${s.name} has no hex`); continue; }
     if (hx.water) problems.push(`${s.name} stands in water`);
-    if (hx.settlement !== s.id) { hx.settlement = s.id; fixed.push(`${s.name} re-marked on its hex`); }
+    // (A hex may hold several places: each must be among its hex's, and the hex's chief one must be one of them.)
+    if (!(hx.places || []).includes(s.id)) { (hx.places = hx.places || []).push(s.id); if (!(hx.settlement >= 0)) hx.settlement = s.id; fixed.push(`${s.name} re-marked on its hex`); }
     if (s.tier !== 'village' && s.tier !== 'fort' && !(s.river || s.coastal || s.spring || s.lakeside || s.cistern)) {
       s.cistern = true; fixed.push(`${s.name} given a cistern for water`);
     }

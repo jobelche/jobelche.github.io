@@ -154,6 +154,17 @@ export function generateHexMap(world, i) {
       items.push(main);
     }
   }
+  // The other places of the hex (its chief one's companions: gen/settlements.js), each where
+  // the world put it. They are places of the map like the chief one, with pages of their
+  // own; here they are joined to the ways by lanes and farm the ground round them.
+  const companions = [];
+  for (const id of hx.places || []) {
+    const o = world.settlements[id];
+    if (id === hx.settlement || !o || o.x == null) continue;
+    const it = { kind: 'main', sid: o.id, companion: true, x: (o.x - hx.x) * MI, y: (o.y - hx.y) * MI };
+    siteWater(it, 1.5);
+    items.push(it); companions.push(it);
+  }
   if (hx.ruin != null) {
     for (let k = 0; k < 60; k++) {
       const u = rng.range(-4.5, 4.5), v = rng.range(-4.5, 4.5);
@@ -261,6 +272,7 @@ export function generateHexMap(world, i) {
   };
   // The hex's own town or village farms the ground round it first.
   if (main) take(main.x, main.y, 1.8, S.tier === 'village' ? S.pop : Math.min(900, S.pop * 0.25));
+  for (const o of companions) take(o.x, o.y, 1.2, Math.min(500, world.settlements[o.sid].pop));
   //         walk to the fields, fewest and most people, room between places, room from the town, spots tried
   const SORTS = {
     village: { kind: 'village', reach: 1.0, min: 150, max: 500, gap: 1.2, clear: 1.2, tries: 100, need: 0.3, most: 30 },
@@ -283,6 +295,7 @@ export function generateHexMap(world, i) {
     // bound are then no nearer than villages are anywhere. data/setting.json, districts.keep.)
     if (fromBound(u, v) < gap * KEEP) return false;
     if (main && Math.hypot(u - main.x, v - main.y) < clear) return false;
+    if (companions.some((o) => Math.hypot(u - o.x, v - o.y) < Math.min(clear, 0.9))) return false;
     if (placed.some((p) => Math.hypot(p.x - u, p.y - v) < Math.min(gap, p.gap))) return false;
     if (items.some((p) => p.kind !== 'main' && !p.seed && Math.hypot(p.x - u, p.y - v) < 0.4)) return false;
     // On the bank of a river, never in it: fifty yards back from the water for the houses.
@@ -357,7 +370,7 @@ export function generateHexMap(world, i) {
   // ---- Lanes: each village, hamlet and estate joins the nearest way there is, over the
   // lie of the land (hextracks.js).
   const wetVal = (u, v) => wetness(hx.x + u / MI, hx.y + v / MI);
-  const laid = layTracks(world, i, { RAD, rivers, roads, main, shifted: district.shifted, places: placed.filter((p) => p.kind !== 'farm'), wetVal, isWet, anyWater: water.includes(1) });
+  const laid = layTracks(world, i, { RAD, rivers, roads, main, shifted: district.shifted, places: [...companions, ...placed.filter((p) => p.kind !== 'farm')], wetVal, isWet, anyWater: water.includes(1) });
   const tracks = laid.tracks;
   for (const p of placed) siteWater(p, 0.5);
 

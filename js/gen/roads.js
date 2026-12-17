@@ -47,6 +47,9 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
   const roads = ancientRoads.slice();
   for (const st of settlements) {
     if (st.parent < 0) continue;
+    // (A place that shares its hex with a greater one has no road of its own on the map: it
+    // is joined to the ways there are by a lane, like any village of the country close up.)
+    if (hexes[st.hex].settlement !== st.id) continue;
     const path = findPath(st.hex, settlements[st.parent].hex);
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: st.tier === 'fort' }); }
   }

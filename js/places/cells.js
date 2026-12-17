@@ -27,7 +27,7 @@ export function makeCells(world) {
   const hexes = world.hexes, S = world.settlements;
   const sitesRound = (h) => {
     const out = [];
-    if (h >= 0) for (const n of [h, ...neighbors(h)]) { const s = n >= 0 && hexes[n].settlement >= 0 ? S[hexes[n].settlement] : null; if (s && s.x != null) out.push(s); }
+    if (h >= 0) for (const n of [h, ...neighbors(h)]) { if (n < 0) continue; for (const id of hexes[n].places || (hexes[n].settlement >= 0 ? [hexes[n].settlement] : [])) { const s = S[id]; if (s && s.x != null) out.push(s); } }
     return out;
   };
   // How far a point is shifted (all in map units), given the places that may be near it.

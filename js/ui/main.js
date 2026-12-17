@@ -19,7 +19,7 @@ import { drawCity, drawPicked, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit, planReach } from '../render/building.js';
 import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
 import { farmingText, fieldSystem } from '../places/hexfields.js';
-import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown } from '../places/townsite.js';
+import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown, placeItem } from '../places/townsite.js';
 import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
 import { makeDetail } from '../render/detail.js';
 import { theme, inkPen, cssVars } from '../render/ink.js';
@@ -581,7 +581,7 @@ function cityBackdrop(ctx, vw = W, vh = H) {
   const s = st.city.settlement, e = hexData(s.hex), hm = e.hm, key = theme.aerial ? 'air' : 'img';
   if (!e[key] || imageLost(e[key])) e[key] = watch(prerenderHex(hm));
   const img = e[key];
-  const it = s.synthetic ? s.hexItem : hm.main;
+  const it = s.synthetic ? s.hexItem : placeItem(hm, s);
   if (!it) return;
   ctx.save(); ctx.scale(M_PER_MI, M_PER_MI); ctx.translate(-it.x, -it.y);
   const cam = { x: it.x + st.cam.x / M_PER_MI, y: it.y + st.cam.y / M_PER_MI, s: st.cam.s * M_PER_MI };
@@ -988,6 +988,8 @@ function hexPanel(i, country = null) {
       <p class="sub">${esc(s.site)}</p><p class="sub">${esc(historyText(w, s))}</p>`;
     } else html += `<p>Travellers speak of a ${s.tier === 'village' ? 'village' : 'town'} called <strong>${esc(s.name)}</strong> somewhere about here.</p>`;
     html += `<button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
+    // (The other places that stand in this hex.)
+    if (lvl <= 1) for (const id of (h.places || []).filter((x) => x !== s.id)) { const o = w.settlements[id]; html += `<p><strong>${esc(o.name)}</strong> — ${placeKind(o)}, population ${fmtPop(o.pop)}, also stands here. <button class="btn small" data-city="${o.id}">Enter →</button></p>`; }
   }
   if (h.ruin != null) {
     const r = w.ruins[h.ruin];
@@ -1640,7 +1642,7 @@ function zoomOutOf() {
   } else if (st.view === 'city') {
     // Back onto the continent map, over the same spot, as close as it goes.
     const s = st.city.settlement, c = { x: st.cam.x, y: st.cam.y };
-    const h = st.world.hexes[s.hex], it = s.synthetic ? s.hexItem : hexData(s.hex).hm.main;
+    const h = st.world.hexes[s.hex], it = s.synthetic ? s.hexItem : placeItem(hexData(s.hex).hm, s);
     const u = (it ? it.x : 0) + c.x / M_PER_MI, v = (it ? it.y : 0) + c.y / M_PER_MI;
     goWorld();
     st.selHex = s.hex; st.hexSel = it || null;
@@ -1763,7 +1765,9 @@ pop.addEventListener('change', (e) => {
 // Search: places, realms and the named land.
 function searchItems() {
   const w = st.world, out = [];
-  for (const s of w.settlements) out.push({ name: s.name, sub: placeKind(s), x: w.hexes[s.hex].x, y: w.hexes[s.hex].y, hex: s.hex, known: w.hexes[s.hex].know >= 0.15 });
+  // (Each where it stands, and with its weight: among names that match alike, the greater place is listed first.)
+  const weight = { capital: 6, city: 5, town: 4, fort: 2, village: 1 };
+  for (const s of w.settlements) out.push({ name: s.name, sub: placeKind(s), x: s.x ?? w.hexes[s.hex].x, y: s.y ?? w.hexes[s.hex].y, hex: s.hex, weight: weight[s.tier] || 1, known: w.hexes[s.hex].know >= 0.15 });
   w.realms.forEach((r, k) => { const c = w.settlements[r.capital]; if (c) out.push({ name: r.name, sub: 'realm', x: w.hexes[c.hex].x, y: w.hexes[c.hex].y, hex: c.hex, known: true }); });
   const F = w.features || {};
   for (const [kind, list] of Object.entries(F)) for (const f of list) {
@@ -1780,7 +1784,7 @@ function openFinder(kind, title, placeholder, items, none, pick) {
   if (!matchMedia('(pointer: coarse)').matches) q.focus();
   const show = () => {
     const v = q.value.trim().toLowerCase();
-    const hits = v ? items.filter((o) => o.name.toLowerCase().includes(v) || (o.also && o.also.toLowerCase().includes(v))).sort((a, b) => (a.name.toLowerCase().indexOf(v) + 1 || 99) - (b.name.toLowerCase().indexOf(v) + 1 || 99)).slice(0, 30) : items.filter((o) => o.first).slice(0, 30);
+    const hits = v ? items.filter((o) => o.name.toLowerCase().includes(v) || (o.also && o.also.toLowerCase().includes(v))).sort((a, b) => { const pa = a.name.toLowerCase().indexOf(v), pb = b.name.toLowerCase().indexOf(v); return ((b.weight || 3) + (pb === 0 ? 2.5 : 0)) - ((a.weight || 3) + (pa === 0 ? 2.5 : 0)) || (pa + 1 || 99) - (pb + 1 || 99); }).slice(0, 30) : items.filter((o) => o.first).slice(0, 30);
     results.innerHTML = hits.map((o) => `<div class="res" data-k="${items.indexOf(o)}">${o.sign || ''}${esc(o.name)} <small>${esc(o.sub)}</small></div>`).join('') || (v ? `<p class="sub">${none}</p>` : '');
   };
   q.oninput = show;

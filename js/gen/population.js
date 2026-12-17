@@ -80,7 +80,7 @@ export function addSatellites(world) {
     let top = parent;
     while (top.parent >= 0 && top.tier === 'village') top = settlements[top.parent];
     for (const c of v.supply) if (!top.supply.includes(c)) top.supply.push(c);
-    const path = findPath(hx.i, parent.hex);
+    const path = hx.settlement === v.id ? findPath(hx.i, parent.hex) : null;
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: false }); }
     added.push(v);
     if (added.length > S.most) break;

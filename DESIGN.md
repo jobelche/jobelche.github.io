@@ -3034,14 +3034,38 @@ the same point whichever side asks, and each side carries it on to the nearest w
 has. Before, a lane crossed a bound only to bring a roadless district to its market.
 Still not done: a village cannot plough ground across a bound.
 
+**A hex may hold several places, and villages stand close together on good ground.**
+Measured first: with the old spacing the one-place-to-a-hex rule refused 0 and 2
+foundings in two worlds and held back the ground of 7 and 11 places of about 140. What
+kept named places apart was the spacing rule (a village no nearer a town than 0.9 of a
+hex step, no nearer another village than 1.7), not the hex. Closer villages needed both
+the rule changed and the hex opened.
+
+- *The hex opened.* `hx.places` lists every place in a hex; `hx.settlement` is its chief
+  one, the greatest (`seatPlaces`). The others are its companions: villages only. A
+  companion has no road of its own on the map (the roads still go from hex to hex, to the
+  chief place); it stands in the hex's close-up as a place of the map with its own mark,
+  farms the ground round it, and is joined to the ways by a lane, which is its way out
+  on its own page ("Cart track to ..."). The page finds a place by where it stands, not
+  by its hex; the hex panel lists the others that stand there; a district's bound stays
+  calm round every place in it.
+- *The rule changed* (`founding.places.village`). A village may stand a quarter of a hex
+  step (three miles) from its town, and villages are `apart[0]` from one another on the
+  best ground and `apart[1]` on the poorest, so they crowd the good land round a town as
+  real villages do. A greater market has more of them (`most` by its size).
+- *What came of it.* About 200 to 250 places to a world where there were about 130; 45
+  to 73 of them companions, in 37 to 46 hexes; a village's nearest place is 5.5 to 7.9
+  miles off at the median and under 2 at the least.
+- The finder lists greater places first among names that match alike (a city is not
+  lost behind thirty villages), and goes to where a place stands.
+
 **What a hex still is.** A hex is now a reading of the land and a way of pointing at it:
 its realm, province, knowledge, peoples, country folk, custom and market are all read
 off rasters of the land; its kind of country, height and water are a sample of the
 terrain. What is still made by the hex:
 
-1. One place to a hex. A spot's hex holds its place, a hex holds only one, and the
-   place's ground is kept inside that hex: every later stage and every page knows a place
-   by its hex.
+1. A place's ground is kept inside its hex, and the map's roads go to a hex's chief
+   place only: a companion is reached by a lane.
 2. The districts. The country close up is still laid out one district at a time (a hex
    with wandering bounds), each on its own: field systems change at a bound and a village
    cannot plough across it. Laying the whole country out from the land is the end of

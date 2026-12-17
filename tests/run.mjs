@@ -12,7 +12,7 @@ import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
 import { generateHexMap } from '../js/places/hexmap.js';
 import { makeCells } from '../js/places/cells.js';
-import { siteTown, hexPlace } from '../js/places/townsite.js';
+import { siteTown, hexPlace, placeItem } from '../js/places/townsite.js';
 import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem, USE_KEYS } from '../js/places/hexfields.js';
 import { riteOf } from '../js/gen/burial.js';
 import { riverLines, nearestRiver } from '../js/gen/riverlines.js';
@@ -535,13 +535,14 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   for (const s of S) {
     // Towns are built the way the app builds them: on the land of their hex.
     const hm = getHex(s.hex);
-    check(hm.main && hm.main.sid === s.id, `${seed}: ${s.name} is missing from its hex map`);
-    if (!hm.main) continue;
-    check(!hm.isWet(hm.main.x, hm.main.y), `${seed}: ${s.name} sits in water on its hex map`);
+    const mine = placeItem(hm, s);
+    check(!!mine, `${seed}: ${s.name} is missing from its hex map`);
+    if (!mine) continue;
+    check(!hm.isWet(mine.x, mine.y), `${seed}: ${s.name} sits in water on its hex map`);
     // A place the world's roads lead to stands on those roads.
-    if (s.exits && s.exits.length && hm.roads.length) check(Math.min(...hm.roads.map((r) => toLine(hm.main.x, hm.main.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
+    if (s.exits && s.exits.length && hm.roads.length) check(mine.companion || Math.min(...hm.roads.map((r) => toLine(mine.x, mine.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
     const c = generateCity(siteTown(s, hm, w, getHex));
-    checkTown(`${seed}: ${s.name}`, c, hm, hm.main.x, hm.main.y);
+    checkTown(`${seed}: ${s.name}`, c, hm, mine.x, mine.y);
     checkDocks(`${seed}: ${s.name}`, c);
     checkGraves(`${seed}: ${s.name}`, c, w);
     checkYards(`${seed}: ${s.name}`, c);
@@ -638,6 +639,30 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     check(!far.length, `${seed}: ${far.length} places are not near their own hex (${far.slice(0, 3).map((s2) => s2.name).join(', ')})`);
     console.log(`${seed}: country: ${onLand} folk on the land, ${inHexes} in the hexes; ${looked} places looked at, ${mixed} hexes with ground of more than one custom`);
   }
+  // A hex may hold several places: every place is among its hex's, the hex's chief place is
+  // the greatest of them, each has its own mark in the hex's close-up, and a companion (not
+  // the chief place of its hex) is joined to the ways by a lane or stands on one.
+  {
+    const RANK = { capital: 5, city: 4, town: 3, fort: 2, village: 1 };
+    const lost = w.settlements.filter((s) => !(w.hexes[s.hex].places || []).includes(s.id));
+    check(!lost.length, `${seed}: ${lost.length} places are not among the places of their hex`);
+    const lesser = w.hexes.filter((h) => (h.places || []).length && (h.settlement !== h.places[0] || h.places.some((id) => RANK[w.settlements[id].tier] > RANK[w.settlements[h.settlement].tier])));
+    check(!lesser.length, `${seed}: ${lesser.length} hexes are not known by the greatest place in them`);
+    const comp = w.settlements.filter((s) => w.hexes[s.hex].settlement !== s.id);
+    check(comp.every((s) => s.tier === 'village'), `${seed}: a companion that is not a village (${comp.filter((s) => s.tier !== 'village').map((s) => s.name).slice(0, 3).join(', ')})`);
+    let adrift = 0;
+    comp.forEach((s, k) => {
+      if (k % 6) return;
+      const hm = generateHexMap(w, s.hex), it = placeItem(hm, s);
+      if (!it) { adrift++; return; }
+      const joinedUp = it.onWay || hm.tracks.some((t) => [t[0], t[t.length - 1]].some(([x, y]) => Math.hypot(x - it.x, y - it.y) < 0.05)) || hm.roads.some((r) => toLine(it.x, it.y, r.pts) < 0.2) || hm.tracks.some((t) => toLine(it.x, it.y, t) < 0.2);
+      if (!joinedUp) adrift++;
+    });
+    check(adrift === 0, `${seed}: ${adrift} companion places are joined to no way`);
+    const nn = w.settlements.filter((s) => s.tier === 'village').map((s) => Math.min(...w.settlements.filter((o) => o !== s).map((o) => Math.hypot(o.x - s.x, o.y - s.y))) * 12 / (HEX * Math.sqrt(3))).sort((a, b) => a - b);
+    check(nn.length && nn[0] >= 1.2, `${seed}: two places stand ${nn[0].toFixed(2)} miles apart`);
+    console.log(`${seed}: places: ${w.settlements.length}, ${comp.length} of them companions in ${w.hexes.filter((h) => (h.places || []).length > 1).length} hexes; a village's nearest place is ${nn[0].toFixed(1)} miles off at the least, ${nn[nn.length >> 1].toFixed(1)} at the median`);
+  }
   // Districts and their neighbours: no two villages, estates or hamlets either side of a
   // bound stand nearer than 0.7 of the room such places keep (each district keeps part of
   // it back from the bound); and where two districts are joined by a lane, each side has a
@@ -660,7 +685,8 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
         const g = gateway(w, nb, h.i);
         if (!g) continue;
         joins++;
-        const at = (hm, hx) => hm.tracks.some((t) => [t[0], t[t.length - 1]].some(([x, y]) => Math.hypot(x - (g[0] - hx.x) * MI, y - (g[1] - hx.y) * MI) < 0.05));
+        // (Or a road is at that point of the bound already, and the lane needs no carrying on.)
+        const at = (hm, hx) => { const u = (g[0] - hx.x) * MI, v = (g[1] - hx.y) * MI; return hm.tracks.some((t) => [t[0], t[t.length - 1]].some(([x, y]) => Math.hypot(x - u, y - v) < 0.05)) || hm.roads.some((r) => toLine(u, v, r.pts) < 0.2); };
         if (!at(A, h) || !at(B, o)) loose++;
       }
     });
