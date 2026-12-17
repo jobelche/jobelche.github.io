@@ -1,6 +1,6 @@
 // Builds a few worlds and checks that the rules of the setting hold.
 // Run with: node tests/run.mjs
-import { gateway } from '../js/places/hextracks.js';
+import { gateway, joined } from '../js/places/hextracks.js';
 import { groundAt } from '../js/gen/settlements.js';
 import { countryAt } from '../js/gen/population.js';
 import { nearestPlace } from '../js/gen/hexcrawl.js';
@@ -637,6 +637,36 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const far = w.settlements.filter((s2) => nearestPlace(w, w.hexes[s2.hex]).near !== 0);
     check(!far.length, `${seed}: ${far.length} places are not near their own hex (${far.slice(0, 3).map((s2) => s2.name).join(', ')})`);
     console.log(`${seed}: country: ${onLand} folk on the land, ${inHexes} in the hexes; ${looked} places looked at, ${mixed} hexes with ground of more than one custom`);
+  }
+  // Districts and their neighbours: no two villages, estates or hamlets either side of a
+  // bound stand nearer than 0.7 of the room such places keep (each district keeps part of
+  // it back from the bound); and where two districts are joined by a lane, each side has a
+  // lane to the point of their bound where it passes.
+  {
+    const GAP = { village: 1.2, estate: 1.1, hamlet: 0.7 }, MI = 12 / (HEX * Math.sqrt(3));
+    const maps = new Map(), get = (i) => { if (!maps.has(i)) maps.set(i, generateHexMap(w, i)); return maps.get(i); };
+    let close = 0, joins = 0, loose = 0;
+    w.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 1500).forEach((h, k) => {
+      if (k % 60) return;
+      const A = get(h.i);
+      for (const nb of neighbors(h.i)) {
+        if (nb < 0 || w.hexes[nb].water) continue;
+        const B = get(nb), o = w.hexes[nb], dx = (o.x - h.x) * MI, dy = (o.y - h.y) * MI;
+        for (const p of A.items) for (const q of B.items) {
+          if (!p.seed || !q.seed || !GAP[p.kind] || !GAP[q.kind] || p.rough || q.rough) continue;
+          if (Math.hypot(q.x + dx - p.x, q.y + dy - p.y) < Math.min(GAP[p.kind], GAP[q.kind]) * 0.7) close++;
+        }
+        if (!joined(w, h.i, nb)) continue;
+        const g = gateway(w, nb, h.i);
+        if (!g) continue;
+        joins++;
+        const at = (hm, hx) => hm.tracks.some((t) => [t[0], t[t.length - 1]].some(([x, y]) => Math.hypot(x - (g[0] - hx.x) * MI, y - (g[1] - hx.y) * MI) < 0.05));
+        if (!at(A, h) || !at(B, o)) loose++;
+      }
+    });
+    check(close === 0, `${seed}: ${close} pairs of places stand too near one another across a district's bound`);
+    check(loose === 0, `${seed}: ${loose} of ${joins} lanes between districts are not carried on from the bound on both sides`);
+    console.log(`${seed}: neighbours: ${joins} lanes between districts looked at, ${close} pairs of places too near across a bound`);
   }
   // The country is laid out by districts whose bounds wander (places/cells.js), and a point
   // of the land is in one district only: so every field and every place of a hex's own map

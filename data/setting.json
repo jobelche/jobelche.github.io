@@ -60,11 +60,13 @@
   "customs": { "rough": ["hills", "forest", "tundra", "swamp", "mountain"], "frontier": 2, "known": 0.4, "heartland": 0.6, "estates": { "warm": 0.35, "good": 0.08, "share": 0.55, "patch": 4 }, "homesteads": { "good": 0.14 } }
  },
  "districts": {
-  "about": "The bounds of a district of country (places/cells.js). The country close up is laid out a district at a time; a district is a hex whose edges are moved this way and that, as a parish boundary wanders, so that no ruled line shows in the fields. The edge sways by up to 'sway' miles over a wavelength of 'wave' miles, and by 'fine.sway' more over 'fine.wave'. Within 'calm'[0] miles of a town or village there is no sway at all, and it comes on fully by 'calm'[1], so that a place stands inside its own district.",
+  "about": "The bounds of a district of country (places/cells.js). The country close up is laid out a district at a time; a district is a hex whose edges are moved this way and that, as a parish boundary wanders, so that no ruled line shows in the fields. The edge sways by up to 'sway' miles over a wavelength of 'wave' miles, and by 'fine.sway' more over 'fine.wave'. Within 'calm'[0] miles of a town or village there is no sway at all, and it comes on fully by 'calm'[1], so that a place stands inside its own district. A district is laid out without knowing its neighbour's, so each keeps 'keep' of the room a place needs back from their bound (two villages either side of it are then no nearer than villages are anywhere). Two neighbouring districts each with at least 'lanes.folk' country people and a market are joined by a lane across their bound, over 'lanes.share' of such bounds.",
   "wave": 3.4,
   "sway": 0.6,
   "fine": { "wave": 1.1, "sway": 0.16 },
-  "calm": [1.2, 2.6]
+  "calm": [1.2, 2.6],
+  "keep": 0.4,
+  "lanes": { "folk": 400, "share": 0.6 }
  },
  "crossings": {
   "about": "What stands where a road crosses a river, by what the traffic over it will pay for: each step up the ladder is taken when it becomes worth its cost. People wade a river no wider than 'wade' metres for nothing. A ferryman makes a living from 'ferry.from' travellers a day and 'ferry.perMetre' more for each metre of water, so a busy ford becomes a ferry; a river too wide to wade has a ferry whatever the traffic. A bridge costs more the longer its span: it needs 'bridge.at20m' travellers a day for a span of 20 m, rising with the span by the power 'bridge.power' (and never fewer than 'bridge.least', however short), and less where a town ('bridge.town') or a city ('bridge.city') stands at its foot to help pay; none is built longer than 'bridge.longest'. With 'stone' times that traffic, or a city at its foot, it is built in stone. A bridge draws to itself 'draw' of the traffic of the lesser crossings of the same river within 'within' miles.",

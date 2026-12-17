@@ -9,6 +9,7 @@
 // A hex with no road of its own sends its lanes out across the edge toward its market,
 // and the hex next door carries them on from the same point of the edge.
 import { makeCells } from './cells.js';
+import { TABLES } from '../gen/tables.js';
 import { HEX, neighbors, hexDistance } from '../gen/hexgrid.js';
 import { makeGround } from '../gen/ground.js';
 import { makeNoise } from '../gen/noise.js';
@@ -74,6 +75,15 @@ export function gateway(world, a, b) {
   }
   memo.set(key, best);
   return best;
+}
+
+// Whether a lane joins two neighbouring districts: both worked from a market and peopled
+// enough to have lanes of their own, and then by the fall of the dice for that pair.
+export function joined(world, a, b) {
+  const L = TABLES.setting.districts.lanes, A = world.hexes[a], B = world.hexes[b];
+  const peopled = (h) => !h.water && h.servedBy >= 0 && (h.ruralPop || 0) >= L.folk;
+  if (!peopled(A) || !peopled(B)) return false;
+  return makeRng(`${world.seed}:lane:${Math.min(a, b)}:${Math.max(a, b)}`).next() < L.share;
 }
 
 const chaikin = (p, passes) => {
@@ -184,6 +194,16 @@ export function layTracks(world, i, env) {
     if (n < 0 || trackOutlet(world, n) !== i || !carriesTracks(world, n)) continue;
     const g = gateway(world, n, i);
     if (g) { const [u, v] = local(g); todo.push({ x: u, y: v, gate: true }); }
+  }
+  // Neighbouring districts are joined by a lane where both are peopled: it passes their
+  // bound at the same point whichever side asks, and each side carries it on to the nearest
+  // way it has. (Not across every bound: over 'share' of them. data/setting.json, districts.lanes.)
+  for (const n of neighbors(i)) {
+    if (n < 0 || !joined(world, i, n)) continue;
+    const g = gateway(world, n, i);
+    if (!g) continue;
+    const [u, v] = local(g);
+    if (!todo.some((t) => t.gate && Math.hypot(t.x - u, t.y - v) < 0.01)) todo.push({ x: u, y: v, gate: true });
   }
   if (!todo.length) return { tracks: [], fords: [] };
   let any = false;

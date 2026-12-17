@@ -6,6 +6,7 @@
 // hamlets, estates or homesteads its people live in (from the world's population and
 // countryside pattern), tracks between them, fields, ruins and landmarks.
 // Nothing here is named until it is clicked.
+import { TABLES } from '../gen/tables.js';
 import { makeCells } from './cells.js';
 import { makeRng } from '../gen/rng.js';
 import { makeNoise } from '../gen/noise.js';
@@ -59,6 +60,9 @@ export function generateHexMap(world, i) {
   // this way and that (places/cells.js). A point is in it if its shifted place is in the hex.
   const district = makeCells(world).forHex(i);
   const owns = (u, v) => { const p = district.shifted(u, v); return inHex(p[0], p[1]); };
+  // How far inside the district's bound a point is, in miles (less than nothing: outside it).
+  const KEEP = TABLES.setting.districts.keep;
+  const fromBound = (u, v) => { const p = district.shifted(u, v), ax = Math.abs(p[0]), ay = Math.abs(p[1]); return Math.min(6 - ax, (HEX_R - ay - ax / Math.sqrt(3)) * (Math.sqrt(3) / 2)); };
 
   // ---- Land
   const elev = new Float32Array(N * N), level = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N), rainA = new Float32Array(N * N), tempA = new Float32Array(N * N);
@@ -274,6 +278,10 @@ export function generateHexMap(world, i) {
   const placed = [];
   const room = (u, v, gap, clear) => {
     if (!owns(u, v) || isWet(u, v) || wetness(hx.x + u / MI, hx.y + v / MI) > 0.46) return false; // clear of the true waterline
+    // (A district does not know what its neighbour has put on the other side of their
+    // bound, so each keeps a part of its room back from it: two villages either side of a
+    // bound are then no nearer than villages are anywhere. data/setting.json, districts.keep.)
+    if (fromBound(u, v) < gap * KEEP) return false;
     if (main && Math.hypot(u - main.x, v - main.y) < clear) return false;
     if (placed.some((p) => Math.hypot(p.x - u, p.y - v) < Math.min(gap, p.gap))) return false;
     if (items.some((p) => p.kind !== 'main' && !p.seed && Math.hypot(p.x - u, p.y - v) < 0.4)) return false;

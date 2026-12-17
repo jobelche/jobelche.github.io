@@ -3022,6 +3022,18 @@ that its two gatehouses left no corner clear had one tower (it has two, at the c
 furthest from its gates); and the test that a lane leads somewhere still looked for the
 hex's ruled edge where a lane now ends at the district's true bound.
 
+**Districts and their neighbours** (`data/setting.json`, "districts"). A district is
+still laid out without knowing what its neighbour put on the other side of their bound,
+which let two villages stand side by side across it (in one world's sample, four pairs
+nearer than 0.7 of the room such places keep, the nearest at half). Each district now
+keeps `keep` of a place's room back from the bound, so a village on one side and one on
+the other are no nearer than villages are anywhere (nearest pair in the same sample:
+1.08 of its room). And two neighbouring districts that are both peopled and worked from
+a market are joined by a lane, over `lanes.share` of such bounds: it passes the bound at
+the same point whichever side asks, and each side carries it on to the nearest way it
+has. Before, a lane crossed a bound only to bring a roadless district to its market.
+Still not done: a village cannot plough ground across a bound.
+
 **What a hex still is.** A hex is now a reading of the land and a way of pointing at it:
 its realm, province, knowledge, peoples, country folk, custom and market are all read
 off rasters of the land; its kind of country, height and water are a sample of the
