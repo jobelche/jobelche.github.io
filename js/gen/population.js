@@ -14,6 +14,7 @@
 // how many more there are.
 import { TABLES } from './tables.js';
 import { neighbors, hexDistance } from './hexgrid.js';
+import { foundedAt, stepsApart } from './settlements.js';
 import { produceFor, PRODUCE, BIOMES } from './land.js';
 import { makeRng } from './rng.js';
 
@@ -34,16 +35,27 @@ export function ruralDensity(hx) {
 // Daughter settlements: wherever a road runs out past the walking range of existing
 // villages through workable land, someone settles beside it. Their parent is the
 // nearest settlement back along the road: a village's village.
+// (On the land: it stands at a spot of the road's own way, and keeps its distance from the
+// places there are as the crow flies.)
 export function addSatellites({ rng, hexes, settlements, addSettlement, findPath, roads, inCore }) {
-  const added = [];
-  const candidates = hexes.filter((hx) => hx.road && !hx.water && hx.settlement < 0 && ruralDensity(hx) >= 12 && hx.realm >= 0 && inCore(hx.i, 2));
+  const added = [], S = TABLES.setting.founding.places.daughter;
+  const fits = (hx) => hx && hx.road && !hx.water && hx.settlement < 0 && ruralDensity(hx) >= 12 && hx.realm >= 0 && inCore(hx.i, 2);
+  // Where the roads run: the spots of each road's way, or the middle of a hex whose road
+  // has none.
+  const candidates = [], seen = new Set();
+  for (const r of roads) for (const [x, y, h] of r.path.way || r.path.map((i) => [hexes[i].x, hexes[i].y, i])) {
+    const key = `${Math.round(x)},${Math.round(y)}`;
+    if (seen.has(key) || !fits(hexes[h])) continue;
+    seen.add(key); candidates.push({ hx: hexes[h], at: [x, y] });
+  }
   rng.shuffle(candidates);
-  for (const hx of candidates) {
-    if (settlements.some((o) => hexDistance(o.hex, hx.i) < 2)) continue;
-    const parent = settlements.filter((o) => o.tier !== 'fort' && hexDistance(o.hex, hx.i) <= 3)
-      .sort((a, b) => hexDistance(a.hex, hx.i) - hexDistance(b.hex, hx.i))[0];
+  for (const { hx, at } of candidates) {
+    if (hx.settlement >= 0 || settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < S.apart)) continue;
+    const parent = settlements.filter((o) => o.tier !== 'fort' && stepsApart(foundedAt(o, hexes), at) <= S.parent)
+      .sort((a, b) => stepsApart(foundedAt(a, hexes), at) - stepsApart(foundedAt(b, hexes), at))[0];
     if (!parent) continue;
     const v = addSettlement(hx, 'village', parent.id);
+    v.at = at;
     v.satellite = true;
     v.produce = produceFor(hx, rng);
     v.supply = [...new Set(v.produce.map((p) => PRODUCE[p].cat))];
@@ -56,7 +68,7 @@ export function addSatellites({ rng, hexes, settlements, addSettlement, findPath
     const path = findPath(hx.i, parent.hex);
     if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: false }); }
     added.push(v);
-    if (added.length > 40) break;
+    if (added.length > S.most) break;
   }
   return added;
 }

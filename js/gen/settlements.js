@@ -101,17 +101,38 @@ export function placeTowns(world) {
   order.forEach((s, k) => { settlements[k] = s; s.id = k; s.seed = s.seed.replace(/:s\d+$/, `:s${k}`); hexes[s.hex].settlement = k; });
 }
 
+// Where a place was founded (map units), and how far apart two spots are in hex steps as
+// the crow flies. Every place is founded on a spot of the land (gen/habitability.js); the
+// hex the spot falls in then holds it, for the stages that still ask a hex.
+const STEP = HEX * Math.sqrt(3);
+export const foundedAt = (s, hexes) => s.at || [hexes[s.hex].x, hexes[s.hex].y];
+export const stepsApart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / STEP;
+const PLACES = TABLES.setting.founding.places;
+
 // Villages: farmland within a day or so of each market town, as many as the land can feed.
-export function placeVillages({ rng, hexes, addSettlement, settlements }) {
+// (On spots of the land: the best-fed ground round the town, a village's walk apart.)
+export function placeVillages({ rng, hexes, addSettlement, settlements, landGrid: G }) {
+  const V = PLACES.village, reach = V.reach * STEP;
+  // What the ground right round a spot feeds (within a couple of miles of it).
+  const fed = (p) => {
+    const i = p.q % G.w, j = (p.q / G.w) | 0;
+    let sum = 0, n = 0;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const i1 = i + di, j1 = j + dj; if (i1 < 0 || j1 < 0 || i1 >= G.w || j1 >= G.h || !G.kind[j1 * G.w + i1]) continue; sum += G.food[j1 * G.w + i1]; n++; }
+    return n ? sum / n : 0;
+  };
   for (const town of settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort')) {
-    const want = Math.max(1, Math.min(5, Math.round(town.cap / 8)));
-    const near = [...within(town.hex, 2)].filter(([i, d]) => d >= 1 && !hexes[i].water && hexes[i].settlement < 0 && hexes[i].food >= 1)
-      .map(([i]) => ({ hx: hexes[i], s: hexes[i].food + (hexes[i].hasWater ? 1 : 0) + rng.next() * 1.5 }))
+    const want = Math.max(1, Math.min(V.most, Math.round(town.cap / V.per))), A = foundedAt(town, hexes);
+    const near = G.spots.filter((p) => Math.abs(p.x - A[0]) <= reach && Math.abs(p.y - A[1]) <= reach && p.food >= V.food)
+      .filter((p) => { const d = stepsApart(A, [p.x, p.y]); return d >= V.from && d <= V.reach; })
+      .map((p) => ({ p, s: fed(p) + (p.water ? 1 : 0) + rng.next() * 1.5 }))
       .sort((x, y) => y.s - x.s);
-    for (const { hx } of near) {
+    for (const { p } of near) {
       if (town.villages.length >= want) break;
-      if (settlements.some((o) => o.tier === 'village' && hexDistance(o.hex, hx.i) < 2)) continue;
+      const hx = hexes[hexAt(p.x, p.y)], at = [p.x, p.y];
+      if (!hx || hx.water || hx.settlement >= 0) continue;
+      if (settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < (o.tier === 'village' ? V.apart : V.from))) continue;
       const v = addSettlement(hx, 'village', town.id);
+      v.at = at;
       town.villages.push(v.id);
     }
   }
@@ -119,18 +140,28 @@ export function placeVillages({ rng, hexes, addSettlement, settlements }) {
 
 // Mines: ore in the high country, water to drink (spring, stream or cisterns), and a
 // market town close enough to buy the ore and send up food.
-export function placeMines({ rng, hexes, addSettlement, settlements, inCore }) {
+// (On spots of the land: hill ground with mountain close above it.)
+export function placeMines({ rng, hexes, addSettlement, settlements, inCore, landGrid: G }) {
+  const M = PLACES.mine, peak = Math.ceil((M.peak * STEP) / G.SPOT);
   let camps = 0;
-  const maxCamps = rng.int(3, 6);
-  const campSites = hexes.filter((hx) => !hx.water && hx.settlement < 0 && inCore(hx.i, 3) && ['hills', 'mountain'].includes(hx.biome)
-    && (hx.hasWater || hx.cistern) && neighbors(hx.i).some((n) => n >= 0 && ['mountain', 'snow'].includes(hexes[n].biome)));
+  const maxCamps = rng.int(M.camps[0], M.camps[1]);
+  const underPeaks = (p) => {
+    const i = p.q % G.w, j = (p.q / G.w) | 0;
+    for (let dj = -peak; dj <= peak; dj += 2) for (let di = -peak; di <= peak; di += 2) { const i1 = i + di, j1 = j + dj; if (i1 >= 0 && j1 >= 0 && i1 < G.w && j1 < G.h && G.kind[j1 * G.w + i1] === 3 && Math.hypot(di, dj) <= peak) return true; }
+    return false;
+  };
+  const campSites = G.spots.filter((p) => p.ore >= M.ore && (p.hill || underPeaks(p))).map((p) => ({ p, hx: hexes[hexAt(p.x, p.y)] }))
+    .filter(({ p, hx }) => hx && !hx.water && hx.settlement < 0 && inCore(hx.i, 3) && (hx.hasWater || hx.cistern || p.water) && underPeaks(p));
   rng.shuffle(campSites);
-  for (const hx of campSites) {
+  const markets = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort');
+  for (const { p, hx } of campSites) {
     if (camps >= maxCamps) break;
-    if (settlements.some((o) => hexDistance(o.hex, hx.i) < 3)) continue;
-    const town = settlements.filter((o) => o.tier !== 'village' && o.tier !== 'fort').sort((a, b) => hexDistance(a.hex, hx.i) - hexDistance(b.hex, hx.i))[0];
-    if (!town || hexDistance(town.hex, hx.i) > 5) continue;
+    const at = [p.x, p.y];
+    if (hx.settlement >= 0 || settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < M.apart)) continue;
+    const town = markets.slice().sort((a, b) => stepsApart(foundedAt(a, hexes), at) - stepsApart(foundedAt(b, hexes), at))[0];
+    if (!town || stepsApart(foundedAt(town, hexes), at) > M.market) continue;
     const camp = addSettlement(hx, 'village', town.id);
+    camp.at = at;
     camp.kind = 'mining camp';
     camp.pop = rng.int(3, 12) * 10;
     town.villages.push(camp.id);

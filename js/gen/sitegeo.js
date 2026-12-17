@@ -3,6 +3,7 @@
 // Angles are in map coordinates (x east, y south), like everything else.
 import { HEX } from './hexgrid.js';
 import { makeRng } from './rng.js';
+import { TABLES } from './tables.js';
 import { makeWater } from '../render/detailtile.js';
 import { riverLines, brookLines, nearestRiver } from './riverlines.js';
 import { makeSpline } from './ground.js';
@@ -32,6 +33,7 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     const gx = (elev(x + d, y) - elev(x - d, y)) / 0.5, gy = (elev(x, y + d) - elev(x, y - d)) / 0.5; // per mile
     return { rel: elev(x, y) - m / 8, slope: Math.hypot(gx, gy), sunny: -gy }; // falling to the south faces the sun
   };
+  const sited = [], NEAR = TABLES.setting.founding.places.ground, STEP_U = HEX * Math.sqrt(3);
   for (const s of settlements) {
     const hx = hexes[s.hex], rng = makeRng(`${seed}:site:${s.id}`);
     const fort = s.tier === 'fort' || s.kind === 'guard post', camp = s.kind === 'mining camp';
@@ -45,8 +47,11 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     // city has streets between its market and its quay.
     // (Never nearer than 72 m: the hex map's grid is that coarse, and must show it on dry land.)
     const shoreBack = square ? back + 60 : Math.max(72, Math.min(200, townSize(s).R * 0.62));
-    const cands = [[0, 0, 0]];
-    for (let k = 0; k < 70; k++) cands.push([rng.range(-4.5, 4.5), rng.range(-4.5, 4.5), 0]);
+    // (Its ground is looked for round the spot it was founded on, s.at, and not round the
+    // middle of its hex; within the hex still, which holds it for the stages that ask one.)
+    const u0 = s.at ? Math.max(-4.5, Math.min(4.5, (s.at[0] - hx.x) * MI)) : 0, v0 = s.at ? Math.max(-4.5, Math.min(4.5, (s.at[1] - hx.y) * MI)) : 0;
+    const cands = [[u0, v0, 0], [0, 0, 0]];
+    for (let k = 0; k < 70; k++) cands.push(k % 2 ? [rng.range(-4.5, 4.5), rng.range(-4.5, 4.5), 0] : [u0 + rng.range(-2.5, 2.5), v0 + rng.range(-2.5, 2.5), 0]);
     // Spots on the banks of the rivers through this hex; of two picks, the bigger river.
     if (s.river && !fort) {
       const pool = [];
@@ -90,7 +95,9 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
       if (!(onShore ? inHexShore(u, v) : inHexMi(u, v))) continue;
       const x = hx.x + u / MI, y = hx.y + v / MI;
       if (wet(x, y) > (onShore ? 0.49 : 0.42)) continue; // dry, with a little margin (a spot measured back from the waterline needs less)
-      let sc = -Math.hypot(u, v) * 0.15;
+      let sc = -Math.hypot(u - u0, v - v0) * NEAR.pull;
+      // (Nor does it crowd a place that already has its ground: the greater places choose first.)
+      for (const o of sited) if (Math.hypot(o[0] - x, o[1] - y) < NEAR.sited * STEP_U) { sc -= 40; break; }
       // Forts take the high ground; towns and villages sit low, in the valley or on its
       // edge, on gentle ground, and in hill country on the slope that faces the sun.
       const L = lie(x, y);
@@ -107,6 +114,7 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
       if (sc > bs) { bs = sc; best = [x, y]; }
     }
     s.x = Math.round(best[0] * 1000) / 1000; s.y = Math.round(best[1] * 1000) / 1000;
+    sited.push([s.x, s.y]);
     // The water boats can use from here (s.harbour): the sea or a lake within reach of
     // the place, or else a river wide enough to carry them. The town map builds its docks
     // on this water; the world only needs to know which it is.

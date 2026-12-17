@@ -2918,18 +2918,31 @@ in a quarter of its city and pulled down fifty houses. It now goes round its nei
 no further than `reach` from where it was first drawn, and of a wide, a middling and a
 close yard takes the one that costs fewest houses.
 
+**Every place is founded on a spot of the land.** After the towns, the lesser places
+are too (`data/setting.json`, `founding.places`; distances in hex steps as the crow
+flies): a village on the best-fed ground within a day or so of its market town, a
+village's walk from the next; a mining camp on hill ground with mountain close above it
+and a market within reach; a fort for a reason read off the land a step away on its
+eight sides (mountain on three of them for a pass, another realm's ground for a border,
+no realm's for the edge of the wilds); a guard post a little back from the very point
+where a road's own way crosses from one realm's ground to another's; a daughter village
+at a spot of a road's way. Each remembers its spot (`s.at`). The ground a place is built
+on is then looked for round that spot and not round the middle of its hex, each mile
+from the spot counting against a piece of ground, and no place takes ground within
+`sited` of one that chose before it (the greater choose first): so a town founded at a
+ford stands at the ford, and two places in neighbouring hexes do not end up side by
+side across the hex's edge.
+
 **Still on the hexes, in the order they should come off.**
 
-1. Where places stand: a town is still put in the best hex and then on the best ground in
-   it; it should be put on the best ground. This is the root of the rest: how much the
-   land can feed, where towns, villages, mines and forts are founded, and how many people
-   each has are all reckoned by the hex, a place is known by its hex everywhere in the
-   code, and there is one place to a hex. Taking it off the hexes means reckoning food
-   and water on the land's raster, founding places at points, and giving every later
-   stage and every page a place's point where it now has a hex.
-2. Peoples, whose blend is kept per hex and tinted per hex.
-4. The country close up: villages, farms, fields and lanes laid out a hex at a time,
+1. One place to a hex. A spot's hex still holds its place, a hex holds only one, and
+   the place's ground is kept inside that hex: every later stage and every page knows a
+   place by its hex. This goes when the close-up country no longer has hexes.
+2. The country close up: villages, farms, fields and lanes laid out a hex at a time,
    which is where a hex's edge shows most.
+3. How many people: the country people are counted by the hex, each hex worked from the
+   place that reaches it most cheaply hex by hex, and a town lives on the hexes below it.
+4. Peoples, whose blend is kept per hex and tinted per hex.
 5. Last, the hex panel and the hex crawl read everything off the land, and the hex is
    only a way of pointing.
 

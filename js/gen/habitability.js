@@ -89,7 +89,7 @@ export function landKeep(world) {
       if (d <= 1.5 && kind[p]) { all++; if (kind[p] === 3 || hilly[p]) rough++; }
       if (!water && Math.abs(di) <= near && Math.abs(dj) <= near && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2)) water = true;
     }
-    spots.push({ q, x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
+    spots.push({ q, x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, food: food[q], cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
   }
   const { traffic, bridged, toll } = naturalRoutes(spots, { w, h, kind, going, wide, STEP });
   G.toll = toll; // (what each crossing costs, the busy ones bridged: the roads use it too)
@@ -102,6 +102,7 @@ export function landKeep(world) {
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i1 = i + di, j1 = j + dj; if (i1 < 0 || j1 < 0 || i1 >= w || j1 >= h) continue; const t = traffic[j1 * w + i1]; if (t > m) m = t; if (t > 0.35 && kind[j1 * w + i1] === 2) { const c = bridged[j1 * w + i1] ? 'bridge' : wide[j1 * w + i1] ? 'ferry' : 'ford'; if (!cross || rankOf[c] > rankOf[cross]) cross = c; } }
     p.routes = m; p.crossing = cross;
   }
+  G.spots = spots; // (the villages, mines and forts founded later are founded on them too)
   return spots;
 }
 
