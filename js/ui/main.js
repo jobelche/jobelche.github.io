@@ -36,7 +36,7 @@ import { yearsAgo, lineText } from '../gen/chronicle.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 import { icon, drawIcons } from './icons.js';
 import { TABLES } from '../gen/tables.js';
-import { crossingNext } from '../gen/roadlines.js';
+import { crossingNext, roadNext, roadName } from '../gen/roadlines.js';
 import { signSvg } from '../render/signs.js';
 
 const canvas = document.getElementById('map');
@@ -942,6 +942,21 @@ function encounterHtml(ex) {
 
 // Where roads cross rivers in a hex: what stands there, the traffic that pays for it, and
 // what more traffic would pay for (gen/roadlines.js: a ford, then a ferry, then a bridge).
+// The roads through a hex: what each is, the traffic that keeps it so, and what more
+// traffic would pay for (gen/roadlines.js: a footpath, a cart track, a made road, a highway).
+function roadsHtml(w, i) {
+  const here = (w.roads || []).filter((r) => r.path && r.path.includes(i));
+  if (!here.length) return '';
+  const seen = new Set(), rows = [];
+  for (const r of here.sort((a, b) => (b.traffic || 0) - (a.traffic || 0))) {
+    const name = roadName(r), key = `${name}:${Math.round(r.traffic || 0)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const next = roadNext(r);
+    rows.push(`<li>${name.replace(/^./, (x) => x.toUpperCase())}, with about ${Math.round(r.traffic || 0)} travellers a day${next ? `. ${next.more} more a day would make it a ${next.to}` : ''}.</li>`);
+  }
+  return `<h3>Road${rows.length > 1 ? 's' : ''}</h3><ul class="list">${rows.slice(0, 4).join('')}</ul>`;
+}
 function crossingsHtml(w, i) {
   const here = (w.crossings || []).filter((c) => hexAt(c.x, c.y) === i);
   if (!here.length) return '';
@@ -997,7 +1012,7 @@ function hexPanel(i, country = null) {
     <dt>Forage DC</dt><dd>${ex.forage}</dd>
     <dt>Resource</dt><dd>${esc(ex.resource)}</dd>
     <dt>Weather</dt><dd>${esc(ex.weather)}</dd></dl>`;
-  html += crossingsHtml(w, i);
+  html += roadsHtml(w, i) + crossingsHtml(w, i);
   if (ex.feature) html += `<h3>${esc(ex.feature[0])}</h3><p>${esc(ex.feature[1])}</p>`;
   if (ex.landmark) html += `<p><strong>Landmark:</strong> ${esc(ex.landmark)}</p>`;
   if (ex.local) html += `<p><strong>Who you might meet:</strong> ${esc(ex.local)}</p>`;
@@ -1070,6 +1085,7 @@ function whyHere(s) {
   else if (s.routes >= 0.6) said.push('a much-travelled way through it');
   else if (s.routes >= 0.3) said.push('a way of travel passing by');
   if (s.ore >= F.oreFull) said.push('mining country at its door'); else if (s.ore >= F.oreFull / 2) said.push('hills to mine within a day');
+  if (s.trade) said.push(`trade along its roads, which has added ${s.trade >= 0.25 ? 'a quarter and more' : s.trade >= 0.15 ? 'a fifth or so' : 'a little'} to its people`);
   if (s.tier === 'capital') said.push('and a government that chose to sit here');
   return `${said.join(', ').replace(/^./, (c) => c.toUpperCase())}.`;
 }

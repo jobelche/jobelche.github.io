@@ -2853,9 +2853,30 @@ cross; in the second sending the ways gather at those bridges, and a town founde
 is worth more than one at a ford. In two worlds tried, 6 and 7 places were founded at a
 crossing busy enough to bridge.
 
-Not done: roads themselves do not yet step up by traffic beyond track and long road;
-traffic is not sent again over the finished road network, so a bridge's gain is only
-what it draws from its near neighbours.
+**Roads on the same ladder, and towns and roads growing together** (`roadlines.js`,
+`growTogether`; `data/setting.json`, "roads"). A road is what the traffic along it pays
+to keep: a footpath, a cart track from 5 travellers a day, a made road from 30, a paved
+highway from 180. Traffic is no longer reckoned from a road's own two ends: travel is
+sent over the whole network, between every pair of towns (by their people and the miles
+between) and from each village to its market, by the quickest roads there are, and a
+road carries whatever passes over it. That is done in three rounds:
+
+1. travel is sent over the roads as they are;
+2. each road becomes what its traffic pays for, and a better road is quicker;
+3. each town grows by what passes through it (6 parts in a hundred for every doubling
+   beyond 80 travellers a day, up to 30), and a bigger town sends more;
+
+and round again. So a town on a trunk road grows, a road between growing towns is made
+up, and a made road draws the traffic of a worse one beside it. In three worlds tried,
+of about 130 roads 18 to 26 are highways and 26 to 42 made roads, and 16 to 19 of some
+25 towns grew by trade, from 3 to 30 parts in a hundred. The hex panel says what each
+road is and what would improve it ("Cart track, with about 22 travellers a day. 8 more
+a day would make it a made road"), and a town's "Why here" says what trade added.
+
+Not done: a town does not change its kind by growing (a town that trade makes as big
+as a city is still called a town); the map draws a highway no heavier than a made road;
+a road's line on the ground is still laid once, not re-laid as it is made up; founding
+is not run again after the roads (a new town at a new crossroads).
 
 Not done: the ways are not drawn on the map; the roads laid later do not yet follow
 them; travel by water (along a coast, down a river) is not counted.

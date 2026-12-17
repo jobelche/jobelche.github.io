@@ -50,6 +50,16 @@
   "draw": 0.3,
   "within": 12
  },
+ "roads": {
+  "about": "A road is a ladder like a crossing: it is what the traffic along it will pay to keep. 'ladder' gives each step and the travellers a day it needs; 'going' is what a mile of each costs a traveller, against a made road's 1. Towns and roads grow together, in 'rounds': travel is sent between all the towns (the more people two have and the nearer they lie, the more go between them) and from each village to its market, by the quickest roads there then are; each road becomes what its traffic pays for; each town on the roads grows by 'grow.per' for every doubling of the travellers passing through it beyond 'grow.from' a day, up to 'grow.most'; and then travel is sent again, over the better roads and between the bigger towns. So a town on a busy road grows, a road between growing towns is made up, and a better road draws the traffic of a worse.",
+  "ladder": [ { "key": "path", "from": 0, "name": "footpath" }, { "key": "track", "from": 5, "name": "cart track" }, { "key": "road", "from": 30, "name": "made road" }, { "key": "highway", "from": 180, "name": "paved highway" } ],
+  "going": { "path": 1.6, "track": 1.3, "road": 1, "highway": 0.75 },
+  "rounds": 3,
+  "between": 0.0026,
+  "market": 0.02,
+  "grow": { "per": 0.06, "from": 80, "most": 0.3 },
+  "tollAt": 10
+ },
  "sojourner": {
   "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how many years the journey may take (the year's length is the calendar's: data/calendar.json), how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",
   "years": 2,

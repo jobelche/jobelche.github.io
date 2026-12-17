@@ -78,6 +78,77 @@ function throughTraffic(r, hexes, settlements) {
 // Otherwise people wade where the river is narrow enough, and pay a ferryman where it is
 // not. Where only an abandoned imperial road crosses, its bridge has fallen.
 const X = TABLES.setting.crossings;
+
+// ---- Roads and towns growing together -----------------------------------------------------
+// A road is what the traffic along it pays to keep (data/setting.json, "roads"): a
+// footpath, a cart track, a made road, a paved highway. Travel is sent over the roads there
+// are, between every pair of towns and from each village to its market, by the quickest
+// way; each road then becomes what its traffic pays for, and each town grows by what passes
+// through it; and travel is sent again over the better roads and between the bigger towns.
+const RD = TABLES.setting.roads;
+export const roadGrade = (traffic) => { let g = RD.ladder[0]; for (const step of RD.ladder) if (traffic >= step.from) g = step; return g.key; };
+// A road's next step up, and how many more travellers a day would pay for it.
+export function roadNext(r) {
+  if (r.ancient || !r.grade) return null;
+  const k = RD.ladder.findIndex((s) => s.key === r.grade), up = RD.ladder[k + 1];
+  return up ? { to: up.name, more: Math.max(1, Math.ceil(up.from - (r.traffic || 0))) } : null;
+}
+export const roadName = (r) => (r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : (RD.ladder.find((s) => s.key === r.grade) || RD.ladder[1]).name);
+function growTogether(roads, hexes, settlements) {
+  const used = roads.filter((r) => r.path && r.path.length >= 2), adj = new Map();
+  const link = (a, b, r) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push([b, r]); };
+  for (const r of used) for (let k = 1; k < r.path.length; k++) { link(r.path[k - 1], r.path[k], r); link(r.path[k], r.path[k - 1], r); }
+  const on = (s) => adj.has(s.hex), towns = settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort' && on(s));
+  // (A village's market: the town it looks to, up through any village between.)
+  const marketOf = (s) => { let p = s; for (let n = 0; n < 6 && p.parent >= 0 && settlements[p.parent]; n++) { p = settlements[p.parent]; if (p.tier !== 'village') return p; } return null; };
+  const villages = settlements.filter((s) => s.tier === 'village' && on(s) && marketOf(s) && on(marketOf(s)));
+  const base = new Map(towns.map((s) => [s, s.pop])), grown = new Map();
+  for (const r of used) if (!r.ancient) r.grade = r.grade || 'track';
+  const going = (r) => (r.ancient ? (r.kept ? RD.going.highway : RD.going.path) : RD.going[r.grade]);
+  const ekey = (a, b) => (a < b ? a * 100000 + b : b * 100000 + a);
+  for (let round = 0; round < RD.rounds; round++) {
+    const flow = new Map(), add = (a, b, t) => flow.set(ekey(a, b), (flow.get(ekey(a, b)) || 0) + t);
+    for (const a of towns) {
+      // The quickest way from this town to everywhere on the roads.
+      const best = new Map([[a.hex, 0]]), prev = new Map(), open = [[0, a.hex]];
+      while (open.length) {
+        let m = 0; for (let k = 1; k < open.length; k++) if (open[k][0] < open[m][0]) m = k;
+        const [c, i] = open.splice(m, 1)[0];
+        if (c > best.get(i)) continue;
+        for (const [n, r] of adj.get(i) || []) { const nc = c + going(r); if (nc < (best.get(n) ?? Infinity)) { best.set(n, nc); prev.set(n, i); open.push([nc, n]); } }
+      }
+      const send = (from, t) => { for (let i = from; prev.has(i); i = prev.get(i)) add(i, prev.get(i), t); };
+      for (const b of towns) {
+        if (b.id <= a.id || !best.has(b.hex)) continue;
+        const miles = Math.max(6, Math.hypot(hexes[a.hex].x - hexes[b.hex].x, hexes[a.hex].y - hexes[b.hex].y) * MI);
+        send(b.hex, (RD.between * a.pop * b.pop) / (miles * miles));
+      }
+      for (const v of villages) if (marketOf(v) === a && best.has(v.hex)) send(v.hex, RD.market * v.pop);
+    }
+    // Each road is what its traffic pays for: the traffic over it, taken along its length.
+    for (const r of used) {
+      let t = 0;
+      for (let k = 1; k < r.path.length; k++) t += flow.get(ekey(r.path[k - 1], r.path[k])) || 0;
+      r.traffic = Math.round((t / (r.path.length - 1)) * 10) / 10;
+      if (!r.ancient) r.grade = roadGrade(r.traffic);
+    }
+    // Each town grows by what passes through it.
+    for (const s of towns) {
+      let through = 0;
+      for (const [n] of adj.get(s.hex)) through += flow.get(ekey(s.hex, n)) || 0;
+      const g = Math.min(RD.grow.most, Math.max(0, RD.grow.per * Math.log2(through / 2 / RD.grow.from)));
+      grown.set(s, g);
+      s.pop = Math.round((base.get(s) * (1 + g)) / 10) * 10;
+    }
+  }
+  for (const [s, g] of grown) if (g >= 0.03) s.trade = Math.round(g * 100) / 100;
+  for (const r of roads) {
+    if (r.traffic === undefined) r.traffic = 0;
+    // A link between two towns is a made road, kept in repair for wagons, when its traffic
+    // pays for that, or half as much where it joins two realms and earns tolls.
+    if (r.link) { const a = settlements[hexes[r.path[0]].settlement], b = settlements[hexes[r.path[r.path.length - 1]].settlement]; r.long = r.grade === 'road' || r.grade === 'highway' || (!!a && !!b && a.realm !== b.realm && r.traffic >= RD.tollAt); }
+  }
+}
 // What a bridge here would need (travellers a day), and a ferry.
 export const bridgeNeed = (c) => { const span = c.w * c.skew; return Math.max(X.bridge.least, X.bridge.at20m * Math.pow(span / 20, X.bridge.power) * (c.town === 2 ? X.bridge.city : c.town === 1 ? X.bridge.town : 1)); };
 export const ferryNeed = (c) => X.ferry.from + X.ferry.perMetre * c.w;
@@ -553,13 +624,7 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     for (let r = 1; r <= 8; r++) for (let a = 0; a < 12; a++) { const u = x + Math.cos(a * 0.5236) * r, v = y + Math.sin(a * 0.5236) * r; if (wetAt(u, v) <= 0.45) return [r2(u), r2(v)]; }
     return [x, y];
   };
-  for (const r of roads) {
-    r.traffic = Math.round(throughTraffic(r, hexes, settlements) * 10) / 10;
-    // A link between two towns is made up into a road, kept in repair for wagons, when
-    // the traffic pays for it: twenty travellers a day, or ten where it joins two realms
-    // and earns tolls. Quieter links stay tracks.
-    if (r.link) { const a = settlements[hexes[r.path[0]].settlement], b = settlements[hexes[r.path[r.path.length - 1]].settlement]; r.long = r.traffic >= 20 || (!!a && !!b && a.realm !== b.realm && r.traffic >= 10); }
-  }
+  growTogether(roads, hexes, settlements);
   const rank = (r) => (r.ancient && r.kept ? 0 : r.ancient ? 1 : r.long ? 2 : 3);
   const order = roads.map((r, i) => i).sort((a, b) => rank(roads[a]) - rank(roads[b]) || roads[b].traffic - roads[a].traffic || a - b);
   for (const ri of order) {
