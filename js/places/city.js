@@ -1215,7 +1215,8 @@ export function generateCity(s) {
       const bc = a.old && s.oldCulture ? s.oldCulture : ck;
       const shaped = fitShape({ cx: a.x, cy: a.y, w: sz[0], h: sz[1], rot }, shapeFor(type, bc, false));
       const bd = addBuilding({ ...shaped, culture: bc }, type, 'market', { district: districtOf(a.x, a.y) });
-      if (a.type === 'manor') { bd.name = nameThing(rng, bd.culture, 'estate', { owner: bd.owner, town: s.name, taken }); bd.estateHouse = true; }
+      // (With its people's word for such a house: some habits of naming call an estate "the {label} of {owner}".)
+      if (a.type === 'manor') { bd.name = nameThing(rng, bd.culture, 'estate', { owner: bd.owner, town: s.name, label: CULTURES[bd.culture].labels.manor || TYPES.manor.label, taken }); bd.estateHouse = true; }
     }
   }
   // Village buildings follow what the village produces (each kind of produce lists the

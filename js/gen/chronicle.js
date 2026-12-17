@@ -15,6 +15,7 @@
 //  - when each town was founded.
 // Stretches of years with nothing in them are named as ages, so no century is blank.
 // Years are counted back from the present: -350 is 350 years ago.
+import { inEmpire } from './history.js';
 import { TABLES } from './tables.js';
 import { makeRng } from './rng.js';
 import { neighbors, hexDistance, HEX } from './hexgrid.js';
@@ -91,7 +92,7 @@ export function writeChronicle(world) {
   for (const h of H) if (!h.water && h.culture) { if (!homes.has(h.culture)) homes.set(h.culture, []); homes.get(h.culture).push(h.i); }
   for (const [ck, list] of homes) {
     if (!S.some((s) => s.culture === ck)) continue;
-    const over = (e) => list.filter((i) => hexDistance(e.center, i) <= e.radius).length >= list.length * 0.3;
+    const over = (e) => list.filter((i) => inEmpire(e, H, i)).length >= list.length * 0.3;
     // (A people was in its country before any empire of its own kin rose there.)
     const own = Math.min(0, ...empires.filter((e) => family(e.culture) === family(ck) && over(e)).map((e) => e.start));
     const under = empires.filter((e) => family(e.culture) !== family(ck) && over(e) && e.end < own - 12).sort((a, b) => b.end - a.end)[0];
@@ -157,7 +158,7 @@ export function writeChronicle(world) {
     if (S.some((s) => s.realm === B.a && s.harbour === 'sea') && S.some((s) => s.realm === B.b && s.harbour === 'sea')) ctxB.coast = 1; else delete ctxB.coast;
     const pa = world.peoples && world.peoples[A.culture], pz = world.peoples && world.peoples[Z.culture];
     if (pa && pz && pa.faith !== pz.faith && godOf(Z.culture)) ctxB.otherfaith = 1;
-    const heir = empires.find((e) => hexDistance(e.center, S[A.capital].hex) <= e.radius && hexDistance(e.center, S[Z.capital].hex) <= e.radius);
+    const heir = empires.find((e) => inEmpire(e, H, S[A.capital].hex) && inEmpire(e, H, S[Z.capital].hex));
     if (heir) ctxB['in-empire'] = 1;
     const years = [];
     for (let k = 0; k < n; k++) years.push(t0 + rng.int(3, span - 3));

@@ -313,7 +313,7 @@ export function blendCultures(world) {
     for (let k = 0; k < N; k++) if (own[k] === key) seeds.push([k, 0]);
     if (seeds.length) layer(seeds, key, HOME.scale, HOME.w);
   });
-  for (const e of empires) layer([[landCell(G, hexes[e.center].x, hexes[e.center].y), 0]], keys.indexOf(e.culture), e.radius * OLD.scale, OLD.w, e.id);
+  for (const e of empires) layer([[landCell(G, (e.at || [hexes[e.center].x])[0], (e.at || [0, hexes[e.center].y])[1]), 0]], keys.indexOf(e.culture), e.radius * OLD.scale, OLD.w, e.id);
   const share = new Uint8Array(keys.length * n), has = new Uint8Array(n), oldB = new Uint8Array(n);
   for (let q = 0; q < n; q++) {
     let tot = 0;

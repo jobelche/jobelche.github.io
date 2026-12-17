@@ -17,7 +17,7 @@ import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldS
 import { riteOf } from '../js/gen/burial.js';
 import { riverLines, nearestRiver } from '../js/gen/riverlines.js';
 import { crossingKind } from '../js/gen/roadlines.js';
-import { HEX, neighbors } from '../js/gen/hexgrid.js';
+import { HEX, neighbors, hexAt } from '../js/gen/hexgrid.js';
 import { makeTarns } from '../js/gen/tarns.js';
 import { makeWater } from '../js/render/detailtile.js';
 import { CULTURES, peoplesAt } from '../js/gen/culture.js';
@@ -663,6 +663,17 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const nn = w.settlements.filter((s) => s.tier === 'village').map((s) => Math.min(...w.settlements.filter((o) => o !== s).map((o) => Math.hypot(o.x - s.x, o.y - s.y))) * 12 / (HEX * Math.sqrt(3))).sort((a, b) => a - b);
     check(nn.length && nn[0] >= 1.2, `${seed}: two places stand ${nn[0].toFixed(2)} miles apart`);
     console.log(`${seed}: places: ${w.settlements.length}, ${comp.length} of them companions in ${w.hexes.filter((h) => (h.places || []).length > 1).length} hexes; a village's nearest place is ${nn[0].toFixed(1)} miles off at the least, ${nn[nn.length >> 1].toFixed(1)} at the median`);
+  }
+  // The old empires are sited on the land: each has the spot its heart stood on, every lost
+  // city has its own spot, in the hex that holds it, and the country close up shows the
+  // ruin there (within a mile: it may have to stand off a town or out of the water).
+  {
+    const MI = 12 / (HEX * Math.sqrt(3));
+    check(w.empires.every((e) => e.at && hexAt(e.at[0], e.at[1]) === e.center), `${seed}: an old empire's heart is not a spot of the land in its own hex`);
+    check(w.ruins.every((r) => r.x != null && hexAt(r.x, r.y) === r.hex), `${seed}: a ruin does not stand at a spot in its own hex`);
+    let astray = 0;
+    w.ruins.forEach((r, k) => { if (k % 3) return; const hm = generateHexMap(w, r.hex), it = hm.items.find((x) => x.kind === 'ruin'), h = w.hexes[r.hex]; if (!it || Math.hypot(it.x - (r.x - h.x) * MI, it.y - (r.y - h.y) * MI) > 1) astray++; });
+    check(astray === 0, `${seed}: ${astray} ruins are not shown where they stand in the country close up`);
   }
   // Districts and their neighbours: no two villages, estates or hamlets either side of a
   // bound stand nearer than 0.7 of the room such places keep (each district keeps part of

@@ -672,7 +672,8 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     if (r.path.way) for (const [x, y, h] of r.path.way) { if (!passage.has(h)) passage.set(h, []); passage.get(h).push([x, y]); }
     const through = (i) => { const p = passage.get(i); return p && p.length ? p[p.length >> 1] : [hexes[i].x, hexes[i].y]; };
     const spine = r.path.map((i) => { const st = siteOf(i); return st ? [st.x, st.y] : through(i); });
-    const end = (k) => (siteOf(r.path[k]) ? spine[k].slice() : dry(spine[k][0], spine[k][1]));
+    // (An old road that ends at a ruin ends where the ruin stands.)
+    const end = (k) => { const at = hexes[r.path[k]].ruinAt; return siteOf(r.path[k]) ? spine[k].slice() : at && r.ancient ? dry(at[0], at[1]) : dry(spine[k][0], spine[k][1]); };
     const start = end(0), goal = end(last);
     // The places a road may go through on its way: every place of the hexes it passes (a
     // hex may hold several: gen/settlements.js), in the order the way comes to them. Each

@@ -507,7 +507,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   // Ruins: broken walls, drawn under the fog so remote ones fade with everything else.
   for (const r of world.ruins) {
     if (layer && layer.hexes.has(r.hex)) continue; // the hex detail has them where they stand
-    const h = world.hexes[r.hex];
+    const h = r.x != null ? r : world.hexes[r.hex]; // (where the ruin stands)
     const z = Math.max(px * 4, 2.2);
     ctx.strokeStyle = inked ? dye('ruin', 0.95, 0.5) : 'rgba(70,60,50,0.9)'; ctx.lineWidth = Math.max(px * 1.2, 0.5);
     ctx.beginPath();

@@ -5,62 +5,82 @@
 // survived: kept up where people still use them, overgrown where they do not.
 // Meanwhile new money makes boom towns: young, rich, and poorly connected.
 import { TABLES } from './tables.js';
-import { hexDistance } from './hexgrid.js';
+import { hexDistance, hexAt, HEX } from './hexgrid.js';
 import { placeName } from './names.js';
 import { landTraits, allowed } from './traits.js';
 
 // What the old empires were called, and why a town booms, are data (data/history.json).
 const HISTORY = TABLES.history, EMPIRE_NAMES = HISTORY.empires.words, BOOM_REASONS = HISTORY.booms;
 
-export function buildEmpires({ rng, hexes, settlements, findPath, inCore }) {
+// How far an old empire reached is measured on the land, from the spot its heart stood on
+// (a round as large as the six-sided shape that many hex steps used to give).
+const STEP = HEX * Math.sqrt(3), ROUND = 0.93;
+export const empireAt = (e, hexes) => e.at || [hexes[e.center].x, hexes[e.center].y];
+export function inEmpire(e, hexes, i, part = 1) { const at = empireAt(e, hexes); return Math.hypot(hexes[i].x - at[0], hexes[i].y - at[1]) <= e.radius * part * ROUND * STEP; }
+
+// The old empires are sited on the land, like the towns of the present: their hearts and
+// their cities on the best-fed spots (gen/habitability.js), their reach and the room
+// between their cities measured as the crow flies, a lost city standing at its own spot
+// (where the map and the country close up both show its ruin), and their roads found
+// from spot to spot.
+export function buildEmpires(world) {
+  const { rng, hexes, settlements, findPath, inCoreAt } = world;
+  const spotOf = (s) => s.at || [hexes[s.hex].x, hexes[s.hex].y], steps = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / STEP;
   // ---- Empires: oldest first. Each held a region for a few centuries.
   const empires = [];
   const nEmp = rng.int(2, 4);
   // Spread the empires from deep antiquity to a fall within living memory or so.
   const first = -rng.int(1800, 3000), last = -rng.int(60, 260);
   const cuts = [first, ...[...Array(nEmp - 1)].map(() => rng.int(first + 200, last - 150)).sort((a, b) => a - b), last];
-  const goodSites = hexes.filter((hx) => !hx.water && hx.cap > 0).sort((a, b) => b.cap - a.cap);
+  // The best-fed spots of the land, best first (each with its hex, for the stages that ask one).
+  const good = ((world.landGrid && world.landGrid.spots) || []).filter((p) => p.cap > 0).map((p) => ({ p, at: [p.x, p.y], hx: hexes[hexAt(p.x, p.y)] })).filter((c) => c.hx && !c.hx.water).sort((a, b) => b.p.cap - a.p.cap);
   for (let k = 0; k < nEmp; k++) {
     const start = cuts[k] + (k ? rng.int(-60, 60) : 0);
     const end = Math.min(start + rng.int(500, 900), Math.max(start + 120, cuts[k + 1] - rng.int(0, 80)));
     // Centre somewhere fertile; older empires may have reached far beyond today's core.
-    const pool = goodSites.filter((hx) => inCore(hx.i, k === 0 ? 14 : 6));
-    const center = pool[rng.int(0, Math.min(pool.length - 1, 40))] || goodSites[0];
+    // (One of the forty best spots within reach, a hex step or more apart.)
+    const pool = [];
+    for (const c of good) {
+      if (pool.length > 40) break;
+      if (!inCoreAt(c.at[0], c.at[1], k === 0 ? 14 : 6) || pool.some((o) => steps(o.at, c.at) < 1)) continue;
+      pool.push(c);
+    }
+    const center = pool[rng.int(0, Math.min(pool.length - 1, 40))] || good[0];
     empires.push({
       id: k, name: `${rng.pick(HISTORY.empires.prefixes)}${placeName(rng)} ${rng.pick(EMPIRE_NAMES)}`,
-      start, end, center: center.i, radius: rng.int(10, 18), cities: [],
+      start, end, center: center.hx.i, at: center.at, radius: rng.int(10, 18), cities: [],
     });
   }
 
   // ---- Empire cities: on the best ground within reach. A living town on (or right
   // next to) the site means the town is that old; otherwise the site is a ruin.
-  const ruins = [];
-  const taken = new Set();
+  const ruins = [], taken = [];
   for (const e of empires) {
-    const sites = goodSites.filter((hx) => hexDistance(hx.i, e.center) <= e.radius);
-    const want = rng.int(4, 8);
-    for (const hx of sites) {
+    const want = rng.int(4, 8), reach = e.radius * ROUND;
+    for (const c of good) {
       if (e.cities.length >= want) break;
-      if (e.cities.some((c) => hexDistance(c.hex, hx.i) < 5) || taken.has(hx.i)) continue;
-      taken.add(hx.i);
+      if (steps(c.at, e.at) > reach) continue;
+      if (e.cities.some((o) => steps(o.at, c.at) < 5) || taken.some((o) => steps(o, c.at) < 1)) continue;
+      taken.push(c.at);
       const founded = e.start + rng.int(0, Math.floor((e.end - e.start) * 0.5));
-      const alive = settlements.find((s) => s.tier !== 'village' && hexDistance(s.hex, hx.i) <= 1)
-        || (rng.chance(0.3) && settlements.find((s) => s.tier === 'village' && s.hex === hx.i));
+      const alive = settlements.find((s) => s.tier !== 'village' && steps(spotOf(s), c.at) <= 1.4)
+        || (rng.chance(0.3) && settlements.find((s) => s.tier === 'village' && steps(spotOf(s), c.at) <= 0.5));
       if (alive && rng.chance(0.75)) {
         if (alive.founded == null || founded < alive.founded) { alive.founded = founded; alive.foundedBy = e.id; }
-        e.cities.push({ hex: alive.hex, living: alive.id });
+        e.cities.push({ hex: alive.hex, living: alive.id, at: spotOf(alive) });
       } else {
+        if (c.hx.ruin != null) continue; // (a hex is known by one ruin)
         const ruin = {
-          id: ruins.length, hex: hx.i, empire: e.id, name: placeName(rng),
+          id: ruins.length, hex: c.hx.i, x: c.at[0], y: c.at[1], empire: e.id, name: placeName(rng),
           kind: rng.weighted([['city', 5], ['fortress', 2], ['temple', 1], ['palace', 1]]),
           founded, abandoned: rng.int(e.end - 150, Math.min(-20, e.end + 300)),
         };
         // A newer town beside the old stones?
-        const near = settlements.find((s) => hexDistance(s.hex, hx.i) <= 1);
+        const near = settlements.filter((s) => steps(spotOf(s), c.at) <= 1.4).sort((a, b) => steps(spotOf(a), c.at) - steps(spotOf(b), c.at))[0];
         if (near) ruin.beside = near.id;
         ruins.push(ruin);
-        hexes[hx.i].ruin = ruin.id;
-        e.cities.push({ hex: hx.i, ruin: ruin.id });
+        c.hx.ruin = ruin.id; c.hx.ruinAt = c.at;
+        e.cities.push({ hex: c.hx.i, ruin: ruin.id, at: c.at });
       }
     }
   }
@@ -70,12 +90,12 @@ export function buildEmpires({ rng, hexes, settlements, findPath, inCore }) {
   for (const e of empires) {
     const linked = new Set();
     for (const c of e.cities) {
-      const others = e.cities.filter((o) => o !== c).sort((a, b) => hexDistance(a.hex, c.hex) - hexDistance(b.hex, c.hex)).slice(0, 2);
+      const others = e.cities.filter((o) => o !== c).sort((a, b) => steps(a.at, c.at) - steps(b.at, c.at)).slice(0, 2);
       for (const o of others) {
         const key = [c.hex, o.hex].sort().join('-');
-        if (linked.has(key) || hexDistance(c.hex, o.hex) > 20) continue;
+        if (linked.has(key) || c.hex === o.hex || steps(c.at, o.at) > 20) continue;
         linked.add(key);
-        const path = findPath(c.hex, o.hex);
+        const path = findPath(c.hex, o.hex, undefined, null, { from: c.at, to: o.at });
         if (!path) continue;
         // Kept up if people still live at both ends; otherwise grass grows over the paving.
         const kept = c.living != null && o.living != null;

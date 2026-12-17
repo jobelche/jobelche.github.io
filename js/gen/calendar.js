@@ -3,6 +3,7 @@
 // a few days over. What the months are called is each people's own: named for the work
 // and weather of its homeland, drawn once for the people in this world. Each people
 // counts its years from something it remembers.
+import { inEmpire } from './history.js';
 import { TABLES } from './tables.js';
 import { makeRng } from './rng.js';
 import { hexDistance } from './hexgrid.js';
@@ -48,7 +49,7 @@ export function calendarOf(world, ck) {
   const count = new Map();
   for (const s of S) if (s.realm >= 0) count.set(s.realm, (count.get(s.realm) || 0) + 1);
   const realm = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => world.realms[id])[0] || null;
-  const empire = (world.empires || []).filter((e) => S.some((s) => hexDistance(e.center, s.hex) <= e.radius)).sort((a, b) => b.end - a.end)[0] || null;
+  const empire = (world.empires || []).filter((e) => S.some((s) => inEmpire(e, world.hexes, s.hex))).sort((a, b) => b.end - a.end)[0] || null;
   const town = S.filter((s) => ['capital', 'city', 'town'].includes(s.tier)).sort((a, b) => a.founded - b.founded)[0] || null;
   const known = {};
   if (realm) known.realm = 1;

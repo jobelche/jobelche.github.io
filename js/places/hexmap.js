@@ -166,8 +166,10 @@ export function generateHexMap(world, i) {
     items.push(it); companions.push(it);
   }
   if (hx.ruin != null) {
+    // (Where the world put it, if that is dry ground of this district; or as near as may be.)
+    const R0 = world.ruins[hx.ruin], r0 = R0 && R0.x != null ? [(R0.x - hx.x) * MI, (R0.y - hx.y) * MI] : null;
     for (let k = 0; k < 60; k++) {
-      const u = rng.range(-4.5, 4.5), v = rng.range(-4.5, 4.5);
+      const far = r0 ? Math.min(3, k * 0.06) : 0, u = r0 ? r0[0] + (k ? rng.range(-far, far) : 0) : rng.range(-4.5, 4.5), v = r0 ? r0[1] + (k ? rng.range(-far, far) : 0) : rng.range(-4.5, 4.5);
       if (!owns(u, v) || isWet(u, v)) continue;
       if (main && Math.hypot(u - main.x, v - main.y) < (world.ruins[hx.ruin].beside != null ? 0.6 : 1.5)) continue;
       items.push({ kind: 'ruin', ruin: hx.ruin, x: u, y: v });

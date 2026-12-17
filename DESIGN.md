@@ -3071,6 +3071,23 @@ both ways on its own page; in one world 27 of 45 companions are. The others keep
 lanes. Left as they are, because travel is by the hex: a road keeps to hexes counted as
 land, a hex is marked as having a road, and traffic is reckoned over the roads' hexes.
 
+**The old empires are sited on the land** (`gen/history.js`). An empire's heart and its
+cities were picked from the hexes with the most food by the first rough reckoning, hex
+steps apart, and a lost city's ruin was dropped anywhere in its hex. Now the heart and
+the cities stand on the best-fed spots of the land (the same spots the towns of the
+present are founded on), an empire's reach and the room between its cities are measured
+as the crow flies, a living town counts as the old city if it stands within a hex step
+or so of the spot, and a ruin has its own spot: the map draws it there, the country
+close up shows it there (it was four miles off on average), and an old road to it ends
+there. Old roads are found from spot to spot. Whether a place lies within an old
+empire's reach, for the chronicle and the calendar, is measured on the land too.
+
+Found by the new worlds and mended: an estate's house named "Nameless" where its people's
+habit of naming wants their word for such a house (it is given the word); and a village
+with a landing on a great river that the world did not count, because a brook ran nearer
+(the world now sees any boat-carrying river within a place's reach, as the town's own map
+does, and judges it by the place's own country).
+
 **What a hex still is.** A hex is now a reading of the land and a way of pointing at it:
 its realm, province, knowledge, peoples, country folk, custom and market are all read
 off rasters of the land; its kind of country, height and water are a sample of the
@@ -3085,8 +3102,7 @@ terrain. What is still made by the hex:
 3. Travel. The hex crawl, the route tool and the sojourner move hex by hex, at so many
    hours to a hex. That is what the hexes are for.
 4. The first reckoning of the land (water, food, what a hex could feed) is still made by
-   the hex and used to find the heart of the country, to date places and to site old
-   empires' cities.
+   the hex, and used to find the heart of the country and for springs and cisterns.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

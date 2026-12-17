@@ -49,9 +49,10 @@ export function makeLandPathfinder(world) {
   };
   const D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
 
-  return function findPath(a, b, limit = 6000, toll = null) {
+  // (ends: { from, to }, the very spots the way runs between, where they are not the hexes' own places.)
+  return function findPath(a, b, limit = 6000, toll = null, ends = null) {
     ready(); settle();
-    const A = spotOf(a), B = spotOf(b), qa = cellNear(A[0], A[1]), qb = cellNear(B[0], B[1]);
+    const A = (ends && ends.from) || spotOf(a), B = (ends && ends.to) || spotOf(b), qa = cellNear(A[0], A[1]), qb = cellNear(B[0], B[1]);
     if (qa < 0 || qb < 0) return null;
     const bx = qb % G.w, by = (qb / G.w) | 0, ax = qa % G.w, ay = (qa / G.w) | 0, unit = G.SPOT / STEP, span = Math.hypot(ax - bx, ay - by);
     const search = (corridor) => {

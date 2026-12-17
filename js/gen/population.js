@@ -274,7 +274,7 @@ export function assignPatterns(world) {
     const x = ((q % G.w) + 0.5) * G.SPOT, y = (((q / G.w) | 0) + 0.5) * G.SPOT, k = cellAt(D, x, y);
     const frontier = !(far[q] > P.frontier) || D.know[k] / 255 < P.known;
     const realm = realmOf[q] >= 0 ? realms[realmOf[q]] : null, biome = G.biomes[G.bio[q] - 1];
-    const heartland = empires.some((e) => Math.hypot(hexes[e.center].x - x, hexes[e.center].y - y) <= e.radius * P.heartland * STEP);
+    const heartland = empires.some((e) => Math.hypot((e.at ? e.at[0] : hexes[e.center].x) - x, (e.at ? e.at[1] : hexes[e.center].y) - y) <= e.radius * P.heartland * STEP);
     let p;
     if (ROUGH.has(biome)) p = frontier ? 'nucleated' : 'hamlets';
     else if (frontier || !realm) p = 'nucleated';

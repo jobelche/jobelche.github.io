@@ -33,6 +33,7 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     const gx = (elev(x + d, y) - elev(x - d, y)) / 0.5, gy = (elev(x, y + d) - elev(x, y - d)) / 0.5; // per mile
     return { rel: elev(x, y) - m / 8, slope: Math.hypot(gx, gy), sunny: -gy }; // falling to the south faces the sun
   };
+  const carrying = new Map(); // the rivers that carry boats, by the kind of country (found once for each)
   const sited = [], NEAR = TABLES.setting.founding.places.ground, STEP_U = HEX * Math.sqrt(3);
   for (const s of settlements) {
     const hx = hexes[s.hex], rng = makeRng(`${seed}:site:${s.id}`);
@@ -142,11 +143,19 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     // (Asked of the land and not of the hex: a river that runs by the place is by it whether
     // or not the hex was counted a river's, and a place whose hex has a lake or the sea in
     // it but which stands out of reach of the water is not beside it.)
-    { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; if (boatable(riverTrue, hx.biome)) s.river = true; } }
+    { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; if (boatable(riverTrue, s.biome || hx.biome)) s.river = true; } }
+    // (Not the nearest river only: a brook may run nearer the place than the river boats use,
+    // and the town's own map builds its landing on any water within reach that carries them.)
+    if (!boatable(riverTrue, s.biome || hx.biome)) {
+      const b = s.biome || hx.biome;
+      if (!carrying.has(b)) carrying.set(b, lines.filter((r) => boatable(r.w, b)));
+      const q = carrying.get(b).length ? nearestRiver(carrying.get(b), s.x, s.y, HEX) : { r: null };
+      if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; s.river = true; }
+    }
     if (shoreM == null && !fort) { if (s.lakeside && !s.coastal) s.lakeside = false; }
     if (riverW) s.riverW = riverW;
     if (shoreM != null) s.shoreM = shoreM;
-    s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverTrue, hx.biome) ? 'river' : null;
+    s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverTrue, s.biome || hx.biome) ? 'river' : null;
   }
 }
 
