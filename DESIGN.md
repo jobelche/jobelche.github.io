@@ -2813,8 +2813,23 @@ founded, by worth, by how well it can be held (hill country, a river) and by cha
 need be neither the best spot nor the largest place, and may be a town (the page then
 says "Capital, a town in size"). The court adds four tenths to its people.
 
-Not yet in the worth: how many natural routes meet at a spot (valleys, passes, fords,
-the coast). Roads are laid after towns, so road access has to come from those.
+**The ways travel takes of itself** (`habitability.js`, `naturalRoutes`). Roads are laid
+after towns, so "road access" at a founding has to come from what the land offers before
+any road. Travellers are sent between the thirty best-fed parts of the land, the more of
+them the more those parts could feed and the nearer they lie, each by the easiest going:
+round water, over the lowest ground, a river costing a good deal to ford. What passes
+over each piece of ground is counted, between a way's two ends and not at them. A spot on
+a busy way is worth up to half as much again, and one where a way fords a river a little
+more. In two worlds tried, cities stand on ways carrying 0.54 and 0.57 of the busiest
+and towns 0.43 and 0.47; six of 26 places and three of 25 stand at a ford. The town's
+page has a row, "Why here", that says it: the land, the way or the ford, the mines.
+
+Open faults these worlds showed, older than this work and not mended: of some 470
+places in four worlds, one village beside a tarn is set where it cannot reach the water,
+and one village's own map finds water for a boat stage where the world's sees none.
+
+Not done: the ways are not drawn on the map; the roads laid later do not yet follow
+them; travel by water (along a coast, down a river) is not counted.
 
 (Two faults the new worlds showed were mended on the way: a shaped field whose outline
 chance had dented is given its hull, and a town on a bent bank gets a shorter wharf

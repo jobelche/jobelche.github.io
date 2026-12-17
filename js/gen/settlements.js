@@ -57,13 +57,13 @@ export function placeTowns(world) {
   // A place is founded only where the land can keep it: a city where a spot's worth (what
   // the land feeds, raised where mining country is in reach) is a city's and there is water;
   // a town where it is a town's. As many as the land supports (data/setting.json, "founding").
-  const F = TABLES.setting.founding, worth = (p) => p.cap * (1 + F.ore * Math.min(1, p.ore / F.oreFull));
+  const F = TABLES.setting.founding, worth = (p) => p.cap * (1 + F.ore * Math.min(1, p.ore / F.oreFull) + F.routes.worth * p.routes + (p.ford ? F.routes.atFord : 0));
   for (const c of sites) c.worth = worth(c.p);
   sites.sort((x, y) => y.worth + (y.s - y.p.cap) - (x.worth + (x.s - x.p.cap)));
   const made = { city: 0, town: 0 }, places = [];
   const found = (c, tier) => {
     const st = addSettlement(c.hx, tier);
-    st.at = [c.p.x, c.p.y]; st.worth = Math.round(c.worth * 10) / 10; st.ore = Math.round(c.p.ore * 100) / 100;
+    st.at = [c.p.x, c.p.y]; st.worth = Math.round(c.worth * 10) / 10; st.ore = Math.round(c.p.ore * 100) / 100; st.routes = Math.round(c.p.routes * 100) / 100; if (c.p.ford) st.ford = true;
     // (Its people by its own worth, not its hex's.)
     const [lo, hi] = TIERS[tier].pop;
     st.pop = Math.round(Math.max(lo, Math.min(hi, c.worth * TIERS[tier].perFood * rng.range(0.8, 1.2))) / 10) * 10;

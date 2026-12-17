@@ -150,7 +150,7 @@ export function holdClaims(world) {
   const held = new Int8Array(G.N).fill(-1);
   {
     // (A head start of what the greatest reach has over this one, so that one spreading serves all.)
-    spread(G, reaches.map(([s, reach]) => [spot(G, hexes, s), hexes[s.hex].sphere, top - reach]), (n, k) => (D.sphere[n] === k ? top + 0.5 : 0), held, true);
+    spread(G, reaches.map(([s, reach]) => [spot(G, hexes, s), hexes[s.hex].sphere, top - reach]), (n, k) => (D.sphere[n] === k ? top - 0.5 : 0), held, true); // (half a step short: a place may stand half a hex from its hex's middle)
     for (let k = 0; k < G.N; k++) { D.realm[k] = held[k]; D.province[k] = held[k] >= 0 ? D.sphereProvince[k] : -1; }
   }
   for (const r of realms) r.hexes = 0;

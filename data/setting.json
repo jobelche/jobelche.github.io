@@ -29,13 +29,14 @@
   "moatShare": 0.6
  },
  "founding": {
-  "about": "Where towns and cities are founded, and where governments sit. A spot's worth is what the land round it can feed (data and reckoning: gen/habitability.js), raised by as much as 'ore' where mining country (hills and mountains) lies within a day of it: all of 'ore' where such country is 'oreFull' of the land in reach. A city is founded only where the worth is at least 'city' and there is water at the spot; a town where it is at least 'town'. A world has as many as its land supports, up to 'most', each no nearer another than 'apart' (in hex steps, as the crow flies). A capital is not a size: it is where a government sits. Each realm's seat is chosen among the places founded, by worth, by how well it can be held (hill country, a river) and by chance, so it need be neither the best spot nor the largest place; the court adds 'court' to its people.",
+  "about": "Where towns and cities are founded, and where governments sit. A spot's worth is what the land round it can feed (data and reckoning: gen/habitability.js), raised by as much as 'routes.worth' where the ways of travel pass and by as much as 'ore' where mining country (hills and mountains) lies within a day of it: all of 'ore' where such country is 'oreFull' of the land in reach. A city is founded only where the worth is at least 'city' and there is water at the spot; a town where it is at least 'town'. A world has as many as its land supports, up to 'most', each no nearer another than 'apart' (in hex steps, as the crow flies). A capital is not a size: it is where a government sits. Each realm's seat is chosen among the places founded, by worth, by how well it can be held (hill country, a river) and by chance, so it need be neither the best spot nor the largest place; the court adds 'court' to its people.",
   "city": 38,
   "town": 26,
   "ore": 0.6,
   "oreFull": 0.4,
   "most": { "city": 9, "town": 18 },
   "apart": { "seat": 9, "city": 6, "town": 4 },
+  "routes": { "about": "The ways travel takes of itself, before any road (gen/habitability.js): travellers go between the 'ends' best-fed parts of the land (no nearer one another than 'apart' hex steps) by the easiest going, a river costing 'ford' to cross, and what passes over each piece of ground is counted. A spot on a busy way is worth as much as 'worth' more, and one where a way fords a river 'atFord' more again.", "ends": 30, "apart": 5, "ford": 3, "worth": 0.5, "atFord": 0.15 },
   "court": 1.4,
   "held": { "hills": 0.5, "river": 0.3 }
  },

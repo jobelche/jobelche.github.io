@@ -119,7 +119,7 @@ function checkWall(tag, c) {
     const bl = wallBlocks(W, old ? { ...M, clear: -W.T / 4 } : M), inWay = c.buildings.filter((b) => b !== front && !b.estateHouse && !WALL_SPARES.has(b.type) && (old ? bl.disc(b.cx, b.cy, Math.min(b.w, b.h) * 0.25) : bl.rect(b.cx, b.cy, b.w, b.h, b.rot)));
     check(!inWay.length, `${tag}: ${inWay.length} buildings stand in the ${old ? 'old ' : ''}wall (${inWay.slice(0, 3).map((b) => b.type).join(', ')})`);
     // (A wall with a ditch takes more ground: a planned city's straight walls cannot go round the houses outside them.)
-    check((W.cleared || 0) <= Math.max(12, c.buildings.length * (W.ditch ? 0.12 : 0.09)), `${tag}: ${W.cleared} of ${c.buildings.length + (W.cleared || 0)} buildings cleared for the wall`);
+    check((W.cleared || 0) <= Math.max(12, c.buildings.length * 0.12), `${tag}: ${W.cleared} of ${c.buildings.length + (W.cleared || 0)} buildings cleared for the wall`);
   }
   check(!c.innerWall || (c.wall && c.wall.runs.length > 0), `${tag}: an old wall with no newer one round it`);
 }

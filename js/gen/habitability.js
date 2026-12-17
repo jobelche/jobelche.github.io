@@ -4,6 +4,8 @@
 import { within, HEX } from './hexgrid.js';
 import { cellBiome, CS } from './terrain.js';
 import { makeFertility, FERTILE } from './fertility.js';
+import { BIOMES } from './land.js';
+import { TABLES } from './tables.js';
 
 // Food from land that is not ploughed: grazing, game, fish, nuts and roots. Ploughland adds
 // far more, but only where the ground is fertile (hx.fertile, from fertility.js): a hex
@@ -46,15 +48,19 @@ const SPOT = 4; // map units between spots
 export function landKeep({ seed, terrain: T }) {
   const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX, F = makeFertility(T, seed);
   const w = Math.floor((T.W * CS) / SPOT), h = Math.floor((T.H * CS) / SPOT), n = w * h;
-  const hilly = new Uint8Array(n);
+  const hilly = new Uint8Array(n), going = new Float32Array(n);
   const food = new Float32Array(n), kind = new Uint8Array(n); // kind: 0 water, 1 land, 2 land with running water, 3 land no town can stand on
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = (i + 0.5) * SPOT, y = (j + 0.5) * SPOT, k = Math.min(T.H - 1, Math.floor(y / CS)) * T.W + Math.min(T.W - 1, Math.floor(x / CS)), q = j * w + i;
     if (T.water[k]) { food[q] = T.lake[k] ? WILD.lake : T.elev[k] > -0.1 ? WILD.coast : T.elev[k] > -0.4 ? WILD.ocean : 0; continue; }
-    const biome = cellBiome(T.elev[k], T.rain[k], T.temp[k]), river = T.flow[k] > T.riverThr * 2;
+    const biome = cellBiome(T.elev[k], T.rain[k], T.temp[k]);
+    // (A river anywhere in the spot's own ground: its bed is narrower than the spots are apart.)
+    let river = false;
+    for (let dy = -1; dy <= 1 && !river; dy++) for (let dx = -1; dx <= 1; dx++) { const c = k + dy * T.W + dx; if (c >= 0 && c < T.W * T.H && !T.water[c] && T.flow[c] > T.riverThr * 2) { river = true; break; } }
     food[q] = (WILD[biome] || 0) + (F.at(x, y) >= FERTILE ? FARMED : 0) + (river ? 0.5 : 0);
     kind[q] = biome === 'mountain' || biome === 'snow' ? 3 : river ? 2 : 1;
     if (biome === 'hills') hilly[q] = 1;
+    going[q] = (BIOMES[biome] && BIOMES[biome].move) || 1;
   }
   const R = Math.ceil((2.5 * STEP) / SPOT), near = Math.ceil((0.55 * STEP) / SPOT), share = (SPOT * SPOT) / AREA, spots = [];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -72,7 +78,70 @@ export function landKeep({ seed, terrain: T }) {
       if (d <= 1.5 && kind[p]) { all++; if (kind[p] === 3 || hilly[p]) rough++; }
       if (!water && Math.abs(di) <= near && Math.abs(dj) <= near && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2)) water = true;
     }
-    spots.push({ x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
+    spots.push({ q, x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
+  }
+  const traffic = naturalRoutes(spots, { w, h, kind, going, STEP });
+  for (const p of spots) {
+    // (How much passes by: the busiest ground within a spot or two of it; and whether a
+    // route fords a river there.)
+    let m = 0, ford = false;
+    const i = p.q % w, j = (p.q / w) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i1 = i + di, j1 = j + dj; if (i1 < 0 || j1 < 0 || i1 >= w || j1 >= h) continue; const t = traffic[j1 * w + i1]; if (t > m) m = t; if (t > 0.35 && kind[j1 * w + i1] === 2) ford = true; }
+    p.routes = m; p.ford = ford;
   }
   return spots;
+}
+
+// ---- The ways travel takes of itself --------------------------------------------------------
+// Before there is a town there are the ways people would go anyway: along a valley, over
+// the lowest pass, round a lake, across a river where it can be forded. They are found
+// here by sending travellers between the best-fed parts of the land (the more people two
+// parts could feed and the nearer they lie, the more go between them) by the easiest going,
+// and counting what passes over each piece of ground. Where much passes, and most of all
+// where ways meet or cross a river, is where a town does well. (Roads are laid later,
+// between the towns there then are: these are what the land offers before any road.)
+function naturalRoutes(spots, { w, h, kind, going, STEP }) {
+  const R = TABLES.setting.founding.routes, n = w * h, traffic = new Float32Array(n);
+  // The parts of the land travel goes between: its best-fed spots, well apart.
+  const ends = [];
+  for (const p of [...spots].sort((a, b) => b.cap - a.cap)) {
+    if (ends.length >= R.ends) break;
+    if (p.cap <= 0 || ends.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < R.apart * STEP)) continue;
+    ends.push(p);
+  }
+  const best = new Float64Array(n), prev = new Int32Array(n), D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  for (let a = 0; a < ends.length; a++) {
+    best.fill(Infinity); prev.fill(-1);
+    const hc = [], hi = [];
+    const push = (c, i) => { let j = hc.length; hc.push(c); hi.push(i); while (j > 0) { const p = (j - 1) >> 1; if (hc[p] <= c) break; hc[j] = hc[p]; hi[j] = hi[p]; j = p; } hc[j] = c; hi[j] = i; };
+    const pop = () => { const c = hc[0], i = hi[0], lc = hc.pop(), li = hi.pop(), m = hc.length; if (m) { let j = 0; for (;;) { let k = 2 * j + 1; if (k >= m) break; if (k + 1 < m && hc[k + 1] < hc[k]) k++; if (hc[k] >= lc) break; hc[j] = hc[k]; hi[j] = hi[k]; j = k; } hc[j] = lc; hi[j] = li; } return [c, i]; };
+    best[ends[a].q] = 0; push(0, ends[a].q);
+    while (hc.length) {
+      const [c, i] = pop();
+      if (c > best[i]) continue;
+      const x = i % w, y = (i / w) | 0;
+      for (const [dx, dy, len] of D) {
+        const x1 = x + dx, y1 = y + dy;
+        if (x1 < 0 || y1 < 0 || x1 >= w || y1 >= h) continue;
+        const q = y1 * w + x1;
+        if (!kind[q]) continue; // water: no way over
+        // (The going of the ground; a river to be forded costs a good deal, once.)
+        const nc = c + len * (going[q] + going[i]) / 2 + (kind[q] === 2 && kind[i] !== 2 ? R.ford : 0);
+        if (nc < best[q]) { best[q] = nc; prev[q] = i; push(nc, q); }
+      }
+    }
+    for (let b = a + 1; b < ends.length; b++) {
+      const q0 = ends[b].q;
+      if (!Number.isFinite(best[q0])) continue;
+      const far = Math.hypot(ends[a].x - ends[b].x, ends[a].y - ends[b].y) / STEP, go = (ends[a].cap * ends[b].cap) / (far * far + 9);
+      // (Counted on the way between, not at its two ends: a place does well by what passes
+      // through it, and every way ends somewhere.)
+      const near = (q, e) => Math.hypot((q % w) - (e.q % w), ((q / w) | 0) - ((e.q / w) | 0)) * SPOT < 1.5 * STEP;
+      for (let q = q0; q >= 0; q = prev[q]) if (!near(q, ends[a]) && !near(q, ends[b])) traffic[q] += go;
+    }
+  }
+  // As a share of what the busier ways carry (the 97th part in a hundred of the ground that carries anything; by the root, so that a lesser way still counts).
+  const used = Array.from(traffic).filter((v) => v > 0).sort((a, b) => a - b), top = used.length ? used[Math.floor(used.length * 0.995)] : 1;
+  for (let q = 0; q < n; q++) traffic[q] = Math.sqrt(Math.min(1, traffic[q] / (top || 1)));
+  return traffic;
 }

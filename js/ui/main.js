@@ -35,6 +35,7 @@ import { BURIAL, burialFor, burialText } from '../gen/burial.js';
 import { yearsAgo, lineText } from '../gen/chronicle.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 import { icon, drawIcons } from './icons.js';
+import { TABLES } from '../gen/tables.js';
 import { signSvg } from '../render/signs.js';
 
 const canvas = document.getElementById('map');
@@ -1045,6 +1046,19 @@ function placePanel() {
 }
 
 // The town at a glance, by the G.U.A.R.D.S. checklist: Government, Underworld, Altars,
+// Why a town stands where it does (gen/settlements.js, placeTowns): what its spot was worth
+// when it was founded, in a traveller's words.
+function whyHere(s) {
+  if (s.worth === undefined) return '';
+  const F = TABLES.setting.founding, said = [];
+  said.push(s.worth >= F.city * 1.6 ? 'rich land all round' : s.worth >= F.city ? 'good land round it' : 'land enough to feed a town');
+  if (s.ford) said.push('a ford where a way of travel crosses the river');
+  else if (s.routes >= 0.6) said.push('a much-travelled way through it');
+  else if (s.routes >= 0.3) said.push('a way of travel passing by');
+  if (s.ore >= F.oreFull) said.push('mining country at its door'); else if (s.ore >= F.oreFull / 2) said.push('hills to mine within a day');
+  if (s.tier === 'capital') said.push('and a government that chose to sit here');
+  return `${said.join(', ').replace(/^./, (c) => c.toUpperCase())}.`;
+}
 // Resources, Defenses and Social hubs.
 function guardsHtml(c) {
   const s = c.settlement, p = c.profile, n = (t) => c.buildings.filter((b) => t.includes(b.type)).length;
@@ -1094,6 +1108,7 @@ function cityPanel() {
     <dt>Produces</dt><dd>${producesHtml(s, c)}</dd>
     ${s.parent >= 0 ? (() => { const p = st.world.settlements[s.parent]; let top = p; while (top.parent >= 0 && top.tier === 'village') top = st.world.settlements[top.parent]; return p.tier === 'village' ? `<dt>Daughter of</dt><dd><a class="link" data-city="${p.id}">${esc(p.name)}</a>, whose market town is <a class="link" data-city="${top.id}">${esc(top.name)}</a></dd>` : `<dt>Market town</dt><dd><a class="link" data-city="${s.parent}">${esc(p.name)}</a></dd>`; })() : `<dt>Supplied with</dt><dd>${s.supply.map(cap).join(', ')} goods <span class="sub">(cheap here; everything else is imported and dear)</span></dd>`}
     <dt>Faith</dt><dd>${esc(c.god.name)}${c.god.office ? `, ${esc(c.god.office)}` : ''}</dd>
+    ${whyHere(s) ? `<dt>Why here</dt><dd>${esc(whyHere(s))}</dd>` : ''}
     <dt>Defenses</dt><dd>${esc(defenceText(c))}</dd>
     ${civicsHtml(c)}
     <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
