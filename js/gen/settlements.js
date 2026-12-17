@@ -1,6 +1,7 @@
 // Stages: where civilization sits, and its towns, villages and mines.
 import { TABLES, byKey } from './tables.js';
-import { neighbors, hexDistance, within } from './hexgrid.js';
+import { neighbors, hexDistance, within, hexAt, HEX } from './hexgrid.js';
+import { landKeep } from './habitability.js';
 import { PRODUCE, produceFor, minedAt } from './land.js';
 import { placeName } from './names.js';
 
@@ -44,8 +45,15 @@ export function findCore(rng, hexes) {
 }
 
 // Capitals, cities and towns on the best-watered, best-fed ground, spaced apart by rank.
-export function placeTowns({ rng, hexes, addSettlement, settlements, inCore }) {
-  const sites = hexes.filter((hx) => hx.cap > 0 && inCore(hx.i)).map((hx) => ({ hx, s: hx.cap + rng.next() * 2 })).sort((x, y) => y.s - x.s);
+// They are founded on the land, not on the hexes: the candidates are spots a third of a
+// hex apart over the whole country (gen/habitability.js, landKeep), each judged by what
+// the land round it can feed, and towns keep their distance from one another as the crow
+// flies. The hex a spot falls in then holds the town, for the stages that still ask a hex.
+export function placeTowns(world) {
+  const { rng, hexes, addSettlement, settlements, inCore, coreHex, coreR } = world;
+  const STEP = HEX * Math.sqrt(3), core = hexes[coreHex], founded = [];
+  const sites = landKeep(world).filter((p) => p.cap > 0 && Math.hypot(p.x - core.x, p.y - core.y) <= (coreR + 0.5) * STEP)
+    .map((p) => ({ p, hx: hexes[hexAt(p.x, p.y)], s: p.cap + rng.next() * 2 })).filter((c) => c.hx && !c.hx.water && c.hx.cap > 0 && inCore(c.hx.i)).sort((x, y) => y.s - x.s);
   const best = sites.length ? sites[0].s : 1;
   const tiers = [['capital', rng.int(2, 3), 11, 0.75], ['city', rng.int(3, 5), 6, 0.6], ['town', 14, 4, 0.33]];
   for (const [tier, count, minD, frac] of tiers) {
@@ -53,9 +61,11 @@ export function placeTowns({ rng, hexes, addSettlement, settlements, inCore }) {
     for (const c of sites) {
       if (placed >= count || c.s < best * frac * (tier === 'capital' ? 0.85 : 1)) break;
       if (c.hx.settlement >= 0) continue;
-      if (!c.hx.hasWater && tier !== 'town') continue;
-      if (settlements.some((o) => hexDistance(o.hex, c.hx.i) < minD)) continue;
-      addSettlement(c.hx, tier);
+      if (!(c.p.water || c.hx.hasWater) && tier !== 'town') continue;
+      if (founded.some((o) => Math.hypot(o[0] - c.p.x, o[1] - c.p.y) < (minD - 0.5) * STEP)) continue;
+      // (Where it was founded: the ground it is set on later is looked for from here.)
+      addSettlement(c.hx, tier).at = [c.p.x, c.p.y];
+      founded.push([c.p.x, c.p.y]);
       placed++;
     }
   }

@@ -1,7 +1,9 @@
 // Stage: where people could live. Water sources (river, coast, lake, spring, or rain
 // caught in cisterns), food from the land, and how many people the land within a
 // day's walk could feed.
-import { within } from './hexgrid.js';
+import { within, HEX } from './hexgrid.js';
+import { cellBiome, CS } from './terrain.js';
+import { makeFertility, FERTILE } from './fertility.js';
 
 // Food from land that is not ploughed: grazing, game, fish, nuts and roots. Ploughland adds
 // far more, but only where the ground is fertile (hx.fertile, from fertility.js): a hex
@@ -31,4 +33,42 @@ export function assessLand(rng, hexes) {
   };
   // Cisterns hold only so much: a cistern town can never grow past a small town.
   for (const hx of hexes) hx.cap = (hx.hasWater || hx.cistern) && !['mountain', 'snow'].includes(hx.biome) ? capacity(hx.i) * (hx.hasWater ? 1 : 0.5) : 0;
+}
+
+// ---- What the land can keep, reckoned on the land -----------------------------------------
+// The same reckoning as a hex's (what grows wild, what fertile ground yields, what a river
+// and the water add), made at spots a third of a hex apart over the land itself and not
+// over hexes: how many people the country round a spot could feed (the food of the land
+// within two and a half hex steps of it, the nearer counting more, in the same measure as
+// a hex's "cap"), and whether there is water to drink at the spot. Towns are founded on
+// the best of these spots (gen/settlements.js), wherever in a hex they fall.
+const SPOT = 4; // map units between spots
+export function landKeep({ seed, terrain: T }) {
+  const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX, F = makeFertility(T, seed);
+  const w = Math.floor((T.W * CS) / SPOT), h = Math.floor((T.H * CS) / SPOT), n = w * h;
+  const food = new Float32Array(n), kind = new Uint8Array(n); // kind: 0 water, 1 land, 2 land with running water, 3 land no town can stand on
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = (i + 0.5) * SPOT, y = (j + 0.5) * SPOT, k = Math.min(T.H - 1, Math.floor(y / CS)) * T.W + Math.min(T.W - 1, Math.floor(x / CS)), q = j * w + i;
+    if (T.water[k]) { food[q] = T.lake[k] ? WILD.lake : T.elev[k] > -0.1 ? WILD.coast : T.elev[k] > -0.4 ? WILD.ocean : 0; continue; }
+    const biome = cellBiome(T.elev[k], T.rain[k], T.temp[k]), river = T.flow[k] > T.riverThr * 2;
+    food[q] = (WILD[biome] || 0) + (F.at(x, y) >= FERTILE ? FARMED : 0) + (river ? 0.5 : 0);
+    kind[q] = biome === 'mountain' || biome === 'snow' ? 3 : river ? 2 : 1;
+  }
+  const R = Math.ceil((2.5 * STEP) / SPOT), near = Math.ceil((0.55 * STEP) / SPOT), share = (SPOT * SPOT) / AREA, spots = [];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const q = j * w + i;
+    if (kind[q] !== 1 && kind[q] !== 2) continue;
+    let cap = 0, water = kind[q] === 2;
+    for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+      const i1 = i + di, j1 = j + dj;
+      if (i1 < 0 || j1 < 0 || i1 >= w || j1 >= h) continue;
+      const d = Math.hypot(di, dj) * SPOT / STEP;
+      if (d > 2.5) continue;
+      const p = j1 * w + i1;
+      cap += food[p] * (d < 0.5 ? 1 : d < 1.5 ? 0.8 : 0.5);
+      if (!water && Math.abs(di) <= near && Math.abs(dj) <= near && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2)) water = true;
+    }
+    spots.push({ x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water });
+  }
+  return spots;
 }

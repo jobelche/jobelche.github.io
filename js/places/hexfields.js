@@ -257,6 +257,14 @@ export function farmTraits(world, hm, hx) {
   return plus(landTraits(hx), give);
 }
 
+function hullOf(P) {
+  const pts = [...P].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of pts.reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  const H = lo.slice(0, -1).concat(up.slice(0, -1));
+  return H.length === P.length || H.length < 3 ? (H.length < 3 ? P : H) : H;
+}
 export function layoutFields(world, hm, i) {
   const rng = makeRng(`${world.seed}:fields:${i}`);
   const fields = [];
@@ -607,6 +615,8 @@ export function layoutFields(world, hm, i) {
   // What the hex is farmed in, for the telling of it: the people's own way, and every
   // way in use with how many fields it has.
   hm.farming = { main: main.key, pattern: hm.pattern || null, used: [...used.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, fields: n })), uses: tally, fields: fields.length };
+  // (An outline is convex: one that chance has dented is given its hull.)
+  for (const f of fields) if (f.poly && f.poly.length > 3) f.poly = hullOf(f.poly);
   return fields;
 }
 

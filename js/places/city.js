@@ -550,7 +550,9 @@ export function generateCity(s) {
         // A town's wharf: a timber or stone quay along the bank, as long as its trade
         // needs, below the bridge where there is one (boats with masts stop there).
         const L = cl(pop / 30, 24, 240) * (wide < BARGE_RIVER ? 0.6 : 1);
-        const qs = run(L, atBridge ? [14, -L - 14, 40, -L - 40] : [-L / 2, 14, -L - 14, L / 2, -L * 1.5]);
+        // (Where the bank is too bent or too short for it, a shorter one.)
+        let qs = [];
+        for (const l of [L, L * 0.6, Math.max(18, L * 0.35)]) { qs = run(l, atBridge ? [14, -l - 14, 40, -l - 40] : [-l / 2, 14, -l - 14, l / 2, -l * 1.5]); if (qs.length >= 5) break; }
         if (qs.length >= 5) {
           quays.push({ pts: qs.map((q) => off(q, 2.2)), w: 4.5, stone: big, river: true });
           quayStreet = { pts: qs.map((q) => off(q, 8.5)), w: 5.5 };

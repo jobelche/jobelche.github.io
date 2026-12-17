@@ -2789,6 +2789,20 @@ maps end are drawn from that raster, so the edge of the known world is a line on
 ground; a hex reads off what lies at its middle. (In the first world tried 600 hexes are
 surveyed where 536 were.)
 
+**Stage three, begun: where towns stand.** What the land can keep is reckoned at spots
+a third of a hex apart over the land itself (`habitability.js`, `landKeep`): the food
+of the country within two and a half hex steps of the spot, the nearer counting more,
+and whether there is water at it. Capitals, cities and towns are founded on the best
+of those spots, wherever in a hex they fall, and keep their distance from one another as
+the crow flies. The hex a spot falls in then holds the town. Not yet off the hexes in
+this stage: a town's people are still reckoned from its hex's keep; its exact ground is
+still looked for inside that hex; villages, mines, forts and daughter villages are still
+founded by the hex; and there is still one place to a hex.
+
+(Two faults the new worlds showed were mended on the way: a shaped field whose outline
+chance had dented is given its hull, and a town on a bent bank gets a shorter wharf
+rather than none.)
+
 **Still on the hexes, in the order they should come off.**
 
 1. Where places stand: a town is still put in the best hex and then on the best ground in
