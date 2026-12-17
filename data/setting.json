@@ -58,7 +58,12 @@
   "between": 0.0026,
   "market": 0.02,
   "grow": { "per": 0.06, "from": 80, "most": 0.3 },
-  "tollAt": 10
+  "tollAt": 10,
+  "promote": {
+   "about": "Places change their kind by growing. A village becomes a market town where roads meet (three ways or more out of it) or where 'town.through' travellers a day pass, if no town stands within 'town.apart' hex steps: the busiest first, and no more than 'town.most' in a world. A town becomes a city where trade has added 'city.trade' to its people and 'city.through' travellers a day pass through it: no more than 'city.most' in a world. Its people are then reckoned again as what it has become.",
+   "town": { "through": 60, "ways": 3, "apart": 3, "most": 4 },
+   "city": { "trade": 0.2, "through": 300, "most": 2 }
+  }
  },
  "sojourner": {
   "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how many years the journey may take (the year's length is the calendar's: data/calendar.json), how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",

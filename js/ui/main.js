@@ -1078,6 +1078,8 @@ function placePanel() {
 // Why a town stands where it does (gen/settlements.js, placeTowns): what its spot was worth
 // when it was founded, in a traveller's words.
 function whyHere(s) {
+  // (A place that grew into what it is: a village where roads met, a town that trade made great.)
+  if (s.grewFrom === 'village') return `It was a village, and grew into a market town ${s.crossroads ? 'where the roads meet' : 'on the travel that passes through it'}.`;
   if (s.worth === undefined) return '';
   const F = TABLES.setting.founding, said = [];
   said.push(s.worth >= F.city * 1.6 ? 'rich land all round' : s.worth >= F.city ? 'good land round it' : 'land enough to feed a town');
@@ -1086,6 +1088,7 @@ function whyHere(s) {
   else if (s.routes >= 0.3) said.push('a way of travel passing by');
   if (s.ore >= F.oreFull) said.push('mining country at its door'); else if (s.ore >= F.oreFull / 2) said.push('hills to mine within a day');
   if (s.trade) said.push(`trade along its roads, which has added ${s.trade >= 0.25 ? 'a quarter and more' : s.trade >= 0.15 ? 'a fifth or so' : 'a little'} to its people`);
+  if (s.grewFrom === 'town') said.push('so that what was a town is a city');
   if (s.tier === 'capital') said.push('and a government that chose to sit here');
   return `${said.join(', ').replace(/^./, (c) => c.toUpperCase())}.`;
 }

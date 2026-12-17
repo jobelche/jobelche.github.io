@@ -23,7 +23,7 @@ import { buildEmpires, datesForTheRest } from './history.js';
 import { growRealms, formProvinces, nameProvinces, crownRealms, seatRulers, holdClaims, supplyForts } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
 import { makePathfinder, buildRoads, computeExits } from './roads.js';
-import { roadGeometry } from './roadlines.js';
+import { roadGeometry, growTogether, promotePlaces } from './roadlines.js';
 import { addSatellites, computePopulation, assignPatterns, applyPatterns } from './population.js';
 import { computeKnowledge } from './knowledge.js';
 import { siteGeometry, siteSettlements } from './sitegeo.js';
@@ -117,6 +117,15 @@ export function generateWorld(seed, onProgress = () => {}) {
       assignPatterns({ seed, hexes: W.hexes, realms: W.realms, empires: W.empires });
       applyPatterns(W);
       computePopulation(W);
+      // Towns and roads grow together, and places change their kind by growing
+      // (gen/roadlines.js): then the people are reckoned again as what places have become,
+      // and what trade added is added again.
+      const passing = growTogether(W.roads, W.hexes, W.settlements);
+      const changed = promotePlaces(W, passing);
+      if (changed.length) {
+        computePopulation(W);
+        for (const s of W.settlements) if (s.trade && !changed.includes(s)) s.pop = Math.round((s.pop * (1 + s.trade)) / 10) * 10;
+      }
     }],
     ['Setting each town on its ground', 2, () => {
       for (const s of W.settlements) { s.realm = W.hexes[s.hex].realm; s.province = W.hexes[s.hex].province; }

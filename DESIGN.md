@@ -2873,10 +2873,26 @@ of about 130 roads 18 to 26 are highways and 26 to 42 made roads, and 16 to 19 o
 road is and what would improve it ("Cart track, with about 22 travellers a day. 8 more
 a day would make it a made road"), and a town's "Why here" says what trade added.
 
-Not done: a town does not change its kind by growing (a town that trade makes as big
-as a city is still called a town); the map draws a highway no heavier than a made road;
-a road's line on the ground is still laid once, not re-laid as it is made up; founding
-is not run again after the roads (a new town at a new crossroads).
+**Places change their kind by growing** (`roadlines.js`, `promotePlaces`;
+`data/setting.json`, "roads.promote"). The growing is done as soon as the people are
+first reckoned, before places are set on their ground and given their lords, so that
+what follows treats a place as what it has become:
+
+- A village becomes a market town where roads meet (three ways or more out of it) or
+  where 60 travellers a day pass, if no town stands within three hex steps: the busiest
+  first, no more than four in a world.
+- A town becomes a city where trade has added a fifth to its people and 300 travellers
+  a day pass through it: no more than two in a world.
+- The people are then reckoned again, and what trade added is added again.
+
+In three worlds tried, two towns in each became cities, and none, one and two villages
+became towns (one of them at a crossroads). The page says so: "It was a village, and
+grew into a market town where the roads meet."
+
+Not done: a wholly new town is not founded at a crossroads where no village stands; a
+place does not shrink when a better road passes it by; the map draws a highway no
+heavier than a made road; a road's line on the ground is laid once, not re-laid as it
+is made up.
 
 Not done: the ways are not drawn on the map; the roads laid later do not yet follow
 them; travel by water (along a coast, down a river) is not counted.

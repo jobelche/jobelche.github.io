@@ -31,6 +31,7 @@
 //
 // Then every crossing is given what its traffic will pay for: see crossingKind.
 import { TABLES } from './tables.js';
+import { wayOf, wayFits, peopleState } from './culture.js';
 import { HEX, hexAt } from './hexgrid.js';
 import { cellBiome } from './terrain.js';
 import { makeGround, HEIGHT_M } from './ground.js';
@@ -94,7 +95,9 @@ export function roadNext(r) {
   return up ? { to: up.name, more: Math.max(1, Math.ceil(up.from - (r.traffic || 0))) } : null;
 }
 export const roadName = (r) => (r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : (RD.ladder.find((s) => s.key === r.grade) || RD.ladder[1]).name);
-function growTogether(roads, hexes, settlements) {
+export function growTogether(roads, hexes, settlements, settle = false) {
+  // (settle: the towns have done their growing; the roads only take up their traffic.)
+  const passing = new Map();
   const used = roads.filter((r) => r.path && r.path.length >= 2), adj = new Map();
   const link = (a, b, r) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push([b, r]); };
   for (const r of used) for (let k = 1; k < r.path.length; k++) { link(r.path[k - 1], r.path[k], r); link(r.path[k], r.path[k - 1], r); }
@@ -106,7 +109,7 @@ function growTogether(roads, hexes, settlements) {
   for (const r of used) if (!r.ancient) r.grade = r.grade || 'track';
   const going = (r) => (r.ancient ? (r.kept ? RD.going.highway : RD.going.path) : RD.going[r.grade]);
   const ekey = (a, b) => (a < b ? a * 100000 + b : b * 100000 + a);
-  for (let round = 0; round < RD.rounds; round++) {
+  for (let round = 0; round < (settle ? 1 : RD.rounds); round++) {
     const flow = new Map(), add = (a, b, t) => flow.set(ekey(a, b), (flow.get(ekey(a, b)) || 0) + t);
     for (const a of towns) {
       // The quickest way from this town to everywhere on the roads.
@@ -132,6 +135,9 @@ function growTogether(roads, hexes, settlements) {
       r.traffic = Math.round((t / (r.path.length - 1)) * 10) / 10;
       if (!r.ancient) r.grade = roadGrade(r.traffic);
     }
+    // (What passes through every place on the roads, villages too.)
+    for (const s of settlements) if (on(s)) { let t = 0; for (const [n] of adj.get(s.hex)) t += flow.get(ekey(s.hex, n)) || 0; passing.set(s, { through: Math.round(t / 2), ways: new Set(adj.get(s.hex).map(([n]) => n)).size }); }
+    if (settle) break;
     // Each town grows by what passes through it.
     for (const s of towns) {
       let through = 0;
@@ -141,13 +147,41 @@ function growTogether(roads, hexes, settlements) {
       s.pop = Math.round((base.get(s) * (1 + g)) / 10) * 10;
     }
   }
-  for (const [s, g] of grown) if (g >= 0.03) s.trade = Math.round(g * 100) / 100;
+  for (const [s, g] of grown) if (g >= 0.03) s.trade = Math.round(g * 100) / 100; else delete s.trade;
   for (const r of roads) {
     if (r.traffic === undefined) r.traffic = 0;
     // A link between two towns is a made road, kept in repair for wagons, when its traffic
     // pays for that, or half as much where it joins two realms and earns tolls.
-    if (r.link) { const a = settlements[hexes[r.path[0]].settlement], b = settlements[hexes[r.path[r.path.length - 1]].settlement]; r.long = r.grade === 'road' || r.grade === 'highway' || (!!a && !!b && a.realm !== b.realm && r.traffic >= RD.tollAt); }
+    if (r.link && r.path && r.path.length > 1) { const a = settlements[hexes[r.path[0]].settlement], b = settlements[hexes[r.path[r.path.length - 1]].settlement]; r.long = r.grade === 'road' || r.grade === 'highway' || (!!a && !!b && a.realm !== b.realm && r.traffic >= RD.tollAt); }
   }
+  return passing;
+}
+
+// Places change their kind by growing (data/setting.json, "roads.promote"): a village
+// where roads meet becomes a market town, and a town that trade has made great a city.
+// Returns those that changed, so that their people can be reckoned again as what they are.
+export function promotePlaces(world, passing) {
+  const { hexes, settlements } = world;
+  // (No place grows into what its own people would not live in: a people who scorn a fixed
+  // house do not come to rule from a city because a road made their camp rich.)
+  const fits = () => (world.cultures || []).every((ck) => { const way = wayOf((world.peoples || {})[ck]); return !way || wayFits(way, peopleState(world, ck)); });
+  const sound = fits();
+  const P = RD.promote, STEPS = (a, b) => Math.hypot(hexes[a.hex].x - hexes[b.hex].x, hexes[a.hex].y - hexes[b.hex].y) / (HEX * Math.sqrt(3)), changed = [];
+  const busy = (s) => (passing.get(s) || { through: 0, ways: 0 });
+  const cities = settlements.filter((s) => s.tier === 'town' && (s.trade || 0) >= P.city.trade && busy(s).through >= P.city.through).sort((a, b) => busy(b).through - busy(a).through).slice(0, P.city.most);
+  for (const s of cities) { s.tier = 'city'; if (sound && !fits()) { s.tier = 'town'; continue; } s.grewFrom = 'town'; changed.push(s); }
+  const villages = settlements.filter((s) => s.tier === 'village' && (busy(s).ways >= P.town.ways || busy(s).through >= P.town.through)).sort((a, b) => busy(b).through - busy(a).through);
+  let made = 0;
+  for (const s of villages) {
+    if (made >= P.town.most) break;
+    if (busy(s).through < P.town.through / 2) continue; // roads may meet where nobody passes
+    if (settlements.some((o) => o !== s && o.tier !== 'village' && o.tier !== 'fort' && STEPS(o, s) < P.town.apart)) continue;
+    s.tier = 'town';
+    if (sound && !fits()) { s.tier = 'village'; continue; }
+    s.grewFrom = 'village'; s.crossroads = busy(s).ways >= P.town.ways; delete s.pattern; delete s.kind;
+    changed.push(s); made++;
+  }
+  return changed;
 }
 // What a bridge here would need (travellers a day), and a ferry.
 export const bridgeNeed = (c) => { const span = c.w * c.skew; return Math.max(X.bridge.least, X.bridge.at20m * Math.pow(span / 20, X.bridge.power) * (c.town === 2 ? X.bridge.city : c.town === 1 ? X.bridge.town : 1)); };
@@ -624,7 +658,7 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     for (let r = 1; r <= 8; r++) for (let a = 0; a < 12; a++) { const u = x + Math.cos(a * 0.5236) * r, v = y + Math.sin(a * 0.5236) * r; if (wetAt(u, v) <= 0.45) return [r2(u), r2(v)]; }
     return [x, y];
   };
-  growTogether(roads, hexes, settlements);
+  growTogether(roads, hexes, settlements, true);
   const rank = (r) => (r.ancient && r.kept ? 0 : r.ancient ? 1 : r.long ? 2 : 3);
   const order = roads.map((r, i) => i).sort((a, b) => rank(roads[a]) - rank(roads[b]) || roads[b].traffic - roads[a].traffic || a - b);
   for (const ri of order) {
