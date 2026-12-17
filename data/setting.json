@@ -17,7 +17,7 @@
   "without": ["magic"]
  },
  "defences": {
-  "about": "How great a town's wall is. Each kind of wall (data/walls.json) gives its measures as a pair: a small town's and a great city's. A town's place between the two is its 'grade': nothing at 'from' people and everything at 'to' (by the logarithm, as towns grow), more for a capital and for a rich town, less for a poor one, and moved up or down by chance by as much as 'chance'. A fort is built by its realm and not by its own few people: its grade is never less than 'fort'. An old wall left inside a newer one was built when the town was smaller: it has 'old' of the town's grade and its ditch was filled in long ago. A citadel's wall has no ditch either: the town has grown up to it. A ditch is a moat, with water in it, only where a river runs by the town to fill it and the wall's grade is at least 'moat', and then in 'moatShare' of towns.",
+  "about": "How great a town's wall is. Each kind of wall (data/walls.json) gives its measures as a pair: a small town's and a great city's. A town's place between the two is its 'grade': nothing at 'from' people and everything at 'to' (by the logarithm, as towns grow), more for a capital and for a rich town, less for a poor one, and moved up or down by chance by as much as 'chance'. A fort is built by its realm and not by its own few people: its grade is never less than 'fort'. An old wall left inside a newer one was built when the town was smaller: it has 'old' of the town's grade and its ditch was filled in long ago. A citadel's wall has no ditch either, the town having grown up to it, and being a small work among houses it has 'citadel' of the town's grade. A ditch is a moat, with water in it, only where a river runs by the town to fill it and the wall's grade is at least 'moat', and then in 'moatShare' of towns.",
   "from": 600,
   "to": 30000,
   "capital": 0.15,
@@ -25,6 +25,7 @@
   "rich": 0.12,
   "chance": 0.1,
   "old": 0.45,
+  "citadel": 0.4,
   "moat": 0.35,
   "moatShare": 0.6
  },
@@ -36,9 +37,18 @@
   "oreFull": 0.4,
   "most": { "city": 9, "town": 18 },
   "apart": { "seat": 9, "city": 6, "town": 4 },
-  "routes": { "about": "The ways travel takes of itself, before any road (gen/habitability.js): travellers go between the 'ends' best-fed parts of the land (no nearer one another than 'apart' hex steps) by the easiest going, a river costing 'ford' to cross, and what passes over each piece of ground is counted. A spot on a busy way is worth as much as 'worth' more, and one where a way fords a river 'atFord' more again.", "ends": 30, "apart": 5, "ford": 3, "worth": 0.5, "atFord": 0.15 },
+  "routes": { "about": "The ways travel takes of itself, before any road (gen/habitability.js): travellers go between the 'ends' best-fed parts of the land (no nearer one another than 'apart' hex steps) by the easiest going, a river costing 'ford' to cross, and what passes over each piece of ground is counted. A spot on a busy way is worth as much as 'worth' more, and one where a way fords a river 'atFord' more again.", "ends": 30, "apart": 5, "ford": 3, "ferry": 6, "bridge": 0.5, "bridgeAt": { "narrow": 0.3, "wide": 0.6 }, "wide": 12, "worth": 0.5, "atCrossing": { "ford": 0.15, "ferry": 0.2, "bridge": 0.3 }, "improving": "A way improves where enough passes: a narrow river is forded ('ford' to cross) and a wide one (its flow 'wide' times a river's least) ferried ('ferry'); where the traffic over a crossing reaches 'bridgeAt' of the busiest ways', a bridge pays, the crossing costs 'bridge', and travel is sent again, so that ways gather at the bridges." },
   "court": 1.4,
   "held": { "hills": 0.5, "river": 0.3 }
+ },
+ "crossings": {
+  "about": "What stands where a road crosses a river, by what the traffic over it will pay for: each step up the ladder is taken when it becomes worth its cost. People wade a river no wider than 'wade' metres for nothing. A ferryman makes a living from 'ferry.from' travellers a day and 'ferry.perMetre' more for each metre of water, so a busy ford becomes a ferry; a river too wide to wade has a ferry whatever the traffic. A bridge costs more the longer its span: it needs 'bridge.at20m' travellers a day for a span of 20 m, rising with the span by the power 'bridge.power' (and never fewer than 'bridge.least', however short), and less where a town ('bridge.town') or a city ('bridge.city') stands at its foot to help pay; none is built longer than 'bridge.longest'. With 'stone' times that traffic, or a city at its foot, it is built in stone. A bridge draws to itself 'draw' of the traffic of the lesser crossings of the same river within 'within' miles.",
+  "wade": 45,
+  "ferry": { "from": 12, "perMetre": 0.15 },
+  "bridge": { "least": 20, "at20m": 40, "power": 1.3, "longest": 320, "town": 0.7, "city": 0.5, "stateLongest": 250, "garrison": 60 },
+  "stone": 3,
+  "draw": 0.3,
+  "within": 12
  },
  "sojourner": {
   "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how many years the journey may take (the year's length is the calendar's: data/calendar.json), how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",

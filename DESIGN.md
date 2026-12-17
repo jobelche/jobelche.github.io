@@ -2824,9 +2824,38 @@ more. In two worlds tried, cities stand on ways carrying 0.54 and 0.57 of the bu
 and towns 0.43 and 0.47; six of 26 places and three of 25 stand at a ford. The town's
 page has a row, "Why here", that says it: the land, the way or the ford, the mines.
 
-Open faults these worlds showed, older than this work and not mended: of some 470
-places in four worlds, one village beside a tarn is set where it cannot reach the water,
-and one village's own map finds water for a boat stage where the world's sees none.
+Two faults these worlds showed were mended by asking the land and not the hex: a river
+that runs by a place is by it whether or not its hex was counted a river's (a village's
+own map found its river and the world's did not), and a place whose hex has a tarn in
+it but which stands out of reach of the water is not called lakeside.
+
+**A way improves where enough passes** (`data/setting.json`, "crossings" and
+"founding.routes"). A crossing is a ladder, and each step is taken when the traffic
+over it will pay for it:
+
+| Step | When |
+|---|---|
+| ford | a river no wider than 45 m is waded for nothing |
+| ferry | once 12 travellers a day and 0.15 more for each metre of water pass (a busy ford gets a ferryman), or wherever the river is too wide to wade |
+| bridge, of timber | when the traffic pays for the span: 40 a day for 20 m, 170 for 60 m, 550 for 150 m; less with a town or a city at its foot; none longer than 320 m |
+| bridge, of stone | with three times that traffic, or a city at its foot, or where the realm keeps an imperial road |
+
+A bridge draws to itself three tenths of the traffic of the lesser crossings of the
+same river within twelve miles, busiest bridge first, which can leave a ferry a ford.
+Every crossing knows its next step and how many more travellers a day would pay for it
+(`crossingNext`), and the hex panel says so: "A ferry over 62 m of water, with about 48
+travellers a day. 131 more a day would pay for a bridge."
+
+The ways travel takes before any road improve the same way. Travel is sent twice: after
+the first sending, a crossing that carries enough (three tenths of the busiest ways' on
+a narrow river, six tenths on a wide one) is taken to be bridged and costs little to
+cross; in the second sending the ways gather at those bridges, and a town founded there
+is worth more than one at a ford. In two worlds tried, 6 and 7 places were founded at a
+crossing busy enough to bridge.
+
+Not done: roads themselves do not yet step up by traffic beyond track and long road;
+traffic is not sent again over the finished road network, so a bridge's gain is only
+what it draws from its near neighbours.
 
 Not done: the ways are not drawn on the map; the roads laid later do not yet follow
 them; travel by water (along a coast, down a river) is not counted.

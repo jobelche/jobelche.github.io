@@ -21,9 +21,9 @@ has = lambda pg, cls: pg.evaluate("(c) => document.body.classList.contains(c)", 
 def middle(pg):
     return pg.evaluate("(() => { const r = document.getElementById('map').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
 def find_town(pg):
-    # (The finder puts the first town it lists in the middle of the map, and picks it.)
+    # (The finder puts the first city it lists in the middle of the map, and picks it. A city: a lesser town is not drawn until the map is brought closer.)
     pg.click('#search'); pg.fill('#q', 'a'); time.sleep(0.3)
-    name = pg.evaluate("(() => { const r = [...document.querySelectorAll('#results .res')].find((e) => /capital|city|town/i.test(e.querySelector('small').textContent)); r.click(); return r.firstChild.textContent.trim(); })()")
+    name = pg.evaluate("(() => { const r = [...document.querySelectorAll('#results .res')].find((e) => /capital|city/i.test(e.querySelector('small').textContent)); r.click(); return r.firstChild.textContent.trim(); })()")
     time.sleep(0.8)
     return name
 def run(p, tag, opts, narrow):

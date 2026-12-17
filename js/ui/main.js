@@ -36,6 +36,7 @@ import { yearsAgo, lineText } from '../gen/chronicle.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 import { icon, drawIcons } from './icons.js';
 import { TABLES } from '../gen/tables.js';
+import { crossingNext } from '../gen/roadlines.js';
 import { signSvg } from '../render/signs.js';
 
 const canvas = document.getElementById('map');
@@ -939,6 +940,18 @@ function encounterHtml(ex) {
   return html;
 }
 
+// Where roads cross rivers in a hex: what stands there, the traffic that pays for it, and
+// what more traffic would pay for (gen/roadlines.js: a ford, then a ferry, then a bridge).
+function crossingsHtml(w, i) {
+  const here = (w.crossings || []).filter((c) => hexAt(c.x, c.y) === i);
+  if (!here.length) return '';
+  const what = (c) => (c.kind === 'bridge' ? (c.stone ? 'a stone bridge' : 'a timber bridge') : c.kind === 'ruin' ? 'a fallen bridge' : `a ${c.kind}`);
+  const rows = here.map((c) => {
+    const next = crossingNext(c);
+    return `<li>${what(c).replace(/^./, (x) => x.toUpperCase())} over ${c.w} m of water, with about ${c.traffic} travellers a day${next ? `. ${next.more} more a day would pay for ${next.to === 'ferry' ? 'a ferryman' : next.to === 'bridge' ? 'a bridge' : 'building it in stone'}` : ''}.</li>`;
+  });
+  return `<h3>River crossing${here.length > 1 ? 's' : ''}</h3><ul class="list">${rows.join('')}</ul>`;
+}
 function hexPanel(i, country = null) {
   const w = st.world, h = w.hexes[i];
   const lvl = knowLevel(h.know), K = KNOW_LEVELS[lvl];
@@ -984,6 +997,7 @@ function hexPanel(i, country = null) {
     <dt>Forage DC</dt><dd>${ex.forage}</dd>
     <dt>Resource</dt><dd>${esc(ex.resource)}</dd>
     <dt>Weather</dt><dd>${esc(ex.weather)}</dd></dl>`;
+  html += crossingsHtml(w, i);
   if (ex.feature) html += `<h3>${esc(ex.feature[0])}</h3><p>${esc(ex.feature[1])}</p>`;
   if (ex.landmark) html += `<p><strong>Landmark:</strong> ${esc(ex.landmark)}</p>`;
   if (ex.local) html += `<p><strong>Who you might meet:</strong> ${esc(ex.local)}</p>`;
@@ -1052,7 +1066,7 @@ function whyHere(s) {
   if (s.worth === undefined) return '';
   const F = TABLES.setting.founding, said = [];
   said.push(s.worth >= F.city * 1.6 ? 'rich land all round' : s.worth >= F.city ? 'good land round it' : 'land enough to feed a town');
-  if (s.ford) said.push('a ford where a way of travel crosses the river');
+  if (s.crossing) said.push(`${s.crossing === 'ford' ? 'a ford' : s.crossing === 'ferry' ? 'a ferry' : 'a crossing busy enough to bridge'} where a way of travel crosses the river`);
   else if (s.routes >= 0.6) said.push('a much-travelled way through it');
   else if (s.routes >= 0.3) said.push('a way of travel passing by');
   if (s.ore >= F.oreFull) said.push('mining country at its door'); else if (s.ore >= F.oreFull / 2) said.push('hills to mine within a day');

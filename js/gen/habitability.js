@@ -48,15 +48,16 @@ const SPOT = 4; // map units between spots
 export function landKeep({ seed, terrain: T }) {
   const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX, F = makeFertility(T, seed);
   const w = Math.floor((T.W * CS) / SPOT), h = Math.floor((T.H * CS) / SPOT), n = w * h;
-  const hilly = new Uint8Array(n), going = new Float32Array(n);
+  const hilly = new Uint8Array(n), going = new Float32Array(n), wide = new Uint8Array(n);
   const food = new Float32Array(n), kind = new Uint8Array(n); // kind: 0 water, 1 land, 2 land with running water, 3 land no town can stand on
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = (i + 0.5) * SPOT, y = (j + 0.5) * SPOT, k = Math.min(T.H - 1, Math.floor(y / CS)) * T.W + Math.min(T.W - 1, Math.floor(x / CS)), q = j * w + i;
     if (T.water[k]) { food[q] = T.lake[k] ? WILD.lake : T.elev[k] > -0.1 ? WILD.coast : T.elev[k] > -0.4 ? WILD.ocean : 0; continue; }
     const biome = cellBiome(T.elev[k], T.rain[k], T.temp[k]);
     // (A river anywhere in the spot's own ground: its bed is narrower than the spots are apart.)
-    let river = false;
-    for (let dy = -1; dy <= 1 && !river; dy++) for (let dx = -1; dx <= 1; dx++) { const c = k + dy * T.W + dx; if (c >= 0 && c < T.W * T.H && !T.water[c] && T.flow[c] > T.riverThr * 2) { river = true; break; } }
+    let river = false, flow = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = k + dy * T.W + dx; if (c >= 0 && c < T.W * T.H && !T.water[c] && T.flow[c] > T.riverThr * 2) { river = true; if (T.flow[c] > flow) flow = T.flow[c]; } }
+    if (flow > T.riverThr * TABLES.setting.founding.routes.wide) wide[q] = 1; // too wide to wade
     food[q] = (WILD[biome] || 0) + (F.at(x, y) >= FERTILE ? FARMED : 0) + (river ? 0.5 : 0);
     kind[q] = biome === 'mountain' || biome === 'snow' ? 3 : river ? 2 : 1;
     if (biome === 'hills') hilly[q] = 1;
@@ -80,14 +81,15 @@ export function landKeep({ seed, terrain: T }) {
     }
     spots.push({ q, x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
   }
-  const traffic = naturalRoutes(spots, { w, h, kind, going, STEP });
+  const { traffic, bridged } = naturalRoutes(spots, { w, h, kind, going, wide, STEP });
   for (const p of spots) {
     // (How much passes by: the busiest ground within a spot or two of it; and whether a
     // route fords a river there.)
-    let m = 0, ford = false;
+    let m = 0, cross = null;
+    const rankOf = { ford: 1, ferry: 2, bridge: 3 };
     const i = p.q % w, j = (p.q / w) | 0;
-    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i1 = i + di, j1 = j + dj; if (i1 < 0 || j1 < 0 || i1 >= w || j1 >= h) continue; const t = traffic[j1 * w + i1]; if (t > m) m = t; if (t > 0.35 && kind[j1 * w + i1] === 2) ford = true; }
-    p.routes = m; p.ford = ford;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i1 = i + di, j1 = j + dj; if (i1 < 0 || j1 < 0 || i1 >= w || j1 >= h) continue; const t = traffic[j1 * w + i1]; if (t > m) m = t; if (t > 0.35 && kind[j1 * w + i1] === 2) { const c = bridged[j1 * w + i1] ? 'bridge' : wide[j1 * w + i1] ? 'ferry' : 'ford'; if (!cross || rankOf[c] > rankOf[cross]) cross = c; } }
+    p.routes = m; p.crossing = cross;
   }
   return spots;
 }
@@ -100,7 +102,7 @@ export function landKeep({ seed, terrain: T }) {
 // and counting what passes over each piece of ground. Where much passes, and most of all
 // where ways meet or cross a river, is where a town does well. (Roads are laid later,
 // between the towns there then are: these are what the land offers before any road.)
-function naturalRoutes(spots, { w, h, kind, going, STEP }) {
+function naturalRoutes(spots, { w, h, kind, going, wide, STEP }) {
   const R = TABLES.setting.founding.routes, n = w * h, traffic = new Float32Array(n);
   // The parts of the land travel goes between: its best-fed spots, well apart.
   const ends = [];
@@ -109,7 +111,13 @@ function naturalRoutes(spots, { w, h, kind, going, STEP }) {
     if (p.cap <= 0 || ends.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < R.apart * STEP)) continue;
     ends.push(p);
   }
+  // What it costs to cross the river at each spot of it: waded, ferried, or (once enough
+  // passes to pay for one) bridged.
+  const toll = new Float32Array(n), bridged = new Uint8Array(n);
+  for (let q = 0; q < n; q++) if (kind[q] === 2) toll[q] = wide[q] ? R.ferry : R.ford;
   const best = new Float64Array(n), prev = new Int32Array(n), D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  for (let round = 0; round < 2; round++) {
+  traffic.fill(0);
   for (let a = 0; a < ends.length; a++) {
     best.fill(Infinity); prev.fill(-1);
     const hc = [], hi = [];
@@ -126,7 +134,7 @@ function naturalRoutes(spots, { w, h, kind, going, STEP }) {
         const q = y1 * w + x1;
         if (!kind[q]) continue; // water: no way over
         // (The going of the ground; a river to be forded costs a good deal, once.)
-        const nc = c + len * (going[q] + going[i]) / 2 + (kind[q] === 2 && kind[i] !== 2 ? R.ford : 0);
+        const nc = c + len * (going[q] + going[i]) / 2 + (kind[q] === 2 && kind[i] !== 2 ? toll[q] : 0);
         if (nc < best[q]) { best[q] = nc; prev[q] = i; push(nc, q); }
       }
     }
@@ -143,5 +151,9 @@ function naturalRoutes(spots, { w, h, kind, going, STEP }) {
   // As a share of what the busier ways carry (the 97th part in a hundred of the ground that carries anything; by the root, so that a lesser way still counts).
   const used = Array.from(traffic).filter((v) => v > 0).sort((a, b) => a - b), top = used.length ? used[Math.floor(used.length * 0.995)] : 1;
   for (let q = 0; q < n; q++) traffic[q] = Math.sqrt(Math.min(1, traffic[q] / (top || 1)));
-  return traffic;
+  // Where enough passes over a crossing, a bridge pays; travel is then sent again, and
+  // gathers at the bridges.
+  if (round === 0) for (let q = 0; q < n; q++) if (kind[q] === 2 && traffic[q] >= (wide[q] ? R.bridgeAt.wide : R.bridgeAt.narrow)) { bridged[q] = 1; toll[q] = R.bridge; }
+  }
+  return { traffic, bridged };
 }

@@ -1672,11 +1672,11 @@ export function generateCity(s) {
     // The wall itself (places/walls.js): straight stretches between towers, gates where
     // the main roads go out, and water gates, booms and shore towers where it meets
     // water.
-    const L = R + 8, square = [];
-    if (o.square) for (const [ax, ay, bx, by] of [[-L, -L, L, -L], [L, -L, L, L], [L, L, -L, L], [-L, L, -L, -L]]) for (let t = 0; t < 1; t += 1 / 18) square.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+    let L = R + 8;
+    const squareOf = () => { const sq = []; for (const [ax, ay, bx, by] of [[-L, -L, L, -L], [L, -L, L, L], [L, L, -L, L], [-L, L, -L, -L]]) for (let t = 0; t < 1; t += 1 / 18) sq.push([ax + (bx - ax) * t, ay + (by - ay) * t]); return sq; };
     const raise = (named) => {
       const minR = Math.max(12, Math.max(...rad) * 0.45);
-      const line = o.square ? { pts: square, cx: 0, cy: 0, corners: [[-L, -L], [L, -L], [L, L], [-L, L]] }
+      const line = o.square ? { pts: squareOf(), cx: 0, cy: 0, corners: [[-L, -L], [L, -L], [L, L], [-L, L]] }
         : { pts: [...rad].map((r, k) => { const a = (k / BINS) * Math.PI * 2, rr = Math.max(r, minR); return [wc[0] + Math.cos(a) * rr, wc[1] + Math.sin(a) * rr]; }), cx: wc[0], cy: wc[1] };
       return buildWall({
         ring: line.pts, cx: line.cx, cy: line.cy, corners: line.corners, mains: mainsOut, inRiver, inSea, seaAt: seaD ? seaAt : null,
@@ -1686,13 +1686,26 @@ export function generateCity(s) {
         nameGate: named ? (ctx) => nameThing(rng, ck, 'gate', { ...ctx, town: s.name, taken }) : null,
       });
     };
+    // A planned city's square is drawn as far out as costs the fewest houses: its straight
+    // walls cannot go round them, but the square can be the larger by a street or two.
+    if (o.square) {
+      let bestL = L, fewest = Infinity;
+      for (const more of [0, 12, 24, 36, 48, 60]) {
+        L = R + 8 + more;
+        const tr = wallBlocks(raise(false), MB);
+        let n = 0;
+        for (const b of buildings) if (tr.rect(b.cx, b.cy, b.w, b.h, b.rot)) n++;
+        if (n < fewest) { fewest = n; bestL = L; }
+      }
+      L = bestL;
+    }
     // A wall is laid out to take in the houses standing just outside its first line
     // rather than pull them down: the line is moved out round whatever it would have
     // run through, if that is near.
     for (let pass = 0; pass < (o.passes ?? 6) && !o.square; pass++) {
       const trial = wallBlocks(raise(false), MB);
       let moved = false;
-      for (const b of buildings) if (trial.rect(b.cx, b.cy, b.w, b.h, b.rot) && goRound(b, o.reach ?? 26)) moved = true;
+      for (const b of buildings) if (trial.rect(b.cx, b.cy, b.w, b.h, b.rot) && goRound(b, (o.reach ?? 26) + (Z.ditch ? Z.berm + Z.ditch : 0))) moved = true; // (the further out for a ditch's width: houses in its way are taken in before any is pulled down)
       if (!moved) break;
     }
     return raise(true);
@@ -1707,6 +1720,17 @@ export function generateCity(s) {
     const inWay = (b) => (against ? blocks.disc(b.cx, b.cy, Math.min(b.w, b.h) * 0.25) : blocks.rect(b.cx, b.cy, b.w, b.h, b.rot));
     const stays = (b) => b === front || b.estateHouse || WALL_SPARES.has(b.type) || !inWay(b);
     const kept = buildings.filter(stays);
+    // (A town is not left with nowhere to drink because its only tavern stood where the
+    // wall was to go: the tavern moves into the nearest house left standing, which it is
+    // exchanged with.)
+    if (!village && !kept.some((b) => b.type === 'tavern' || b.type === 'inn')) {
+      const lost = buildings.find((b) => !stays(b) && (b.type === 'tavern' || b.type === 'inn'));
+      const home = lost && kept.filter((b) => b.type === 'house').sort((a, b) => Math.hypot(a.cx - lost.cx, a.cy - lost.cy) - Math.hypot(b.cx - lost.cx, b.cy - lost.cy))[0];
+      if (home) {
+        const PLACE = new Set(['id', 'cx', 'cy', 'w', 'h', 'rot', 'x', 'y', 'ward', 'district', 'shape', 'terrace']);
+        for (const k of new Set([...Object.keys(lost), ...Object.keys(home)])) if (!PLACE.has(k)) { const v = lost[k]; if (home[k] === undefined) delete lost[k]; else lost[k] = home[k]; if (v === undefined) delete home[k]; else home[k] = v; }
+      }
+    }
     if (kept.length < buildings.length) {
       W.cleared = buildings.length - kept.length;
       buildings.splice(0, buildings.length, ...kept);
@@ -1742,7 +1766,7 @@ export function generateCity(s) {
     const keep = buildings.find((b) => b.type === 'keep');
     if (keep) {
       const reach = Math.max(36, Math.max(keep.w, keep.h) * 1.4);
-      wall = wallRound(buildings.filter((b) => Math.hypot(b.cx - keep.cx, b.cy - keep.cy) < reach), M, { centre: [keep.cx, keep.cy], passes: 2, reach: 10, gateToward: [first.x, first.y], ditch: false });
+      wall = wallRound(buildings.filter((b) => Math.hypot(b.cx - keep.cx, b.cy - keep.cy) < reach), M, { centre: [keep.cx, keep.cy], passes: 4, reach: 18, gateToward: [first.x, first.y], ditch: false, grade: wallG * (WALL_RULE.citadel ?? 0.4) });
       wall.citadel = true;
       clearFor(wall, M);
     }

@@ -30,6 +30,7 @@
 //            follows the lie of the land.
 //
 // Then every crossing is given what its traffic will pay for: see crossingKind.
+import { TABLES } from './tables.js';
 import { HEX, hexAt } from './hexgrid.js';
 import { cellBiome } from './terrain.js';
 import { makeGround, HEIGHT_M } from './ground.js';
@@ -76,15 +77,31 @@ function throughTraffic(r, hexes, settlements) {
 // realm keeps the bridges of an imperial road, and a garrison builds its own in timber.
 // Otherwise people wade where the river is narrow enough, and pay a ferryman where it is
 // not. Where only an abandoned imperial road crosses, its bridge has fallen.
+const X = TABLES.setting.crossings;
+// What a bridge here would need (travellers a day), and a ferry.
+export const bridgeNeed = (c) => { const span = c.w * c.skew; return Math.max(X.bridge.least, X.bridge.at20m * Math.pow(span / 20, X.bridge.power) * (c.town === 2 ? X.bridge.city : c.town === 1 ? X.bridge.town : 1)); };
+export const ferryNeed = (c) => X.ferry.from + X.ferry.perMetre * c.w;
 export function crossingKind(c) {
   const span = c.w * c.skew;
-  if (c.state) return span <= 250 ? 'bridge' : 'ferry';
-  if (c.old) return c.w <= 45 ? 'ford' : 'ruin';
-  let need = 40 * Math.pow(span / 20, 1.3);
-  if (c.town === 2) need *= 0.5; else if (c.town === 1) need *= 0.7;
-  if (c.military && span <= 60) need = 0;
-  if (c.traffic >= need && span <= 320) return 'bridge';
-  return c.w <= 45 ? 'ford' : 'ferry';
+  if (c.state) return span <= X.bridge.stateLongest ? 'bridge' : 'ferry';
+  if (c.old) return c.w <= X.wade ? 'ford' : 'ruin';
+  const need = c.military && span <= X.bridge.garrison ? 0 : bridgeNeed(c);
+  if (c.traffic >= need && span <= X.bridge.longest) return 'bridge';
+  // (A ladder: waded for nothing while it can be; ferried once a ferryman can live by it,
+  // or where it cannot be waded; bridged when the traffic will pay for the span.)
+  return c.w > X.wade || c.traffic >= ferryNeed(c) ? 'ferry' : 'ford';
+}
+// Whether a bridge is of stone: the realm's, a city's, or one with traffic to spare.
+export const bridgeOfStone = (c) => crossingKind(c) === 'bridge' && (!!c.state || c.town === 2 || c.traffic >= bridgeNeed(c) * X.stone);
+// The next step up for a crossing, and how many more travellers a day would pay for it:
+// where a way can be improved, and by how much it falls short.
+export function crossingNext(c) {
+  if (c.state || c.old) return null;
+  const kind = crossingKind(c), span = c.w * c.skew;
+  if (kind === 'ford') return { to: 'ferry', more: Math.max(1, Math.ceil(ferryNeed(c) - c.traffic)) };
+  if (kind === 'ferry') return span <= X.bridge.longest ? { to: 'bridge', more: Math.max(1, Math.ceil(bridgeNeed(c) - c.traffic)) } : null;
+  if (kind === 'bridge' && !bridgeOfStone(c)) return { to: 'stone bridge', more: Math.max(1, Math.ceil(bridgeNeed(c) * X.stone - c.traffic)) };
+  return null;
 }
 
 function makeHeap() {
@@ -635,7 +652,7 @@ function findCrossings({ lines, roads, settlements }) {
           let c = near(x, y);
           if (c && c.roads.includes(ri)) continue; // the same road found twice at a bucket's edge
           if (!c) {
-            c = { x: r2(x), y: r2(y), a: Math.round(Math.atan2(ry, rx) * 100) / 100, w: Math.round(lines[li].w), flow: Math.round(lines[li].a * 10) / 10, skew: Math.round(Math.min(2.5, (Math.hypot(rx, ry) * Math.hypot(sx, sy)) / Math.abs(den)) * 100) / 100, roads: [], traffic: 0, state: false, old: true, military: false, town: 0, stops: new Set() };
+            c = { river: li, x: r2(x), y: r2(y), a: Math.round(Math.atan2(ry, rx) * 100) / 100, w: Math.round(lines[li].w), flow: Math.round(lines[li].a * 10) / 10, skew: Math.round(Math.min(2.5, (Math.hypot(rx, ry) * Math.hypot(sx, sy)) / Math.abs(den)) * 100) / 100, roads: [], traffic: 0, state: false, old: true, military: false, town: 0, stops: new Set() };
             out.push(c);
             const q = key(Math.floor(x), Math.floor(y));
             if (!at.has(q)) at.set(q, []);
@@ -659,7 +676,20 @@ function findCrossings({ lines, roads, settlements }) {
     }
     if (c.state) c.old = false;
     c.traffic = Math.round(c.traffic);
+  }
+  // A bridge draws traffic to itself: travellers who would have waded or been ferried
+  // across the same river a few miles off go round by the bridge, the busiest bridge first.
+  for (const b of [...out].sort((p, q) => q.traffic - p.traffic)) {
+    if (crossingKind(b) !== 'bridge') continue;
+    for (const o of out) {
+      if (o === b || o.river !== b.river || o.state || o.old || crossingKind(o) === 'bridge' || Math.hypot(o.x - b.x, o.y - b.y) * MI > X.within) continue;
+      const moved = Math.round(o.traffic * X.draw);
+      o.traffic -= moved; b.traffic += moved;
+    }
+  }
+  for (const c of out) {
     c.kind = crossingKind(c);
+    if (c.kind === 'bridge') c.stone = bridgeOfStone(c);
     c.big = c.state; c.small = !c.state && !c.roads.some((ri) => roads[ri].long);
     delete c.stops;
   }

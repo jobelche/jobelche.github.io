@@ -616,7 +616,21 @@ export function layoutFields(world, hm, i) {
   // way in use with how many fields it has.
   hm.farming = { main: main.key, pattern: hm.pattern || null, used: [...used.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ key: k, fields: n })), uses: tally, fields: fields.length };
   // (An outline is convex: one that chance has dented is given its hull.)
-  for (const f of fields) if (f.poly && f.poly.length > 3) f.poly = hullOf(f.poly);
+  for (const f of fields) if (f.poly && f.poly.length > 3) {
+    const H = hullOf(f.poly);
+    if (H.length === f.poly.length) continue; // it was convex already
+    // (Drawn in a little about its middle, so that it does not lie over the neighbour that filled the dent.)
+    const cx = H.reduce((a, p) => a + p[0], 0) / H.length, cy = H.reduce((a, p) => a + p[1], 0) / H.length;
+    f.poly = H.map(([x, y]) => [cx + (x - cx) * 0.86, cy + (y - cy) * 0.86]); f.mended = true;
+  }
+  // (A last look: of two fields that still lie over one another, the later is not laid.)
+  const gone = new Set();
+  for (let a = 0; a < fields.length; a++) {
+    if (gone.has(a)) continue;
+    const f = fields[a];
+    for (let b = a + 1; b < fields.length; b++) if (!gone.has(b) && Math.abs(f.x - fields[b].x) < 0.5 && Math.abs(f.y - fields[b].y) < 0.5 && fieldsOverlap(f, fields[b], 0.002)) gone.add(b);
+  }
+  if (gone.size) return fields.filter((f, k) => !gone.has(k));
   return fields;
 }
 
