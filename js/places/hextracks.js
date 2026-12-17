@@ -8,6 +8,7 @@
 //
 // A hex with no road of its own sends its lanes out across the edge toward its market,
 // and the hex next door carries them on from the same point of the edge.
+import { makeCells } from './cells.js';
 import { HEX, neighbors, hexDistance } from '../gen/hexgrid.js';
 import { makeGround } from '../gen/ground.js';
 import { makeNoise } from '../gen/noise.js';
@@ -60,10 +61,11 @@ export function gateway(world, a, b) {
   const memo = world._gates || (world._gates = new Map());
   if (memo.has(key)) return memo.get(key);
   const A = world.hexes[lo], B = world.hexes[hi], dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
-  const ground = makeGround(world.terrain, world.seed), wet = makeWater(world.terrain, world.seed), lines = riverLines(world.terrain, world.seed);
+  const ground = makeGround(world.terrain, world.seed), wet = makeWater(world.terrain, world.seed), lines = riverLines(world.terrain, world.seed), cells = makeCells(world);
   let best = null, bs = Infinity;
   for (let k = -5; k <= 5; k++) {
-    const t = (k / 5) * 0.7 * (HEX / 2), x = (A.x + B.x) / 2 - (dy / L) * t, y = (A.y + B.y) / 2 + (dx / L) * t;
+    // (A spot along the hex's ruled edge, and where the districts' own bound lies for it.)
+    const t = (k / 5) * 0.7 * (HEX / 2), [x, y] = cells.unshift((A.x + B.x) / 2 - (dy / L) * t, (A.y + B.y) / 2 + (dx / L) * t);
     if (wet(x, y) > 0.4) continue;
     const r = nearestRiver(lines, x, y, 0.5);
     if (r.d < 0.25 + (r.r ? r.r.w / 2 / (MI * M) : 0)) continue;
@@ -93,7 +95,8 @@ export function layTracks(world, i, env) {
   const TN = Math.ceil((2 * RAD) / TS), NN = TN * TN;
   const ux = (c) => -RAD + ((c % TN) + 0.5) * TS, vy = (c) => -RAD + (((c / TN) | 0) + 0.5) * TS;
   const cellAt = (u, v) => { const x = Math.floor((u + RAD) / TS), y = Math.floor((v + RAD) / TS); return x < 0 || y < 0 || x >= TN || y >= TN ? -1 : y * TN + x; };
-  const inside = (u, v, pad) => { const ax = Math.abs(u), ay = Math.abs(v); return ax <= 6 + pad && ay <= HEX_R + pad - ax / Math.sqrt(3); };
+  // (Inside the district: the hex with its edges moved a little, places/cells.js.)
+  const inside = (u0, v0, pad) => { const [u, v] = env.shifted ? env.shifted(u0, v0) : [u0, v0], ax = Math.abs(u), ay = Math.abs(v); return ax <= 6 + pad && ay <= HEX_R + pad - ax / Math.sqrt(3); };
 
   // ---- Rivers as lines, in buckets half a mile square.
   const BS = 0.5, bk = (u, v) => Math.floor((u + 16) / BS) + Math.floor((v + 16) / BS) * 128, buckets = new Map(), piece = [];

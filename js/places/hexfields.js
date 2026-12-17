@@ -268,6 +268,9 @@ function hullOf(P) {
 export function layoutFields(world, hm, i) {
   const rng = makeRng(`${world.seed}:fields:${i}`);
   const fields = [];
+  // (In this district: the hex with its edges moved a little, places/cells.js; a field keeps
+  // a few yards inside its bounds, as it did inside the hex's edge.)
+  const own = (x, y) => { const p = hm.shifted ? hm.shifted(x, y) : [x, y]; return inHex(p[0], p[1]); };
   // Things looked up by where they are: half-mile squares.
   const CELL = 0.5, ci = (v) => Math.floor((v + 12) / CELL), key = (ix, iy) => ix * 4096 + iy;
   const fhash = new Map(), shash = new Map();
@@ -323,7 +326,7 @@ export function layoutFields(world, hm, i) {
     const cs = fieldOutline(f), n = cs.length;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, mx = 0, my = 0;
     for (const [x, y] of cs) {
-      if (!inHex(x, y) || wet(x, y)) return false;
+      if (!own(x, y) || wet(x, y)) return false;
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); mx += x / n; my += y / n;
     }
     if (wet(mx, my)) return false;
@@ -421,7 +424,7 @@ export function layoutFields(world, hm, i) {
 
   // ---- Wedges round a village: ring on ring of fields that widen as they run out.
   for (const p of farmed) {
-    if (!p.village || !inHex(p.x, p.y)) continue;
+    if (!p.village || !own(p.x, p.y)) continue;
     const R = sysAt(p.x, p.y), S = R.sys.spokes;
     if (!S) continue;
     const turn = rng.range(0, Math.PI * 2);
@@ -432,7 +435,7 @@ export function layoutFields(world, hm, i) {
         const far = r1 - rng.range(0, depth * 0.18); // ragged at the far end
         const P = [[p.x + Math.cos(a0 + g0) * r0, p.y + Math.sin(a0 + g0) * r0], [p.x + Math.cos(a1 - g0) * r0, p.y + Math.sin(a1 - g0) * r0], [p.x + Math.cos(a1 - g1) * far, p.y + Math.sin(a1 - g1) * far], [p.x + Math.cos(a0 + g1) * far, p.y + Math.sin(a0 + g1) * far]];
         const [mx, my] = centre(P), am = (a0 + a1) / 2;
-        if (rng.next() < (S.skip || 0) || !inHex(mx, my) || hm.fertAt(mx, my) < FERTILE * 0.8 || sysAt(mx, my).sys !== R.sys) continue;
+        if (rng.next() < (S.skip || 0) || !own(mx, my) || hm.fertAt(mx, my) < FERTILE * 0.8 || sysAt(mx, my).sys !== R.sys) continue;
         const f = { x: mx, y: my, w: far - r0, h: 2 * far * Math.sin((a1 - a0) / 2), rot: am, c: rng.int(0, 3), poly: P, k: SYSTEMS.indexOf(R.sys) };
         if (free(f)) { keep(f); note(R.sys); }
       }
@@ -451,7 +454,7 @@ export function layoutFields(world, hm, i) {
       const ux = (bx - ax) / L, uy = (by - ay) / L, rot = Math.atan2(uy, ux);
       for (; t < L;) {
         const x = ax + ux * t, y = ay + uy * t;
-        const sys = inHex(x, y) ? sysAt(x, y).sys : null, Wy = sys && sys.ways;
+        const sys = own(x, y) ? sysAt(x, y).sys : null, Wy = sys && sys.ways;
         const wide = Wy ? pick(Wy.wide) : 0.08;
         t += wide + 0.005;
         if (!Wy || !worked(x, y)) continue;

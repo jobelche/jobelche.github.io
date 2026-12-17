@@ -1853,7 +1853,10 @@ export function generateCity(s) {
     if (foreignQuarter >= 0) {
       districts[foreignQuarter].foreign = true;
       const q = districts[foreignQuarter], spots = buildings.filter((b) => homely(b) && b.district === foreignQuarter && b.w * b.h > 30).sort((a, b) => Math.hypot(a.cx - q.x, a.cy - q.y) - Math.hypot(b.cx - q.x, b.cy - q.y));
-      for (const b of buildings.filter((x) => (x.type === 'inn' && x.district !== foreignQuarter) || (x.est === 'factory' && x.district !== foreignQuarter))) {
+      // (A great house the wall was built round, standing hard against it, is not made a
+      // dwelling: the wall spared it for what it was, and it stays what it was.)
+      const band = wall && !wall.bars ? wallBlocks(wall, M) : null, byWall = (x) => !!band && band.rect(x.cx, x.cy, x.w, x.h, x.rot);
+      for (const b of buildings.filter((x) => ((x.type === 'inn' && x.district !== foreignQuarter) || (x.est === 'factory' && x.district !== foreignQuarter)) && !byWall(x))) {
         const spot = spots.shift();
         if (!spot) break;
         if (b.type === 'inn') makeInn(spot, b.est); else { spot.type = b.type; spot.est = b.est; rename(spot); }

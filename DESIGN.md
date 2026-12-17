@@ -2933,15 +2933,37 @@ from the spot counting against a piece of ground, and no place takes ground with
 ford stands at the ford, and two places in neighbouring hexes do not end up side by
 side across the hex's edge.
 
+**The country close up has no ruled edge** (`places/cells.js`; `data/setting.json`,
+"districts"). The villages, farms, fields and lanes are still laid out a district at a
+time, but a district is no longer a hex: its bounds are the hex's edges moved this way
+and that by a slow sway and a finer one, as a parish boundary wanders, so the fields no
+longer stop along a straight line twelve miles from the last one and the six-sided
+shape does not show through the land. Which district a point is in depends only on
+where the point is, so the two sides always agree on the line, a field or a hamlet is in
+one district only, and neighbouring layouts cannot lie over one another (the tests look
+for both). Near a town or village the sway dies away, so a place stands well inside its
+own district; and a lane passes from one district to the next at a point of the true
+bound, not of the ruled edge. What this is not: the layouts on the two sides of a bound
+are still made separately, so field systems change at it (as they do at a real parish
+bound), and a village cannot plough ground across it.
+
+A great building the wall spared is not made a dwelling afterwards (found by the new
+worlds): where foreigners keep to one quarter their factory is moved there and its old
+house becomes a home, but a factory standing hard against the citadel's wall had been
+spared when the wall went up for being a great house, and as a home it stood in the
+wall. It stays what it was.
+
 **Still on the hexes, in the order they should come off.**
 
 1. One place to a hex. A spot's hex still holds its place, a hex holds only one, and
    the place's ground is kept inside that hex: every later stage and every page knows a
-   place by its hex. This goes when the close-up country no longer has hexes.
-2. The country close up: villages, farms, fields and lanes laid out a hex at a time,
-   which is where a hex's edge shows most.
-3. How many people: the country people are counted by the hex, each hex worked from the
-   place that reaches it most cheaply hex by hex, and a town lives on the hexes below it.
+   place by its hex.
+2. How many people: the country people are counted by the hex, each hex worked from the
+   place that reaches it most cheaply hex by hex, a town lives on the hexes below it, and
+   how the country is settled (villages, hamlets, farms) is one custom to a hex: so the
+   crowding of the land can still change at a district's bound.
+3. The districts themselves: each is laid out on its own. Laying the whole country out
+   from the land, with villages that plough across any line, is the end of this road.
 4. Peoples, whose blend is kept per hex and tinted per hex.
 5. Last, the hex panel and the hex crawl read everything off the land, and the hex is
    only a way of pointing.

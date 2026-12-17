@@ -6,6 +6,7 @@
 // hamlets, estates or homesteads its people live in (from the world's population and
 // countryside pattern), tracks between them, fields, ruins and landmarks.
 // Nothing here is named until it is clicked.
+import { makeCells } from './cells.js';
 import { makeRng } from '../gen/rng.js';
 import { makeNoise } from '../gen/noise.js';
 import { HEX, neighbors } from '../gen/hexgrid.js';
@@ -53,6 +54,11 @@ export function generateHexMap(world, i) {
   const wetness = makeWater(T, world.seed);
   const splines = new Map();
   const sample = (arr, wx, wy) => { let f = splines.get(arr); if (!f) splines.set(arr, (f = makeSpline(T, arr))); return f(wx, wy); };
+
+  // The district this hex's country is laid out as: the hex with its edges moved a little
+  // this way and that (places/cells.js). A point is in it if its shifted place is in the hex.
+  const district = makeCells(world).forHex(i);
+  const owns = (u, v) => { const p = district.shifted(u, v); return inHex(p[0], p[1]); };
 
   // ---- Land
   const elev = new Float32Array(N * N), level = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N), rainA = new Float32Array(N * N), tempA = new Float32Array(N * N);
@@ -147,7 +153,7 @@ export function generateHexMap(world, i) {
   if (hx.ruin != null) {
     for (let k = 0; k < 60; k++) {
       const u = rng.range(-4.5, 4.5), v = rng.range(-4.5, 4.5);
-      if (!inHex(u, v) || isWet(u, v)) continue;
+      if (!owns(u, v) || isWet(u, v)) continue;
       if (main && Math.hypot(u - main.x, v - main.y) < (world.ruins[hx.ruin].beside != null ? 0.6 : 1.5)) continue;
       items.push({ kind: 'ruin', ruin: hx.ruin, x: u, y: v });
       break;
@@ -158,7 +164,7 @@ export function generateHexMap(world, i) {
     if (!data) continue;
     for (let k = 0; k < 60; k++) {
       const u = rng.range(-5, 5), v = rng.range(-5, 5);
-      if (!inHex(u, v) || isWet(u, v)) continue;
+      if (!owns(u, v) || isWet(u, v)) continue;
       items.push({ kind, x: u, y: v, data });
       break;
     }
@@ -208,7 +214,8 @@ export function generateHexMap(world, i) {
   const fertAt = (u, v) => (isWet(u, v) ? 0 : Math.max(lerpG(soilG, gn, GS, u, v), lerpG(siltG, sn, SS, u, v) * lerpG(easeG, gn, GS, u, v)));
   // Every spot of fertile ground in the hex, an eighth of a mile apart.
   const fertileSpots = [];
-  for (let v = -HEX_R; v <= HEX_R; v += SS) for (let u = -6; u <= 6; u += SS) if (inHex(u, v) && fertAt(u, v) >= FERTILE) fertileSpots.push([u, v]);
+  // (Of the district, whose bounds sway a little either side of the hex's edge: places/cells.js.)
+  for (let v = -HEX_R - 1; v <= HEX_R + 1; v += SS) for (let u = -7; u <= 7; u += SS) if (owns(u, v) && fertAt(u, v) >= FERTILE) fertileSpots.push([u, v]);
   const fertileSqMi = fertileSpots.length * SS * SS;
 
   // ---- Countryside: places stand where the land within a walk can feed them. A village
@@ -261,7 +268,7 @@ export function generateHexMap(world, i) {
   const byRiver = (u, v) => rivSq.has(fbk(u, v)) || rivSq.has(fbk(u + 0.35, v)) || rivSq.has(fbk(u - 0.35, v)) || rivSq.has(fbk(u, v + 0.35)) || rivSq.has(fbk(u, v - 0.35));
   const placed = [];
   const room = (u, v, gap, clear) => {
-    if (!inHex(u, v) || isWet(u, v) || wetness(hx.x + u / MI, hx.y + v / MI) > 0.46) return false; // clear of the true waterline
+    if (!owns(u, v) || isWet(u, v) || wetness(hx.x + u / MI, hx.y + v / MI) > 0.46) return false; // clear of the true waterline
     if (main && Math.hypot(u - main.x, v - main.y) < clear) return false;
     if (placed.some((p) => Math.hypot(p.x - u, p.y - v) < Math.min(gap, p.gap))) return false;
     if (items.some((p) => p.kind !== 'main' && !p.seed && Math.hypot(p.x - u, p.y - v) < 0.4)) return false;
@@ -329,13 +336,13 @@ export function generateHexMap(world, i) {
   // ---- Lanes: each village, hamlet and estate joins the nearest way there is, over the
   // lie of the land (hextracks.js).
   const wetVal = (u, v) => wetness(hx.x + u / MI, hx.y + v / MI);
-  const laid = layTracks(world, i, { RAD, rivers, roads, main, places: placed.filter((p) => p.kind !== 'farm'), wetVal, isWet, anyWater: water.includes(1) });
+  const laid = layTracks(world, i, { RAD, rivers, roads, main, shifted: district.shifted, places: placed.filter((p) => p.kind !== 'farm'), wetVal, isWet, anyWater: water.includes(1) });
   const tracks = laid.tracks;
   for (const p of placed) siteWater(p, 0.5);
 
   // The waterline exactly (the same test the continent's close-up map draws from); the
   // grid above is only as fine as its cells.
-  const hm = { i, RAD, RES, N, elev, level, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS };
+  const hm = { i, RAD, RES, N, elev, level, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS, owns, shifted: district.shifted };
   // ---- Fields: one layout for the whole hex, shared by every level (hexfields.js).
   hm.fields = layoutFields(world, hm, i);
   return hm;

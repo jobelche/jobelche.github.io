@@ -7,6 +7,7 @@ import { drawBuilding } from '../js/render/building.js';
 import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
 import { generateHexMap } from '../js/places/hexmap.js';
+import { makeCells } from '../js/places/cells.js';
 import { siteTown, hexPlace } from '../js/places/townsite.js';
 import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem, USE_KEYS } from '../js/places/hexfields.js';
 import { riteOf } from '../js/gen/burial.js';
@@ -559,6 +560,24 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   check(w.roads.every((r) => !r.path || r.path.length < 2 || r.pts), `${seed}: ${w.roads.filter((r) => r.path && r.path.length > 1 && !r.pts).length} roads have no line on the map`);
   // Unsettled country too: a sample of other hexes.
   w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm); } });
+  // The country is laid out by districts whose bounds wander (places/cells.js), and a point
+  // of the land is in one district only: so every field and every place of a hex's own map
+  // is in that hex's district by the world's own reckoning, and the fields of two
+  // neighbouring maps cannot lie over one another. And the bound is not the hex's ruled
+  // edge: some of a district's fields lie beyond it.
+  {
+    const cells = makeCells(w), MI = 12 / (HEX * Math.sqrt(3)), ruled = (x, y) => { const ax = Math.abs(x), ay = Math.abs(y); return ax <= 6 && ay <= 12 / Math.sqrt(3) - ax / Math.sqrt(3); };
+    let strays = 0, beyond = 0, fields = 0;
+    w.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 1500).forEach((h, k) => {
+      if (k % 25) return;
+      const hm = generateHexMap(w, h.i);
+      for (const f of hm.fields) { fields++; let out = false; for (const [x, y] of fieldOutline(f)) { if (cells.ownerAt(h.x + x / MI, h.y + y / MI) !== h.i) strays++; if (!ruled(x, y)) out = true; } if (out) beyond++; }
+      for (const it of hm.items) if (it.kind !== 'main' && cells.ownerAt(h.x + it.x / MI, h.y + it.y / MI) !== h.i) strays++;
+    });
+    check(strays === 0, `${seed}: ${strays} fields or places lie outside their own district`);
+    check(!fields || beyond > 0, `${seed}: no field of ${fields} lies beyond its hex's ruled edge (the districts' bounds do not wander)`);
+    console.log(`${seed}: districts: ${fields} fields looked at, ${beyond} beyond their hex's ruled edge, ${strays} outside their district`);
+  }
   const rd = checkRoads(seed, w);
   // Lakes: a world has some, one of them large, and each is named. A salt lake has no
   // river out and is no one's drinking water. Tarns are water at every level but too
