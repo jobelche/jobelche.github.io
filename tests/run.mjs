@@ -99,7 +99,8 @@ function checkWall(tag, c) {
     for (const g of W.gates) check(g.name && !BAD_NAME.test(g.name), `${tag}: a gate is called "${g.name}"`);
     check(W.gates.length > 0, `${tag}: ${W.bars ? 'bars' : W.citadel ? 'a citadel' : old ? 'an old wall' : 'a wall'} with no gate`);
     if (W.bars) { check(!W.runs.length && !W.towers.length, `${tag}: toll bars with a wall behind them`); continue; }
-    check(W.runs.length > 0 && W.towers.length >= 2, `${tag}: wall with ${W.runs.length} stretches and ${W.towers.length} towers`);
+    // (An old wall kept inside a newer one has towers only at its corners and gates: one may be all.)
+    check(W.runs.length > 0 && W.towers.length >= (old ? 1 : 2), `${tag}: wall with ${W.runs.length} stretches and ${W.towers.length} towers`);
     // Its measures are its kind's, between a small town's and a great city's; a town's own
     // wall has a ditch before it, an old wall and a citadel's have none; and a moat needs a river.
     const within = (v, [a, b]) => v >= Math.min(a, b) - 0.06 && v <= Math.max(a, b) + 0.06;

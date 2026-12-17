@@ -54,21 +54,51 @@ export function placeTowns(world) {
   const STEP = HEX * Math.sqrt(3), core = hexes[coreHex], founded = [];
   const sites = landKeep(world).filter((p) => p.cap > 0 && Math.hypot(p.x - core.x, p.y - core.y) <= (coreR + 0.5) * STEP)
     .map((p) => ({ p, hx: hexes[hexAt(p.x, p.y)], s: p.cap + rng.next() * 2 })).filter((c) => c.hx && !c.hx.water && c.hx.cap > 0 && inCore(c.hx.i)).sort((x, y) => y.s - x.s);
-  const best = sites.length ? sites[0].s : 1;
-  const tiers = [['capital', rng.int(2, 3), 11, 0.75], ['city', rng.int(3, 5), 6, 0.6], ['town', 14, 4, 0.33]];
-  for (const [tier, count, minD, frac] of tiers) {
-    let placed = 0;
-    for (const c of sites) {
-      if (placed >= count || c.s < best * frac * (tier === 'capital' ? 0.85 : 1)) break;
-      if (c.hx.settlement >= 0) continue;
-      if (!(c.p.water || c.hx.hasWater) && tier !== 'town') continue;
-      if (founded.some((o) => Math.hypot(o[0] - c.p.x, o[1] - c.p.y) < (minD - 0.5) * STEP)) continue;
-      // (Where it was founded: the ground it is set on later is looked for from here.)
-      addSettlement(c.hx, tier).at = [c.p.x, c.p.y];
-      founded.push([c.p.x, c.p.y]);
-      placed++;
-    }
+  // A place is founded only where the land can keep it: a city where a spot's worth (what
+  // the land feeds, raised where mining country is in reach) is a city's and there is water;
+  // a town where it is a town's. As many as the land supports (data/setting.json, "founding").
+  const F = TABLES.setting.founding, worth = (p) => p.cap * (1 + F.ore * Math.min(1, p.ore / F.oreFull));
+  for (const c of sites) c.worth = worth(c.p);
+  sites.sort((x, y) => y.worth + (y.s - y.p.cap) - (x.worth + (x.s - x.p.cap)));
+  const made = { city: 0, town: 0 }, places = [];
+  const found = (c, tier) => {
+    const st = addSettlement(c.hx, tier);
+    st.at = [c.p.x, c.p.y]; st.worth = Math.round(c.worth * 10) / 10; st.ore = Math.round(c.p.ore * 100) / 100;
+    // (Its people by its own worth, not its hex's.)
+    const [lo, hi] = TIERS[tier].pop;
+    st.pop = Math.round(Math.max(lo, Math.min(hi, c.worth * TIERS[tier].perFood * rng.range(0.8, 1.2))) / 10) * 10;
+    founded.push([c.p.x, c.p.y]); places.push({ st, c }); made[tier]++;
+    return st;
+  };
+  const clear = (c, steps) => !founded.some((o) => Math.hypot(o[0] - c.p.x, o[1] - c.p.y) < (steps - 0.5) * STEP);
+  for (const tier of ['city', 'town']) for (const c of sites) {
+    if (made[tier] >= F.most[tier] || c.worth < F[tier]) break;
+    if (c.hx.settlement >= 0 || !clear(c, F.apart[tier])) continue;
+    if (tier === 'city' && !(c.p.water || c.hx.hasWater)) continue;
+    found(c, tier);
   }
+  // (A world so poor that nothing was founded still has its best spot lived in.)
+  if (!places.length && sites.length) found(sites[0], 'town');
+  // Where the governments sit. A capital is not a size: it is the seat of a realm's
+  // government, chosen among the places there are by their worth, by how well they can be
+  // held and by chance, and far enough from the next seat. It need be neither the best
+  // spot nor the largest place. The court and its followers add to its people.
+  const want = rng.int(2, 3), seats = [];
+  const ranked = places.map((q) => ({ q, w: Math.sqrt(q.c.worth) * (1 + (q.c.p.hill ? F.held.hills : 0) + (q.c.p.river ? F.held.river : 0)) * rng.range(0.5, 1.5) })).sort((x, y) => y.w - x.w);
+  for (const { q } of ranked) {
+    if (seats.length >= want) break;
+    if (seats.some((o) => Math.hypot(o.c.p.x - q.c.p.x, o.c.p.y - q.c.p.y) < F.apart.seat * STEP)) continue;
+    seats.push(q);
+  }
+  if (!seats.length && ranked.length) seats.push(ranked[0].q);
+  for (const { st } of seats) {
+    st.size = st.tier; // what it is as a place, apart from being a seat: a city, or a town
+    st.tier = 'capital';
+    st.pop = Math.round((st.pop * F.court) / 10) * 10;
+  }
+  // (Seats first in the list, as the stages that follow expect.)
+  const order = [...settlements].sort((a, b) => (a.tier === 'capital' ? 0 : 1) - (b.tier === 'capital' ? 0 : 1) || a.id - b.id);
+  order.forEach((s, k) => { settlements[k] = s; s.id = k; s.seed = s.seed.replace(/:s\d+$/, `:s${k}`); hexes[s.hex].settlement = k; });
 }
 
 // Villages: farmland within a day or so of each market town, as many as the land can feed.

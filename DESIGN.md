@@ -2799,6 +2799,23 @@ this stage: a town's people are still reckoned from its hex's keep; its exact gr
 still looked for inside that hex; villages, mines, forts and daughter villages are still
 founded by the hex; and there is still one place to a hex.
 
+**Founded only where the land supports it; a capital is a seat, not a size**
+*(17 December 2026; `data/setting.json`, "founding")*. A world no longer has a set number
+of capitals, cities and towns put on its least bad land. A spot's worth is what the land
+round it can feed, raised by up to six tenths where mining country (hills and mountains)
+lies within a day of it. A city is founded only where the worth is 38 or more and there is
+water at the spot; a town where it is 26 or more; as many as the land supports, up to
+nine cities and eighteen towns, kept apart as the crow flies. In four worlds tried that
+gave 4 to 8 cities and 17 or 18 towns, several of the towns standing in mining country.
+
+A capital is where a government sits. Each realm's seat is chosen among the places
+founded, by worth, by how well it can be held (hill country, a river) and by chance: it
+need be neither the best spot nor the largest place, and may be a town (the page then
+says "Capital, a town in size"). The court adds four tenths to its people.
+
+Not yet in the worth: how many natural routes meet at a spot (valleys, passes, fords,
+the coast). Roads are laid after towns, so road access has to come from those.
+
 (Two faults the new worlds showed were mended on the way: a shaped field whose outline
 chance had dented is given its hull, and a town on a bent bank gets a shorter wharf
 rather than none.)

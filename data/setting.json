@@ -28,6 +28,17 @@
   "moat": 0.35,
   "moatShare": 0.6
  },
+ "founding": {
+  "about": "Where towns and cities are founded, and where governments sit. A spot's worth is what the land round it can feed (data and reckoning: gen/habitability.js), raised by as much as 'ore' where mining country (hills and mountains) lies within a day of it: all of 'ore' where such country is 'oreFull' of the land in reach. A city is founded only where the worth is at least 'city' and there is water at the spot; a town where it is at least 'town'. A world has as many as its land supports, up to 'most', each no nearer another than 'apart' (in hex steps, as the crow flies). A capital is not a size: it is where a government sits. Each realm's seat is chosen among the places founded, by worth, by how well it can be held (hill country, a river) and by chance, so it need be neither the best spot nor the largest place; the court adds 'court' to its people.",
+  "city": 38,
+  "town": 26,
+  "ore": 0.6,
+  "oreFull": 0.4,
+  "most": { "city": 9, "town": 18 },
+  "apart": { "seat": 9, "city": 6, "town": 4 },
+  "court": 1.4,
+  "held": { "hills": 0.5, "river": 0.3 }
+ },
  "sojourner": {
   "about": "The traveller who walks a world from its eastern end to its western end and home again (js/sojourn): how many years the journey may take (the year's length is the calendar's: data/calendar.json), how far a day goes, how many hours of walking he will add to turn aside for a ruin or a fort, how long a stay is in each kind of place, and how many houses of each kind are looked into in a town.",
   "years": 2,

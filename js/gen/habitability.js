@@ -46,6 +46,7 @@ const SPOT = 4; // map units between spots
 export function landKeep({ seed, terrain: T }) {
   const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX, F = makeFertility(T, seed);
   const w = Math.floor((T.W * CS) / SPOT), h = Math.floor((T.H * CS) / SPOT), n = w * h;
+  const hilly = new Uint8Array(n);
   const food = new Float32Array(n), kind = new Uint8Array(n); // kind: 0 water, 1 land, 2 land with running water, 3 land no town can stand on
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = (i + 0.5) * SPOT, y = (j + 0.5) * SPOT, k = Math.min(T.H - 1, Math.floor(y / CS)) * T.W + Math.min(T.W - 1, Math.floor(x / CS)), q = j * w + i;
@@ -53,12 +54,13 @@ export function landKeep({ seed, terrain: T }) {
     const biome = cellBiome(T.elev[k], T.rain[k], T.temp[k]), river = T.flow[k] > T.riverThr * 2;
     food[q] = (WILD[biome] || 0) + (F.at(x, y) >= FERTILE ? FARMED : 0) + (river ? 0.5 : 0);
     kind[q] = biome === 'mountain' || biome === 'snow' ? 3 : river ? 2 : 1;
+    if (biome === 'hills') hilly[q] = 1;
   }
   const R = Math.ceil((2.5 * STEP) / SPOT), near = Math.ceil((0.55 * STEP) / SPOT), share = (SPOT * SPOT) / AREA, spots = [];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const q = j * w + i;
     if (kind[q] !== 1 && kind[q] !== 2) continue;
-    let cap = 0, water = kind[q] === 2;
+    let cap = 0, water = kind[q] === 2, rough = 0, all = 0;
     for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
       const i1 = i + di, j1 = j + dj;
       if (i1 < 0 || j1 < 0 || i1 >= w || j1 >= h) continue;
@@ -66,9 +68,11 @@ export function landKeep({ seed, terrain: T }) {
       if (d > 2.5) continue;
       const p = j1 * w + i1;
       cap += food[p] * (d < 0.5 ? 1 : d < 1.5 ? 0.8 : 0.5);
+      // (Mining country within a day: hills and mountains, by what share of the land in reach.)
+      if (d <= 1.5 && kind[p]) { all++; if (kind[p] === 3 || hilly[p]) rough++; }
       if (!water && Math.abs(di) <= near && Math.abs(dj) <= near && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2)) water = true;
     }
-    spots.push({ x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water });
+    spots.push({ x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
   }
   return spots;
 }

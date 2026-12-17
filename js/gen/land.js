@@ -37,4 +37,5 @@ export function produceFor(hx, rng) {
 // its shops can stock.
 export const TIERS = byKey(TABLES.tiers);
 export const TIER_LABEL = Object.fromEntries(TABLES.tiers.map((t) => [t.key, t.label]));
-export const placeKind = (s) => (s.kind ? s.kind.charAt(0).toUpperCase() + s.kind.slice(1) : TIER_LABEL[s.tier]);
+// (A capital is where a government sits, not a size: where it is no more than a town, that is said.)
+export const placeKind = (s) => (s.kind ? s.kind.charAt(0).toUpperCase() + s.kind.slice(1) : s.tier === 'capital' && s.size === 'town' ? 'Capital, a town in size' : TIER_LABEL[s.tier]);

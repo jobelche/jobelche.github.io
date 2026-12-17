@@ -2,7 +2,7 @@
  {
   "key": "capital",
   "label": "Capital",
-  "pop": [8000, 22000],
+  "pop": [600, 30000],
   "perFood": 420,
   "rank": 3,
   "stock": 1
@@ -10,7 +10,7 @@
  {
   "key": "city",
   "label": "City",
-  "pop": [2500, 8000],
+  "pop": [2500, 22000],
   "perFood": 170,
   "rank": 2,
   "stock": 0.85
