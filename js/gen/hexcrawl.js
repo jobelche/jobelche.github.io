@@ -2,7 +2,8 @@
 import { makeRng } from './rng.js';
 import { personOf, firstName } from './names.js';
 import { BIOMES } from './land.js';
-import { hexDistance, neighbors, hexAt } from './hexgrid.js';
+import { neighbors, hexAt, HEX } from './hexgrid.js';
+import { cellAt } from './domains.js';
 import { TABLES } from './tables.js';
 import { landTraits, allowed, fit } from './traits.js';
 import { CULTURES } from './culture.js';
@@ -80,14 +81,32 @@ function crossingsOf(world) {
 }
 
 // The place whose country a hex is in: the nearest within reach (a capital's reach is
-// longer than a village's), and how many hexes off it is.
+// longer than a village's), and how far off it is. Measured on the land, from the middle
+// of the hex to where the place stands, in hex steps as the crow flies; a place no more
+// than HERE off is taken to be in the hex itself (near 0: the hex is its own fields).
+const STEP = HEX * Math.sqrt(3), HERE = 0.6;
 export function nearestPlace(world, hx) {
   let near = Infinity, nearest = null;
   for (const st of world.settlements) {
-    const d = hexDistance(st.hex, hx.i);
-    if (d <= X.reach[st.tier] && d < near) { near = d; nearest = st; }
+    const o = world.hexes[st.hex], sx = st.x ?? (st.at ? st.at[0] : o.x), sy = st.y ?? (st.at ? st.at[1] : o.y);
+    const d = Math.hypot(sx - hx.x, sy - hx.y) / STEP;
+    if (d <= X.reach[st.tier] + 0.5 && d < near) { near = d; nearest = st; }
   }
+  if (near <= HERE) near = 0;
   return { near, nearest };
+}
+// Whose ground lies round a hex: the realm of the land a hex step from its middle on eight
+// sides (read off the land's own raster; -1 where nobody holds it).
+function realmsRound(world, hx) {
+  const D = world.domains, out = [];
+  if (!D) return neighbors(hx.i).filter((n) => n >= 0).map((n) => world.hexes[n]).filter((h) => h && !h.water).map((h) => h.realm);
+  for (let k = 0; k < 8; k++) {
+    const x = hx.x + Math.cos(k * Math.PI / 4) * STEP, y = hx.y + Math.sin(k * Math.PI / 4) * STEP;
+    if (x < 0 || y < 0 || x >= D.W * D.CS || y >= D.H * D.CS) continue;
+    const c = cellAt(D, x, y);
+    if (D.land[c]) out.push(D.realm[c]);
+  }
+  return out;
 }
 
 // What is known of a hex: its land, its roads and people, whose it is, and the season.
@@ -105,9 +124,9 @@ export function hexTraits(world, hx, near = Infinity, day = 0) {
   if (hx.know < 0.4) ctx.wild = 1;
   if (hx.realm >= 0) {
     ctx.claimed = 1;
-    const round = neighbors(hx.i).filter((n) => n >= 0).map((n) => world.hexes[n]).filter((h) => h && !h.water);
-    if (round.some((h) => h.realm >= 0 && h.realm !== hx.realm)) ctx.border = 1;
-    if (round.some((h) => h.realm < 0)) ctx.frontier = 1;
+    const round = realmsRound(world, hx);
+    if (round.some((r) => r >= 0 && r !== hx.realm)) ctx.border = 1;
+    if (round.some((r) => r < 0)) ctx.frontier = 1;
   }
   for (const kind of crossingsOf(world).get(hx.i) || []) ctx[`crossing:${kind}`] = 1;
   // The season, and whether the day is one of heat or of frost here.

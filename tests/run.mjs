@@ -1,5 +1,7 @@
 // Builds a few worlds and checks that the rules of the setting hold.
 // Run with: node tests/run.mjs
+import { countryAt } from '../js/gen/population.js';
+import { nearestPlace } from '../js/gen/hexcrawl.js';
 import { generateWorld } from '../js/gen/world.js';
 import { generateCity } from '../js/places/city.js';
 import { generateBuilding } from '../js/places/building.js';
@@ -582,6 +584,43 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const wrong = w.hexes.filter((h) => !h.water && h.cultureMix && h.cultureMix.length && JSON.stringify(peoplesAt(w, h.x, h.y).mix) !== JSON.stringify(h.cultureMix));
     check(!wrong.length, `${seed}: ${wrong.length} hexes do not read the land's blend of peoples at their middle`);
     console.log(`${seed}: peoples: ${P.keys.length} on a raster of ${P.W} by ${P.H}; ${jump} of ${pairs} neighbouring cells differ by half`);
+  }
+  // The country people are counted on the land (gen/population.js): a raster of spots with
+  // the custom, the market and the people of each. The hexes' people are the land's, shared
+  // out; a market's country folk are those of the ground worked from it; a village is of
+  // the custom of the ground it stands on; and in the country close up no village or
+  // estate stands on ground whose custom is lone farms or that no market reaches.
+  {
+    const K = w.domains.country, n = K ? K.W * K.H : 0, MI = 12 / (HEX * Math.sqrt(3));
+    check(!!K && !!K.people && !!K.served, `${seed}: no raster of the country people`);
+    let onLand = 0, byMarket = new Map();
+    for (let q = 0; q < n; q++) { onLand += K.people[q]; if (K.served[q] >= 0) byMarket.set(K.served[q], (byMarket.get(K.served[q]) || 0) + K.people[q]); }
+    const inHexes = w.hexes.reduce((a, h) => a + (h.ruralPop || 0), 0);
+    check(Math.abs(inHexes - onLand) <= onLand * 0.03, `${seed}: the hexes hold ${inHexes} country folk, the land ${onLand}`);
+    const offBy = w.settlements.filter((s2) => Math.abs((s2.catchment || 0) - (byMarket.get(s2.id) || 0)) > 30 + (byMarket.get(s2.id) || 0) * 0.02);
+    check(!offBy.length, `${seed}: ${offBy.length} places' country folk are not those of the ground worked from them (${offBy.slice(0, 2).map((s2) => `${s2.name} ${s2.catchment} against ${byMarket.get(s2.id) || 0}`).join('; ')})`);
+    check(w.hexes.every((h) => h.water || K.keys.includes(h.pattern)), `${seed}: a hex of land with no custom of settlement`);
+    const odd = w.settlements.filter((s2) => s2.tier === 'village' && s2.kind !== 'mining camp' && s2.at && (countryAt(w, s2.at[0], s2.at[1]) || {}).custom !== s2.pattern);
+    check(!odd.length, `${seed}: ${odd.length} villages are not of the custom of the ground they stand on`);
+    let amiss = 0, looked = 0, mixed = 0;
+    w.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 800).forEach((h, k) => {
+      if (k % 30) return;
+      const hm = generateHexMap(w, h.i), seen = new Set();
+      for (const it of hm.items) {
+        if (!it.seed || it.rough) continue;
+        const c = countryAt(w, h.x + it.x / MI, h.y + it.y / MI);
+        if (!c) continue;
+        looked++; seen.add(c.served < 0 ? 'unserved' : c.custom);
+        if ((it.kind === 'village' || it.kind === 'estate') && (c.served < 0 || c.custom === 'homesteads' || c.custom === 'hamlets')) amiss++;
+        if (it.kind === 'village' && c.custom === 'estates') amiss++;
+      }
+      if (seen.size > 1) mixed++;
+    });
+    check(amiss === 0, `${seed}: ${amiss} of ${looked} places in the country stand on ground of another custom`);
+    // (And the hex crawl measures on the land: a place's own hex is its own fields.)
+    const far = w.settlements.filter((s2) => nearestPlace(w, w.hexes[s2.hex]).near !== 0);
+    check(!far.length, `${seed}: ${far.length} places are not near their own hex (${far.slice(0, 3).map((s2) => s2.name).join(', ')})`);
+    console.log(`${seed}: country: ${onLand} folk on the land, ${inHexes} in the hexes; ${looked} places looked at, ${mixed} hexes with ground of more than one custom`);
   }
   // The country is laid out by districts whose bounds wander (places/cells.js), and a point
   // of the land is in one district only: so every field and every place of a hex's own map

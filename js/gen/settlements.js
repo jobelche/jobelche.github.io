@@ -63,7 +63,7 @@ export function placeTowns(world) {
   const made = { city: 0, town: 0 }, places = [];
   const found = (c, tier) => {
     const st = addSettlement(c.hx, tier);
-    st.at = [c.p.x, c.p.y]; st.worth = Math.round(c.worth * 10) / 10; st.ore = Math.round(c.p.ore * 100) / 100; st.routes = Math.round(c.p.routes * 100) / 100; if (c.p.crossing) st.crossing = c.p.crossing;
+    st.at = [c.p.x, c.p.y]; st.cap = Math.round(c.p.cap * 10) / 10; st.worth = Math.round(c.worth * 10) / 10; st.ore = Math.round(c.p.ore * 100) / 100; st.routes = Math.round(c.p.routes * 100) / 100; if (c.p.crossing) st.crossing = c.p.crossing;
     // (Its people by its own worth, not its hex's.)
     const [lo, hi] = TIERS[tier].pop;
     st.pop = Math.round(Math.max(lo, Math.min(hi, c.worth * TIERS[tier].perFood * rng.range(0.8, 1.2))) / 10) * 10;
@@ -132,7 +132,7 @@ export function placeVillages({ rng, hexes, addSettlement, settlements, landGrid
       if (!hx || hx.water || hx.settlement >= 0) continue;
       if (settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < (o.tier === 'village' ? V.apart : V.from))) continue;
       const v = addSettlement(hx, 'village', town.id);
-      v.at = at;
+      v.at = at; v.cap = Math.round(p.cap * 10) / 10;
       town.villages.push(v.id);
     }
   }

@@ -1,6 +1,7 @@
 // What a town or village map takes from the land around it. Everything here is read off
 // the detail of the place's hex, so every level shows the same rivers, shore, roads,
 // fields and slopes. The app and the tests both build towns through these functions.
+import { countryAt } from '../gen/population.js';
 import { makeRng } from '../gen/rng.js';
 import { placeName, personName } from '../gen/names.js';
 import { produceFor } from '../gen/land.js';
@@ -162,7 +163,9 @@ export function hexPlace(world, hm, i, idx, getHex) {
   const it = hm.items.find((x) => x.idx === idx && x.seed);
   if (!it) return null;
   const hx = world.hexes[i], r = makeRng(`${it.seed}:place`);
-  const parentId = hm.main ? hm.main.sid : hx.servedBy >= 0 ? hx.servedBy : -1;
+  // (Its market is the place its own ground is worked from, read off the land where it stands.)
+  const here = countryAt(world, hx.x + it.x / MI_U, hx.y + it.y / MI_U);
+  const parentId = hm.main ? hm.main.sid : here && here.served >= 0 ? here.served : hx.servedBy >= 0 ? hx.servedBy : -1;
   const parent = parentId >= 0 ? world.settlements[parentId] : null;
   const produce = produceFor(hx, r);
   const rivers = localRivers(hm, it.x, it.y);

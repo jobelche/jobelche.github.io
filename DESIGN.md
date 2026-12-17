@@ -2964,19 +2964,55 @@ people shades into the next across the country and no hex is one flat tint. Stil
 hex: a people's own country is its provinces, whose bounds are on the land already, but
 the people a hex is said to be "of" is read at the hex's middle.
 
-**Still on the hexes, in the order they should come off.**
+**The country people are counted on the land** (`gen/population.js`; `data/setting.json`,
+"country"). The land's grid of spots (a fifth of a hex across) carries, for each spot,
+the custom its people settle by, the place it is worked from and how many people live on
+it (`domains.country`).
 
-1. One place to a hex. A spot's hex still holds its place, a hex holds only one, and
-   the place's ground is kept inside that hex: every later stage and every page knows a
-   place by its hex.
-2. How many people: the country people are counted by the hex, each hex worked from the
-   place that reaches it most cheaply hex by hex, a town lives on the hexes below it, and
-   how the country is settled (villages, hamlets, farms) is one custom to a hex: so the
-   crowding of the land can still change at a district's bound.
-3. The districts themselves: each is laid out on its own. Laying the whole country out
-   from the land, with villages that plough across any line, is the end of this road.
-4. Last, the hex panel and the hex crawl read everything off the land, and the hex is
-   only a way of pointing.
+- *Custom.* Hamlets in rough country, villages near a border or where the land is little
+  known, estates in patches of an old empire's warm heartland where the ground is good,
+  lone farms under a strong realm where good ground is thin: the old rules, but each
+  asked of the spot. Distance from a border is measured over the land, "how much good
+  ground" is that of the country within half a hex of the spot, and the patches of
+  estates wander by a slow noise where they used to be blocks five hexes square.
+- *Market.* Each spot is worked from the place that reaches it most cheaply over the
+  ground, along the roads' own ways where there are roads, and no further than `reach`.
+- *People.* What the spot's kind of country carries wild, plus what its good ground
+  feeds under its custom, or a twentieth of that where no market reaches.
+
+A hex reads what its ground comes to: its people are those of the spots in it (each spot
+shared out by quarters), its custom and its market those of most of its ground. A market's
+country folk are those of the ground worked from it; a village is of the custom of the
+ground it stands on. And the country close up is laid out by the ground and not by the
+hex: each piece of good ground in a district is of its own custom and market, each custom
+houses its own share of the district's people, and a village, estate, hamlet or farm is
+put only on ground of the custom it belongs to. So where villages give way to lone farms,
+or where a market's reach ends, is a line across the country and can pass through a hex.
+
+**The hex crawl measures on the land** (`gen/hexcrawl.js`). The place whose country a hex
+is in is the nearest by distance on the land from the hex's middle to where the place
+stands, and "on a border" or "on the frontier" is read off the realms' raster a step from
+the middle on eight sides, not off the six hexes next to it. A town's or village's own
+land (`cap`) is that of its founding spot, and a daughter village is judged by what the
+ground carries where it would stand.
+
+**What a hex still is.** A hex is now a reading of the land and a way of pointing at it:
+its realm, province, knowledge, peoples, country folk, custom and market are all read
+off rasters of the land; its kind of country, height and water are a sample of the
+terrain. What is still made by the hex:
+
+1. One place to a hex. A spot's hex holds its place, a hex holds only one, and the
+   place's ground is kept inside that hex: every later stage and every page knows a place
+   by its hex.
+2. The districts. The country close up is still laid out one district at a time (a hex
+   with wandering bounds), each on its own: field systems change at a bound and a village
+   cannot plough across it. Laying the whole country out from the land is the end of
+   this road.
+3. Travel. The hex crawl, the route tool and the sojourner move hex by hex, at so many
+   hours to a hex. That is what the hexes are for.
+4. The first reckoning of the land (water, food, what a hex could feed) is still made by
+   the hex and used to find the heart of the country, to date places and to site old
+   empires' cities.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

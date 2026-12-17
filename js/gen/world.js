@@ -116,7 +116,7 @@ export function generateWorld(seed, onProgress = () => {}) {
     }],
     ['Working out what is known of the land', 2, () => { computeKnowledge(W); }],
     ['Organising the countryside', 2, () => {
-      assignPatterns({ seed, hexes: W.hexes, realms: W.realms, empires: W.empires });
+      assignPatterns(W);
       applyPatterns(W);
       computePopulation(W);
       // Towns and roads grow together, and places change their kind by growing

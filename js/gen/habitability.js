@@ -55,6 +55,9 @@ export function landGrid(world) {
   const w = Math.floor((T.W * CS) / SPOT), h = Math.floor((T.H * CS) / SPOT), n = w * h;
   const hilly = new Uint8Array(n), going = new Float32Array(n), wide = new Uint8Array(n);
   const food = new Float32Array(n), kind = new Uint8Array(n); // kind: 0 water, 1 land, 2 land with running water, 3 land no town can stand on
+  // (For counting the country people, gen/population.js: each spot's kind of country, as a
+  // number into `biomes`, and how many quarters of it are good ground.)
+  const biomes = Object.keys(BIOMES), bio = new Uint8Array(n), fert = new Uint8Array(n);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = (i + 0.5) * SPOT, y = (j + 0.5) * SPOT, k = Math.min(T.H - 1, Math.floor(y / CS)) * T.W + Math.min(T.W - 1, Math.floor(x / CS)), q = j * w + i;
     if (T.water[k]) { food[q] = T.lake[k] ? WILD.lake : T.elev[k] > -0.1 ? WILD.coast : T.elev[k] > -0.4 ? WILD.ocean : 0; continue; }
@@ -64,11 +67,13 @@ export function landGrid(world) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = k + dy * T.W + dx; if (c >= 0 && c < T.W * T.H && !T.water[c] && T.flow[c] > T.riverThr * 2) { river = true; if (T.flow[c] > flow) flow = T.flow[c]; } }
     if (flow > T.riverThr * TABLES.setting.founding.routes.wide) wide[q] = 1; // too wide to wade
     food[q] = (WILD[biome] || 0) + (F.at(x, y) >= FERTILE ? FARMED : 0) + (river ? 0.5 : 0);
+    bio[q] = biomes.indexOf(biome) + 1;
+    for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (F.at(x + ox * SPOT / 4, y + oy * SPOT / 4) >= FERTILE) fert[q]++;
     kind[q] = biome === 'mountain' || biome === 'snow' ? 3 : river ? 2 : 1;
     if (biome === 'hills') hilly[q] = 1;
     going[q] = (BIOMES[biome] && BIOMES[biome].move) || 1;
   }
-  return (world.landGrid = { w, h, n, SPOT, hilly, going, wide, food, kind, toll: null });
+  return (world.landGrid = { w, h, n, SPOT, hilly, going, wide, food, kind, biomes, bio, fert, toll: null });
 }
 export function landKeep(world) {
   const { seed, terrain: T } = world, G = landGrid(world), { w, h, n, hilly, going, wide, food, kind } = G;

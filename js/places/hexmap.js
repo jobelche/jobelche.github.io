@@ -17,7 +17,7 @@ import { makeWater } from '../render/detailtile.js';
 import { streamLines } from '../gen/riverlines.js';
 import { layoutFields } from './hexfields.js';
 import { makeFertility, FERTILE } from '../gen/fertility.js';
-import { FARM_DENSITY } from '../gen/population.js';
+import { FARM_DENSITY, countryAt } from '../gen/population.js';
 import { layTracks } from './hextracks.js';
 
 export const MI = 12 / (HEX * Math.sqrt(3)); // miles per world map unit
@@ -228,7 +228,13 @@ export function generateHexMap(world, i) {
   // next must find its own: how many places a hex holds is what its land allows.
   const pattern = hx.pattern || 'nucleated';
   const pop = hx.ruralPop || 0;
-  const perSqMi = pattern === 'homesteads' ? FARM_DENSITY.homesteads : FARM_DENSITY.villages, SPOT = SS * SS;
+  // (How people settle, and whether a market reaches them, is read off the land for each
+  // piece of ground and not taken for the whole hex: gen/population.js, countryAt. So where
+  // villages give way to lone farms is a line across the country, not a hex's edge.)
+  const SPOT = SS * SS, densityOf = (g) => (g === 'homesteads' ? FARM_DENSITY.homesteads : FARM_DENSITY.villages), perSqMi = densityOf(pattern);
+  const groupAt = (u, v) => { const c = countryAt(world, hx.x + u / MI, hx.y + v / MI); return !c ? (hx.servedBy < 0 ? 'unserved' : pattern) : c.served < 0 ? 'unserved' : c.custom || pattern; };
+  const ORDERS = { nucleated: ['village', 'outlier'], estates: ['estate', 'outlier'], hamlets: ['hamlet'], homesteads: ['farm'], unserved: ['farm'] };
+  const sortsOf = (g) => ORDERS[g] || ORDERS.nucleated;
   const claimed = new Uint8Array(fertileSpots.length), fhash = new Map();
   const fbk = (u, v) => Math.floor((u + 8) / 0.5) + Math.floor((v + 8) / 0.5) * 64;
   fertileSpots.forEach(([u, v], k) => { const q = fbk(u, v); if (!fhash.has(q)) fhash.set(q, []); fhash.get(q).push(k); });
@@ -243,11 +249,11 @@ export function generateHexMap(world, i) {
     return out;
   };
   // A place takes the nearest ground for so many people; returns how many it can feed.
-  const take = (u, v, r, people) => {
-    const list = landNear(u, v, r).sort((a, b) => a[0] - b[0]), want = Math.ceil(people / perSqMi / SPOT);
+  const take = (u, v, r, people, per = perSqMi) => {
+    const list = landNear(u, v, r).sort((a, b) => a[0] - b[0]), want = Math.ceil(people / per / SPOT);
     let n = 0;
     for (const [, k] of list) { if (n >= want) break; claimed[k] = 1; n++; }
-    return Math.round(n * SPOT * perSqMi);
+    return Math.round(n * SPOT * per);
   };
   // The hex's own town or village farms the ground round it first.
   if (main) take(main.x, main.y, 1.8, S.tier === 'village' ? S.pop : Math.min(900, S.pop * 0.25));
@@ -261,7 +267,6 @@ export function generateHexMap(world, i) {
     outlier: { kind: 'hamlet', reach: 0.5, min: 30, max: 60, gap: 0.7, clear: 1.2, tries: 30, need: 0, most: 4, far: 1.3 },
     farm: { kind: 'farm', reach: 0.25, min: 6, max: 22, gap: 0.3, clear: 0.5, tries: 8, need: FERTILE, most: 140 },
   };
-  const order = hx.servedBy < 0 ? ['farm'] : { nucleated: ['village', 'outlier'], estates: ['estate', 'outlier'], hamlets: ['hamlet'], homesteads: ['farm'] }[pattern];
   // Is there a river within about half a mile? (Roughly: by half-mile squares.)
   const rivSq = new Set();
   for (const r of rivers) for (const [u, v] of r.pts) rivSq.add(fbk(u, v));
@@ -281,21 +286,29 @@ export function generateHexMap(world, i) {
     placed.push(it); items.push(it);
     return it;
   };
-  let free = fertileSpots.length;
-  if (main) free = claimed.reduce((a, c) => a + (c ? 0 : 1), 0);
-  let toHouse = Math.min(pop, Math.round(free * SPOT * perSqMi));
+  // The people to be housed, by the custom of the ground that feeds them: each custom's
+  // share of the good ground still free, at what that custom keeps to the square mile.
+  const groupOf = fertileSpots.map(([u, v]) => groupAt(u, v)), feeds = {};
+  fertileSpots.forEach((_, k) => { if (!claimed[k]) feeds[groupOf[k]] = (feeds[groupOf[k]] || 0) + SPOT * densityOf(groupOf[k]); });
+  const room4 = Object.values(feeds).reduce((a, b) => a + b, 0), toHouse = Math.min(pop, Math.round(room4));
+  const budget = {};
+  for (const g of Object.keys(feeds)) budget[g] = room4 ? (toHouse * feeds[g]) / room4 : 0;
   const roughFolk = Math.max(0, pop - toHouse);
-  for (const sort of fertileSpots.length ? order : []) {
-    const K = SORTS[sort], kind = K.kind;
-    for (let count = 0; count < K.most && toHouse >= K.min; count++) {
+  for (const sort of fertileSpots.length ? ['village', 'estate', 'outlier', 'hamlet', 'farm'] : []) {
+    const K = SORTS[sort], kind = K.kind, among = Object.keys(budget).filter((g) => sortsOf(g).includes(sort));
+    for (let count = 0; count < K.most && among.some((g) => budget[g] >= K.min); count++) {
       let best = null;
       for (let t = 0; t < K.tries; t++) {
         const k = rng.int(0, fertileSpots.length - 1);
         if (claimed[k]) continue;
+        if (!among.includes(groupOf[k])) continue;
         const u = fertileSpots[k][0] + rng.range(-0.06, 0.06), v = fertileSpots[k][1] + rng.range(-0.06, 0.06);
+        // (By the custom of the very ground it would stand on, a few yards from that spot.)
+        const g = groupAt(u, v), per = densityOf(g);
+        if (!among.includes(g) || !(budget[g] >= K.min)) continue;
         if (!room(u, v, K.gap, K.clear) || fertAt(u, v) < K.need) continue;
         if (K.far && placed.some((p) => (p.kind === 'village' || p.kind === 'estate') && Math.hypot(p.x - u, p.y - v) < K.far)) continue;
-        const land = landNear(u, v, K.reach).length * SPOT * perSqMi; // people the ground in reach can feed
+        const land = landNear(u, v, K.reach).length * SPOT * per; // people the ground in reach can feed
         if (land < K.min) continue;
         let score = Math.min(land, K.max);
         if (kind !== 'farm') {
@@ -306,13 +319,13 @@ export function generateHexMap(world, i) {
           if (rel > 0.004) score *= 1 - Math.min(0.7, rel * 100);
           if (byRiver(u, v)) score *= 1.15;
         }
-        if (!best || score > best.score) best = { u, v, land, score };
+        if (!best || score > best.score) best = { u, v, land, score, g, per };
       }
       if (!best) break;
-      const fed = take(best.u, best.v, K.reach, Math.min(K.max, best.land, toHouse));
+      const fed = take(best.u, best.v, K.reach, Math.min(K.max, best.land, budget[best.g]), best.per);
       if (fed < K.min * 0.8) break;
       put(kind, best.u, best.v, K.gap, { pop: Math.max(K.min, kind === 'farm' ? fed : Math.round(fed / 10) * 10) });
-      toHouse -= fed;
+      budget[best.g] -= fed;
     }
   }
   // Herders, woodcutters and the like on the rough ground: a few lone steadings, and
