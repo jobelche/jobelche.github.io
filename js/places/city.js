@@ -31,6 +31,7 @@ import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
 import { fieldSystem, fieldsOverlap, fieldCorners, plotOutline, plotRows, FIELDS, USE_KEYS } from './fields.js';
 import { layGraves } from './graves.js';
 import { nameTrees } from './trees.js';
+import { makePulls, PULLS } from './pulls.js';
 import { riteOf } from '../gen/burial.js';
 
 const EST = byKey(TABLES.establishments); // kinds of house of business, by key
@@ -1119,7 +1120,8 @@ export function generateCity(s) {
       if (type === 'keep') bd.owner = s.lord.name;
       else for (let k = 0; bd.owner === s.lord.name && k < 8; k++) bd.owner = personName(nameAgain, bc);
     }
-    if (type === 'shop') bd.shop = rng.weighted(shopChoices(ward, s.tier, style.traits, famKey));
+    if (type === 'shop') { bd.shop = rng.weighted(shopChoices(ward, s.tier, style.traits, famKey, pulls.shopLocal(r.cx, r.cy, districts[b.district] && districts[b.district].shop))); pulls.noteShop(bd); }
+    pulls.mark(bd);
     rename(bd);
     if (styleFor(bc).pack !== style.pack) bd.pack = styleFor(bc).pack;
     bd.shape = r.shape || 'rect';
@@ -1162,6 +1164,17 @@ export function generateCity(s) {
     return null;
   };
 
+  // ---- What draws people where (places/pulls.js): the waterfront, the old middle, the
+  // barracks, the gates, the edge, the temple, the high ground, the foul end, the works.
+  // Nothing below is ruled by them; everything is made likelier or rarer.
+  const pulls = makePulls({
+    s, R, anchors, density, height, plain: village || fort || camp || crossroads || estate,
+    harbour: () => harbour,
+    shore: (x, y) => (!harbour ? 0 : harbour.water === 'river' ? (inRiver(x, y, 25) ? 0.6 : inRiver(x, y, 55) ? 0.3 : 0) : inSea(x, y, 25) ? 0.75 : inSea(x, y, 55) ? 0.4 : 0),
+    exits: () => exitRoads.filter((e) => e.street && e.street.pts && e.street.pts.length > 1).map((e) => e.street.pts),
+    river: rsegs, dry: (x, y) => !inWater(x, y, 8),
+  });
+
   // Districts: one per anchor first, then others spread around.
   if (camp) profile.districts = [{ name: WORDS.districts.camp.name, trait: { ...WORDS.districts.camp.trait } }];
   if (fort) profile.districts = [{ name: WORDS.districts.fort.name, trait: { ...WORDS.districts.fort.trait } }];
@@ -1170,6 +1183,25 @@ export function generateCity(s) {
     const a = rng.range(0, Math.PI * 2), r = R * rng.range(0.5, 1.1);
     return { ...d, x: first.x + Math.cos(a) * r, y: first.y + Math.sin(a) * r };
   });
+  // A quarter of a kind that belongs somewhere is put there: the soldiers' quarter by the
+  // barracks, the porters' by the water, the rich on the hill (which pull suits which kind
+  // of quarter is in data/pulls.json). The first, the old middle, stays where it is.
+  if (!camp && !fort && districts.length > 1) {
+    // (The old middle is a quarter of a kind that belongs in a middle, if the town has one.)
+    const suits = (d, key) => !!(d.trait && d.trait.key && (PULLS[key].traits || []).includes(d.trait.key));
+    const elsewhere = (d) => !!(d.trait && d.trait.key && Object.keys(PULLS).some((k) => k !== 'centre' && suits(d, k)));
+    if (elsewhere(districts[0])) {
+      const k = districts.findIndex((d) => suits(d, 'centre')), j = k >= 0 ? k : districts.findIndex((d) => !elsewhere(d));
+      if (j > 0) { const [x, y] = [districts[0].x, districts[0].y]; districts[0].x = districts[j].x; districts[0].y = districts[j].y; districts[j].x = x; districts[j].y = y; districts[j].held = true; }
+    }
+    const placed = districts.filter((d, k) => (k === 0 && !elsewhere(d)) || d.held);
+    for (const d of districts) {
+      if (placed.includes(d)) continue;
+      const seat = d.trait && d.trait.key ? pulls.seat(d.trait.key, placed) : null;
+      if (seat) { d.x = seat.x; d.y = seat.y; d.pull = seat.pull; }
+      placed.push(d);
+    }
+  }
   // A quarter is named the way its people name things (gen/naming.js): for the trade
   // carried on in it, for what stands there, for the family that founded it or the god
   // whose house it holds, or for the side of town it lies on. What kind of quarter it
@@ -1178,11 +1210,14 @@ export function generateCity(s) {
     if (d.name) continue;
     const dx = d.x - first.x, dy = d.y - first.y, T = d.trait || {};
     const dir = Math.hypot(dx, dy) > R * 0.3 ? (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'East' : 'West') : dy > 0 ? 'South' : 'North') : null;
+    const trade = T.trades ? rng.pick(T.trades) : null;
     d.name = nameThing(rng, ck, 'district', {
-      dir, trades: T.trades ? rng.pick(T.trades) : null, place: T.places ? rng.pick(T.places) : null,
+      dir, trades: trade, place: T.places ? rng.pick(T.places) : null,
       owner: personName(rng, ck), god: god.name, town: s.name, label: C.labels.quarter || 'Quarter', taken,
     });
   }
+  // (A quarter named for a trade is where that trade's shops are likeliest to be.)
+  for (const d of districts) { const word = Object.keys(TABLES.pulls.shops.tradeShops).find((w) => d.name && d.name.includes(w)); if (word) d.shop = TABLES.pulls.shops.tradeShops[word]; }
   const districtOf = (x, y) => {
     let best = 0, bd = Infinity;
     districts.forEach((p, k) => { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = k; } });
@@ -1231,6 +1266,9 @@ export function generateCity(s) {
     for (const a of anchors) { const d = Math.hypot(a.x - x, a.y - y) / a.sigma; if (d < bd) { bd = d; best = a; } }
     return [best, bd];
   };
+  // (What the pulls may bring to a spot: boats' buildings only where there are boats, a
+  // woodcutter only where there is wood, a great house only in a town.)
+  const canBuild = (type) => !((type === 'fisherhut' || type === 'boatyard' || type === 'fishmonger') && !harbour) && !(type === 'woodcutter' && s.biome === 'desert') && !(type === 'manor' && s.tier === 'village');
   const wardFor = (c) => {
     if (fort) return 'fort';
     if (village) return 'village';
@@ -1247,7 +1285,7 @@ export function generateCity(s) {
   for (const c0 of cands) {
     if (buildings.length >= target) break;
     const ward = wardFor(c0);
-    const type = rng.weighted(ward === 'village' ? villageWeights : WARD_TYPES[ward]);
+    const type = rng.weighted(pulls.mix(ward === 'village' ? villageWeights : WARD_TYPES[ward], c0.cx, c0.cy, canBuild));
     const bc = cultureAt(c0.cx, c0.cy), rural = village || c0.D < 0.25;
     // Terraced lots keep their street shape and may touch their neighbours: they are
     // tested a little inside their edges and claim only their middle on the grid.
@@ -1281,7 +1319,7 @@ export function generateCity(s) {
       const w = lerp(11, 7, D) * rng.range(0.85, 1.2), h = lerp(8, 11, D) * rng.range(0.85, 1.15);
       const c0 = { cx: x, cy: y, w, h, rot, D };
       const ward = wardFor(c0);
-      const type = rng.weighted(ward === 'village' ? villageWeights : WARD_TYPES[ward]);
+      const type = rng.weighted(pulls.mix(ward === 'village' ? villageWeights : WARD_TYPES[ward], x, y, canBuild));
       const bc = cultureAt(x, y);
       const c = { ...fitShape(c0, shapeFor(type, bc, village)), culture: bc };
       if (!rectFree(c.cx, c.cy, c.w, c.h, c.rot, 0.7)) continue;
@@ -1322,13 +1360,18 @@ export function generateCity(s) {
       const total = wants.reduce((a, b) => a + b, 0), limits = entries.some((e) => !e.adds);
       const have = buildings.filter((b) => b.type === type && !b.estateHouse).sort((a, b) => dens(b) - dens(a));
       const fresh = new Set();
-      if (limits) while (have.length > total) { const b = have.pop(); b.type = 'house'; delete b.shop; delete b.est; rename(b); }
+      // (Too many: those that suit their spot least go first. Too few: houses take the
+      // trade up, the likelier the better the spot suits it: places/pulls.js.)
+      if (limits) { have.sort((a, b) => dens(b) * pulls.fit(type, b) - dens(a) * pulls.fit(type, a)); while (have.length > total) { const b = have.pop(); b.type = 'house'; pulls.dropShop(b); delete b.shop; delete b.est; rename(b); } }
       if (have.length < total) {
         const cs = buildings.filter((b) => HOMES.has(b.type) && !b.estateHouse && b.w * b.h > (village || fort ? 12 : 40)).sort((a, b) => dens(b) - dens(a)).slice(0, 40 + total * 2);
         while (have.length < total && cs.length) {
-          const b = cs.splice(rng.int(0, cs.length - 1), 1)[0];
+          const ws = cs.map((c) => pulls.fit(type, c));
+          let pick = rng.next() * ws.reduce((a, w) => a + w, 0), at = 0;
+          for (; at < cs.length - 1 && (pick -= ws[at]) > 0; at++);
+          const b = cs.splice(at, 1)[0];
           b.type = type;
-          if (type === 'shop') b.shop = rng.weighted(shopChoices(b.ward, s.tier, style.traits, famKey));
+          if (type === 'shop') { b.shop = rng.weighted(shopChoices(b.ward, s.tier, style.traits, famKey, pulls.shopLocal(b.cx, b.cy, districts[b.district] && districts[b.district].shop))); pulls.noteShop(b); }
           have.push(b); fresh.add(b);
         }
       }
@@ -2110,6 +2153,9 @@ export function generateCity(s) {
     }
   }
 
+  // What draws on each building (those added after the houses too), and what has gathered where.
+  for (const b of buildings) if (!b.pulls) pulls.mark(b);
+  const gathered = pulls.gathered(buildings, (k) => (TYPES[k] ? TYPES[k].label : k));
   // What each tree is: by the land, but for orchards and a town's few exotics (places/trees.js).
   const treeNames = nameTrees(s, trees, R, (x, y) => inWater(x, y, 12));
 
@@ -2156,7 +2202,7 @@ export function generateCity(s) {
   })();
 
   return {
-    settlement: s, profile, R, B, angle: 0, treeNames, graves, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
+    settlement: s, profile, R, B, angle: 0, treeNames, gathered, sorting: Math.round(pulls.sort * 100) / 100, pullAt: pulls.at, valueAt: (x, y) => pulls.valueOf(pulls.at(x, y)), builtAt: density, folkAt: pulls.folk, graves, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
     water, river, inWater, inSea, inRiver, piers, quays, boats, ferries, harbour, crossKind, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };

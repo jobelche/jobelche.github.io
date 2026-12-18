@@ -44,14 +44,20 @@ export const shopAllowed = (kind, tier) => TIER_RANK[tier] >= TIER_RANK[SHOPS[ki
 // fewer people are needed to keep one (a cobbler to every 150 people, a locksmith to
 // every 1,900), and not at all where the people, the land or the way of paying rules
 // it out. `fam` is the culture family, `ctx` what is known of the town.
-export function shopChoices(ward, tier, ctx, fam) {
-  const list = (WARD_SHOPS[ward] || WARD_SHOPS.residential).filter((k) => shopAllowed(k, tier));
-  const out = [];
+export function shopChoices(ward, tier, ctx, fam, local = null) {
+  // (With what draws people to the spot given, a ward's own list of trades is kept only
+  // loosely: any trade may open anywhere, a trade from outside the list being that much
+  // rarer, and each made likelier or rarer by the pulls there: places/pulls.js.)
+  const own = WARD_SHOPS[ward] || WARD_SHOPS.residential;
+  const list = (local ? Object.keys(SHOPS).filter((k) => (SHOPS[k].wards || []).length) : own).filter((k) => shopAllowed(k, tier));
+  const base = [];
   for (const k of list) {
     const e = SHOPS[k], per = e.kinPer && fam in e.kinPer ? e.kinPer[fam] : e.per;
     if (!per || (ctx && !allowed(e, ctx))) continue;
-    out.push([k, 1000 / per]);
+    base.push([k, 1000 / per]);
   }
+  const sum = base.reduce((a, [, w]) => a + w, 0);
+  const out = local ? base.map(([k, w]) => [k, w * (own.includes(k) ? 1 : local.loose) * local.factor(k, w / sum)]) : base;
   return out.length ? out : [['General Store', 1]];
 }
 
@@ -94,17 +100,23 @@ const QUALITY = PRICES.quality;
 
 export const IMPORT_MULT = PRICES.imported;
 
-export function shopInventory(rng, kind, profile, tier, supply) {
+// What the ground a shop stands on does to its prices (data/pulls.json, "prices"): dearer
+// on dear ground, cheaper on cheap; and goods of a kind cheaper at the pull they come in
+// by (fish by the water, the farms' own at the edge). local: { value, pulls } of the building.
+const LOCAL = TABLES.pulls.prices;
+const rentOn = (local) => (local && local.value != null ? 1 + LOCAL.rent * 2 * (local.value - 0.5) : 1);
+const nearTo = (local, tag) => { let f = 1; if (local && local.pulls && tag) for (const [k, n] of Object.entries(LOCAL.near)) if (n.tag === tag && local.pulls[k]) f *= 1 - n.off * local.pulls[k]; return f; };
+export function shopInventory(rng, kind, profile, tier, supply, here = null) {
   const def = SHOPS[kind];
   const markup = rng.range(0.9, 1.2);
-  const mult = WEALTH_MULT[profile.wealth.level] * markup;
+  const mult = WEALTH_MULT[profile.wealth.level] * markup * rentOn(here);
   const qualityIdx = Math.max(0, Math.min(4, 5 - profile.wealth.level + rng.int(-1, 1)));
   const share = TIERS[tier].stock;
   const items = rng.shuffle(def.items.slice()).slice(0, Math.max(4, Math.round(def.items.length * share)));
   const inv = items.map(([name, base, tag]) => {
     const local = !!tag && supply.includes(tag);
     const imported = !!tag && !local;
-    let price = base * mult * (local ? PRICES.local : imported ? IMPORT_MULT : 1);
+    let price = base * mult * (local ? PRICES.local : imported ? IMPORT_MULT : 1) * nearTo(here, tag);
     if (base >= gp(400) && tier === 'village') price *= 1.4;
     let stock = base >= gp(500) ? (rng.chance(0.25) ? 1 : 0) : base >= gp(50) ? rng.int(0, 3) : rng.int(2, 20);
     if (imported) stock = rng.chance(0.4) ? 0 : Math.max(1, Math.floor(stock / 4));
@@ -119,9 +131,9 @@ const FARE = PRICES.fare; // what any country puts on the table (data/prices.jso
 
 const LODGING = PRICES.lodging.map((d) => [d.name, d.cp]);
 
-export function tavernMenu(rng, profile, isInn, ward, supply = [], culture = null, traits = null) {
+export function tavernMenu(rng, profile, isInn, ward, supply = [], culture = null, traits = null, here = null) {
   const wealthIdx = profile.wealth.level; // 1 best .. 5 worst
-  const mult = WEALTH_MULT[wealthIdx] * rng.range(0.9, 1.15) * (ward === 'noble' ? 1.3 : ward === 'slums' ? 0.75 : 1);
+  const mult = WEALTH_MULT[wealthIdx] * rng.range(0.9, 1.15) * (ward === 'noble' ? 1.3 : ward === 'slums' ? 0.75 : 1) * rentOn(here);
   const all = FSG.tavern_menu.map((r) => ({ name: r.key.replace(/\s*\([^)]*\)\.?\s*$/, ''), price: parsePrice(r.key) })).filter((r) => r.price);
   // Cheaper taverns lean on cheap dishes, fancier ones on expensive dishes.
   const sorted = all.slice().sort((a, b) => a.price - b.price);

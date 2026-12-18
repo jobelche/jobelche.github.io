@@ -37,16 +37,19 @@ const rect = (ctx, cx, cy, w, h, rot) => {
 // How one building looks: its pack, its roof colour and the form of its roof. Worked
 // out once and kept on the building. `kind` is the colour that marks a special kind of
 // building (a tavern, a smithy); its roof is its people's, leaning toward that colour.
-export function roofLook(b, style, kind) {
+// (lean: a colour its roof leans to, and how far: what draws people to its spot, where the
+// town's map shows that: render/town.js.)
+export function roofLook(b, style, kind, lean = null) {
   const key = b.pack || style.pack;
-  if (b._look && b._look.key === key && b._look.tint === style.tint) return b._look;
+  if (b._look && b._look.key === key && b._look.tint === style.tint && b._look.lean === (lean ? lean.k : 0)) return b._look;
   const P = PACKS[key] || Object.values(PACKS)[0], h = hashOf(String(b.seed || b.id)), t = style.tint || { h: 0, l: 0 };
   let c = tinted(rgbOf(P.roofs[h % P.roofs.length]), t.h, t.l + (((h >>> 8) & 15) - 7.5) / 110);
   if (kind) { const k = rgbOf(kind); c = c.map((v, i) => v * 0.6 + k[i] * 0.4); }
+  if (lean) c = c.map((v, i) => v * (1 - lean.k) + lean.rgb[i] * lean.k);
   const forms = P.forms.map(([f, w], i) => [f, w * (i === (style.bias || 0) % P.forms.length ? 1.6 : 1)]);
   let r = (((h >>> 12) & 1023) / 1024) * forms.reduce((a, [, w]) => a + w, 0), form = forms[0][0];
   for (const [f, w] of forms) { if ((r -= w) <= 0) { form = f; break; } }
-  return (b._look = { key, tint: style.tint, P, rgb: c, fill: css(c), form, yard: P.yard });
+  return (b._look = { key, tint: style.tint, lean: lean ? lean.k : 0, P, rgb: c, fill: css(c), form, yard: P.yard });
 }
 
 // A pitched roof seen from above: a ridge along the long side (gable), or hips all round;

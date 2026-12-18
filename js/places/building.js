@@ -156,7 +156,10 @@ export function generateBuilding(b, city, world) {
     const e = rng.weighted((pool.length ? pool : YOUNG_TRAITS).map((x) => [x, typeof x === 'string' ? 1 : x.weight ?? 1]));
     return typeof e === 'string' ? e : e.text;
   };
-  const occ = b.type === 'shop' ? null : rng.pick(T.occ);
+  // (Who lives in a house leans to what draws people to its spot: soldiers by the barracks,
+  // fishers by the water, farmhands at the edge; beside what any such house may hold.)
+  const drawn = city && city.folkAt && (b.type === 'house' || b.type === 'hovel') ? city.folkAt(b) : [];
+  const occ = b.type === 'shop' ? null : drawn.length ? rng.weighted([...T.occ.map((o) => [o, 1]), ...drawn]) : rng.pick(T.occ);
   const owner = { name: b.owner, role: b.type === 'shop' ? `owner (${b.shop.toLowerCase()})` : occ, age: ownerAge, trait: traitFor(ownerAge) };
   const people = [owner];
   const family = T.family || HOME.family;
@@ -176,7 +179,7 @@ export function generateBuilding(b, city, world) {
   for (const q of people) q.stage = lifeStage(q.age);
   const garrison = T.garrison ? rng.int(T.garrison[0], T.garrison[1]) : 0;
 
-  const w = Math.min(5, Math.max(0, T.wealth + (5 - profile.wealth.level - 2) + (b.ward === 'noble' ? 1 : b.ward === 'slums' ? -1 : 0)));
+  const w = Math.min(5, Math.max(0, T.wealth + (5 - profile.wealth.level - 2) + (b.ward === 'noble' ? 1 : b.ward === 'slums' ? -1 : 0) + (b.value != null ? Math.round((b.value - 0.5) * 2.4) : 0)));
   const state = rng.pick(CONDITION[w]); // ("An imposing ...", not "A imposing ...")
   // Walls and roof are those of the style its builders keep (data/styles.json, "built"):
   // each style has its own, from the poorest house to the richest. (The plain lists in
@@ -209,7 +212,7 @@ export function generateBuilding(b, city, world) {
   const known = (s.style && s.style.traits) || {}, said = (e) => typeof e === 'string' || allowed(e, known), textOf = (e) => (typeof e === 'string' ? e : e.text);
   if (rng.chance(0.1)) out.trouble = fill(rng.pick(TROUBLES));
   if (b.type === 'tavern' || b.type === 'inn') {
-    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply, b.culture, s.style && s.style.traits);
+    out.menu = tavernMenu(rng, profile, b.type === 'inn', b.ward, s.supply, b.culture, s.style && s.style.traits, b);
     out.gossip = rng.shuffle(GOSSIP.slice()).filter(said).slice(0, rng.int(1, 2)).map(textOf).map(fill);
     // (The stock descriptions are of western taverns: timber, ale and a dragon's skull
     // over the hearth. They are kept for the peoples they suit and for plain taverns.)
@@ -217,11 +220,11 @@ export function generateBuilding(b, city, world) {
     if (C && C.generic && (!b.est || b.est === 'tavern' || b.est === 'inn')) out.atmosphere = stock;
     out.patrons = rng.int(3, 25);
   }
-  if (b.type === 'shop') out.shop = shopInventory(rng, b.shop, profile, s.tier, s.supply);
+  if (b.type === 'shop') out.shop = shopInventory(rng, b.shop, profile, s.tier, s.supply, b);
   // What a kind of building sells besides (a smithy is a blacksmith's shop, some
   // farmhouses sell at the gate): the kind of shop, and how likely, is in its table.
   const sells = T.sells;
-  if (sells && (!sells.chance || rng.chance(sells.chance))) out.shop = shopInventory(rng, sells.kinds ? rng.pick(sells.kinds) : sells.kind, profile, s.tier, s.supply);
+  if (sells && (!sells.chance || rng.chance(sells.chance))) out.shop = shopInventory(rng, sells.kinds ? rng.pick(sells.kinds) : sells.kind, profile, s.tier, s.supply, b);
   return out;
 }
 

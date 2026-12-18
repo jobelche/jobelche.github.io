@@ -3209,6 +3209,66 @@ bamboo and so on: about 250 in all, on `tests/tree-sheet.html`), and the map's w
 of their climate too: birch among the firs toward the north, pine and cypress in the warm
 hills, jungle in the wet heat, thorn trees on the hot grassland.
 
+### 10y. What draws people where: loose quarters
+
+A town used to be cut into wards with a rule for each: a list of buildings for the docks,
+another for the market, and a shop's trade drawn from its ward's own list. Quarters are now
+loose (`places/pulls.js`, all of it from `data/pulls.json`). There are **pulls**: places
+in the town that make some things likelier near them, each fading with distance.
+
+| pull | where it is | what it gathers |
+|---|---|---|
+| waterfront | the harbour or wharf, and the bank and shore that boats use | warehouses, fishers' huts, fishmongers, boatyards, sailors' taverns; chandlers, coopers, spice merchants |
+| old town and market | the first middle and any market | shops, inns, guildhalls; jewellers, mercers, moneychangers, scribes |
+| barracks | the keep and the first few barracks | soldiers' homes, taverns, smithies; weaponsmiths, armourers, fletchers, gambling |
+| gates | where each road in first meets built ground | inns, stables, smithies; saddlers, outfitters, carters |
+| edge | wherever the town is thinly built | farmhouses, woodcutters, hovels, barns |
+| temple | the temple | shrines; chandlers, herbalists; priests, almsmen |
+| high ground | the top quarter of the rise the town is built on | manors; jewellers, wine sellers |
+| foul end | where the river leaves the town, or the side the wind blows to | workshops, hovels; tanners, dyers, butchers, potters |
+| works side | toward what the town makes (only a place that makes something) | smithies, workshops, warehouses; masons, sawyers, millers |
+
+A spot feels several at once. A ward's mix of buildings is kept, but each kind in it is
+made likelier or rarer by the pulls on the spot, and each pull brings kinds of its own
+(chiefly where it is felt, and a `stray` few anywhere: the odd warehouse uptown). Nothing
+is forbidden anywhere.
+
+**The economy inside the economy.**
+
+- *Ground has a worth* (0 cheap to 1 dear): dear at the middle and on the hill, cheap at
+  the edge and the foul end. Great houses take dear ground and hovels cheap; a household
+  is richer or poorer by it; a shop's and a tavern's prices are up to a fifth dearer or
+  cheaper by it.
+- *Trades gather or keep apart.* A second goldsmith is likelier beside the first, so
+  streets of one trade form of themselves; a baker, a butcher or a general store is
+  likelier where there is none yet, since every street needs one. How many of each trade
+  a town has is still the table's business; the pulls only say where.
+- *A ward's own list of trades is kept loosely*: any trade may open anywhere, one from
+  outside the list being about a tenth as likely.
+- *Goods are cheaper where they come in*: fish by the water, the farms' own at the edge.
+- *Who lives where*: a house's householder is drawn from what any house may hold and from
+  the folk of the pulls on it: soldiers and armourers by the barracks, fishers and boatmen
+  by the water, farmhands at the edge, tanners at the foul end, priests by the temple.
+- *Customers*: when a house is turned to a tavern, an inn or a smithy to make up the
+  town's number of them, the houses that suit that trade's pulls are the likeliest.
+
+**Named quarters.** A named quarter of a kind that belongs somewhere (the user's own table
+of district traits says what kinds there are) is put where the pull that suits it is
+strongest: Military by the barracks, Portage by the water, Rich on the hill, Hazardous and
+Poor at the foul end. A quarter named for a trade is where that trade's shops are five
+times likelier, so the Quarter of the Tanners is where the leatherworkers are.
+
+**How strongly a town sorts itself** is drawn for each town (0.55 to 1.6): some keep
+every trade to its own street and some are a jumble. The town's page says which.
+
+**Seeing it.** The ground of a town's map has a faint wash by what is felt there, and the
+roofs lean to the same colour: blue by the water, ochre in the old middle, grey-violet by
+the barracks, green at the edge, gold on the hill, brown at the foul end. The key to the
+town lists them first, each with what has gathered under it in this town; a building's
+page says what its spot is by and whether its ground is dear or cheap.
+
+The pulls throw dice of their own, so a town's streets and lots are what they were.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

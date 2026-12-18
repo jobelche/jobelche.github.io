@@ -1001,6 +1001,31 @@ const mapReading = () => (theme.ink
   : 'Grey roads are imperial roads: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land.');
 
 let lastRoll = null;
+// Where in its town a building stands: the kind of street it is on, what draws people to the spot
+// (places/pulls.js) and what the ground there is worth.
+const PULL_TABLE = TABLES.pulls;
+function standsText(b) {
+  const felt = Object.entries(b.pulls || {}).sort((x, y) => y[1] - x[1]).slice(0, 2).map(([k]) => PULL_TABLE.pulls[k].said);
+  const worth = b.value == null ? '' : b.value > 0.72 ? 'the ground here is dear' : b.value < 0.3 ? 'the ground here is cheap' : '';
+  const said = [WARDS[b.ward].label, felt.length ? felt.join(' and ') : '', worth].filter(Boolean);
+  return said.join('; ');
+}
+// How a town sorts itself, as a row of its page: what has gathered where.
+function quartersRow(c) {
+  const g = (c && c.gathered) || [];
+  if (!g.length) return '';
+  const how = c.sorting > 1.25 ? 'Each trade keeps much to its own part of town' : c.sorting < 0.8 ? 'Trades and people are well mixed through the town' : 'Trades lean to their own parts of town';
+  const parts = g.filter((x) => x.top.length).slice(0, 5).map((x) => `${x.label.toLowerCase()}: ${x.top.slice(0, 3).map(([k]) => k.toLowerCase()).join(', ')}`);
+  return `<dt>Quarters</dt><dd>${esc(how)}${parts.length ? `. ${esc(parts.join('; ').replace(/^./, (ch) => ch.toUpperCase()))}` : ''}</dd>`;
+}
+// The key to the faint colours of a town's map: what draws people where, and what has
+// gathered there in this town.
+function quarterKeyHtml(c) {
+  const g = (c && c.gathered) || [];
+  if (!g.length) return '';
+  const row = (x) => { const col = PULL_TABLE.pulls[x.key].wash; return `<div class="qkey"><span class="swatch" style="background:rgb(${col.join(',')})"></span><span><b>${esc(x.label)}</b>${x.top.length ? `: ${esc(x.top.slice(0, 4).map(([k, n]) => `${k.toLowerCase()} (${n})`).join(', '))}` : ''}</span></div>`; };
+  return `<h4>Quarters</h4><p class="keynote">The faint colours on the ground and roofs show what draws people to each part of the town. Nothing is ruled by them: each only makes some trades and some neighbours likelier.</p>${g.map(row).join('')}`;
+}
 // The trees of a place, as a row of its page: what grows there of itself, what its
 // orchards are planted with, and what its gardens hold from elsewhere (places/trees.js).
 const listed = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
@@ -1242,7 +1267,7 @@ function cityPanel() {
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
     <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
-    ${farmedRow(s, c)}${treesRow(c)}
+    ${farmedRow(s, c)}${treesRow(c)}${quartersRow(c)}
     ${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}
     ${(() => { const bw = byWater(st.world, s); return bw ? `<dt>${esc(bw.label)}</dt><dd>${esc(bw.text)}</dd>` : ''; })()}
     <dt>Produces</dt><dd>${producesHtml(s, c)}</dd>
@@ -1280,7 +1305,7 @@ function buildingPanel(b = st.building, d = st.detail, inside = true) {
     <dt>Kept by</dt><dd>${esc(b.owner || d.people[0]?.name || 'nobody')}</dd>
     ${b.beside != null && c.buildings[b.beside] ? `<dt>Belongs to</dt><dd><a class="link" data-b="${b.beside}">${esc(c.buildings[b.beside].name)}</a></dd>` : ''}
     ${yard.length ? `<dt>In its yard</dt><dd>${yard.map((o) => `<a class="link" data-b="${o.id}">${esc(o.name)}</a>`).join(', ')}</dd>` : ''}
-    <dt>Quarter</dt><dd>${esc(WARDS[b.ward].label)}</dd>
+    <dt>Quarter</dt><dd>${esc(standsText(b))}</dd>
     <dt>Size</dt><dd>${esc(d.size)}</dd>
     <dt>Storeys</dt><dd>${d.floors.filter((f) => f.name !== 'Cellar').length}${d.floors.some((f) => f.name === 'Cellar') ? ', and a cellar' : ''}</dd>
     <dt>People</dt><dd>${d.people.length}${d.garrison ? `, and ${d.garrison} soldiers` : ''}</dd>
@@ -1937,7 +1962,7 @@ function signKeyHtml() {
   const rows = [...kinds].sort((x, y) => x[1].rank - y[1].rank || x[0].localeCompare(y[0]));
   return rows.length ? `<div class="legend land">${rows.map(([name, k]) => `<div><span class="medal">${signSvg(k.ic)}</span>${esc(name)}${k.n > 1 ? ` <small>×${k.n}</small>` : ''}</div>`).join('')}</div>` : '<p class="sub">No building here hangs out a sign.</p>';
 }
-$('townKeyBtn').onclick = () => openPop('townkey', `<h3>Key to the town</h3><h4>Signs</h4>${signKeyHtml()}<h4>Roofs</h4><p class="keynote">Close in, a small square on a roof is a chimney, a bar astride the ridge a smoke louvre, and a dark spot a smoke hole. Forges, ovens, inns and manors always have a chimney; how many homes do is their people’s way of building.</p><h4>Walls</h4>${wallSectionHtml(st.city.wall, st.city.wall && st.city.wall.citadel ? 'The citadel’s wall' : 'This town’s wall')}${wallSectionHtml(st.city.innerWall, 'The old wall')}${wallKeyHtml()}`, true);
+$('townKeyBtn').onclick = () => openPop('townkey', `<h3>Key to the town</h3>${quarterKeyHtml(st.city)}<h4>Signs</h4>${signKeyHtml()}<h4>Roofs</h4><p class="keynote">Close in, a small square on a roof is a chimney, a bar astride the ridge a smoke louvre, and a dark spot a smoke hole. Forges, ovens, inns and manors always have a chimney; how many homes do is their people’s way of building.</p><h4>Walls</h4>${wallSectionHtml(st.city.wall, st.city.wall && st.city.wall.citadel ? 'The citadel’s wall' : 'This town’s wall')}${wallSectionHtml(st.city.innerWall, 'The old wall')}${wallKeyHtml()}`, true);
 // ---- A building's: its floors, and the way back to the street.
 const toFloor = (k) => { if (k < 0) return; st.floor = k; st.selRoom = null; renderPanel(); requestDraw(); };
 $('floorUp').onclick = () => toFloor(floorSteps()[1]);

@@ -27,6 +27,8 @@ import { TABLES, byKey } from '../js/gen/tables.js';
 import { landTraits, allowed, plus } from '../js/gen/traits.js';
 import { treeLand, SPECIES } from '../js/places/trees.js';
 const treesSeen = new Set();
+const PULL_KINDS = { water: ['warehouse', 'fishmonger', 'fisherhut', 'boatyard'], high: ['manor'], edge: ['farmhouse', 'hovel', 'woodcutter'], foul: ['workshop', 'hovel'], centre: ['shop', 'inn', 'guildhall'] };
+const pullSeen = {}, soldiers = { near: [0, 0], far: [0, 0] };
 import { PRODUCE } from '../js/gen/land.js';
 import { PACKS, WALLS } from '../js/gen/styles.js';
 import { TEMPLES } from '../js/gen/faith.js';
@@ -564,6 +566,23 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
       check(frozen.length === 0, `${seed}: ${s.name} has ${frozen.join(', ')}, which would not live through its winters`);
       for (const n of [...c.treeNames.own, ...c.treeNames.exotic, ...c.treeNames.orchard]) treesSeen.add(n);
     }
+    // What draws people where (places/pulls.js): every building knows what is felt at its
+    // spot and what its ground is worth; and, counted over all the towns, each pull does
+    // gather its own (boats' buildings by the water, great houses on the high ground,
+    // farms at the edge, workshops at the foul end, soldiers round the barracks), loosely:
+    // likelier, never ruled.
+    {
+      check(c.buildings.every((b) => b.pulls && typeof b.value === 'number' && b.value >= 0 && b.value <= 1), `${seed}: ${s.name} has a building that does not know where it stands`);
+      check(c.sorting >= TABLES.pulls.sorting[0] && c.sorting <= TABLES.pulls.sorting[1], `${seed}: ${s.name} sorts itself by ${c.sorting}, outside what the table allows`);
+      if (s.tier !== 'village' && s.tier !== 'fort') {
+        for (const [key, kinds] of Object.entries(PULL_KINDS)) {
+          const st = (pullSeen[key] = pullSeen[key] || { inN: 0, inK: 0, outN: 0, outK: 0, away: 0 });
+          for (const b of c.buildings) { const v = b.pulls[key] || 0, is = kinds.includes(b.type) ? 1 : 0; if (v >= 0.5) { st.inN++; st.inK += is; } else if (v < 0.2) { st.outN++; st.outK += is; st.away += is; } }
+        }
+        const near = c.buildings.filter((b) => b.type === 'house' && (b.pulls.barracks || 0) >= 0.6).slice(0, 12), far = c.buildings.filter((b) => b.type === 'house' && !(b.pulls.barracks > 0)).slice(0, 12);
+        for (const [list, k] of [[near, 'near'], [far, 'far']]) for (const b of list) { const role = generateBuilding(b, c, w).people[0].role; soldiers[k][0]++; if (/soldier|guard|sergeant|armourer|fletcher/.test(role)) soldiers[k][1]++; }
+      }
+    }
     checkGraves(`${seed}: ${s.name}`, c, w);
     checkYards(`${seed}: ${s.name}`, c);
     checkPlans(`${seed}: ${s.name}`, c, w);
@@ -912,6 +931,17 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
 check(SHAPES.shaped > SHAPES.fields * 0.4, `only ${SHAPES.shaped} of ${SHAPES.fields} fields are anything but a rectangle`);
 check(SHAPES.systems.size >= 5, `only ${SHAPES.systems.size} field systems in use (${[...SHAPES.systems].join(', ')})`);
 console.log(`fields: ${SHAPES.fields} in the hexes looked at, ${SHAPES.shaped} of them not rectangles; systems in use: ${[...SHAPES.systems].join(', ')}`);
+for (const [key, st] of Object.entries(pullSeen)) {
+  if (st.inN < 40 || st.outN < 40) continue;
+  const inShare = st.inK / st.inN, outShare = st.outK / st.outN;
+  console.log(`pulls: ${key}: ${PULL_KINDS[key].join('/')} are ${(inShare * 100).toFixed(1)}% of the buildings under it and ${(outShare * 100).toFixed(1)}% of those away from it (${st.away} of them stand away from it all the same)`);
+  check(inShare > outShare * 1.4, `the ${key} pull gathers nothing: ${(inShare * 100).toFixed(1)}% under it, ${(outShare * 100).toFixed(1)}% away`);
+}
+if (soldiers.near[0] >= 10 && soldiers.far[0] >= 10) {
+  const a = soldiers.near[1] / soldiers.near[0], b = soldiers.far[1] / soldiers.far[0];
+  console.log(`pulls: householders who are soldiers or serve them: ${(a * 100).toFixed(0)}% by the barracks, ${(b * 100).toFixed(0)}% away from them`);
+  check(a > b + 0.1, `soldiers do not live by the barracks: ${(a * 100).toFixed(0)}% there, ${(b * 100).toFixed(0)}% elsewhere`);
+}
 console.log(`trees: ${treesSeen.size} of ${TABLES.trees.species.length} species seen in these worlds' towns (${[...treesSeen].sort().join(', ')})`);
 check(treesSeen.size >= 8, `only ${treesSeen.size} species of tree in all these towns`);
 console.log(failures ? `${failures} failures` : 'all checks passed');

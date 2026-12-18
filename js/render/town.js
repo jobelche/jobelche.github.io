@@ -136,6 +136,39 @@ export function iconFor(b) {
   return b.type === 'shop' ? SHOPS[b.shop].icon : TYPES[b.type].icon || '';
 }
 
+// The colour a building's roof leans to, by what draws people to its spot: the colours of
+// the pulls it feels, run together (data/pulls.json, 'wash'), and how far it leans.
+function pullLean(b) {
+  if (b._lean !== undefined) return b._lean;
+  const PT = TABLES.pulls;
+  let r = 0, g = 0, bl = 0, sum = 0, most = 0;
+  for (const [k, v] of Object.entries(b.pulls || {})) { const c = PT.pulls[k] && PT.pulls[k].wash; if (!c) continue; const w = v * v; r += c[0] * w; g += c[1] * w; bl += c[2] * w; sum += w; if (v > most) most = v; }
+  const k = sum ? PT.wash.roofs * Math.max(0, Math.min(1, (most - PT.wash.from) / (PT.wash.full - PT.wash.from))) : 0;
+  return (b._lean = k > 0.02 ? { rgb: [r / sum, g / sum, bl / sum], k: Math.round(k * 50) / 50 } : null);
+}
+// What draws people where (places/pulls.js), as a faint wash on the town's ground: each
+// pull has a colour of its own (data/pulls.json), laid where the town is built and the
+// pull is felt, and where two are felt at once their colours run together. Made once.
+function pullWash(city) {
+  if (city._wash !== undefined) return city._wash;
+  if (typeof document === 'undefined' || !city.pullAt) return (city._wash = null);
+  const PT = TABLES.pulls, W = PT.wash, keys = Object.keys(PT.pulls), B = city.B, n = 150, step = (2 * B) / n;
+  const cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d'), img = g.createImageData(n, n), D = img.data;
+  const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = -B + (i + 0.5) * step, y = -B + (j + 0.5) * step, built = ramp(city.builtAt(x, y), W.built[0], W.built[1]);
+    if (!built || (city.inWater && city.inWater(x, y, 0))) continue;
+    const P = city.pullAt(x, y);
+    let r = 0, gr = 0, b = 0, sum = 0, most = 0;
+    for (const k of keys) { const v = P[k] || 0; if (v < PT.show) continue; const w = v * v, c = PT.pulls[k].wash; r += c[0] * w; gr += c[1] * w; b += c[2] * w; sum += w; if (v > most) most = v; }
+    if (!sum) continue;
+    const o = (j * n + i) * 4;
+    D[o] = r / sum; D[o + 1] = gr / sum; D[o + 2] = b / sum; D[o + 3] = 255 * W.strength * ramp(most, W.from, W.full) * built;
+  }
+  g.putImageData(img, 0, 0);
+  return (city._wash = cv);
+}
 // Hill shading and 5 m contour lines for a town's ground, drawn once into a canvas.
 function reliefCanvas(city) {
   if (city._relief !== undefined) return city._relief;
@@ -443,6 +476,16 @@ function drawCityIn(ctx, city, cam, view, opts) {
   // there is room to see a cow.
   if (1 / px > 1.1) for (const f of [...city.fields, ...(city.outerFields || [])]) if (f.u && USES[f.u] && USES[f.u].drawn === 'fence' && Math.abs(f.cx) < B * 1.05 && Math.abs(f.cy) < B * 1.05) drawBeasts(ctx, f, f.pts || closePts(f), px);
 
+  // What draws people where, as a faint wash on the ground (not in the view from the air).
+  const quarters = !theme.aerial && opts.quarters !== false && !!city.pullAt;
+  const wash = quarters && pullWash(city);
+  if (wash) {
+    ctx.save();
+    if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.clip(); }
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(wash, -B, -B, 2 * B, 2 * B);
+    ctx.restore();
+  }
   // The lie of the land: shading and contours.
   const rel = city.elevM && reliefCanvas(city);
   if (rel) {
@@ -629,7 +672,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   }
   for (const b of seen) {
     // The roof is the people's; a special kind of building leans toward its own colour.
-    drawShape(ctx, b, roofLook(b, style, TYPES[b.type].plainRoof ? null : TYPES[b.type].color), lw, Math.min(b.w, b.h) > 15 * px);
+    drawShape(ctx, b, roofLook(b, style, TYPES[b.type].plainRoof ? null : TYPES[b.type].color, quarters ? pullLean(b) : null), lw, Math.min(b.w, b.h) > 15 * px);
     if (TYPES[b.type].works) drawWorks(ctx, b, px);
   }
   drawTrees(ctx, city.trees, px, { x0: cam.x - vw, x1: cam.x + vw, y0: cam.y - vh, y1: cam.y + vh });
