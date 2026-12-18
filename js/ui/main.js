@@ -11,7 +11,7 @@ import { registerPlaces } from '../gen/names.js';
 import { PACKS, WALLS, ECONOMIES, STRANGERS, ESTABLISHMENTS } from '../gen/styles.js';
 import { NAMING } from '../gen/naming.js';
 import { randomSeed } from '../gen/rng.js';
-import { loadSavedWorld, saveWorld, rememberSeed, keptWorlds } from './store.js';
+import { loadSavedWorld, saveWorld, rememberSeed, keptWorlds, forgetWorld } from './store.js';
 import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice, priceText } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
@@ -347,19 +347,34 @@ function setMapped(on) { document.body.classList.toggle('mapped', on); }
 // was drawn for a box it no longer had, and nothing came to say so, since the box it
 // ended in was the one it began in.)
 function fitBox() { const r = canvas.getBoundingClientRect(); if (Math.abs(r.width - W) > 0.5 || Math.abs(r.height - H) > 0.5) resize(); }
-function showStart() {
-  loading.hidden = true;
+// The worlds kept here, on the start screen: each opens at a tap, and beside each is a
+// small cross that forgets it (asked twice, so a slip of the thumb forgets nothing).
+function listKept() {
   const kept = keptWorlds();
   document.getElementById('startKept').innerHTML = kept.length
-    ? `<h3>Or go back to a world you have opened here</h3>${kept.map((w) => `<button type="button" data-seed="${esc(w.seed)}">${w.name ? `<span>${esc(w.name)}</span> <small>seed: ${esc(w.seed)}</small>` : `<span>Seed: ${esc(w.seed)}</span>`}</button>`).join('')}`
+    ? `<h3>Or go back to a world you have opened here</h3>${kept.map((w) => `<div class="row"><button type="button" data-seed="${esc(w.seed)}">${w.name ? `<span>${esc(w.name)}</span> <small>seed: ${esc(w.seed)}</small>` : `<span>Seed: ${esc(w.seed)}</span>`}</button><button type="button" class="forget" data-forget="${esc(w.seed)}" title="Forget this world" aria-label="Forget ${esc(w.name || w.seed)}">\u00d7</button></div>`).join('')}${kept.length > 1 ? '<button type="button" class="forget all" data-forget="">Forget all of them</button>' : ''}<p class="note">Forgetting a world only clears it from this list and from this device. Its seed builds it again.</p>`
     : '';
+}
+function showStart() {
+  loading.hidden = true;
+  listKept();
   start.hidden = false;
   setCover(true);
 }
 const openSeed = (seed) => { st.savedCams = {}; loadWorld(seed).then((ok) => ok && goWorld(true)); };
 document.getElementById('startForm').onsubmit = (e) => { e.preventDefault(); openSeed(startSeed.value.trim() || randomSeed()); };
 document.getElementById('startRandom').onclick = () => openSeed(randomSeed());
-document.getElementById('startKept').onclick = (e) => { const b = e.target.closest('button[data-seed]'); if (b) openSeed(b.dataset.seed); };
+document.getElementById('startKept').onclick = (e) => {
+  const f = e.target.closest('button[data-forget]');
+  if (f) {
+    // (The first tap asks; the second, on the same button, forgets.)
+    if (!f.classList.contains('armed')) { for (const o of document.querySelectorAll('#startKept .armed')) { o.classList.remove('armed'); o.textContent = o.dataset.was; } f.dataset.was = f.textContent; f.classList.add('armed'); f.textContent = f.dataset.forget ? 'Forget?' : 'Forget them all?'; return; }
+    forgetWorld(f.dataset.forget || null).then(listKept);
+    return;
+  }
+  const b = e.target.closest('button[data-seed]');
+  if (b) openSeed(b.dataset.seed);
+};
 // The sojourner's panel (ui/sojourner.js) is fetched when it is first asked for. An
 // address of "#sojourner" opens it, and "#sojourner=dune,x" walks those worlds at once.
 const sojournerBox = document.getElementById('sojourner');

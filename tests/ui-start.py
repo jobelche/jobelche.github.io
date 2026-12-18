@@ -39,6 +39,17 @@ with sync_playwright() as p:
     pg.click('#startKept button')
     time.sleep(6)
     check('and opens it from the list', not pg.is_visible('#start') and not pg.is_visible('#loading') and 'seed=test' in pg.url)
+    # A kept world can be forgotten from the list: the first tap asks, the second forgets,
+    # and with it goes the copy kept in the browser.
+    pg.goto(URL); pg.reload()
+    time.sleep(2.5)
+    pg.click('#startKept button[data-forget="test"]'); time.sleep(0.3)
+    asked = pg.inner_text('#startKept button[data-forget="test"]')
+    still = 'test' in pg.evaluate("localStorage.getItem('worlds') || ''")
+    pg.click('#startKept button[data-forget="test"]'); time.sleep(1.2)
+    left = pg.evaluate("new Promise((res) => { const r = indexedDB.open('fantasy-worlds', 1); r.onsuccess = () => { const q = r.result.transaction('worlds').objectStore('worlds').getAllKeys(); q.onsuccess = () => res(q.result); }; r.onerror = () => res(['?']); })")
+    check('a kept world is forgotten at the second tap, not the first', asked == 'Forget?' and still and 'test' not in pg.inner_text('#startKept') and 'test' not in (pg.evaluate("localStorage.getItem('worlds') || ''")), f'{asked} | {pg.inner_text("#startKept")[:60]}')
+    check('and its copy in the browser goes with it', 'test' not in left, str(left))
     check('no errors on the page', not errs, str(errs[:3]))
     b.close()
 sys.exit(0 if ok else 1)

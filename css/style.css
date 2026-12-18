@@ -335,6 +335,14 @@ body.sheet.mapbig #stats, body.sheet.mapbig #panel { display: none; }
 .kept button { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; text-align: left; margin: 0; padding: 9px 4px; min-height: 44px; border: 0; border-bottom: 1px dotted var(--rule); background: none; color: var(--ink); font-size: 16px; cursor: pointer; }
 .kept button:hover { background: rgba(138, 59, 31, .07); }
 .kept button small { color: var(--muted); font-style: italic; font-size: 13px; }
+/* (Each kept world on a row with the small cross that forgets it.) */
+.kept .row { display: flex; align-items: stretch; border-bottom: 1px dotted var(--rule); }
+.kept .row button { border-bottom: 0; }
+.kept .row button[data-seed] { flex: 1 1 auto; min-width: 0; }
+.kept .forget { flex: 0 0 auto; width: auto; min-width: 44px; justify-content: center; align-items: center; padding: 9px 10px; color: var(--muted); font-size: 20px; line-height: 1; }
+.kept .forget.armed { color: #fff; background: var(--deep); font-size: 14px; border-radius: 3px; }
+.kept .forget.all { width: 100%; margin-top: 6px; font-size: 14px; font-style: italic; border-bottom: 0; }
+.kept .note { margin: 6px 4px 0; font-size: 12.5px; font-style: italic; color: var(--muted); text-align: center; }
 .startmore { margin: 14px 0 0; text-align: center; }
 @media (max-width: 760px) { .startbox { padding: 24px 20px 16px; margin-top: 2vh; } }
 

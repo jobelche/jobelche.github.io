@@ -64,3 +64,19 @@ export function rememberSeed(seed, name = '') {
     localStorage.setItem('worlds', JSON.stringify(list.slice(0, KEEP)));
   } catch (e) { /* ignore */ }
 }
+
+// Forget a world kept here (or, with no seed, all of them): its name on the start
+// screen's list and the copy of it in the browser's database. The world itself is not
+// lost: its seed builds it again.
+export async function forgetWorld(seed = null) {
+  try {
+    const list = seed === null ? [] : keptWorlds().filter((w) => w.seed !== seed);
+    localStorage.setItem('worlds', JSON.stringify(list));
+    if (seed === null || lastSeed() === seed) { if (list.length) localStorage.setItem('lastSeed', list[0].seed); else localStorage.removeItem('lastSeed'); }
+  } catch (e) { /* ignore */ }
+  try {
+    const db = await open();
+    await tx(db, 'readwrite', (s) => (seed === null ? s.clear() : s.delete(seed)));
+    db.close();
+  } catch (e) { /* no database here: there was nothing kept */ }
+}
