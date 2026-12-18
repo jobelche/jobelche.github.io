@@ -2,6 +2,7 @@
  {
   "key": "house",
   "label": "House",
+  "smoke": "hearth",
   "color": "#b0694a",
   "floors": [1, 2],
   "wealth": 1,
@@ -15,6 +16,7 @@
  {
   "key": "hovel",
   "label": "Hovel",
+  "smoke": "poor",
   "color": "#8b6b4a",
   "floors": [1, 1],
   "wealth": 0,
@@ -28,6 +30,7 @@
  {
   "key": "shop",
   "label": "Shop",
+  "smoke": "hearth",
   "color": "#c27a46",
   "floors": [2, 3],
   "wealth": 2,
@@ -43,6 +46,7 @@
  {
   "key": "tavern",
   "label": "Tavern",
+  "smoke": "fire",
   "color": "#a4553a",
   "floors": [2, 2],
   "wealth": 1,
@@ -59,6 +63,7 @@
  {
   "key": "inn",
   "label": "Inn",
+  "smoke": "fire",
   "color": "#9c4f36",
   "floors": [2, 3],
   "wealth": 2,
@@ -75,6 +80,7 @@
  {
   "key": "smithy",
   "label": "Smithy",
+  "smoke": "fire",
   "plural": "Smithies",
   "color": "#6e5a50",
   "floors": [1, 2],
@@ -90,6 +96,7 @@
  {
   "key": "workshop",
   "label": "Workshop",
+  "smoke": "hearth",
   "color": "#a87452",
   "floors": [1, 2],
   "wealth": 1,
@@ -104,6 +111,7 @@
  {
   "key": "bakery",
   "label": "Bakery",
+  "smoke": "fire",
   "plural": "Bakeries",
   "color": "#c98d4e",
   "floors": [2, 2],
@@ -119,6 +127,7 @@
  {
   "key": "guildhall",
   "label": "Guildhall",
+  "smoke": "hearth",
   "color": "#7a4a6a",
   "floors": [2, 3],
   "wealth": 3,
@@ -135,6 +144,7 @@
  {
   "key": "manor",
   "label": "Manor",
+  "smoke": "fire",
   "color": "#5d6f8a",
   "floors": [2, 3],
   "wealth": 4,
@@ -226,6 +236,7 @@
  {
   "key": "fishmonger",
   "label": "Fishmonger",
+  "smoke": "hearth",
   "color": "#7f8f8a",
   "floors": [1, 2],
   "wealth": 1,
@@ -240,6 +251,7 @@
  {
   "key": "farmhouse",
   "label": "Farmhouse",
+  "smoke": "hearth",
   "color": "#b38a52",
   "floors": [1, 2],
   "wealth": 1,
@@ -282,6 +294,7 @@
  {
   "key": "woodcutter",
   "label": "Woodcutter's Lodge",
+  "smoke": "poor",
   "color": "#7c6040",
   "floors": [1, 1],
   "wealth": 1,
@@ -297,6 +310,7 @@
  {
   "key": "fisherhut",
   "label": "Fisher Hut",
+  "smoke": "poor",
   "color": "#7f8f8a",
   "floors": [1, 1],
   "wealth": 0,
@@ -493,6 +507,7 @@
  {
   "key": "barracks",
   "label": "Sheriff's Office",
+  "smoke": "hearth",
   "color": "#6f6a5e",
   "floors": [2, 2],
   "wealth": 2,

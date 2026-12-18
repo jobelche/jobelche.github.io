@@ -10,6 +10,8 @@ import { theme, ink, paper, css, WATER, UNKNOWN, paperAt, grain, shoreField, SHO
 import { makeInkLines } from './inklines.js';
 import { makeInkSymbols } from './inksymbols.js';
 import { TABLES } from '../gen/tables.js';
+import { townSize } from '../places/size.js';
+const M_PER_UNIT = (12 * 1609.34) / (HEX * Math.sqrt(3)); // metres to one unit of the map
 import { bordersOf, realmWash, peopleWash } from './borders.js';
 
 // Where roads cross rivers, and what stands there: worked out with the roads themselves
@@ -564,8 +566,9 @@ export function drawWorld(ctx, world, cam, view, opts) {
     const h = world.hexes[st.hex], x = st.x ?? h.x, y = st.y ?? h.y;
     if (h.know < 0.15) continue;
     if (st.tier === 'village' && !showVillages && s < opts.fitS * 1.4) continue;
-    // Where its streets are drawn, the town needs no symbol, only its name.
-    const r = layer && layer.footprints.has(st.id) ? 6 * px : settlementSymbol(ctx, st, x, y, px * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))));
+    // (Its mark, which it keeps however close the map is brought: never smaller than the
+    // ground its houses cover.)
+    const r = settlementSymbol(ctx, st, x, y, px * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))), (townSize(st).R / M_PER_UNIT) * 0.85);
     const show = st.tier === 'capital' || st.tier === 'city' || ((st.tier === 'town' || st.tier === 'fort') && showTowns) || showVillages;
     if (show) symbols.push({ st, x, y, r, text: h.know < 0.4 ? `${st.name}?` : st.name, faded: h.know < 0.4 });
   }
@@ -574,52 +577,82 @@ export function drawWorld(ctx, world, cam, view, opts) {
   if (L.labels) drawLabels(ctx, world, cam, view, opts, symbols);
 }
 
-// One symbol per kind of place, sized by population.
-function settlementSymbol(ctx, st, x, y, px) {
-  const unit = px * 1.6;
+// The mark a place is shown by (data/marks.json): its tier's, or for the lesser places
+// its kind's where that has one of its own; and of the sizes that mark comes in, the last
+// whose 'from' its people reach.
+export function markOf(st) {
+  const N = TABLES.marks.named, lesser = st.tier === 'village' || st.tier === 'fort';
+  const rows = (lesser && N[st.kind]) || N[st.tier] || N.village;
+  let row = rows[0];
+  for (const r of rows) if ((st.pop || 0) >= (r.from || 0)) row = r;
+  return row;
+}
+// One mark per kind and size of place, a little greater the more people it has, and never
+// smaller than the ground the place itself covers ('least', in the map's units): however
+// close the map is brought, a place stays a mark on it.
+function settlementSymbol(ctx, st, x, y, px, least = 0) {
+  const unit = px * 1.6, row = markOf(st);
   const grow = Math.max(0.8, Math.min(1.6, 0.6 + Math.log10(Math.max(50, st.pop)) * 0.22));
-  const kind = st.kind || '';
   // (On the ink map a place is red, as the houses on an old map are, inside a pen line.)
   const inked = theme.ink, dark = inked ? ink() : '#2e2419', light = inked ? paper() : '#fff', red = inked ? paint('place') : null;
-  ctx.lineWidth = px * (inked ? 1.4 : 1.1); ctx.strokeStyle = dark; // (a pen line, the same at every zoom)
+  const pen = px * (inked ? 1.4 : 1.1), fine = px * 0.8;
+  ctx.lineWidth = pen; ctx.strokeStyle = dark; // (a pen line, the same at every zoom)
+  const steady = row.shape === 'tower' || row.shape === 'peak' || row.shape === 'lozenge' || row.shape === 'court';
+  const r = Math.max(row.size * unit * (steady ? 1 : grow), least);
   ctx.beginPath();
-  let r;
-  if (st.tier === 'capital') {
-    r = 5 * unit * grow;
+  if (row.shape === 'star') {
+    if (row.ring) { ctx.fillStyle = light; ctx.arc(x, y, r * 1.42, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); }
     ctx.fillStyle = light; ctx.arc(x, y, r * 1.15, 0, 7); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.fillStyle = inked ? red : '#b03a2e';
     for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.42 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
     ctx.closePath(); ctx.fill();
-    if (inked) { ctx.lineWidth = px * 0.8; ctx.stroke(); }
-  } else if (st.tier === 'city') {
-    r = 4 * unit * grow;
+    if (inked) { ctx.lineWidth = fine; ctx.stroke(); }
+  } else if (row.shape === 'block') {
     ctx.fillStyle = inked ? red : dark; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill();
     if (inked) ctx.stroke();
     ctx.beginPath(); ctx.fillStyle = light; ctx.rect(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9); ctx.fill();
-    if (inked) { ctx.lineWidth = px * 0.8; ctx.stroke(); }
-  } else if (st.tier === 'town') {
-    r = 3.2 * unit * grow;
-    ctx.fillStyle = light; ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.fillStyle = inked ? red : dark; ctx.arc(x, y, r * (inked ? 0.46 : 0.38), 0, 7); ctx.fill();
-    if (inked) { ctx.lineWidth = px * 0.8; ctx.stroke(); }
-  } else if (st.tier === 'fort') {
-    r = (kind === 'guard post' ? 2.2 : 3) * unit;
-    ctx.fillStyle = inked ? red : '#7a4a2a';
-    if (kind === 'guard post') { ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath(); }
-    else { // a small tower with battlements
-      ctx.moveTo(x - r, y + r); ctx.lineTo(x - r, y - r); ctx.lineTo(x - r * 0.5, y - r); ctx.lineTo(x - r * 0.5, y - r * 0.6); ctx.lineTo(x, y - r * 0.6); ctx.lineTo(x, y - r);
-      ctx.lineTo(x + r * 0.5, y - r); ctx.lineTo(x + r * 0.5, y - r * 0.6); ctx.lineTo(x + r, y - r * 0.6); ctx.lineTo(x + r, y + r); ctx.closePath();
+    if (inked) { ctx.lineWidth = fine; ctx.stroke(); }
+    if (row.towers) { // a tower at each corner
+      const t = r * 0.36;
+      ctx.lineWidth = pen; ctx.fillStyle = inked ? red : dark;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.rect(x + sx * r - t, y + sy * r - t, t * 2, t * 2); ctx.fill(); if (inked) ctx.stroke(); }
     }
+  } else if (row.shape === 'roundel') {
+    ctx.fillStyle = light; ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+    if (row.double) { ctx.beginPath(); ctx.lineWidth = fine; ctx.arc(x, y, r * 0.72, 0, 7); ctx.stroke(); }
+    ctx.beginPath(); ctx.fillStyle = inked ? red : dark; ctx.arc(x, y, r * (inked ? 0.46 : 0.38) * (row.double ? 0.9 : 1), 0, 7); ctx.fill();
+    if (inked) { ctx.lineWidth = fine; ctx.stroke(); }
+  } else if (row.shape === 'tower') {
+    ctx.fillStyle = inked ? red : '#7a4a2a';
+    if (row.bailey) { // the yard wall it stands in
+      ctx.save(); ctx.fillStyle = light; ctx.beginPath(); ctx.rect(x - r * 1.6, y + r * 0.1, r * 3.2, r * 1.15); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.beginPath();
+    }
+    // a small tower with battlements
+    ctx.moveTo(x - r, y + r); ctx.lineTo(x - r, y - r); ctx.lineTo(x - r * 0.5, y - r); ctx.lineTo(x - r * 0.5, y - r * 0.6); ctx.lineTo(x, y - r * 0.6); ctx.lineTo(x, y - r);
+    ctx.lineTo(x + r * 0.5, y - r); ctx.lineTo(x + r * 0.5, y - r * 0.6); ctx.lineTo(x + r, y - r * 0.6); ctx.lineTo(x + r, y + r); ctx.closePath();
     ctx.fill(); ctx.stroke();
-  } else if (kind === 'mining camp') {
-    r = 2.2 * unit; ctx.fillStyle = inked ? dye('mine') : '#3d3a36';
-    ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill();
-  } else if (kind === 'estate') {
-    r = 1.9 * unit; ctx.fillStyle = inked ? stain('place', 0.3) : '#e9dcc0'; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
+  } else if (row.shape === 'peak') {
+    ctx.fillStyle = inked ? red : '#7a4a2a';
+    ctx.moveTo(x, y - r * 1.2); ctx.lineTo(x + r, y + r * 0.8); ctx.lineTo(x - r, y + r * 0.8); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  } else if (row.shape === 'lozenge') {
+    const loz = (q) => { ctx.beginPath(); ctx.moveTo(x, y - q); ctx.lineTo(x + q, y); ctx.lineTo(x, y + q); ctx.lineTo(x - q, y); ctx.closePath(); };
+    if (row.ring) { loz(r * 1.6); ctx.fillStyle = light; ctx.fill(); ctx.lineWidth = fine; ctx.stroke(); }
+    loz(r); ctx.fillStyle = inked ? dye('mine') : '#3d3a36'; ctx.fill();
+  } else if (row.shape === 'court') {
+    ctx.fillStyle = inked ? stain('place', 0.3) : '#e9dcc0'; ctx.rect(x - r, y - r, r * 2, r * 2); ctx.fill(); ctx.stroke();
   } else {
-    r = (kind === 'crossroads hamlet' ? 1.5 : 2) * unit * grow;
+    if (row.ring) { ctx.fillStyle = light; ctx.arc(x, y, r * 1.6, 0, 7); ctx.fill(); ctx.lineWidth = fine; ctx.stroke(); ctx.beginPath(); }
     ctx.fillStyle = inked ? red : dark; ctx.arc(x, y, r, 0, 7); ctx.fill();
     if (inked) { ctx.lineWidth = px * 0.9; ctx.stroke(); }
   }
-  return r;
+  // A place that keeps boats has one drawn at its side.
+  const hb = TABLES.marks.harbour, reach = r * (row.ring || row.shape === 'star' ? 1.5 : row.bailey ? 1.6 : 1.1);
+  if (hb && (st.harbour === 'sea' || st.harbour === 'lake')) {
+    const q = Math.max(r * hb.size, 2.6 * px), bx = x + reach + q * 0.9, by = y + r * 0.55;
+    ctx.beginPath(); ctx.lineWidth = fine * 1.2; ctx.strokeStyle = dark; ctx.fillStyle = light;
+    ctx.moveTo(bx - q, by); ctx.quadraticCurveTo(bx, by + q * 1.1, bx + q, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - q * 1.3); ctx.lineTo(bx + q * 0.7, by - q * 0.35); ctx.lineTo(bx, by - q * 0.35); ctx.stroke();
+  }
+  return reach;
 }

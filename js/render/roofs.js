@@ -8,6 +8,7 @@
 // same. A temple is drawn in the shape its faith builds (data/temples.json).
 import { PACKS } from '../gen/styles.js';
 import { theme } from './ink.js';
+import { TABLES } from '../gen/tables.js';
 
 const LIGHT = [-0.62, -0.62, 0.48]; // sun from the north-west, fairly high
 const INK = 'rgba(40,30,20,.85)', FAINT = 'rgba(40,28,18,.32)';
@@ -103,6 +104,53 @@ function flat(ctx, b, L, lw, detail) {
   if (detail) {
     const h = hashOf(String(b.seed || b.id)), c = Math.cos(b.rot), s = Math.sin(b.rot), u = (((h >>> 4) & 7) / 7 - 0.5) * (b.w - 4), v = (((h >>> 9) & 7) / 7 - 0.5) * (b.h - 4);
     ctx.fillStyle = 'rgba(40,28,18,.4)'; rect(ctx, b.cx + u * c - v * s, b.cy + u * s + v * c, 1.4, 1.4, b.rot); ctx.fill();
+  }
+}
+// ---- Where the smoke goes ---------------------------------------------------------------
+// A chimney stack, a louvre on the ridge, a hole in the roof, or nothing: by the kind of
+// building and its people's way of building (data/setting.json "smoke", with each style
+// pack's and each kind of building's own 'smoke'). Settled once for a building by its own
+// dice, so it never changes.
+const SMOKE = TABLES.setting.smoke, FIRE_OF = Object.fromEntries(TABLES.buildings.map((t) => [t.key, t.smoke || null]));
+function smokeOf(b, L) {
+  if (b._smoke && b._smoke.key === L.key) return b._smoke.how;
+  const fire = FIRE_OF[b.type], S = L.P.smoke || {}, h = hashOf(`${b.seed || b.id}:smoke`), area = b.w * b.h;
+  let how = null;
+  if (fire) {
+    const share = fire === 'fire' ? 1 : fire === 'poor' ? 0 : (S.stack || 0) + (b.households > 1 || area > SMOKE.greater.area ? SMOKE.greater.more : 0);
+    if (((h >>> 3) % 1000) / 1000 < share) how = { kind: 'stack', n: area > SMOKE.two && ((h >>> 14) & 1) ? 2 : 1, end: h & 1 ? 1 : -1, side: (h >>> 1) & 1 ? 1 : -1 };
+    else if (S.vent) how = { kind: S.vent, end: h & 1 ? 1 : -1, at: (((h >>> 5) & 15) / 15 - 0.5) * 0.5 };
+  }
+  b._smoke = { key: L.key, how };
+  return how;
+}
+function drawSmoke(ctx, b, L, lw, flatRoof, hip) {
+  const how = smokeOf(b, L);
+  if (!how) return;
+  const c = Math.cos(b.rot), sn = Math.sin(b.rot), long = b.w >= b.h, Lh = (long ? b.w : b.h) / 2, S = (long ? b.h : b.w) / 2;
+  const ax = long ? c : -sn, ay = long ? sn : c, nx = -ay, ny = ax, P = (u, v) => [b.cx + ax * u + nx * v, b.cy + ay * u + ny * v];
+  const q = Math.min(SMOKE.size, S * 0.55), rot = Math.atan2(ay, ax);
+  if (how.kind === 'stack') {
+    // (On a gable, at the end of the ridge; on a hipped roof, where the ridge ends; on a
+    // flat one, against the parapet at a corner.)
+    const ends = how.n > 1 ? [1, -1] : [how.end];
+    for (const e of ends) {
+      const [x, y] = flatRoof ? P(e * (Lh - q * 0.9), how.side * (S - q * 0.9)) : hip ? P(e * Math.max(0, Lh - S), how.side * q * 0.2) : P(e * (Lh - q * 0.75), 0);
+      ctx.fillStyle = css(shadeRgb(L.rgb, 0.34)); ctx.strokeStyle = INK; ctx.lineWidth = lw * 0.8;
+      rect(ctx, x, y, q, q, rot); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(30,22,16,.8)'; rect(ctx, x, y, q * 0.42, q * 0.42, rot); ctx.fill();
+    }
+  } else if (how.kind === 'louvre' && !flatRoof) {
+    // A louvre: a little roof of its own astride the ridge.
+    const [x, y] = P(how.at * 2 * Math.max(0.5, Lh - S), 0);
+    ctx.fillStyle = css(shadeRgb(L.rgb, 0.2)); ctx.strokeStyle = INK; ctx.lineWidth = lw * 0.7;
+    rect(ctx, x, y, q * 1.25, q * 0.6, rot); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); const p0 = P(how.at * 2 * Math.max(0.5, Lh - S) - q * 0.62, 0), p1 = P(how.at * 2 * Math.max(0.5, Lh - S) + q * 0.62, 0); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+  } else if (how.kind === 'hole' && !flatRoof) {
+    // A smoke hole: a dark spot at the ridge, blackened round its edge.
+    const [x, y] = P(how.at * 2 * Math.max(0.5, Lh - S), 0);
+    ctx.fillStyle = 'rgba(30,22,16,.28)'; disc(ctx, x, y, q * 0.5); ctx.fill();
+    ctx.fillStyle = 'rgba(30,22,16,.8)'; disc(ctx, x, y, q * 0.24); ctx.fill();
   }
 }
 const outline = (ctx, b, lw) => { ctx.lineWidth = lw; ctx.strokeStyle = INK; rect(ctx, b.cx, b.cy, b.w, b.h, b.rot); ctx.stroke(); };
@@ -246,6 +294,7 @@ export function drawShape(ctx, b, L, lw, detail) {
       if (form === 'flat') flat(ctx, b, L, lw, detail);
       else pitched(ctx, b, L, form === 'hip' || form === 'eaves' || (form === 'gable' && asp < 1.2), lw, detail, form === 'eaves');
       outline(ctx, b, lw);
+      if (detail) drawSmoke(ctx, b, L, lw, form === 'flat', form === 'hip' || form === 'eaves' || (form === 'gable' && asp < 1.2));
       if (b.type === 'keep') { ctx.fillStyle = '#5f5c57'; rect(ctx, b.cx, b.cy, b.w * 0.35, b.h * 0.35, b.rot); ctx.fill(); }
     }
   }

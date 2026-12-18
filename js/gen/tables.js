@@ -36,6 +36,7 @@
 //   households    people's traits, what a house is built of, its troubles and gossip
 //   town_words    the set names and phrases of a town (the Sheriff's Office, the Diggings)
 //   sea           ways by water: what a leg costs, how far ships go, the words for them
+//   marks         the marks places are shown by on the map, by kind and size; how close the map goes
 //   chronicle     what a world remembers: falls of empires, foundings, reigns, wars, hard years
 //   calendar      the months of the year, what each people calls them, and what years are counted from
 //   fsg           the settlement tables of the Python generator this grew from: wealth,
@@ -68,7 +69,7 @@
 // fetch in a browser and from disk under Node, where the tests run.
 const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
   'defences', 'economies', 'strangers', 'establishments', 'shops', 'inks',
-  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'chronicle', 'calendar', 'water', 'fields', 'burial', 'plans', 'signs'];
+  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'marks', 'chronicle', 'calendar', 'water', 'fields', 'burial', 'plans', 'signs'];
 async function read(name) {
   const url = new URL(`../../data/${name}.json`, import.meta.url);
   if (url.protocol === 'file:') { const { readFile } = await import('node:fs/promises'); return JSON.parse(await readFile(url, 'utf8')); }

@@ -12,6 +12,7 @@ import { drawWall } from './walls.js';
 import { drawSign } from './signs.js';
 import { AIR, airPen, airCss, asIs, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
+import { treeSheet, TREE_CROWN, TREE_MID } from './inksymbols.js';
 import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/fields.js';
 
 // The painted town map's colours are data (data/paints.json, "town"): the ground by the
@@ -38,24 +39,34 @@ function buildingShadow(ctx, b, off) {
 }
 // Trees: a shadow, a dark crown and a sunlit side.
 const TREE_COL = PAINT.trees;
-function drawTrees(ctx, trees, px) {
-  if (!trees || !trees.length) return;
-  if (theme.ink) {
-    // A tree in ink: a ring washed thinly green, its edge penned, a stroke of shade
-    // inside it; a fir is a ring with a dot, a palm a star of fronds.
-    ctx.fillStyle = stain('wood', SYMBOLS.fill); ctx.strokeStyle = dye('wood', 0.85, SYMBOLS.line); ctx.lineWidth = Math.max(0.35, 0.75 * px);
-    ctx.beginPath();
-    for (const [x, y, r, k] of trees) { if (k === 'palm') continue; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 7); }
-    ctx.fill(); ctx.stroke();
-    ctx.beginPath();
-    for (const [x, y, r, k] of trees) {
-      if (k === 'palm') { for (let i = 0; i < 6; i++) { const a = i * 1.047 + x; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } }
-      else if (k === 'pine') { ctx.moveTo(x + r * 0.28, y); ctx.arc(x, y, r * 0.28, 0, 7); }
-      else { ctx.moveTo(x + r * 0.62 * Math.cos(0.3), y + r * 0.62 * Math.sin(0.3)); ctx.arc(x, y, r * 0.62, 0.3, 1.9); }
-    }
-    ctx.strokeStyle = dye('wood', 0.65, SYMBOLS.line); ctx.stroke();
-    return;
+// A town's trees in ink: each a little drawing of a tree standing where the tree stands,
+// in the pen of the map's own woods, its crown as wide as the tree's. There are many
+// drawings of each kind (render/inksymbols.js, treeSheet), and which one a tree gets is
+// settled by where it stands, so a tree never changes. Those to the south are drawn over
+// those to the north, as they would be seen.
+const TREE_ORDER = new WeakMap();
+function inkTrees(ctx, trees, px, box) {
+  let order = TREE_ORDER.get(trees);
+  if (!order) {
+    const under = TABLES.marks.trees.shrubUnder;
+    order = trees.map(([x, y, r, k]) => { const h = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453); return [x, y, r, r < under ? 'small' : k === 'pine' || k === 'palm' ? k : 'leaf', h - Math.floor(h)]; }).sort((a, b) => a[1] - b[1]);
+    TREE_ORDER.set(trees, order);
   }
+  if (typeof document === 'undefined') return;
+  // (The sheet drawn at about the size the trees are wanted: one of four.)
+  const need = (3 / px / TREE_CROWN) * (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+  const S = treeSheet(need <= 1.3 ? 1 : need <= 2.6 ? 2 : need <= 5.2 ? 4 : 8);
+  const was = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
+  for (const [x, y, r, kind, h] of order) {
+    if (box && (x < box.x0 - r * 3 || x > box.x1 + r * 3 || y < box.y0 - r * 4 || y > box.y1 + r * 2)) continue;
+    const list = S.kinds[kind] || S.kinds.leaf, sp = list[Math.min(list.length - 1, Math.floor(h * list.length))], m = r / TREE_CROWN;
+    ctx.drawImage(S.canvas, sp.sx, sp.sy, sp.sw, sp.sh, x - S.ax * m, y + (TREE_MID - S.ay) * m, S.w * m, S.h * m);
+  }
+  ctx.imageSmoothingEnabled = was;
+}
+function drawTrees(ctx, trees, px, box = null) {
+  if (!trees || !trees.length) return;
+  if (theme.ink) { inkTrees(ctx, trees, px, box); return; }
   if (theme.aerial) {
     // From the air a tree throws a real shadow: its crown, as far along the ground as the
     // tree is high (taken as twice as high as its crown is wide), joined to its foot.
@@ -438,7 +449,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     ctx.save();
     if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.clip(); }
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(rel, -B, -B, 2 * B, 2 * B);
+    if (!inked) ctx.drawImage(rel, -B, -B, 2 * B, 2 * B); // (in ink the lie of the land is told by its contour lines alone, with no shading)
     if (!theme.aerial) rel.contours.forEach((L, heavy) => { // (nobody sees contour lines from the air)
       ctx.strokeStyle = heavy ? 'rgba(115,85,50,.5)' : 'rgba(115,85,50,.28)';
       ctx.lineWidth = (heavy ? 1.3 : 0.8) * px;
@@ -610,7 +621,9 @@ function drawCityIn(ctx, city, cam, view, opts) {
     groundAir(ctx, cam, view);
     for (const w of [city.innerWall, city.wall]) if (w && w.runs) wallShadow(ctx, w, Math.max(2, w.top || w.T || 3));
     castShadows(ctx, seen);
-  } else {
+  } else if (!inked) {
+    // (A painted plan gives each building a soft shadow. An ink one has none: it is the
+    // map of the country drawn closer, and a map throws no shadows.)
     ctx.fillStyle = 'rgba(35,28,18,.28)';
     for (const b of seen) buildingShadow(ctx, b, Math.min(2.2, 0.8 + Math.min(b.w, b.h) * 0.08));
   }
@@ -619,7 +632,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     drawShape(ctx, b, roofLook(b, style, TYPES[b.type].plainRoof ? null : TYPES[b.type].color), lw, Math.min(b.w, b.h) > 15 * px);
     if (TYPES[b.type].works) drawWorks(ctx, b, px);
   }
-  drawTrees(ctx, city.trees, px);
+  drawTrees(ctx, city.trees, px, { x0: cam.x - vw, x1: cam.x + vw, y0: cam.y - vh, y1: cam.y + vh });
 
   // Walls, towers and gates, and what closes the river (render/walls.js).
   // (An older wall, where the town has outgrown one, under the newer.)

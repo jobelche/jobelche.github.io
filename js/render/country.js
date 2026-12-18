@@ -11,7 +11,7 @@ import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS, WET_FIELD } from './palette.js';
 import { fieldOutline, fieldLines, fieldPlough, plotRows, FIELDS, USE_KEYS } from '../places/fields.js';
 const PLOTS = TABLES.paints.plots; // the colours of orchards, vineyards and paddocks, and of what stands on them
-import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen, handMark } from './ink.js';
+import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, stain, grain, inkPen, handMark } from './ink.js';
 
 const M = 1609.34; // metres per mile
 
@@ -187,8 +187,11 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     ctx.fill(); ctx.stroke();
   };
   const drawn = new Set();
-  // Close enough to see them: the real town and villages, and each farmstead.
-  if (opts.place && pxPerMetre > 0.06) {
+  const CM = TABLES.marks.country;
+  const markRow = (it) => { const rows = CM[it.kind]; if (!rows) return null; let row = rows[0]; for (const r of rows) if ((it.pop || 0) >= (r.from || 0)) row = r; return row; };
+  // Behind a town's own map, close enough to see them: the real villages round it, and
+  // each farmstead. (On the map of the country every place stays a mark: data/marks.json.)
+  if (back && opts.place && pxPerMetre > 0.06) {
     for (const it of hm.items) {
       if (it === skip || !(it.kind === 'main' || it.kind === 'village' || it.kind === 'hamlet' || it.kind === 'estate') || !inView(it, 1)) continue;
       const city = opts.place(it);
@@ -197,10 +200,9 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
       drawFootprint(ctx, city, pxPerMetre);
       ctx.restore();
       drawn.add(it);
-      if (it.kind === 'main' && opts.onFootprint) opts.onFootprint(it.sid);
     }
   }
-  if (pxPerMetre > 0.12) {
+  if (back && pxPerMetre > 0.12) {
     for (const it of hm.items) {
       if (it.kind !== 'farm' || !inView(it, 0.3)) continue;
       farmstead(ctx, it, hm.culture);
@@ -210,13 +212,26 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   for (const it of hm.items) {
     if (drawn.has(it) || it === skip || (phase && it.kind === 'main')) continue; // the continent map marks the town
     const scale = Math.max(1, 6 * px / 0.06);
-    if (it.kind === 'farm') house(it.x, it.y, 0.05 * scale, roundFolk, roofOf(K));
-    else if (it.kind === 'hamlet') for (let k = 0; k < 3; k++) house(it.x + (k - 1) * 0.07 * scale, it.y + ((k % 2) * 0.06) * scale, 0.05 * scale, roundFolk, roofOf(K));
-    else if (it.kind === 'village') {
-      for (let k = 0; k < 7; k++) { const a = k * 0.9, r = (k ? 0.06 : 0) * scale; house(it.x + Math.cos(a) * r, it.y + Math.sin(a) * r, 0.045 * scale, roundFolk, roofOf(K)); }
+    // (Its mark, by what it is and how many live there: data/marks.json, "country".)
+    const row = markRow(it), hs = 0.042 * scale, at = (k) => { const a = k * 2.4, r = 0.05 * scale * Math.sqrt(k); return [it.x + Math.cos(a) * r, it.y + Math.sin(a) * r * 0.85]; };
+    const pen = () => { ctx.strokeStyle = inked ? ink() : '#3b2f25'; ctx.lineWidth = Math.max(0.006, 0.6 * px); };
+    if (it.kind === 'farm') {
+      if (row.yard) { pen(); ctx.setLineDash([2 * px, 1.6 * px]); ctx.strokeRect(it.x - hs * 1.25, it.y - hs * 0.95, hs * 2.5, hs * 1.9); ctx.setLineDash([]); }
+      for (let k = 0; k < row.houses; k++) house(it.x + (k - (row.houses - 1) / 2) * hs * 1.15, it.y + (k % 2) * hs * 0.25, 0.05 * scale * (row.houses > 1 ? 0.85 : 1), roundFolk, roofOf(K));
+    } else if (it.kind === 'hamlet' || it.kind === 'village') {
+      // (A village's green is left open in the middle of it, its houses round the green.)
+      const from = row.green ? 2 : 0;
+      if (row.green) { pen(); ctx.fillStyle = inked ? stain('grass', 0.4) : 'rgba(150,180,110,.9)'; ctx.beginPath(); ctx.arc(it.x, it.y, hs * 0.95, 0, 7); ctx.fill(); ctx.stroke(); }
+      for (let k = 0; k < row.houses; k++) { const [hx, hy] = at(k + from); house(hx, hy, hs, roundFolk, roofOf(K)); }
+      if (row.shrine) { // a shrine at the head of the green: a taller house under a mark of its own
+        const [sx, sy] = [it.x, it.y - hs * 1.9];
+        house(sx, sy, hs * 1.25, false, inked ? paint('house') : '#e6dcc4');
+        pen(); ctx.lineWidth = Math.max(0.008, 0.9 * px); ctx.beginPath(); ctx.moveTo(sx, sy - hs * 0.62); ctx.lineTo(sx, sy - hs * 1.5); ctx.moveTo(sx - hs * 0.3, sy - hs * 1.15); ctx.lineTo(sx + hs * 0.3, sy - hs * 1.15); ctx.stroke();
+      }
     } else if (it.kind === 'estate') {
       ctx.fillStyle = K.palette.wall; ctx.strokeStyle = '#3b2f25'; ctx.lineWidth = Math.max(0.006, 0.7 * px);
-      const s = 0.09 * scale;
+      const s = 0.09 * scale * row.court;
+      if (row.wings) for (const side of [-1, 1]) { ctx.fillRect(it.x + side * s * 0.95 - s * 0.22, it.y - s * 0.3, s * 0.44, s * 0.6); ctx.strokeRect(it.x + side * s * 0.95 - s * 0.22, it.y - s * 0.3, s * 0.44, s * 0.6); }
       ctx.fillRect(it.x - s / 2, it.y - s / 2, s, s); ctx.strokeRect(it.x - s / 2, it.y - s / 2, s, s);
       ctx.fillStyle = '#d9cba8'; ctx.fillRect(it.x - s / 5, it.y - s / 5, s / 2.5, s / 2.5);
     } else if (it.kind === 'main') {

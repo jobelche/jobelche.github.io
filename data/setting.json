@@ -60,6 +60,12 @@
   "coast": 2,
   "customs": { "rough": ["hills", "forest", "tundra", "swamp", "mountain"], "frontier": 2, "known": 0.4, "heartland": 0.6, "estates": { "warm": 0.35, "good": 0.08, "share": 0.55, "patch": 4 }, "homesteads": { "good": 0.14 } }
  },
+ "smoke": {
+  "about": "Where the smoke of a fire goes (render/roofs.js). A chimney is a costly thing of stone or brick, and whether a house has one is its people's way of building: each style pack (data/styles.json, 'smoke') gives the share of ordinary homes with a chimney stack ('stack'), and how the rest let their smoke out: by a 'louvre' on the ridge, by a 'hole' in the roof, or not at all (the fire is in the yard, or the smoke seeps through the thatch). Each kind of building says what fire it keeps (data/buildings.json, 'smoke'): a 'fire' that is its trade (a forge, an oven, an inn's kitchen, a manor's hall) always has a stack; a 'hearth' follows its people's custom; the 'poor' never have a stack. A greater house, of more than one household or over 'greater.area' square metres, is 'greater.more' likelier to have one, and one over 'two' square metres may have a stack at each end. 'size' is a stack's width in metres.",
+  "greater": { "area": 90, "more": 0.25 },
+  "two": 120,
+  "size": 1.1
+ },
  "districts": {
   "about": "The districts of the country (places/districts.js). The country close up is laid out a district at a time, and a district comes from the land and the places on it, never from the hexes the map is read by. Every named place is the middle of some ground: a lesser place within 'size.join' miles of a greater shares the greater's district. The open country between is filled with middles of its own, none within 'size.apart' miles of another. A point of the land belongs to the middle nearest it, after being moved by up to 'sway' miles over a wavelength of 'wave' miles and by 'fine.sway' more over 'fine.wave', as a parish boundary wanders, so that no ruled line shows in the fields. Within 'calm'[0] miles of a town or village the bound does not sway at all, and it comes back to its full sway by 'calm'[1] miles. A district does not know what its neighbour has put over their bound, so each keeps 'keep' of a thing's room back from it. Two neighbouring districts each worked from a market and holding 'lanes.folk' country people are joined by a lane over 'lanes.share' of such bounds.",
   "size": { "apart": 9, "join": 6 },

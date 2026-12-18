@@ -1,0 +1,74 @@
+{
+ "about": "The marks a place is shown by on the map (render/world.js, render/country.js). The map stays a map however close it is brought: a place is always a mark on it, never its streets, which are seen by going in. 'deepest' is as close as the map goes, in pixels to the mile: close enough to tell one farm from the next, and not so close that a mark is smaller than the ground its place covers. 'named' are the marks of the places the map names, by tier, or by kind for the lesser ones: each comes in the sizes listed, and a place takes the last whose 'from' its people reach. 'size' is the mark's size in pen-widths; 'ring', 'towers', 'double' and 'bailey' add to its shape. 'key' is what the map key calls it. 'harbour' is the little boat drawn beside a place that keeps boats. 'country' are the marks of the villages, hamlets, estates and farms of the country close up, which have no names till they are looked at: so many houses, with what else stands among them, again by how many people live there.",
+ "deepest": 100,
+ "ahead": {
+  "about": "Looking ahead (ui/main.js). The country close up takes a moment to lay out, so it is laid out before it is asked for. Once the map is brought within 'from' of the zoom at which the close-up first shows, the districts round the middle of the view are made while the map lies still for 'rest' milliseconds, nearest first, 'most' of them at the most; in the close-up itself, those out to 'beyond' times the view are made the same way, so that moving the map finds them ready.",
+  "from": 0.4,
+  "rest": 200,
+  "most": 16,
+  "beyond": 1.7
+ },
+ "named": {
+  "capital": [
+   { "from": 0, "shape": "star", "size": 4.6, "key": "Capital" },
+   { "from": 10000, "shape": "star", "size": 5.4, "ring": true, "key": "Great capital" }
+  ],
+  "city": [
+   { "from": 0, "shape": "block", "size": 3.7, "key": "City" },
+   { "from": 8000, "shape": "block", "size": 4.4, "towers": true, "key": "Great city" }
+  ],
+  "town": [
+   { "from": 0, "shape": "roundel", "size": 2.8, "key": "Small town" },
+   { "from": 1200, "shape": "roundel", "size": 3.4, "double": true, "key": "Town" }
+  ],
+  "village": [
+   { "from": 0, "shape": "dot", "size": 1.8, "key": "Village" },
+   { "from": 200, "shape": "dot", "size": 2.1, "ring": true, "key": "Large village" }
+  ],
+  "fort": [
+   { "from": 0, "shape": "tower", "size": 2.8, "key": "Fort" },
+   { "from": 150, "shape": "tower", "size": 3.2, "bailey": true, "key": "Castle" }
+  ],
+  "guard post": [
+   { "from": 0, "shape": "peak", "size": 2.2, "key": "Guard post" }
+  ],
+  "mining camp": [
+   { "from": 0, "shape": "lozenge", "size": 2.1, "key": "Mine" },
+   { "from": 150, "shape": "lozenge", "size": 2.5, "ring": true, "key": "Great mine" }
+  ],
+  "estate": [
+   { "from": 0, "shape": "court", "size": 1.9, "key": "Estate" }
+  ],
+  "crossroads hamlet": [
+   { "from": 0, "shape": "dot", "size": 1.5, "key": "Crossroads hamlet" }
+  ]
+ },
+ "harbour": { "size": 0.5, "key": "keeps boats" },
+ "trees": {
+  "about": "A town's trees in ink (render/inksymbols.js): the forms each kind of tree is drawn in, and how many hands of each form are drawn, so that no two trees side by side need be the same drawing. 'leaf' is any broadleaf, 'pine' the trees of the cold and the heights, 'palm' those of the desert; a tree whose crown is under 'shrubUnder' metres across the half is drawn as one of the 'small' forms. To add a form, give it a drawing in TREE_FORMS and name it here.",
+  "shrubUnder": 1.6,
+  "leaf": { "round": 6, "tall": 4, "spreading": 4, "tiered": 3, "twin": 3, "poplar": 3, "fruit": 3, "old": 4 },
+  "pine": { "fir": 4, "spruce": 4, "slim": 3, "broad": 3, "pine": 4 },
+  "palm": { "palm": 5, "twin palm": 3, "date palm": 4 },
+  "small": { "shrub": 4, "thicket": 4 }
+ },
+ "country": {
+  "farm": [
+   { "from": 0, "houses": 1, "key": "farm" },
+   { "from": 14, "houses": 2, "yard": true, "key": "great farm" }
+  ],
+  "hamlet": [
+   { "from": 0, "houses": 3, "key": "hamlet" },
+   { "from": 40, "houses": 5, "key": "large hamlet" }
+  ],
+  "village": [
+   { "from": 0, "houses": 7, "key": "village" },
+   { "from": 250, "houses": 10, "green": true, "key": "large village, with its green" },
+   { "from": 400, "houses": 13, "green": true, "shrine": true, "key": "great village, with its shrine" }
+  ],
+  "estate": [
+   { "from": 0, "court": 1, "key": "estate" },
+   { "from": 90, "court": 1.3, "wings": true, "key": "great estate" }
+  ]
+ }
+}

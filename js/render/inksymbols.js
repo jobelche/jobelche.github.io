@@ -13,6 +13,7 @@ import { hexAt } from '../gen/hexgrid.js';
 import { townSize } from '../places/size.js';
 import { makeLand } from './detailtile.js';
 import { ink, paper, dye, stain, SYMBOLS } from './ink.js';
+import { TABLES } from '../gen/tables.js';
 
 const D = 11;           // screen pixels: symbols stand about twice this far apart
 const TILE_CELLS = 16;  // spots along one side of a cached tile
@@ -252,6 +253,91 @@ export function symbolImage(name, v = 0) {
   c.width = sp.sw; c.height = sp.sh;
   c.getContext('2d').drawImage(sh.canvas, sp.sx, sp.sy, sp.sw, sp.sh, 0, 0, sp.sw, sp.sh);
   return { url: c.toDataURL(), w: sp.w, h: sp.h };
+}
+
+// ---- A town's trees ------------------------------------------------------------------
+// In a town's own map every tree is drawn, each where it stands, in the same pen as the
+// map's woods: but one drawing stamped a thousand times is seen at once for what it is,
+// so each kind of tree comes in several forms and each form in several hands (which, and
+// how many, is in data/marks.json, "trees"). Every one stands on its foot at (0, 0) with
+// the middle of its crown TREE_MID above it and its crown about TREE_CROWN across the
+// half, so that any of them can stand for a tree of a given size.
+export const TREE_CROWN = 4.2, TREE_MID = 6.2;
+// A crown that is not round: its lobes set round an oval, the middle wiped clean.
+function crownOval(g, rng, cx, cy, rx, ry, n) {
+  const ph = rng() * 6.283, rr = (rx + ry) / 2;
+  for (let k = 0; k < n; k++) {
+    const a = ph + (k / n) * 6.283;
+    g.beginPath(); g.arc(cx + Math.cos(a) * rx * 0.56, cy + Math.sin(a) * ry * 0.52, rr * (0.46 + rng() * 0.12), 0, 6.3); fillPaper(g); pen(g, 0.9);
+  }
+  g.beginPath(); g.ellipse(cx, cy, rx * 0.68, ry * 0.68, 0, 0, 6.3); fillPaper(g);
+}
+const trunk = (g, x0, y0, x1, y1, w = 1.05) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); pen(g, w); };
+const shadeIn = (g, cx, cy, r, from = 0.2, to = 1.3, w = 0.8) => { g.beginPath(); g.arc(cx, cy, r, from, to); pen(g, w); };
+const TREE_FORMS = {
+  // -- broadleaves
+  round: (g, r) => { const q = 3.9 + r() * 0.6, lean = (r() - 0.5) * 0.8; trunk(g, 0, 0, lean, -TREE_MID + q * 0.6); crown(g, r, lean, -TREE_MID, q, 5 + Math.floor(r() * 3)); shadeIn(g, lean + q * 0.1, -TREE_MID + q * 0.05, q * 0.52); shadeIn(g, lean - q * 0.3, -TREE_MID - q * 0.2, q * 0.3, 0.6, 1.6, 0.7); },
+  tall: (g, r) => { const rx = 3 + r() * 0.5, ry = 4.9 + r() * 0.6; trunk(g, 0, 0, 0.1, -TREE_MID + ry * 0.5); crownOval(g, r, 0, -TREE_MID - 0.8, rx, ry, 6 + Math.floor(r() * 2)); shadeIn(g, 0.3, -TREE_MID - 0.6, rx * 0.6, 0.1, 1.4); if (r() < 0.6) shadeIn(g, -0.4, -TREE_MID - 2.6, rx * 0.4, 0.5, 1.7, 0.7); },
+  spreading: (g, r) => { const rx = 5.2 + r() * 0.6, ry = 3.2 + r() * 0.4; trunk(g, 0, 0, 0, -TREE_MID + ry * 0.7, 1.2); trunk(g, 0, -2.2, -1.6 - r(), -TREE_MID + ry * 0.4, 0.8); trunk(g, 0, -2.4, 1.5 + r(), -TREE_MID + ry * 0.4, 0.8); crownOval(g, r, 0, -TREE_MID - 0.3, rx, ry, 7 + Math.floor(r() * 2)); shadeIn(g, 0.8, -TREE_MID - 0.1, ry * 0.7, 0.2, 1.2); shadeIn(g, -2.2, -TREE_MID - 0.3, ry * 0.45, 0.5, 1.5, 0.7); },
+  tiered: (g, r) => { const q = 3.8 + r() * 0.4, up = 2.5 + r() * 0.4; trunk(g, 0, 0, 0, -TREE_MID + q * 0.6); crown(g, r, 0, -TREE_MID + 1, q, 6); crown(g, r, 0.2 * (r() - 0.5), -TREE_MID - q * 0.75, up, 5); shadeIn(g, 0.4, -TREE_MID + 1.2, q * 0.5); shadeIn(g, 0.2, -TREE_MID - q * 0.72, up * 0.5, 0.3, 1.3, 0.7); },
+  twin: (g, r) => { const q = 2.9 + r() * 0.4, dx = 2.5 + r() * 0.5; trunk(g, 0, 0, 0, -2.2, 1.2); trunk(g, 0, -2.2, -dx, -TREE_MID + q * 0.5, 0.9); trunk(g, 0, -2.2, dx, -TREE_MID - 0.8 + q * 0.5, 0.9); crown(g, r, -dx, -TREE_MID + 0.2, q, 5); crown(g, r, dx, -TREE_MID - 0.9, q * 1.05, 5); shadeIn(g, -dx + 0.3, -TREE_MID + 0.3, q * 0.5); shadeIn(g, dx + 0.3, -TREE_MID - 0.8, q * 0.5); },
+  poplar: (g, r) => { const w = 2 + r() * 0.5, top = -TREE_MID - 6.5 - r() * 1.2, lean = (r() - 0.5) * 0.9; trunk(g, 0, 0, 0, -2); g.beginPath(); g.moveTo(0, -1.8); g.bezierCurveTo(-w * 1.5, -3.5, -w * 1.1, top * 0.72, lean, top); g.bezierCurveTo(w * 1.1, top * 0.72, w * 1.5, -3.5, 0, -1.8); g.closePath(); fillPaper(g); pen(g, 0.95); g.beginPath(); g.moveTo(0.3, -3); g.quadraticCurveTo(w * 0.7, top * 0.5, lean * 0.6 + 0.2, top * 0.82); g.moveTo(-0.5, -4.5); g.quadraticCurveTo(-w * 0.5, top * 0.5, lean * 0.4 - 0.2, top * 0.7); pen(g, 0.7); },
+  fruit: (g, r) => { const q = 3.5 + r() * 0.4; trunk(g, 0, 0, 0, -TREE_MID + q * 0.7, 1.15); crown(g, r, 0, -TREE_MID, q, 7); g.fillStyle = LINE; for (let k = 0; k < 5; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * q * 0.62; g.beginPath(); g.arc(Math.cos(a) * d, -TREE_MID + Math.sin(a) * d, 0.42, 0, 6.3); g.fill(); } },
+  old: (g, r) => { const q = 4.1 + r() * 0.5; trunk(g, -0.3, 0, 0.2, -TREE_MID + 1, 1.5); crown(g, r, 0.2, -TREE_MID - 0.4, q, 4 + Math.floor(r() * 2)); trunk(g, 0.1, -3.2, -q * 0.5, -TREE_MID - 0.6, 0.8); trunk(g, 0.1, -3.6, q * 0.45, -TREE_MID - 1.2, 0.8); trunk(g, 0.2, -4.4, 0.4, -TREE_MID - q * 0.5, 0.7); shadeIn(g, 0.6, -TREE_MID - 0.2, q * 0.6, 0.1, 1.1, 0.7); },
+  // -- firs and pines
+  fir: (g, r) => fir(g, r, 0, 0, 0.98),
+  spruce: (g, r) => firOf(g, r, 4, 14.5 + r() * 1.5, 3.5 + r() * 0.4),
+  slim: (g, r) => firOf(g, r, 3, 13 + r() * 1.5, 2.6 + r() * 0.3),
+  broad: (g, r) => firOf(g, r, 3, 10.5 + r(), 4.6 + r() * 0.5),
+  pine: (g, r) => { const q = 3.3 + r() * 0.4, lean = (r() - 0.5) * 1.6; trunk(g, 0, 0, lean, -TREE_MID - 0.6, 1.1); trunk(g, lean * 0.6, -4.2, lean - 2.4, -TREE_MID + 0.2, 0.75); crownOval(g, r, lean, -TREE_MID - 2.2, q * 1.25, q * 0.62, 6); crownOval(g, r, lean - 2.2, -TREE_MID + 0.3, q * 0.62, q * 0.4, 4); g.beginPath(); for (let k = 0; k < 4; k++) { const x = lean - q * 0.7 + k * q * 0.45; g.moveTo(x, -TREE_MID - 2.4); g.lineTo(x + 0.5, -TREE_MID - 1.5); } pen(g, 0.7); },
+  // -- palms
+  palm: (g, r) => palm(g, r, 0, 0, 0.92),
+  'twin palm': (g, r) => { palm(g, r, -1.8, 0, 0.7); palm(g, r, 1.4, 0.2, 0.95); },
+  'date palm': (g, r) => { const ty = -TREE_MID - 3.4 - r(); trunk(g, 0, 0, 0.2, ty, 1.3); g.beginPath(); for (let k = 1; k < 5; k++) { g.moveTo(-0.7, ty * k / 5.2); g.lineTo(0.8, ty * k / 5.2 - 0.5); } pen(g, 0.6); g.beginPath(); for (const a of [-2.95, -2.5, -2.05, -1.57, -1.1, -0.65, -0.2]) { const L = 4.4 + r() * 1.2; g.moveTo(0.2, ty); g.quadraticCurveTo(0.2 + Math.cos(a) * L * 0.7, ty + Math.sin(a) * L - 0.6, 0.2 + Math.cos(a) * L * 1.05, ty + Math.sin(a) * L * 0.5 + 2.6); } pen(g, 0.9); g.fillStyle = LINE; for (const dx of [-0.9, 0.2, 1.1]) { g.beginPath(); g.arc(0.2 + dx, ty + 1.2, 0.45, 0, 6.3); g.fill(); } },
+  // -- what is too small to be a tree
+  shrub: (g, r) => bush(g, r, 0, -TREE_MID + 3.4, 0.95 + r() * 0.2),
+  thicket: (g, r) => { for (const [dx, dy, k] of [[-2.8, -1.7, 0.9], [2.6, -1.6, 0.85], [-1, -3.4, 1], [1.5, -3.6, 0.9]]) { g.beginPath(); g.arc(dx, -TREE_MID + 5.2 + dy, 2.1 * k * (0.9 + r() * 0.2), 0, 6.3); fillPaper(g); pen(g, 0.9); } g.beginPath(); g.ellipse(0, -TREE_MID + 3.3, 2.6, 1.9, 0, 0, 6.3); fillPaper(g); shadeIn(g, 0.4, -TREE_MID + 3, 1.6, 0.3, 1.4, 0.7); },
+};
+// A fir of so many tiers, so high and so wide at the foot.
+function firOf(g, rng, tiers, h, w) {
+  const tip = (t) => [(w * (t + 0.35)) / (tiers + 0.35), -h + ((h - 2) * t) / tiers];
+  trunk(g, 0, 0, 0, -2.4);
+  g.beginPath(); g.moveTo(0, -h);
+  for (let t = 1; t <= tiers; t++) { const [xo, yy] = tip(t); g.lineTo(xo, yy); if (t < tiers) g.lineTo(xo * 0.48, yy - 0.5); }
+  for (let t = tiers; t >= 1; t--) { const [xo, yy] = tip(t); if (t < tiers) g.lineTo(-xo * 0.48, yy - 0.5); g.lineTo(-xo, yy); }
+  g.closePath(); fillPaper(g); pen(g, 0.95);
+  g.beginPath();
+  for (let t = 1; t <= tiers; t++) { const [xo, yy] = tip(t); g.moveTo(0.25, yy - 2.3 * (t === 1 ? 0.75 : 1)); g.lineTo(xo * 0.7, yy - 0.4); }
+  pen(g, 0.75);
+}
+// The pigment each kind of town tree is penned in: as the map's own woods are.
+const TREE_TINT = { leaf: 'tree', pine: 'fir', palm: 'palms', small: 'bush' };
+const TREE_BOX = [22, 24, 11, 21]; // each drawing's room: wide, high, and where its foot is in it
+const treeSheets = new Map();
+// The sheet of a town's trees at one size (so many pixels of the sheet to one of the
+// drawing): for each kind of tree, every form and hand of it. Made the first time a
+// town is looked at that closely, and kept.
+export function treeSheet(Z) {
+  if (treeSheets.has(Z) && treeSheets.get(Z).canvas.width) return treeSheets.get(Z);
+  const T = TABLES.marks.trees, [bw, bh, ax, ay] = TREE_BOX, list = [];
+  for (const kind of Object.keys(TREE_TINT)) for (const [form, n] of Object.entries(T[kind] || {})) for (let v = 0; v < n; v++) list.push([kind, form, v]);
+  const cols = Math.max(1, Math.floor(1024 / (bw * Z))), rows = Math.ceil(list.length / cols);
+  const c = document.createElement('canvas');
+  c.width = cols * bw * Z; c.height = rows * bh * Z;
+  const g = c.getContext('2d'), kinds = {};
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  list.forEach(([kind, form, v], k) => {
+    const sx = (k % cols) * bw * Z, sy = Math.floor(k / cols) * bh * Z, draw = TREE_FORMS[form];
+    if (!draw) return;
+    g.save(); g.beginPath(); g.rect(sx, sy, bw * Z, bh * Z); g.clip(); g.translate(sx + ax * Z, sy + ay * Z); g.scale(Z, Z);
+    tintFor(TREE_TINT[kind]);
+    draw(g, mulberry(k * 131 + v * 17 + 7));
+    g.restore();
+    (kinds[kind] = kinds[kind] || []).push({ sx, sy, sw: bw * Z, sh: bh * Z });
+  });
+  const sheet = { canvas: c, kinds, w: bw, h: bh, ax, ay, Z };
+  treeSheets.set(Z, sheet);
+  return sheet;
 }
 
 // ---- What stands where -----------------------------------------------------------------

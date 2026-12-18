@@ -2,6 +2,7 @@
  {
   "key": "thatch",
   "weight": 3,
+  "smoke": { "stack": 0.18, "vent": "louvre" },
   "name": "timber and thatch",
   "desc": "Houses are framed in timber and filled with wattle and clay, under steep roofs of straw thatch.",
   "built": { "walls": ["wattle-and-daub", "wattle-and-daub", "timber-framed", "timber-framed", "timber and stone", "dressed stone"], "roofs": [["straw thatch"], ["straw thatch"], ["straw thatch", "wooden shingles"], ["wooden shingles", "clay tile"], ["clay tile"], ["clay tile", "slate"]] },
@@ -20,6 +21,7 @@
  {
   "key": "turf",
   "weight": 3,
+  "smoke": { "stack": 0.12, "vent": "hole" },
   "name": "field stone and turf",
   "desc": "Houses are low and thick-walled, of unmortared field stone, roofed with turf or heather thatch held down against the wind by weighted ropes.",
   "built": { "walls": ["turf-walled", "field-stone", "field-stone", "mortared stone", "dressed stone", "massive stone"], "roofs": [["turf"], ["turf", "heather thatch"], ["heather thatch"], ["heather thatch", "stone slab"], ["stone slab"], ["stone slab"]] },
@@ -39,6 +41,7 @@
  {
   "key": "shingle",
   "weight": 3,
+  "smoke": { "stack": 0.7, "vent": "louvre" },
   "name": "logs and shingle",
   "desc": "Houses are built of squared logs, notched at the corners, under tall roofs of split wooden shingles that weather to silver.",
   "built": { "walls": ["log", "log", "squared-log", "squared-log", "squared-log", "log-and-stone"], "roofs": [["bark"], ["split shingle"], ["split shingle"], ["split shingle"], ["carved shingle"], ["carved shingle"]] },
@@ -58,6 +61,7 @@
  {
   "key": "slate",
   "weight": 3,
+  "smoke": { "stack": 0.92, "vent": null },
   "name": "stone and slate",
   "desc": "Houses are of grey stone, with roofs of slate and chimneys at the gable ends.",
   "built": { "walls": ["rubble-stone", "rubble-stone", "grey stone", "dressed stone", "fine stone", "massive stone"], "roofs": [["heather thatch", "slate"], ["slate"], ["slate"], ["slate"], ["slate"], ["slate", "lead"]] },
@@ -75,6 +79,7 @@
  {
   "key": "frame",
   "weight": 3,
+  "smoke": { "stack": 0.8, "vent": "louvre" },
   "name": "timber frame and clay tile",
   "desc": "Houses show their black timber frames against white plaster, each storey jutting over the street, under steep roofs of red clay tile.",
   "built": { "walls": ["wattle-and-daub", "timber-framed", "timber-framed", "timber-and-brick", "timber-and-brick", "dressed stone"], "roofs": [["thatch"], ["thatch", "clay tile"], ["clay tile"], ["clay tile"], ["clay tile"], ["clay tile", "slate"]] },
@@ -93,6 +98,7 @@
  {
   "key": "pantile",
   "weight": 3,
+  "smoke": { "stack": 0.5, "vent": null },
   "name": "whitewash and pantile",
   "desc": "Houses are whitewashed, with low roofs of curved terracotta tile and shutters closed against the noon sun.",
   "built": { "walls": ["rubble and whitewash", "whitewashed stone", "whitewashed stone", "dressed stone", "fine stone", "massive stone"], "roofs": [["reed thatch", "pantile"], ["pantile"], ["pantile"], ["pantile"], ["pantile"], ["pantile"]] },
@@ -111,6 +117,7 @@
  {
   "key": "adobe",
   "weight": 3,
+  "smoke": { "stack": 0.12, "vent": null },
   "name": "mud brick and flat roofs",
   "desc": "Houses are of sun-dried mud brick, plastered with mud and straw, with flat roofs where the family sleeps on hot nights.",
   "built": { "walls": ["mud-and-straw", "mud-brick", "mud-brick", "plastered mud-brick", "plastered mud-brick", "mud-brick and stone"], "roofs": [["flat mud"], ["flat mud"], ["flat mud"], ["flat plastered"], ["flat plastered"], ["flat plastered"]] },
@@ -129,6 +136,7 @@
  {
   "key": "plaster",
   "weight": 3,
+  "smoke": { "stack": 0.18, "vent": null },
   "name": "limewash and terraces",
   "desc": "Houses are square and flat-roofed, limewashed dazzling white, stepping up the slope so that one roof is the next house's terrace.",
   "built": { "walls": ["rubble", "limewashed stone", "limewashed stone", "limewashed stone", "dressed stone", "massive stone"], "roofs": [["flat mud"], ["flat limewashed"], ["flat limewashed"], ["flat terrace"], ["flat terrace"], ["flat terrace"]] },
@@ -147,6 +155,7 @@
  {
   "key": "greytile",
   "weight": 3,
+  "smoke": { "stack": 0.25, "vent": "louvre" },
   "name": "grey tile and courtyards",
   "desc": "Halls of timber stand on stone platforms round a courtyard, under sweeping roofs of grey tile with upturned eaves.",
   "built": { "walls": ["rammed-earth", "rammed-earth", "timber and brick", "timber-pillared", "timber-pillared", "timber on a stone platform"], "roofs": [["thatch"], ["thatch", "grey tile"], ["grey tile"], ["grey tile"], ["glazed tile"], ["glazed tile"]] },
@@ -164,6 +173,7 @@
  {
   "key": "felt",
   "weight": 3,
+  "smoke": { "stack": 0.05, "vent": "hole" },
   "name": "felt and lattice",
   "desc": "Most homes are round tents of felt over a wooden lattice, taken down and carted off when the grass gives out; only stores and halls are built to stay.",
   "built": { "walls": ["felt-and-lattice", "felt-and-lattice", "felt-and-lattice", "timber", "timber", "timber and stone"], "roofs": [["felt"], ["felt"], ["felt"], ["plank"], ["plank"], ["plank", "tile"]] },
@@ -182,6 +192,7 @@
  {
   "key": "brick",
   "weight": 3,
+  "smoke": { "stack": 0.6, "vent": null },
   "name": "fired brick and terracotta",
   "desc": "Houses are of fired brick with carved doorways, under flat terraces or low tiled roofs, and a veranda on the street side.",
   "built": { "walls": ["mud-brick", "fired-brick", "fired-brick", "fired-brick", "carved brick", "brick and stone"], "roofs": [["flat terrace"], ["flat terrace", "low tile"], ["low tile"], ["low tile"], ["low tile"], ["glazed tile"]] },
@@ -199,6 +210,7 @@
  {
   "key": "stilt",
   "weight": 3,
+  "smoke": { "stack": 0.04, "vent": null },
   "name": "stilts and palm thatch",
   "desc": "Houses stand on posts above the wet ground, walled with woven bamboo, under steep roofs of palm leaf with long eaves.",
   "built": { "walls": ["woven-bamboo", "woven-bamboo", "bamboo-and-plank", "plank", "carved plank", "carved timber"], "roofs": [["palm thatch"], ["palm thatch"], ["palm thatch"], ["palm thatch"], ["palm thatch", "wooden shingles"], ["wooden shingles"]] },

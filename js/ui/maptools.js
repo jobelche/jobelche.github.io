@@ -9,6 +9,7 @@ import { exploreHex } from '../gen/hexcrawl.js';
 import { trustLevel, TRUST } from '../rules/jobs.js';
 import { hexPath } from '../render/common.js';
 import { SEA } from '../gen/sea.js';
+import { TABLES } from '../gen/tables.js';
 
 // Hours on foot to cross each hex (the hex crawl's own figure).
 function hoursOf(world) {
@@ -253,13 +254,35 @@ export function drawFurniture(ctx, view, cam, dpr, unitsPerMile, opts = {}) {
   ctx.restore();
 }
 
+// The marks of places, for the key: as data/marks.json has them, a line to each tier with
+// the sizes it comes in, the lesser kinds beside the tier they belong with. Each is drawn
+// (the same shapes the map draws: render/world.js), not typed.
+const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+function markSvg(r) {
+  const P = 'var(--paint-place, #b03a2e)', pen = 'stroke="currentColor" stroke-width="1.1"', light = 'fill="var(--ink-paper, #f6f1e5)"';
+  let d = '';
+  if (r.shape === 'star') {
+    const q = r.ring ? 5 : 6.2, pts = [];
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? q * 0.42 : q; pts.push(`${(9 + Math.cos(a) * rr).toFixed(1)},${(9 + Math.sin(a) * rr).toFixed(1)}`); }
+    d = `${r.ring ? `<circle cx="9" cy="9" r="8.2" ${light} ${pen}/>` : ''}<circle cx="9" cy="9" r="${r.ring ? 6.2 : 7.4}" ${light} ${pen}/><polygon points="${pts.join(' ')}" fill="${P}" stroke="currentColor" stroke-width=".6"/>`;
+  } else if (r.shape === 'block') {
+    d = `<rect x="3.8" y="3.8" width="10.4" height="10.4" fill="${P}" ${pen}/><rect x="6.7" y="6.7" width="4.6" height="4.6" ${light} stroke="currentColor" stroke-width=".7"/>`;
+    if (r.towers) for (const [x, y] of [[3.8, 3.8], [14.2, 3.8], [14.2, 14.2], [3.8, 14.2]]) d += `<rect x="${x - 1.9}" y="${y - 1.9}" width="3.8" height="3.8" fill="${P}" ${pen}/>`;
+  } else if (r.shape === 'roundel') d = `<circle cx="9" cy="9" r="${r.double ? 7.4 : 6}" ${light} ${pen}/>${r.double ? '<circle cx="9" cy="9" r="5.2" fill="none" stroke="currentColor" stroke-width=".7"/>' : ''}<circle cx="9" cy="9" r="2.7" fill="${P}" stroke="currentColor" stroke-width=".7"/>`;
+  else if (r.shape === 'tower') d = `${r.bailey ? `<rect x="1.4" y="9.6" width="15.2" height="6" ${light} ${pen}/>` : ''}<path d="M4.5 14.5V3.5h2.2v1.8h2.3V3.5h2.3v1.8h2.2V3.5h0v11z" fill="${P}" ${pen}/>`;
+  else if (r.shape === 'peak') d = `<path d="M9 3.2L14.4 14H3.6z" fill="${P}" ${pen}/>`;
+  else if (r.shape === 'lozenge') d = `${r.ring ? `<path d="M9 1.2L16.8 9 9 16.8 1.2 9z" ${light} stroke="currentColor" stroke-width=".7"/>` : ''}<path d="M9 4.2L13.8 9 9 13.8 4.2 9z" fill="var(--ink-mine, #3d3a36)"/>`;
+  else if (r.shape === 'court') d = `<rect x="4.6" y="4.6" width="8.8" height="8.8" fill="${P}" fill-opacity=".3" ${pen}/>`;
+  else d = `${r.ring ? `<circle cx="9" cy="9" r="6.6" ${light} stroke="currentColor" stroke-width=".7"/>` : ''}<circle cx="9" cy="9" r="${r.size < 1.7 ? 2.6 : 3.6}" fill="${P}" stroke="currentColor" stroke-width=".8"/>`;
+  return `<svg class="sym mark" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">${d}</svg>`;
+}
+const BOAT_SVG = '<svg class="sym mark" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M3.5 10.5Q9 16 14.5 10.5z" fill="var(--ink-paper, #f6f1e5)" stroke="currentColor" stroke-width="1"/><path d="M9 10.5V3.6l4 5.2H9" fill="none" stroke="currentColor" stroke-width="1"/></svg>';
+const markKey = (names) => names.flatMap((n) => TABLES.marks.named[n] || []).map((r, k) => `${markSvg(r)} ${k ? lower(r.key) : r.key}`).join(' · ');
+const MARK_LINES = [['capital'], ['city'], ['town'], ['village', 'crossroads hamlet'], ['estate', 'mining camp'], ['fort', 'guard post']];
 export const LEGEND = `
 <div class="legend">
-  <div><span class="sym cap">★</span> Capital</div>
-  <div><span class="sym city">■</span> City</div>
-  <div><span class="sym town">◉</span> Town</div>
-  <div><span class="sym vil">●</span> Village · <span class="sym est">□</span> estate · <span class="sym mine">◆</span> mine</div>
-  <div><span class="sym fort">♜</span> Fort · <span class="sym post">▲</span> guard post</div>
+${MARK_LINES.map((names) => `  <div>${markKey(names)}</div>`).join('\n')}
+  <div>${BOAT_SVG} Beside a mark: the place ${TABLES.marks.harbour.key}</div>
   <div><span class="ln imp"></span> Imperial road, still kept</div>
   <div><span class="ln main"></span> Main road</div>
   <div><span class="ln track"></span> Track · <span class="ln old"></span> overgrown road</div>
