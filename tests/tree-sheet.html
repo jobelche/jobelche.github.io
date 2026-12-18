@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Every tree the towns can draw</title>
+<!-- A sheet of every species of tree (data/trees.json) in every form and hand, as the
+     town maps draw them. Serve the site (python3 -m http.server) and open /tests/tree-sheet.html -->
+<body style="background:#f6f1e5;font:13px Georgia,serif;margin:12px">
+<div id="out" style="display:grid;grid-template-columns:repeat(2,1fr);gap:2px 18px"></div>
+<script type="module">
+import { TABLES } from '../js/gen/tables.js';
+import { treeStrip } from '../js/render/inksymbols.js';
+const out = document.getElementById('out'), Z = 3;
+for (const sp of [...TABLES.trees.species, { key: 'small', name: 'scrub (any small tree)' }]) {
+  const S = treeStrip(sp.key, Z), row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;gap:8px;border-bottom:1px solid #0001';
+  const c = document.createElement('canvas'); c.width = S.canvas.width; c.height = S.canvas.height; c.style.height = '52px';
+  c.getContext('2d').drawImage(S.canvas, 0, 0);
+  row.innerHTML = `<span style="width:92px">${sp.name}</span>`; row.appendChild(c); out.appendChild(row);
+}
+document.body.dataset.done = '1';
+</script>

@@ -587,7 +587,7 @@ export function layoutFields(world, hm, i) {
     const sizeOf = (f) => f.w * f.h;
     for (const o of owners) {
       const want = {};
-      for (const k of o.makes) { const q = PLOT[k]; if (q) { const w = (want[q.use] = want[q.use] || { share: 0, t: q.tree || q.beast || null }); w.share += q.share; } }
+      for (const k of o.makes) { const q = PLOT[k]; if (q) { const w = (want[q.use] = want[q.use] || { share: 0, t: q.tree || q.beast || null, sp: q.species || null }); w.share += q.share; } }
       const all = Object.values(want).reduce((a, w) => a + w.share, 0), scale = all > USES.most ? USES.most / all : 1;
       const land = o.list.reduce((a, f) => a + sizeOf(f), 0);
       for (const use of USE_KEYS) {
@@ -604,7 +604,7 @@ export function layoutFields(world, hm, i) {
           const a = sizeOf(f);
           if (left <= 0) break;
           if (a > left && useRng.next() > left / a) { left = 0; break; } // (the last one, by its chance)
-          f.u = use; if (w.t) f.t = w.t;
+          f.u = use; if (w.t) f.t = w.t; if (w.sp) f.sp = w.sp;
           left -= a;
         }
       }

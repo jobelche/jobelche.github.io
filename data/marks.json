@@ -44,14 +44,6 @@
   ]
  },
  "harbour": { "size": 0.5, "key": "keeps boats" },
- "trees": {
-  "about": "A town's trees in ink (render/inksymbols.js): the forms each kind of tree is drawn in, and how many hands of each form are drawn, so that no two trees side by side need be the same drawing. 'leaf' is any broadleaf, 'pine' the trees of the cold and the heights, 'palm' those of the desert; a tree whose crown is under 'shrubUnder' metres across the half is drawn as one of the 'small' forms. To add a form, give it a drawing in TREE_FORMS and name it here.",
-  "shrubUnder": 1.6,
-  "leaf": { "round": 6, "tall": 4, "spreading": 4, "tiered": 3, "twin": 3, "poplar": 3, "fruit": 3, "old": 4 },
-  "pine": { "fir": 4, "spruce": 4, "slim": 3, "broad": 3, "pine": 4 },
-  "palm": { "palm": 5, "twin palm": 3, "date palm": 4 },
-  "small": { "shrub": 4, "thicket": 4 }
- },
  "country": {
   "farm": [
    { "from": 0, "houses": 1, "key": "farm" },

@@ -12,7 +12,7 @@ import { drawWall } from './walls.js';
 import { drawSign } from './signs.js';
 import { AIR, airPen, airCss, asIs, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
-import { treeSheet, TREE_CROWN, TREE_MID } from './inksymbols.js';
+import { treeStrip, TREE_CROWN, TREE_MID } from './inksymbols.js';
 import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/fields.js';
 
 // The painted town map's colours are data (data/paints.json, "town"): the ground by the
@@ -41,26 +41,26 @@ function buildingShadow(ctx, b, off) {
 const TREE_COL = PAINT.trees;
 // A town's trees in ink: each a little drawing of a tree standing where the tree stands,
 // in the pen of the map's own woods, its crown as wide as the tree's. There are many
-// drawings of each kind (render/inksymbols.js, treeSheet), and which one a tree gets is
+// drawings of each kind (render/inksymbols.js, treeStrip), and which one a tree gets is
 // settled by where it stands, so a tree never changes. Those to the south are drawn over
 // those to the north, as they would be seen.
 const TREE_ORDER = new WeakMap();
 function inkTrees(ctx, trees, px, box) {
   let order = TREE_ORDER.get(trees);
   if (!order) {
-    const under = TABLES.marks.trees.shrubUnder;
-    order = trees.map(([x, y, r, k]) => { const h = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453); return [x, y, r, r < under ? 'small' : k === 'pine' || k === 'palm' ? k : 'leaf', h - Math.floor(h)]; }).sort((a, b) => a[1] - b[1]);
+    const under = TABLES.trees.small.under;
+    order = trees.map(([x, y, r, k, sp]) => { const h = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453); return [x, y, r, r < under ? 'small' : typeof sp === 'string' ? sp : k === 'pine' ? 'fir' : k === 'palm' ? 'fan palm' : 'oak', h - Math.floor(h)]; }).sort((a, b) => a[1] - b[1]);
     TREE_ORDER.set(trees, order);
   }
   if (typeof document === 'undefined') return;
-  // (The sheet drawn at about the size the trees are wanted: one of four.)
-  const need = (3 / px / TREE_CROWN) * (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
-  const S = treeSheet(need <= 1.3 ? 1 : need <= 2.6 ? 2 : need <= 5.2 ? 4 : 8);
+  // (Each species' drawings at about the size the trees are wanted: one of four sizes.)
+  const need = (3 / px / TREE_CROWN) * (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1), Z = need <= 1.3 ? 1 : need <= 2.6 ? 2 : need <= 5.2 ? 4 : 8;
   const was = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = true;
-  for (const [x, y, r, kind, h] of order) {
+  for (const [x, y, r, species, h] of order) {
     if (box && (x < box.x0 - r * 3 || x > box.x1 + r * 3 || y < box.y0 - r * 4 || y > box.y1 + r * 2)) continue;
-    const list = S.kinds[kind] || S.kinds.leaf, sp = list[Math.min(list.length - 1, Math.floor(h * list.length))], m = r / TREE_CROWN;
-    ctx.drawImage(S.canvas, sp.sx, sp.sy, sp.sw, sp.sh, x - S.ax * m, y + (TREE_MID - S.ay) * m, S.w * m, S.h * m);
+    const S = treeStrip(species, Z), m = r / TREE_CROWN;
+    if (!S.n) continue;
+    ctx.drawImage(S.canvas, Math.min(S.n - 1, Math.floor(h * S.n)) * S.w * Z, 0, S.w * Z, S.h * Z, x - S.ax * m, y + (TREE_MID - S.ay) * m, S.w * m, S.h * m);
   }
   ctx.imageSmoothingEnabled = was;
 }

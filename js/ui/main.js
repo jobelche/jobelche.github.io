@@ -1001,6 +1001,19 @@ const mapReading = () => (theme.ink
   : 'Grey roads are imperial roads: solid where still kept up, dotted where grassed over. Brown roads are newer and follow the lie of the land.');
 
 let lastRoll = null;
+// The trees of a place, as a row of its page: what grows there of itself, what its
+// orchards are planted with, and what its gardens hold from elsewhere (places/trees.js).
+const listed = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
+function treesRow(c) {
+  const t = c && c.treeNames;
+  if (!t || !(t.own.length || t.orchard.length || t.exotic.length)) return '';
+  const said = [];
+  if (t.own.length) said.push(listed(t.own.slice(0, 5)));
+  if (t.orchard.length) said.push(`orchards of ${listed(t.orchard)}`);
+  if (t.exotic.length) said.push(`in its gardens, ${listed(t.exotic)} brought from elsewhere`);
+  const text = said.join('; ');
+  return `<dt>Trees</dt><dd>${esc(text.charAt(0).toUpperCase() + text.slice(1))}</dd>`;
+}
 // How the country round a place is farmed, as a row of its page.
 function farmedRow(s, c) {
   const sys = s.farming && fieldSystem(s.farming), own = c ? closesText(c) : '';
@@ -1162,7 +1175,7 @@ function placePanel() {
   return `${collapseBtn}<h2>${esc(s.name)}</h2><div class="sub">${cap(PLACE_WORDS[s.hexItem.kind])} · about ${s.pop} people${parent ? ` · near ${esc(parent.name)}` : ''}</div>
   ${trustBanner()}
   <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
-  <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}${yardsText(c) ? ` (${esc(yardsText(c))})` : ''}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${farmedRow(s, c)}${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
+  <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}${yardsText(c) ? ` (${esc(yardsText(c))})` : ''}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${farmedRow(s, c)}${treesRow(c)}${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
   ${cultureHtml(s)}
   ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${signOf(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
@@ -1229,7 +1242,7 @@ function cityPanel() {
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
     <dt>Density</dt><dd>${esc(p.density)}</dd>
     <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
-    ${farmedRow(s, c)}
+    ${farmedRow(s, c)}${treesRow(c)}
     ${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}
     ${(() => { const bw = byWater(st.world, s); return bw ? `<dt>${esc(bw.label)}</dt><dd>${esc(bw.text)}</dd>` : ''; })()}
     <dt>Produces</dt><dd>${producesHtml(s, c)}</dd>

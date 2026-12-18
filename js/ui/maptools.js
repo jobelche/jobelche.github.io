@@ -296,7 +296,7 @@ ${MARK_LINES.map((names) => `  <div>${markKey(names)}</div>`).join('\n')}
 
 // The land's symbols on the ink map, for the key: the same little drawings the map uses.
 const LAND_KEY = [
-  [['trees'], 'Forest'], [['firs'], 'Fir forest'], [['palms'], 'Jungle'], [['bush'], 'Scrub'],
+  [['trees'], 'Forest'], [['firs'], 'Fir forest'], [['birches'], 'Birch and fir'], [['groves'], 'Warm woods: pine and cypress'], [['palms', 'jungle'], 'Jungle'], [['acacia'], 'Thorn trees'], [['bush'], 'Scrub'],
   [['tuft'], 'Grass'], [['reed'], 'Marsh'], [['sand', 'dune'], 'Desert'], [['beach'], 'Beach'],
   [['salt'], 'Salt flats'], [['tundra'], 'Tundra'], [['hill'], 'Hills'], [['mount'], 'Mountains'],
   [['peak'], 'Snow peaks'], [['snow'], 'Snow'], [['rock'], 'Bare rock'],

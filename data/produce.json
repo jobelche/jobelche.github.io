@@ -102,7 +102,7 @@
   "not": ["hot", "warm", "desert", "swamp"],
   "likes": { "wet": 0.5, "cold": 0.4 },
   "homes": [["farmhouse", 25]],
-  "plot": { "use": "orchard", "share": 0.3, "tree": "leaf" },
+  "plot": { "use": "orchard", "share": 0.3, "tree": "leaf", "species": ["apple", "pear"] },
   "brews": true,
   "chain": { "steps": [[{ "text": "picked in autumn and pressed for cider" }], [{ "at": ["tavern", "inn"], "text": "which the {at} pours" }]], "sent": "cider and keeping fruit go to {market}" }
  },
@@ -130,7 +130,7 @@
   "not": ["wet", "swamp"],
   "likes": { "dry": 1, "coast": 0.6, "hills": 0.5 },
   "homes": [["farmhouse", 25]],
-  "plot": { "use": "orchard", "share": 0.35, "tree": "leaf" },
+  "plot": { "use": "orchard", "share": 0.35, "tree": "leaf", "species": ["olive"] },
   "chain": { "steps": [[{ "text": "beaten from the trees in winter and pressed for oil" }], [{ "text": "the oil is used for cooking and for lamps" }]], "sent": "jars of oil go to {market}" }
  },
  {
@@ -142,7 +142,7 @@
   "needs": ["warm", ["desert", "dry"], ["river", "coast", "lake"]],
   "likes": { "desert": 1.5, "hot": 1 },
   "homes": [["farmhouse", 20]],
-  "plot": { "use": "orchard", "share": 0.5, "tree": "palm" },
+  "plot": { "use": "orchard", "share": 0.5, "tree": "palm", "species": ["date palm"] },
   "brews": true,
   "chain": { "steps": [[{ "text": "cut in bunches and dried" }], [{ "text": "eaten all year, and the stones fed to the animals" }]], "sent": "dried dates go to {market}" }
  },
@@ -156,7 +156,7 @@
   "not": ["dry", "desert"],
   "likes": { "wet": 1.2 },
   "homes": [["farmhouse", 20], ["fisherhut", 8]],
-  "plot": { "use": "orchard", "share": 0.35, "tree": "palm" },
+  "plot": { "use": "orchard", "share": 0.35, "tree": "palm", "species": ["coconut palm"] },
   "brews": true,
   "chain": { "steps": [[{ "text": "husked, and the meat dried as copra" }], [{ "text": "the husk is twisted into rope and the leaves cut for thatch" }]], "sent": "copra, oil and rope go to {market}" }
  },
@@ -205,7 +205,7 @@
   "needs": ["hot", "wet", ["forest", "coast"]],
   "likes": { "forest": 1 },
   "homes": [["farmhouse", 20], ["woodcutter", 6]],
-  "plot": { "use": "orchard", "share": 0.2, "tree": "leaf" },
+  "plot": { "use": "orchard", "share": 0.2, "tree": "leaf", "species": ["spice tree"] },
   "chain": { "steps": [[{ "text": "picked and dried in the sun" }]], "sent": "sacks go to {market}, where they fetch far more than here" }
  },
  {

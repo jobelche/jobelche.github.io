@@ -45,6 +45,7 @@
   "kinds": {
    "trees": "wood", "tree": "wood", "palms": "wood", "bush": "wood",
    "firs": "fir", "fir": "fir",
+   "birches": "grass", "birch": "grass", "groves": "wood", "cypress": "fir", "jungle": "wood", "acacia": "grass",
    "tuft": "grass", "tundra": "grass",
    "reed": "reed",
    "sand": "sand", "beach": "sand", "dune": "sand",

@@ -3191,6 +3191,24 @@ louvre or a smoke hole, flat-roofed towns few of either. A forge, an oven, an in
 manor always has a stack. They are drawn on the roofs once one is close enough to see
 them.
 
+**Trees by species.** A town's trees are now of named species (`data/trees.json`, fifty-one
+of them; `places/trees.js`), each with where it grows by the same rules as everything else
+that follows the land (`needs`, `not`, `likes`, `weight`). A town's own trees are the four
+species that suit its land best, with waterside ones (willow, alder, poplar, tamarisk,
+bamboo, mangrove) along its river and shore: fir, spruce, birch and larch in the cold
+hills, tamarisk and date palm in the desert, oak, elm and ash on the plains. Two things are
+let off the rule, as asked. An orchard is planted: it is of the tree its crop names (apple
+and pear, olive, date palm, coconut palm, spice tree), or else of any orchard tree the
+climate would not kill, native or not. And a town, city or capital has exotics in the
+gardens of its middle (one tree in twenty, ten or seven): cedar, cypress, plane, orange,
+pomegranate and the like, species that could not grow wild there but live if tended. A
+village or a fort has none, and a `tender` species lives only where it is warm. A burying
+ground has one kind of tree (yew, cypress). The town's page says what grows there. Each
+species has drawings of its own (birch, willow, cypress, cedar, olive, baobab, banyan,
+bamboo and so on: about 250 in all, on `tests/tree-sheet.html`), and the map's woods are
+of their climate too: birch among the firs toward the north, pine and cypress in the warm
+hills, jungle in the wet heat, thorn trees on the hot grassland.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

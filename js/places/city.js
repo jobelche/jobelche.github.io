@@ -30,6 +30,7 @@ import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
 import { fieldSystem, fieldsOverlap, fieldCorners, plotOutline, plotRows, FIELDS, USE_KEYS } from './fields.js';
 import { layGraves } from './graves.js';
+import { nameTrees } from './trees.js';
 import { riteOf } from '../gen/burial.js';
 
 const EST = byKey(TABLES.establishments); // kinds of house of business, by key
@@ -1585,11 +1586,11 @@ export function generateCity(s) {
   {
     const TD = { forest: 1.8, swamp: 1.3, hills: 1, grass: 0.8, plains: 0.7, tundra: 0.35, mountain: 0.5, snow: 0.1, desert: 0.12, beach: 0.4 }[s.biome] ?? 0.7;
     const kind = s.biome === 'desert' || (ck === 'qasr' && rng.chance(0.6)) ? 'palm' : ['tundra', 'mountain', 'snow'].includes(s.biome) ? 'pine' : 'leaf';
-    const tryTree = (x, y, r) => {
+    const tryTree = (x, y, r, where) => {
       const k = gi(x, y);
       if (k < 0 || grid[k] !== 0 || inWater(x, y, r * 0.6)) return false;
       if (Math.abs(x) > B * 0.98 || Math.abs(y) > B * 0.98) return false;
-      trees.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(r * 10) / 10, kind]);
+      trees.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(r * 10) / 10, kind, where]);
       return true;
     };
     // Gardens behind houses outside the dense core.
@@ -1609,7 +1610,7 @@ export function generateCity(s) {
       for (let t = rng.range(0, 12); t < sg.len; t += rng.range(6, 16)) {
         if (!rng.chance(Math.min(0.85, TD * 0.6))) continue;
         const side = rng.chance(0.5) ? 1 : -1, off = sg.hw + rng.range(3, 8);
-        tryTree(sg.ax + sg.ux * t - sg.uy * side * off, sg.ay + sg.uy * t + sg.ux * side * off, rng.range(2.5, 4.5));
+        tryTree(sg.ax + sg.ux * t - sg.uy * side * off, sg.ay + sg.uy * t + sg.ux * side * off, rng.range(2.5, 4.5), 'water');
       }
     }
     // Clumps and hedgerow trees in the open country.
@@ -1970,7 +1971,7 @@ export function generateCity(s) {
     const standing = trees.filter(([x, y, r]) => !inside(x, y, r));
     trees.splice(0, trees.length, ...standing);
     // The trees of a grove of the dead stand among the town's own trees.
-    for (const m of graves.marks) if (m[0] === 'tree') trees.push([m[1], m[2], Math.round((2.4 + ((Math.abs(m[1] * 3 + m[2] * 7)) % 1.6)) * 10) / 10, ['tundra', 'mountain', 'snow'].includes(s.biome) ? 'pine' : 'leaf']);
+    for (const m of graves.marks) if (m[0] === 'tree') trees.push([m[1], m[2], Math.round((2.4 + ((Math.abs(m[1] * 3 + m[2] * 7)) % 1.6)) * 10) / 10, ['tundra', 'mountain', 'snow'].includes(s.biome) ? 'pine' : 'leaf', 'grave']);
     // The one building of it, where its rite has one (a bone house, a bearers' lodge, a
     // chapel over catacombs): added after all the town's houses, so each of those keeps its number.
     if (graves.house) {
@@ -2076,7 +2077,7 @@ export function generateCity(s) {
   // the town's own; so are those of the orchards in the country round it.
   {
     const USES = FIELDS.uses, mine = fields.filter((f) => f.c < 4), want = {};
-    for (const k of s.produce || []) { const q = PRODUCE[k] && PRODUCE[k].plot; if (q) { const w = (want[q.use] = want[q.use] || { share: 0, t: q.tree || q.beast || null }); w.share += q.share; } }
+    for (const k of s.produce || []) { const q = PRODUCE[k] && PRODUCE[k].plot; if (q) { const w = (want[q.use] = want[q.use] || { share: 0, t: q.tree || q.beast || null, sp: q.species || null }); w.share += q.share; } }
     const all = Object.values(want).reduce((a, w) => a + w.share, 0), scale = all > USES.most ? USES.most / all : 1;
     const land = mine.reduce((a, f) => a + f.w * f.h, 0), far = Math.max(1, ...mine.map((f) => Math.hypot(f.cx - first.x, f.cy - first.y)));
     // (A number from 0 to 1 that belongs to the close: from where it lies.)
@@ -2090,7 +2091,7 @@ export function generateCity(s) {
         const a = f.w * f.h;
         if (left <= 0) break;
         if (a > left && lot(f, 9 + ui) > left / a) break; // (the last one, by its chance)
-        f.u = use; if (w.t) f.t = w.t;
+        f.u = use; if (w.t) f.t = w.t; if (w.sp) f.sp = w.sp;
         left -= a;
       }
     });
@@ -2103,11 +2104,14 @@ export function generateCity(s) {
       for (const [x, y] of plotRows(outline, f.rot, O.apart, O.apart * 0.45)) {
         if (Math.abs(x) > B * 0.98 || Math.abs(y) > B * 0.98 || (wallIn && wallIn.disc(x, y, 2))) continue;
         const r = O.crown[0] + (O.crown[1] - O.crown[0]) * lot({ cx: x, cy: y }, 3);
-        trees.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(r * 10) / 10, f.t || O.tree]);
+        trees.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(r * 10) / 10, f.t || O.tree, { orchard: `${f.cx},${f.cy}`, at: [f.cx, f.cy], species: f.sp || null }]);
         planted++;
       }
     }
   }
+
+  // What each tree is: by the land, but for orchards and a town's few exotics (places/trees.js).
+  const treeNames = nameTrees(s, trees, R, (x, y) => inWater(x, y, 12));
 
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const b of buildings) { x0 = Math.min(x0, b.cx); y0 = Math.min(y0, b.cy); x1 = Math.max(x1, b.cx); y1 = Math.max(y1, b.cy); }
@@ -2152,7 +2156,7 @@ export function generateCity(s) {
   })();
 
   return {
-    settlement: s, profile, R, B, angle: 0, graves, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
+    settlement: s, profile, R, B, angle: 0, treeNames, graves, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
     water, river, inWater, inSea, inRiver, piers, quays, boats, ferries, harbour, crossKind, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };

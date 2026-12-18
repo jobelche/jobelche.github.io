@@ -25,6 +25,8 @@ import { makeWater } from '../js/render/detailtile.js';
 import { CULTURES, peoplesAt } from '../js/gen/culture.js';
 import { TABLES, byKey } from '../js/gen/tables.js';
 import { landTraits, allowed, plus } from '../js/gen/traits.js';
+import { treeLand, SPECIES } from '../js/places/trees.js';
+const treesSeen = new Set();
 import { PRODUCE } from '../js/gen/land.js';
 import { PACKS, WALLS } from '../js/gen/styles.js';
 import { TEMPLES } from '../js/gen/faith.js';
@@ -548,6 +550,20 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, mine.x, mine.y);
     checkDocks(`${seed}: ${s.name}`, c);
+    // Its trees follow the land (data/trees.json): every tree is of a known species; those
+    // that grow of themselves are ones the land allows; what its gardens hold from elsewhere
+    // could not grow wild there, and a village or a fort has none; nothing tender in the cold.
+    {
+      const land = treeLand(c.settlement), byName = Object.fromEntries(TABLES.trees.species.map((e) => [e.name, e]));
+      check(c.trees.every((t) => typeof t[4] === 'string' && SPECIES[t[4]] && SPECIES[t[4]].kind === t[3]), `${seed}: ${s.name} has a tree of no known species`);
+      const wild = c.treeNames.own.filter((n) => !allowed(byName[n], land) && n !== 'scrub');
+      check(wild.length === 0, `${seed}: ${s.name} (${s.biome}) has ${wild.join(', ')} growing where the land does not allow it`);
+      check(c.treeNames.exotic.every((n) => !allowed(byName[n], land)), `${seed}: ${s.name} counts a native tree among its exotics`);
+      check(!(s.tier === 'village' || s.tier === 'fort') || c.treeNames.exotic.length === 0, `${seed}: ${s.name}, a ${s.tier}, has exotic trees`);
+      const frozen = [...c.treeNames.own, ...c.treeNames.exotic, ...c.treeNames.orchard].filter((n) => byName[n].tender && !(land.warm >= 0.25 || land.desert >= 0.25));
+      check(frozen.length === 0, `${seed}: ${s.name} has ${frozen.join(', ')}, which would not live through its winters`);
+      for (const n of [...c.treeNames.own, ...c.treeNames.exotic, ...c.treeNames.orchard]) treesSeen.add(n);
+    }
     checkGraves(`${seed}: ${s.name}`, c, w);
     checkYards(`${seed}: ${s.name}`, c);
     checkPlans(`${seed}: ${s.name}`, c, w);
@@ -896,5 +912,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
 check(SHAPES.shaped > SHAPES.fields * 0.4, `only ${SHAPES.shaped} of ${SHAPES.fields} fields are anything but a rectangle`);
 check(SHAPES.systems.size >= 5, `only ${SHAPES.systems.size} field systems in use (${[...SHAPES.systems].join(', ')})`);
 console.log(`fields: ${SHAPES.fields} in the hexes looked at, ${SHAPES.shaped} of them not rectangles; systems in use: ${[...SHAPES.systems].join(', ')}`);
+console.log(`trees: ${treesSeen.size} of ${TABLES.trees.species.length} species seen in these worlds' towns (${[...treesSeen].sort().join(', ')})`);
+check(treesSeen.size >= 8, `only ${treesSeen.size} species of tree in all these towns`);
 console.log(failures ? `${failures} failures` : 'all checks passed');
 process.exit(failures ? 1 : 0);

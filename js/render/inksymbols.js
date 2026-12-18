@@ -192,6 +192,15 @@ const KINDS = {
   firs: [22, 24, 11, 20, 4, (g, r) => { fir(g, r, -4.6 + r(), -2.4, 0.84); fir(g, r, 4.3 + r() * 0.8, -1.5, 0.9); fir(g, r, -0.3 + r() * 0.8, 1.5, 1); }],
   fir: [12, 19, 6, 17, 3, (g, r) => fir(g, r, 0, 0, 1)],
   palms: [24, 22, 12, 19, 3, (g, r) => { palm(g, r, -4.5, -1.6, 0.85); palm(g, r, 3.6, 0.8, 1); }],
+  // (Woods by their climate: birch among the firs of the north, the flat-topped pines and
+  // dark cypresses of the warm dry hills, the great trees of the hot wet forest, the lone
+  // thorn of the hot grassland. Each is a tree of a town drawn for the map: formAt.)
+  birches: [24, 25, 12, 21, 4, (g, r) => { formAt(g, r, 'birch', -5, -2.4, 0.86); fir(g, r, 4.4 + r() * 0.8, -1.6, 0.84); formAt(g, r, 'birch', -0.2 + r() * 0.8, 1.5, 1); }],
+  birch: [13, 20, 6.5, 18, 3, (g, r) => formAt(g, r, 'birch', 0, 0, 1)],
+  groves: [26, 22, 13, 18.5, 4, (g, r) => { formAt(g, r, 'umbrella', -5.2, -2.2, 0.8); formAt(g, r, 'cypress', 5.4 + r() * 0.6, -1.4, 0.72); formAt(g, r, 'round', 0.2 + r() * 0.8, 1.6, 0.92); }],
+  cypress: [10, 22, 5, 20, 3, (g, r) => formAt(g, r, 'cypress', 0, 0, 0.95)],
+  jungle: [28, 24, 14, 20, 4, (g, r) => { formAt(g, r, 'tall', -6, -2.4, 0.9); palm(g, r, 6, -1.2, 0.85); formAt(g, r, 'banyan', 0 + r() * 0.8, 1.6, 0.9); }],
+  acacia: [16, 17, 8, 15, 3, (g, r) => formAt(g, r, 'umbrella', 0, 0, 0.9)],
   bush: [13, 10, 6.5, 7.5, 3, (g, r) => bush(g, r, 0, 0, 1)],
   tuft: [11, 9, 5.5, 7.5, 4, (g, r) => tuft(g, r, 0, 0, 1)],
   reed: [15, 15, 7.5, 10, 3, (g, r) => reed(g, r, 0, 0, 1)],
@@ -209,7 +218,7 @@ const KINDS = {
 };
 // A kind is not drawn closer together than this (map units), however far in the map
 // is zoomed: a mountain stands for a mountain, not for every hundred yards of one.
-const CLOSEST = { trees: 0.12, tree: 0.12, firs: 0.12, fir: 0.12, palms: 0.12, bush: 0.12, tuft: 0.1, reed: 0.12, sand: 0.06, beach: 0.04, dune: 0.6, salt: 0.1, snow: 0.14, tundra: 0.2, rock: 0.12, hill: 0.8, mount: 1.6, crag: 2, peak: 2.6 };
+const CLOSEST = { trees: 0.12, tree: 0.12, firs: 0.12, fir: 0.12, palms: 0.12, birches: 0.12, birch: 0.12, groves: 0.12, cypress: 0.12, jungle: 0.12, acacia: 0.2, bush: 0.12, tuft: 0.1, reed: 0.12, sand: 0.06, beach: 0.04, dune: 0.6, salt: 0.1, snow: 0.14, tundra: 0.2, rock: 0.12, hill: 0.8, mount: 1.6, crag: 2, peak: 2.6 };
 
 let sheet = null;
 function makeSheet(dpr) {
@@ -294,6 +303,21 @@ const TREE_FORMS = {
   palm: (g, r) => palm(g, r, 0, 0, 0.92),
   'twin palm': (g, r) => { palm(g, r, -1.8, 0, 0.7); palm(g, r, 1.4, 0.2, 0.95); },
   'date palm': (g, r) => { const ty = -TREE_MID - 3.4 - r(); trunk(g, 0, 0, 0.2, ty, 1.3); g.beginPath(); for (let k = 1; k < 5; k++) { g.moveTo(-0.7, ty * k / 5.2); g.lineTo(0.8, ty * k / 5.2 - 0.5); } pen(g, 0.6); g.beginPath(); for (const a of [-2.95, -2.5, -2.05, -1.57, -1.1, -0.65, -0.2]) { const L = 4.4 + r() * 1.2; g.moveTo(0.2, ty); g.quadraticCurveTo(0.2 + Math.cos(a) * L * 0.7, ty + Math.sin(a) * L - 0.6, 0.2 + Math.cos(a) * L * 1.05, ty + Math.sin(a) * L * 0.5 + 2.6); } pen(g, 0.9); g.fillStyle = LINE; for (const dx of [-0.9, 0.2, 1.1]) { g.beginPath(); g.arc(0.2 + dx, ty + 1.2, 0.45, 0, 6.3); g.fill(); } },
+  'fan palm': (g, r) => { const ty = -TREE_MID - 1.5 - r(), lean = (r() - 0.5) * 1.4; trunk(g, 0, 0, lean, ty, 1.3); g.beginPath(); for (let k = 0; k < 9; k++) { const a = -3.05 + k * 0.37, L = 4.2 + r() * 0.8; g.moveTo(lean, ty); g.lineTo(lean + Math.cos(a) * L, ty + Math.sin(a) * L * 0.95); } pen(g, 0.85); g.beginPath(); g.arc(lean, ty, 4.6, -3.05, -0.09); pen(g, 0.6); },
+  // -- trees with a shape of their own
+  birch: (g, r) => { const lean = (r() - 0.5) * 1.2, top = -TREE_MID - 5.5 - r(); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(lean * 0.3, top * 0.5, lean, top); g.lineWidth = 1.5; g.strokeStyle = LINE; g.stroke(); g.lineWidth = 0.8; g.strokeStyle = FILL; g.stroke(); g.beginPath(); for (let k = 1; k < 5; k++) { const y = top * 0.16 * k; g.moveTo(-0.7 + lean * 0.16 * k * 0.3, y); g.lineTo(0.5 + lean * 0.16 * k * 0.3, y + 0.25); } pen(g, 0.6); for (const [dx, dy, q] of [[-1.9, 1.6, 2.1], [1.8, 0.6, 2.3], [-0.6, -1.6, 2.2], [1.2, -3.2, 1.7], [-1.6, -3.6, 1.5]]) { g.beginPath(); g.arc(lean + dx, -TREE_MID - 1 + dy, q * (0.85 + r() * 0.3), 0, 6.3); fillPaper(g); pen(g, 0.75); } g.beginPath(); for (let k = 0; k < 6; k++) { const x = lean - 2.5 + r() * 5, y = -TREE_MID - 4 + r() * 6; g.moveTo(x, y); g.lineTo(x + 0.5, y + 0.7); } pen(g, 0.6); },
+  willow: (g, r) => { const q = 4.6 + r() * 0.5; trunk(g, 0, 0, 0.2, -TREE_MID + 1, 1.4); g.beginPath(); g.ellipse(0.2, -TREE_MID - 0.6, q, q * 0.72, 0, 3.14, 6.283); g.lineTo(q + 0.2, -TREE_MID + 2.2); g.lineTo(-q + 0.2, -TREE_MID + 2.2); g.closePath(); fillPaper(g); g.beginPath(); g.ellipse(0.2, -TREE_MID - 0.6, q, q * 0.72, 0, 3.14, 6.283); pen(g, 0.95); g.beginPath(); for (let k = 0; k < 9; k++) { const x = -q + 0.5 + (k / 8) * (2 * q - 0.6), top = -TREE_MID - 0.6 - Math.sqrt(Math.max(0, 1 - ((x - 0.2) / q) ** 2)) * q * 0.72 + 0.6, len = 3 + r() * 2.6; g.moveTo(x, top + 0.4); g.quadraticCurveTo(x + (x < 0 ? -0.6 : 0.6), top + len * 0.5, x + (r() - 0.5) * 0.6, Math.min(-0.6, top + len + 2)); } pen(g, 0.7); },
+  umbrella: (g, r) => { const w = 5.6 + r() * 0.8, top = -TREE_MID - 3.4 - r(), lean = (r() - 0.5) * 1.6; trunk(g, 0, 0, lean, top + 1.6, 1.15); trunk(g, lean * 0.7, top + 4.2, lean - w * 0.55, top + 1.2, 0.75); trunk(g, lean * 0.7, top + 4, lean + w * 0.55, top + 1.2, 0.75); g.beginPath(); g.moveTo(lean - w, top + 1.5); g.quadraticCurveTo(lean - w * 0.7, top - 1.6, lean, top - 1.2 - r() * 0.5); g.quadraticCurveTo(lean + w * 0.7, top - 1.6, lean + w, top + 1.5); g.quadraticCurveTo(lean, top + 0.5, lean - w, top + 1.5); g.closePath(); fillPaper(g); pen(g, 0.95); g.beginPath(); for (let k = 0; k < 5; k++) { const x = lean - w * 0.6 + k * w * 0.3; g.moveTo(x, top - 0.2); g.lineTo(x + 0.6, top + 0.7); } pen(g, 0.65); },
+  cypress: (g, r) => { const w = 1.5 + r() * 0.35, top = -TREE_MID - 7.5 - r() * 1.5; trunk(g, 0, 0, 0, -1.6); g.beginPath(); g.moveTo(0, -1.4); g.bezierCurveTo(-w * 1.7, -3, -w * 1.2, top * 0.75, 0, top); g.bezierCurveTo(w * 1.2, top * 0.75, w * 1.7, -3, 0, -1.4); g.closePath(); fillPaper(g); pen(g, 1); g.beginPath(); for (let k = 0; k < 6; k++) { const y = -2.6 + (top + 3.6) * (k / 6); g.moveTo(0.15, y); g.lineTo(w * 0.75 * (1 - k / 8), y - 1.3); } pen(g, 0.7); },
+  cedar: (g, r) => { const h = 13 + r() * 1.5; trunk(g, 0, 0, 0, -h + 1.5, 1.2); for (let t = 0; t < 4; t++) { const y = -2.8 - t * (h - 4.6) / 3.2, w = (5.8 - t * 1.25) * (0.9 + r() * 0.2), up = 0.9 + r() * 0.3; g.beginPath(); g.moveTo(-w, y + 0.3); g.quadraticCurveTo(-w * 0.5, y - up * 1.5, 0, y - up); g.quadraticCurveTo(w * 0.5, y - up * 1.5, w, y + 0.3); g.quadraticCurveTo(0, y + 0.9, -w, y + 0.3); g.closePath(); fillPaper(g); pen(g, 0.9); } },
+  olive: (g, r) => { const q = 3.4 + r() * 0.4; g.beginPath(); g.moveTo(-0.9, 0); g.quadraticCurveTo(0.8, -1.6, -0.9, -3.2); g.quadraticCurveTo(-1.6, -4.2, -2.2, -TREE_MID + 1.4); g.moveTo(0.8, 0); g.quadraticCurveTo(-0.4, -1.8, 0.9, -3.2); g.quadraticCurveTo(1.6, -4.2, 2.3, -TREE_MID + 1.2); pen(g, 1.15); crownOval(g, r, -1.6, -TREE_MID - 0.1, q * 0.85, q * 0.7, 5); crownOval(g, r, 2, -TREE_MID - 0.7, q * 0.8, q * 0.66, 5); g.beginPath(); for (let k = 0; k < 7; k++) { const x = -3.8 + r() * 7.6, y = -TREE_MID - 2 + r() * 3; g.moveTo(x, y); g.lineTo(x + 0.7, y - 0.4); } pen(g, 0.6); },
+  baobab: (g, r) => { const w = 2.1 + r() * 0.5, top = -TREE_MID - 0.6; g.beginPath(); g.moveTo(-w * 1.15, 0); g.quadraticCurveTo(-w * 0.75, top * 0.5, -w * 0.8, top); g.lineTo(w * 0.8, top); g.quadraticCurveTo(w * 0.75, top * 0.5, w * 1.15, 0); g.closePath(); fillPaper(g); pen(g, 1.05); g.beginPath(); g.moveTo(-0.5, -1); g.lineTo(-0.4, top * 0.8); g.moveTo(0.7, -1.4); g.lineTo(0.5, top * 0.7); pen(g, 0.6); g.beginPath(); for (const a of [-2.7, -2.2, -1.75, -1.35, -0.9, -0.45]) { const L = 3.6 + r() * 1.4, bx = Math.cos(a) * w * 0.7, ex = bx + Math.cos(a) * L, ey = top + Math.sin(a) * L; g.moveTo(bx, top); g.lineTo(ex, ey); g.moveTo(bx + (ex - bx) * 0.6, top + (ey - top) * 0.6); g.lineTo(ex + (r() - 0.5) * 2, ey - 0.9); } pen(g, 0.85); for (const a of [-2.5, -1.9, -1.3, -0.65]) { g.beginPath(); g.arc(Math.cos(a) * (w * 0.7 + 4), top + Math.sin(a) * 4.4, 1.25 + r() * 0.4, 0, 6.3); fillPaper(g); pen(g, 0.7); } },
+  larch: (g, r) => { const h = 13.5 + r() * 1.5; trunk(g, 0, 0, 0, -h, 1.05); g.beginPath(); for (let t = 0; t < 6; t++) { const y = -2.6 - t * (h - 4) / 5.4, w = (4.3 - t * 0.62) * (0.85 + r() * 0.3); g.moveTo(0, y - 1); g.quadraticCurveTo(-w * 0.5, y - 0.9, -w, y + 0.5); g.moveTo(0, y - 1); g.quadraticCurveTo(w * 0.5, y - 0.9, w, y + 0.5); } pen(g, 0.85); g.beginPath(); for (let k = 0; k < 8; k++) { const y = -3 - r() * (h - 6), x = (r() - 0.5) * 5 * (1 + y / h); g.moveTo(x, y); g.lineTo(x, y + 0.9); } pen(g, 0.55); },
+  banyan: (g, r) => { const rx = 6 + r() * 0.6, ry = 3.4 + r() * 0.4; trunk(g, -0.4, 0, -0.2, -TREE_MID + 1.2, 1.7); g.beginPath(); for (const x of [-4.2, -2.6, 2.4, 4]) { g.moveTo(x, -TREE_MID + 1.6); g.lineTo(x + (r() - 0.5) * 0.5, -0.2 - r() * 0.8); } pen(g, 0.7); crownOval(g, r, 0, -TREE_MID - 0.8, rx, ry, 8); shadeIn(g, 1, -TREE_MID - 0.6, ry * 0.7, 0.2, 1.2); shadeIn(g, -2.6, -TREE_MID - 0.8, ry * 0.5, 0.4, 1.4, 0.7); },
+  bamboo: (g, r) => { g.beginPath(); for (let k = 0; k < 6; k++) { const x0 = -2 + k * 0.8, lean = (k - 2.5) * (0.9 + r() * 0.5), top = -TREE_MID - 4.5 - r() * 2.5; g.moveTo(x0, 0); g.quadraticCurveTo(x0 + lean * 0.3, top * 0.55, x0 + lean, top); for (let j = 1; j < 4; j++) { const t = j / 4.2, x = x0 + lean * t * t, y = top * t; g.moveTo(x - 0.45, y); g.lineTo(x + 0.45, y - 0.15); } } pen(g, 0.8); g.beginPath(); for (let k = 0; k < 12; k++) { const x = -4 + r() * 8, y = -TREE_MID - 5.5 + r() * 6, a = r() * 3.14; g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 1.5, y + Math.abs(Math.sin(a)) * 1.2); } pen(g, 0.7); },
+  mangrove: (g, r) => { const q = 3.6 + r() * 0.4; g.beginPath(); for (const dx of [-3.4, -1.8, 1.7, 3.3]) { g.moveTo(0, -3.4); g.quadraticCurveTo(dx * 0.9, -3.2, dx, 0); } g.moveTo(0, -3.4); g.lineTo(0, -TREE_MID + 1.5); pen(g, 0.9); crownOval(g, r, 0, -TREE_MID - 0.6, q * 1.25, q * 0.8, 7); shadeIn(g, 0.6, -TREE_MID - 0.4, q * 0.55, 0.2, 1.2); g.beginPath(); g.moveTo(-4.6, 0.3); g.quadraticCurveTo(-2.3, -0.4, 0, 0.3); g.quadraticCurveTo(2.3, 1, 4.6, 0.3); g.lineWidth = 0.6; g.strokeStyle = LINE; g.stroke(); },
+  banana: (g, r) => { const ty = -TREE_MID + 1.2; trunk(g, 0, 0, 0.1, ty, 1.5); for (const a of [-2.75, -2.2, -1.57, -0.95, -0.4]) { const L = 5.6 + r() * 1.2, ex = Math.cos(a) * L, ey = ty + Math.sin(a) * L + (Math.abs(Math.cos(a)) > 0.6 ? 1.6 : 0), nx = -Math.sin(a) * 1.25, ny = Math.cos(a) * 1.25; g.beginPath(); g.moveTo(0.1, ty); g.quadraticCurveTo(ex * 0.5 + nx, ty + (ey - ty) * 0.5 + ny, ex, ey); g.quadraticCurveTo(ex * 0.5 - nx, ty + (ey - ty) * 0.5 - ny, 0.1, ty); g.closePath(); fillPaper(g); pen(g, 0.85); g.beginPath(); g.moveTo(0.1, ty); g.lineTo(ex, ey); pen(g, 0.55); } },
+  feather: (g, r) => { const lean = (r() - 0.5) * 1.5; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(0.6, -2.5, lean, -TREE_MID + 1); g.moveTo(0.1, -1.6); g.quadraticCurveTo(-1.6, -3, -2.4 + lean, -TREE_MID + 0.6); g.moveTo(0.2, -2); g.quadraticCurveTo(1.8, -3.2, 2.6 + lean, -TREE_MID + 0.2); pen(g, 0.95); g.beginPath(); for (let k = 0; k < 26; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * 4.6, x = lean + Math.cos(a) * d * 1.1, y = -TREE_MID - 1.2 + Math.sin(a) * d * 0.72; g.moveTo(x, y); g.quadraticCurveTo(x + 0.5, y + 0.9, x + (r() - 0.5), y + 1.8); } pen(g, 0.6); g.beginPath(); g.ellipse(lean, -TREE_MID - 1.2, 5.2, 3.5, 0, 3.3, 6.1); pen(g, 0.7); },
   // -- what is too small to be a tree
   shrub: (g, r) => bush(g, r, 0, -TREE_MID + 3.4, 0.95 + r() * 0.2),
   thicket: (g, r) => { for (const [dx, dy, k] of [[-2.8, -1.7, 0.9], [2.6, -1.6, 0.85], [-1, -3.4, 1], [1.5, -3.6, 0.9]]) { g.beginPath(); g.arc(dx, -TREE_MID + 5.2 + dy, 2.1 * k * (0.9 + r() * 0.2), 0, 6.3); fillPaper(g); pen(g, 0.9); } g.beginPath(); g.ellipse(0, -TREE_MID + 3.3, 2.6, 1.9, 0, 0, 6.3); fillPaper(g); shadeIn(g, 0.4, -TREE_MID + 3, 1.6, 0.3, 1.4, 0.7); },
@@ -310,34 +334,39 @@ function firOf(g, rng, tiers, h, w) {
   for (let t = 1; t <= tiers; t++) { const [xo, yy] = tip(t); g.moveTo(0.25, yy - 2.3 * (t === 1 ? 0.75 : 1)); g.lineTo(xo * 0.7, yy - 0.4); }
   pen(g, 0.75);
 }
-// The pigment each kind of town tree is penned in: as the map's own woods are.
-const TREE_TINT = { leaf: 'tree', pine: 'fir', palm: 'palms', small: 'bush' };
-const TREE_BOX = [22, 24, 11, 21]; // each drawing's room: wide, high, and where its foot is in it
-const treeSheets = new Map();
-// The sheet of a town's trees at one size (so many pixels of the sheet to one of the
-// drawing): for each kind of tree, every form and hand of it. Made the first time a
-// town is looked at that closely, and kept.
-export function treeSheet(Z) {
-  if (treeSheets.has(Z) && treeSheets.get(Z).canvas.width) return treeSheets.get(Z);
-  const T = TABLES.marks.trees, [bw, bh, ax, ay] = TREE_BOX, list = [];
-  for (const kind of Object.keys(TREE_TINT)) for (const [form, n] of Object.entries(T[kind] || {})) for (let v = 0; v < n; v++) list.push([kind, form, v]);
-  const cols = Math.max(1, Math.floor(1024 / (bw * Z))), rows = Math.ceil(list.length / cols);
+// One of the town trees' drawings set down on the map: its foot at (x, y), so large.
+function formAt(g, rng, form, x, y, s) { g.save(); g.translate(x, y); g.scale(s, s); TREE_FORMS[form](g, rng); g.restore(); }
+// The pigment a species is penned in: its own ('tint' in data/trees.json), or its kind's,
+// as the map's own woods are.
+const KIND_PIGMENT = { leaf: 'wood', pine: 'fir', palm: 'wood' };
+function tintPigment(p) { LINE = dye(p, 1, SYMBOLS.line); FILL = stain(p, SYMBOLS.fill); }
+const TREE_BOX = [26, 26, 13, 23]; // each drawing's room: wide, high, and where its foot is in it
+const treeStrips = new Map();
+// The drawings of one species at one size (so many pixels of the strip to one of the
+// drawing): every form it comes in and every hand of each, side by side. Made the first
+// time a tree of that species is drawn that large, and kept. 'small' is the scrub that
+// any tree too small to be a tree is drawn as.
+export function treeStrip(species, Z) {
+  const key = `${species}|${Z}`;
+  if (treeStrips.has(key) && treeStrips.get(key).canvas.width) return treeStrips.get(key);
+  const T = TABLES.trees, sp = species === 'small' ? { forms: T.small.forms, kind: 'leaf' } : T.species.find((e) => e.key === species) || T.species[0];
+  const [bw, bh, ax, ay] = TREE_BOX, list = [];
+  for (const [form, n] of Object.entries(sp.forms)) if (TREE_FORMS[form]) for (let v = 0; v < n; v++) list.push([form, v]);
   const c = document.createElement('canvas');
-  c.width = cols * bw * Z; c.height = rows * bh * Z;
-  const g = c.getContext('2d'), kinds = {};
+  c.width = Math.max(1, list.length) * bw * Z; c.height = bh * Z;
+  const g = c.getContext('2d');
   g.lineCap = 'round'; g.lineJoin = 'round';
-  list.forEach(([kind, form, v], k) => {
-    const sx = (k % cols) * bw * Z, sy = Math.floor(k / cols) * bh * Z, draw = TREE_FORMS[form];
-    if (!draw) return;
-    g.save(); g.beginPath(); g.rect(sx, sy, bw * Z, bh * Z); g.clip(); g.translate(sx + ax * Z, sy + ay * Z); g.scale(Z, Z);
-    tintFor(TREE_TINT[kind]);
-    draw(g, mulberry(k * 131 + v * 17 + 7));
+  let seed = 0;
+  for (const ch of String(species)) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
+  list.forEach(([form, v], k) => {
+    g.save(); g.beginPath(); g.rect(k * bw * Z, 0, bw * Z, bh * Z); g.clip(); g.translate((k * bw + ax) * Z, ay * Z); g.scale(Z, Z);
+    tintPigment(sp.tint || KIND_PIGMENT[sp.kind] || 'wood');
+    TREE_FORMS[form](g, mulberry(seed + k * 131 + v * 17 + 7));
     g.restore();
-    (kinds[kind] = kinds[kind] || []).push({ sx, sy, sw: bw * Z, sh: bh * Z });
   });
-  const sheet = { canvas: c, kinds, w: bw, h: bh, ax, ay, Z };
-  treeSheets.set(Z, sheet);
-  return sheet;
+  const strip = { canvas: c, n: list.length, w: bw, h: bh, ax, ay, Z };
+  treeStrips.set(key, strip);
+  return strip;
 }
 
 // ---- What stands where -----------------------------------------------------------------
@@ -347,6 +376,8 @@ export function treeSheet(Z) {
 // the spot first shows at: the great symbols (a peak, a hill, a dune) are for the map
 // seen from some way off, and between them, close up, the ground is filled with what
 // actually lies there (rock, snow, scrub).
+// The lone tree of a wooded hill, by how warm it is there.
+const hillTree = (L, u) => (L.temp < 0.3 ? 'fir' : L.temp < 0.38 ? (u * 97 % 1 < 0.5 ? 'fir' : 'birch') : L.temp > 0.64 ? (u * 97 % 1 < 0.5 ? 'cypress' : 'tree') : 'tree');
 function kindOf(L, a, b, cell) {
   if (L.flats > 0.25) return a < 0.6 ? 'salt' : null;
   const biome = cellBiome(L.e, L.rain, L.temp), wooded = L.rain > 0.55 && L.temp >= 0.22;
@@ -362,17 +393,20 @@ function kindOf(L, a, b, cell) {
       kind = L.e > 0.72 ? 'crag' : 'mount';
       return cell >= CLOSEST[kind] ? kind : b < 0.62 ? 'rock' : wooded && b < 0.8 ? 'fir' : null;
     case 'hills':
-      if (wooded && a < 0.45) return L.temp < 0.32 ? 'fir' : 'tree';
+      if (wooded && a < 0.45) return hillTree(L, a);
       if (cell >= CLOSEST.hill) return L.rain < 0.3 && L.temp > 0.55 && a > 0.75 ? 'sand' : 'hill';
-      return wooded ? (b < 0.4 ? (L.temp < 0.32 ? 'fir' : 'tree') : b < 0.7 ? 'tuft' : null) : L.rain > 0.38 ? (b < 0.5 ? 'tuft' : b < 0.6 ? 'bush' : null) : b < 0.3 ? 'bush' : b < 0.5 ? 'tuft' : b < 0.62 ? 'rock' : null;
+      return wooded ? (b < 0.4 ? hillTree(L, b) : b < 0.7 ? 'tuft' : null) : L.rain > 0.38 ? (b < 0.5 ? 'tuft' : b < 0.6 ? 'bush' : null) : b < 0.3 ? 'bush' : b < 0.5 ? 'tuft' : b < 0.62 ? 'rock' : null;
     case 'tundra':
       if (L.e > 0.38 && a < 0.35 && cell >= CLOSEST.hill) return 'hill';
       return L.temp < 0.09 ? (b < 0.45 ? 'snow' : b < 0.6 ? 'tundra' : null) : b < 0.4 ? 'tundra' : b < 0.52 ? 'snow' : null;
     case 'desert': return a < 0.55 || cell < CLOSEST.dune ? (b < 0.8 ? 'sand' : null) : a < 0.8 ? 'dune' : null;
     case 'swamp': return a < 0.82 ? 'reed' : a < 0.92 ? 'tuft' : null;
-    case 'forest': return L.temp < 0.3 ? 'firs' : L.temp > 0.72 && L.rain > 0.68 ? 'palms' : 'trees';
-    case 'grass': return a < 0.5 ? 'tuft' : a > 0.93 ? 'bush' : null;
-    default: return a < 0.3 ? 'bush' : a < 0.55 ? 'tuft' : null; // plains: dry, open, scrubby
+    // (A wood is of the trees of its climate: firs in the cold, birch coming in among them
+    // toward the temperate woods; the pines and cypresses of the warm; and in the wet heat,
+    // palms and the great trees of the jungle.)
+    case 'forest': return L.temp < 0.24 ? 'firs' : L.temp < 0.34 ? (a < 0.55 ? 'firs' : 'birches') : L.temp > 0.72 && L.rain > 0.68 ? (a < 0.5 ? 'palms' : 'jungle') : L.temp > 0.64 ? (a < 0.6 ? 'groves' : 'trees') : 'trees';
+    case 'grass': return a < 0.5 ? 'tuft' : a > 0.93 ? (L.temp > 0.66 ? 'acacia' : 'bush') : null;
+    default: return a < 0.05 && L.temp > 0.66 ? 'acacia' : a < 0.3 ? 'bush' : a < 0.55 ? 'tuft' : null; // plains: dry, open, scrubby
   }
 }
 

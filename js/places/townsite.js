@@ -8,6 +8,7 @@ import { produceFor } from '../gen/land.js';
 import { hexPlacePop, hexPlaceKind, townSize } from './size.js';
 import { HEX, hexAt } from '../gen/hexgrid.js';
 import { districtsOf } from './districts.js';
+import { groundAt } from '../gen/landread.js';
 import { CULTURES, peoplesAt } from '../gen/culture.js';
 
 const MI_U = 12 / (HEX * Math.sqrt(3)); // miles per map unit
@@ -109,7 +110,7 @@ export function localFields(hm, x, y, radM = 2400) {
     if (f.poly) g.pts = f.poly.map(([px, py]) => [Math.round((px - x) * M * 10) / 10, Math.round((py - y) * M * 10) / 10]);
     if (f.n) { g.n = f.n; if (f.d) g.d = f.d; }
     if (f.k != null) g.k = f.k;
-    if (f.u) { g.u = f.u; if (f.t) g.t = f.t; } // (an orchard, a vineyard or a paddock, and its kind of tree or beast)
+    if (f.u) { g.u = f.u; if (f.t) g.t = f.t; if (f.sp) g.sp = f.sp; } // (an orchard, a vineyard or a paddock, and its kind of tree or beast)
     out.push(g);
   }
   return out;
@@ -176,6 +177,7 @@ export function hexPlace(world, hm, i, idx, getHex) {
     // (Where it stands on the map, the district it is of, and the hex that lies over it.)
     name: hexPlaceName(world, i, it), district: i, at: [hm.x + it.x / MI_U, hm.y + it.y / MI_U], hex: world.hexes ? hexAt(hm.x + it.x / MI_U, hm.y + it.y / MI_U) : -1,
     wet: wetFor(hm, it.x, it.y, size),
+    climate: { t: hx.t, m: hx.m }, // (how warm and wet its district is: what trees grow there)
     // (Its blend of peoples is the land's where it stands, not its hex's.)
     culture: hx.culture || (parent && parent.culture), cultureMix: ((m) => (m.length ? m : hx.cultureMix))(peoplesAt(world, hx.x + it.x / MI_U, hx.y + it.y / MI_U).mix), produce, supply: parent ? parent.supply : [],
     parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern, farming: hm.farming ? hm.farming.main : null,
@@ -203,6 +205,8 @@ export function siteTown(s, hm, world, getHex) {
   // (A companion has no road of the map's own: its way out is the lane the country gave it.)
   if (m.companion && !(s.exits && s.exits.length) && m.trackDir != null) { const parent = world && s.parent >= 0 ? world.settlements[s.parent] : null; s.exits = [{ angle: m.trackDir, kind: 'cart track', to: parent ? [parent.id] : [], toNames: parent ? [parent.name] : [] }]; }
   s.wet = wetFor(hm, m.x, m.y, s);
+  // (How warm and how wet its own ground is: what trees grow there, places/trees.js.)
+  if (world && world.terrain && s.at) { const g = groundAt(world, s.at, 'village'); s.climate = { t: g.t, m: g.m }; }
   s.rivers = localRivers(hm, m.x, m.y);
   s.outerFields = world ? fieldsAround(world, hm, m.x, m.y, s, getHex) : localFields(hm, m.x, m.y);
   s.farming = hm.farming ? hm.farming.main : null; // (how the country round it is farmed: places/fields.js)
