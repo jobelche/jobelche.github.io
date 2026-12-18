@@ -4,6 +4,8 @@
 // abandoned (ruins, sometimes with a newer town built beside them), and its roads
 // survived: kept up where people still use them, overgrown where they do not.
 // Meanwhile new money makes boom towns: young, rich, and poorly connected.
+import { groundAt } from './landread.js';
+import { roadOf } from './landways.js';
 import { TABLES } from './tables.js';
 import { hexDistance, hexAt, HEX } from './hexgrid.js';
 import { placeName } from './names.js';
@@ -16,6 +18,7 @@ const HISTORY = TABLES.history, EMPIRE_NAMES = HISTORY.empires.words, BOOM_REASO
 // (a round as large as the six-sided shape that many hex steps used to give).
 const STEP = HEX * Math.sqrt(3), ROUND = 0.93;
 export const empireAt = (e, hexes) => e.at || [hexes[e.center].x, hexes[e.center].y];
+export const inEmpireAt = (e, at, part = 1) => Math.hypot(at[0] - e.at[0], at[1] - e.at[1]) <= e.radius * part * ROUND * STEP;
 export function inEmpire(e, hexes, i, part = 1) { const at = empireAt(e, hexes); return Math.hypot(hexes[i].x - at[0], hexes[i].y - at[1]) <= e.radius * part * ROUND * STEP; }
 
 // The old empires are sited on the land, like the towns of the present: their hearts and
@@ -24,8 +27,8 @@ export function inEmpire(e, hexes, i, part = 1) { const at = empireAt(e, hexes);
 // (where the map and the country close up both show its ruin), and their roads found
 // from spot to spot.
 export function buildEmpires(world) {
-  const { rng, hexes, settlements, findPath, inCoreAt } = world;
-  const spotOf = (s) => s.at || [hexes[s.hex].x, hexes[s.hex].y], steps = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / STEP;
+  const { rng, hexes, settlements, ways, inCoreAt } = world;
+  const spotOf = (s) => s.at, steps = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / STEP;
   // ---- Empires: oldest first. Each held a region for a few centuries.
   const empires = [];
   const nEmp = rng.int(2, 4);
@@ -33,7 +36,7 @@ export function buildEmpires(world) {
   const first = -rng.int(1800, 3000), last = -rng.int(60, 260);
   const cuts = [first, ...[...Array(nEmp - 1)].map(() => rng.int(first + 200, last - 150)).sort((a, b) => a - b), last];
   // The best-fed spots of the land, best first (each with its hex, for the stages that ask one).
-  const good = ((world.landGrid && world.landGrid.spots) || []).filter((p) => p.cap > 0).map((p) => ({ p, at: [p.x, p.y], hx: hexes[hexAt(p.x, p.y)] })).filter((c) => c.hx && !c.hx.water).sort((a, b) => b.p.cap - a.p.cap);
+  const good = ((world.landGrid && world.landGrid.spots) || []).filter((p) => p.cap > 0).map((p) => ({ p, at: [p.x, p.y] })).sort((a, b) => b.p.cap - a.p.cap);
   for (let k = 0; k < nEmp; k++) {
     const start = cuts[k] + (k ? rng.int(-60, 60) : 0);
     const end = Math.min(start + rng.int(500, 900), Math.max(start + 120, cuts[k + 1] - rng.int(0, 80)));
@@ -48,7 +51,7 @@ export function buildEmpires(world) {
     const center = pool[rng.int(0, Math.min(pool.length - 1, 40))] || good[0];
     empires.push({
       id: k, name: `${rng.pick(HISTORY.empires.prefixes)}${placeName(rng)} ${rng.pick(EMPIRE_NAMES)}`,
-      start, end, center: center.hx.i, at: center.at, radius: rng.int(10, 18), cities: [],
+      start, end, at: center.at, radius: rng.int(10, 18), cities: [],
     });
   }
 
@@ -67,11 +70,10 @@ export function buildEmpires(world) {
         || (rng.chance(0.3) && settlements.find((s) => s.tier === 'village' && steps(spotOf(s), c.at) <= 0.5));
       if (alive && rng.chance(0.75)) {
         if (alive.founded == null || founded < alive.founded) { alive.founded = founded; alive.foundedBy = e.id; }
-        e.cities.push({ hex: alive.hex, living: alive.id, at: spotOf(alive) });
+        e.cities.push({ living: alive.id, at: spotOf(alive) });
       } else {
-        if (c.hx.ruin != null) continue; // (a hex is known by one ruin)
         const ruin = {
-          id: ruins.length, hex: c.hx.i, x: c.at[0], y: c.at[1], empire: e.id, name: placeName(rng),
+          id: ruins.length, x: c.at[0], y: c.at[1], empire: e.id, name: placeName(rng),
           kind: rng.weighted([['city', 5], ['fortress', 2], ['temple', 1], ['palace', 1]]),
           founded, abandoned: rng.int(e.end - 150, Math.min(-20, e.end + 300)),
         };
@@ -79,8 +81,7 @@ export function buildEmpires(world) {
         const near = settlements.filter((s) => steps(spotOf(s), c.at) <= 1.4).sort((a, b) => steps(spotOf(a), c.at) - steps(spotOf(b), c.at))[0];
         if (near) ruin.beside = near.id;
         ruins.push(ruin);
-        c.hx.ruin = ruin.id; c.hx.ruinAt = c.at;
-        e.cities.push({ hex: c.hx.i, ruin: ruin.id, at: c.at });
+        e.cities.push({ ruin: ruin.id, at: c.at });
       }
     }
   }
@@ -92,15 +93,15 @@ export function buildEmpires(world) {
     for (const c of e.cities) {
       const others = e.cities.filter((o) => o !== c).sort((a, b) => steps(a.at, c.at) - steps(b.at, c.at)).slice(0, 2);
       for (const o of others) {
-        const key = [c.hex, o.hex].sort().join('-');
-        if (linked.has(key) || c.hex === o.hex || steps(c.at, o.at) > 20) continue;
+        const key = [c.at.join(), o.at.join()].sort().join('-');
+        if (linked.has(key) || steps(c.at, o.at) > 20) continue;
         linked.add(key);
-        const path = findPath(c.hex, o.hex, undefined, null, { from: c.at, to: o.at });
-        if (!path) continue;
+        const found = ways.findWay(c.at, o.at);
+        if (!found || found.way.length < 2) continue;
         // Kept up if people still live at both ends; otherwise grass grows over the paving.
         const kept = c.living != null && o.living != null;
-        path.forEach((p) => { if (kept) hexes[p].road = true; else hexes[p].oldRoad = true; });
-        ancientRoads.push({ path, ancient: true, kept, empire: e.id });
+        ways.lay(found, kept ? 2 : 1);
+        ancientRoads.push(roadOf(found, { ancient: true, kept, empire: e.id, a: c.living ?? null, b: o.living ?? null, ra: c.ruin ?? null, rb: o.ruin ?? null, from: c.at, to: o.at }));
       }
     }
   }
@@ -110,7 +111,8 @@ export function buildEmpires(world) {
 
 // Founding dates for everything an empire did not found: towns of the present age,
 // boom towns, and the villages, forts and posts that serve them.
-export function datesForTheRest({ rng, settlements, realms, hexes }) {
+export function datesForTheRest(world) {
+  const { rng, settlements, realms } = world;
   // ---- Everyone else: founded in the time of the present realms, or just before.
   for (const s of settlements) {
     if (s.founded != null) continue;
@@ -126,7 +128,7 @@ export function datesForTheRest({ rng, settlements, realms, hexes }) {
   for (const s of boomCands.slice(0, rng.int(1, 3))) {
     const cat = s.supply.find((c) => Array.isArray(BOOM_REASONS[c]) && c === 'mining') || rng.pick(s.supply.filter((c) => Array.isArray(BOOM_REASONS[c]))) || 'mining';
     // (A reason its own ground allows: no gold in the river gravel where there is no river.)
-    const ground = landTraits(hexes[s.hex]), fits = BOOM_REASONS[cat].filter((r) => allowed(r, ground));
+    const ground = landTraits(groundAt(world, s.at, s.tier)), fits = BOOM_REASONS[cat].filter((r) => allowed(r, ground));
     s.boom = { reason: rng.pick(fits.length ? fits : BOOM_REASONS[cat]).text };
     s.founded = -rng.int(4, 30);
   }

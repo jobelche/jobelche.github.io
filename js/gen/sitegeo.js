@@ -17,8 +17,6 @@ const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 // its river, a port just back from the water's edge, the rest near the middle of their
 // hex on dry land.
 const M_PER_UNIT = MI * 1609.34; // metres in one map unit
-const inHexMi = (u, v) => { const ax = Math.abs(u), ay = Math.abs(v); return ax <= 5.5 && ay <= 6.35 - ax / Math.sqrt(3); }; // inside the hex, clear of its edge
-const inHexShore = (u, v) => { const ax = Math.abs(u), ay = Math.abs(v); return ax <= 5.75 && ay <= 6.65 - ax / Math.sqrt(3); }; // a port may stand nearer the edge: the sea is beyond it
 export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
   const wet = makeWater(T, seed);
   const lines = riverLines(T, seed), brooks = brookLines(T, seed).filter((r) => !r.wash);
@@ -36,7 +34,7 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
   const carrying = new Map(); // the rivers that carry boats, by the kind of country (found once for each)
   const sited = [], NEAR = TABLES.setting.founding.places.ground, STEP_U = HEX * Math.sqrt(3);
   for (const s of settlements) {
-    const hx = hexes[s.hex], rng = makeRng(`${seed}:site:${s.id}`);
+    const rng = makeRng(`${seed}:site:${s.id}`);
     const fort = s.tier === 'fort' || s.kind === 'guard post', camp = s.kind === 'mining camp';
     // How far back from the water the middle of the place stands (metres): room for its
     // houses between it and the bank, more for a bigger place.
@@ -48,18 +46,19 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     // city has streets between its market and its quay.
     // (Never nearer than 72 m: the hex map's grid is that coarse, and must show it on dry land.)
     const shoreBack = square ? back + 60 : Math.max(72, Math.min(200, townSize(s).R * 0.62));
-    // (Its ground is looked for round the spot it was founded on, s.at, and not round the
-    // middle of its hex; within the hex still, which holds it for the stages that ask one.)
-    const spot = s.at || [hx.x, hx.y];
-    const u0 = s.at ? Math.max(-4.5, Math.min(4.5, (s.at[0] - hx.x) * MI)) : 0, v0 = s.at ? Math.max(-4.5, Math.min(4.5, (s.at[1] - hx.y) * MI)) : 0;
-    const cands = [[u0, v0, 0], [0, 0, 0]];
-    for (let k = 0; k < 70; k++) cands.push(k % 2 ? [rng.range(-4.5, 4.5), rng.range(-4.5, 4.5), 0] : [u0 + rng.range(-2.5, 2.5), v0 + rng.range(-2.5, 2.5), 0]);
+    // Its ground is looked for round the spot it was founded on (s.at), as far off as a
+    // place of its size will shift to stand by water (data/setting.json,
+    // founding.places.ground.water), and no hex bounds it. (u, v: miles from the spot.)
+    const spot = s.at, O = { x: spot[0], y: spot[1] }, u0 = 0, v0 = 0;
+    const ROAM = (NEAR.water[s.tier] ?? 2) + 0.5, inHexMi = (u, v) => Math.hypot(u, v) <= ROAM, inHexShore = (u, v) => Math.hypot(u, v) <= ROAM + 0.25;
+    const cands = [[0, 0, 0]];
+    for (let k = 0; k < 70; k++) cands.push([rng.range(-ROAM, ROAM) * 0.8, rng.range(-ROAM, ROAM) * 0.8, 0]);
     // Spots on the banks of the rivers through this hex; of two picks, the bigger river.
     if (s.river && !fort) {
       const pool = [];
       for (const r of lines) {
-        if (r.x1 < hx.x - 6 / MI || r.x0 > hx.x + 6 / MI || r.y1 < hx.y - 7 / MI || r.y0 > hx.y + 7 / MI) continue;
-        for (let i = 1; i < r.pts.length; i++) if (inHexMi((r.pts[i][0] - hx.x) * MI, (r.pts[i][1] - hx.y) * MI)) pool.push([r, i]);
+        if (r.x1 < O.x - ROAM / MI || r.x0 > O.x + ROAM / MI || r.y1 < O.y - ROAM / MI || r.y0 > O.y + ROAM / MI) continue;
+        for (let i = 1; i < r.pts.length; i++) if (inHexMi((r.pts[i][0] - O.x) * MI, (r.pts[i][1] - O.y) * MI)) pool.push([r, i]);
       }
       for (let k = 0; k < 70 && pool.length; k++) {
         let pick = pool[rng.int(0, pool.length - 1)];
@@ -67,16 +66,16 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
         if (other[0].w > pick[0].w) pick = other;
         const [r, i] = pick, [ax, ay] = r.pts[i - 1], [bx, by] = r.pts[i], L = Math.hypot(bx - ax, by - ay) || 1;
         const side = rng.chance(0.5) ? 1 : -1, off = (r.w / 2 + back) / M_PER_UNIT;
-        cands.push([(bx - ((by - ay) / L) * side * off - hx.x) * MI, (by + ((bx - ax) / L) * side * off - hx.y) * MI, 0]);
+        cands.push([(bx - ((by - ay) / L) * side * off - O.x) * MI, (by + ((bx - ax) / L) * side * off - O.y) * MI, 0]);
       }
     }
     // Spots just back from the shore: a coarse look for where land meets water, then a
     // fine walk to the waterline itself.
     const shore = [];
     if ((s.coastal || s.lakeside) && !fort) {
-      const g = 0.15, n = Math.ceil(13.8 / g), w = new Uint8Array(n * n);
-      const U = (k) => -6.9 + k * g;
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) w[j * n + i] = wet(hx.x + U(i) / MI, hx.y + U(j) / MI) > 0.5 ? 1 : 0;
+      const g = 0.15, half = ROAM + 0.45, n = Math.ceil((2 * half) / g), w = new Uint8Array(n * n);
+      const U = (k) => -half + k * g;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) w[j * n + i] = wet(O.x + U(i) / MI, O.y + U(j) / MI) > 0.5 ? 1 : 0;
       for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
         if (w[j * n + i]) continue;
         const sx = w[j * n + i + 1] - w[j * n + i - 1], sy = w[(j + 1) * n + i] - w[(j - 1) * n + i], L = Math.hypot(sx, sy);
@@ -85,17 +84,17 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
       for (let k = 0; k < 70 && shore.length; k++) {
         const [u, v, sx, sy] = shore[rng.int(0, shore.length - 1)];
         let t = 0;
-        while (t < 0.4 && wet(hx.x + (u + sx * t) / MI, hx.y + (v + sy * t) / MI) <= 0.5) t += 0.006;
+        while (t < 0.4 && wet(O.x + (u + sx * t) / MI, O.y + (v + sy * t) / MI) <= 0.5) t += 0.006;
         if (t >= 0.4) continue;
         const d = t - shoreBack / 1609.34;
         cands.push([u + sx * d, v + sy * d, 1]);
       }
     }
     const shoreMi = (u, v) => { let b = 9; for (const q of shore) b = Math.min(b, Math.hypot(q[0] - u, q[1] - v)); return b + 0.07; };
-    let best = [hx.x, hx.y], bs = -Infinity;
+    let best = [O.x, O.y], bs = -Infinity;
     for (const [u, v, onShore] of cands) {
       if (!(onShore ? inHexShore(u, v) : inHexMi(u, v))) continue;
-      const x = hx.x + u / MI, y = hx.y + v / MI;
+      const x = O.x + u / MI, y = O.y + v / MI;
       if (wet(x, y) > (onShore ? 0.49 : 0.42)) continue; // dry, with a little margin (a spot measured back from the waterline needs less)
       let sc = -Math.hypot(u - u0, v - v0) * NEAR.pull;
       // (Nor does it crowd a place that already has its ground: the greater places choose first.)
@@ -143,11 +142,11 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     // (Asked of the land and not of the hex: a river that runs by the place is by it whether
     // or not the hex was counted a river's, and a place whose hex has a lake or the sea in
     // it but which stands out of reach of the water is not beside it.)
-    { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; if (boatable(riverTrue, s.biome || hx.biome)) s.river = true; } }
+    { const q = nearestRiver(lines, s.x, s.y, HEX); if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; if (boatable(riverTrue, s.biome)) s.river = true; } }
     // (Not the nearest river only: a brook may run nearer the place than the river boats use,
     // and the town's own map builds its landing on any water within reach that carries them.)
-    if (!boatable(riverTrue, s.biome || hx.biome)) {
-      const b = s.biome || hx.biome;
+    if (!boatable(riverTrue, s.biome)) {
+      const b = s.biome;
       if (!carrying.has(b)) carrying.set(b, lines.filter((r) => boatable(r.w, b)));
       const q = carrying.get(b).length ? nearestRiver(carrying.get(b), s.x, s.y, HEX) : { r: null };
       if (q.r && q.d * M_PER_UNIT - q.r.w / 2 < reach) { riverW = Math.round(q.r.w); riverTrue = q.r.w; s.river = true; }
@@ -155,14 +154,14 @@ export function siteSettlements({ seed, hexes, settlements, terrain: T }) {
     if (shoreM == null && !fort) { if (s.lakeside && !s.coastal) s.lakeside = false; }
     if (riverW) s.riverW = riverW;
     if (shoreM != null) s.shoreM = shoreM;
-    s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverTrue, s.biome || hx.biome) ? 'river' : null;
+    s.harbour = shoreM != null ? (lakeWater ? 'lake' : 'sea') : boatable(riverTrue, s.biome) ? 'river' : null;
   }
 }
 
 export function siteGeometry({ hexes, settlements, terrain }) {
   const { W, H, CS, water, ocean, lake, rivers } = terrain;
   for (const s of settlements) {
-    const hx = s.x != null ? { x: s.x, y: s.y } : hexes[s.hex];
+    const hx = s.x != null ? { x: s.x, y: s.y } : { x: s.at[0], y: s.at[1] };
     const R = HEX * 1.6;
     let sx = 0, sy = 0, lx = 0, ly = 0;
     const x0 = Math.max(0, Math.floor((hx.x - R) / CS)), x1 = Math.min(W - 1, Math.floor((hx.x + R) / CS));

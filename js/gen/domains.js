@@ -122,8 +122,8 @@ export function knowOn(world, reach, stepOver) {
   // Where the roads run (as far as they are known at this stage: from place to place).
   const way = new Uint8Array(N);
   const mark = (ax, ay, bx, by, v) => { const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (G.CS * 0.7))); for (let j = 0; j <= n; j++) { const k = cellAt(G, ax + (bx - ax) * j / n, ay + (by - ay) * j / n); if (way[k] < v) way[k] = v; } };
-  for (const r of world.roads || []) for (let j = 1; j < (r.path || []).length; j++) { const a = world.hexes[r.path[j - 1]], b = world.hexes[r.path[j]]; mark(a.x, a.y, b.x, b.y, 2); }
-  for (const [a, b] of world.oldWays || []) mark(a.x, a.y, b.x, b.y, 1);
+  // (Along each road's own way over the land; an old road nobody keeps up counts for less.)
+  for (const r of world.roads || []) { const w = r.way || []; for (let j = 1; j < w.length; j++) mark(w[j - 1][0], w[j - 1][1], w[j][0], w[j][1], r.ancient && !r.kept ? 1 : 2); }
   const cost = new Float32Array(N);
   for (let k = 0; k < N; k++) {
     let c;
@@ -135,7 +135,7 @@ export function knowOn(world, reach, stepOver) {
   }
   const K = { W, H, N, CS: G.CS, cost, ford: new Float32Array(N) }, know = new Float32Array(N), scrap = new Int8Array(N);
   const tiers = new Map();
-  for (const s of world.settlements) { if (!tiers.has(s.tier)) tiers.set(s.tier, []); tiers.get(s.tier).push([landCell(G, s.x ?? world.hexes[s.hex].x, s.y ?? world.hexes[s.hex].y), 0]); }
+  for (const s of world.settlements) { if (!tiers.has(s.tier)) tiers.set(s.tier, []); tiers.get(s.tier).push([landCell(G, s.at[0], s.at[1]), 0]); }
   for (const [tier, seeds] of tiers) {
     const [R, strength] = reach[tier] || reach.village;
     const best = spread(K, seeds, () => R, scrap);

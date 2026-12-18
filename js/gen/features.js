@@ -5,10 +5,36 @@ import { TABLES } from './tables.js';
 import { makeRng } from './rng.js';
 import { placeName } from './names.js';
 import { makeTarns } from './tarns.js';
-import { neighbors, hexDistance, HEX } from './hexgrid.js';
+import { HEX } from './hexgrid.js';
+import { cellBiome } from './terrain.js';
 
-// Connected groups of hexes that pass a test.
-function clusters(hexes, test) {
+// The land in squares a hex step across: a coarse picture of it for finding its great
+// features (a range of mountains, a forest, a bay), each square knowing whether it is
+// mostly water, what kind of country it is and whose people live there. It is made from
+// the land's own raster and owes nothing to the hexes laid over the map.
+function squares(W) {
+  const T = W.terrain, D = W.domains, B = HEX * Math.sqrt(3), cols = Math.ceil((T.W * T.CS) / B), rows = Math.ceil((T.H * T.CS) / B), out = [];
+  const per = Math.max(1, Math.round(B / T.CS));
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    let n = 0, wat = 0, lak = 0, e = 0, m = 0, t = 0;
+    for (let dy = 0; dy < per; dy++) for (let dx = 0; dx < per; dx++) {
+      const x = Math.floor((i * B) / T.CS) + dx, y = Math.floor((j * B) / T.CS) + dy;
+      if (x >= T.W || y >= T.H) continue;
+      const k = y * T.W + x;
+      n++;
+      if (T.water[k]) { wat++; if (T.lake[k]) lak++; } else { e += T.elev[k]; m += T.rain[k]; t += T.temp[k]; }
+    }
+    const land = Math.max(1, n - wat), water = wat > n / 2, x = (i + 0.5) * B, y = (j + 0.5) * B;
+    let culture = null;
+    if (!water && D) { const k = Math.min(D.H - 1, Math.floor(y / D.CS)) * D.W + Math.min(D.W - 1, Math.floor(x / D.CS)), p = D.sphereProvince[k], r = D.sphere[k]; culture = p >= 0 ? W.provinces[p].culture : r >= 0 ? W.realms[r].culture : null; }
+    out.push({ i: j * cols + i, col: i, row: j, x, y, water, lakeHex: water && lak > wat / 2, biome: water ? 'water' : cellBiome(e / land, m / land, t / land), culture });
+  }
+  const neighbors = (c) => { const i = c % cols, j = (c / cols) | 0, o = []; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const a = i + di, b = j + dj; o.push(a >= 0 && b >= 0 && a < cols && b < rows ? b * cols + a : -1); } return o; };
+  const distance = (a, b) => Math.max(Math.abs((a % cols) - (b % cols)), Math.abs(((a / cols) | 0) - ((b / cols) | 0)));
+  return { list: out, neighbors, distance };
+}
+// Connected groups of squares that pass a test.
+function clusters(hexes, test, neighbors) {
   const seen = new Uint8Array(hexes.length), out = [];
   for (const h of hexes) {
     if (seen[h.i] || !test(h)) continue;
@@ -59,7 +85,9 @@ function cultureNear(hexes, x0) {
 const FN = TABLES.names.features;
 
 export function nameFeatures(W) {
-  const { hexes, terrain: T, seed } = W;
+  const { terrain: T, seed } = W;
+  // ("hexes" below are the squares of the coarse picture: not the map's hexes.)
+  const SQ = squares(W), hexes = SQ.list, neighbors = SQ.neighbors, hexDistance = SQ.distance;
   const rng = makeRng(`${seed}:features`);
   const used = new Set(W.settlements.map((s) => s.name));
   const fresh = (ck) => { for (let k = 0; k < 20; k++) { const n = placeName(rng, ck); if (!used.has(n)) { used.add(n); return n; } } return placeName(rng, ck); };
@@ -90,12 +118,12 @@ export function nameFeatures(W) {
   }
 
   // Mountain ranges and forests: big connected groups of mountain or forest hexes.
-  for (const g of clusters(hexes, (h) => !h.water && (h.biome === 'mountain' || h.biome === 'snow'))) {
+  for (const g of clusters(hexes, (h) => !h.water && (h.biome === 'mountain' || h.biome === 'snow'), neighbors)) {
     if (g.length < 10) continue;
     const sh = shape(g), ck = cultureNear(hexes, sh);
     F.ranges.push({ name: rng.pick(FN.ranges.map((p) => p.replace('{n}', fresh(ck)))), ...sh, size: g.length });
   }
-  for (const g of clusters(hexes, (h) => !h.water && h.biome === 'forest')) {
+  for (const g of clusters(hexes, (h) => !h.water && h.biome === 'forest', neighbors)) {
     if (g.length < 12) continue;
     const sh = shape(g), ck = cultureNear(hexes, sh);
     F.forests.push({ name: rng.pick(FN.forests.map((p) => p.replace('{n}', fresh(ck)))), ...sh, size: g.length });
@@ -141,11 +169,11 @@ export function nameFeatures(W) {
     for (const o of hexes) { if (Math.abs(o.x - h.x) > 60 || Math.abs(o.y - h.y) > 60) continue; const d = hexDistance(h.i, o.i); if (d > 0 && d <= 3) { n++; if (!o.water) l++; } }
     return n && l / n > 0.45;
   };
-  for (const g of clusters(hexes, enclosed)) {
+  for (const g of clusters(hexes, enclosed, neighbors)) {
     if (g.length < 3) continue;
     const sh = shape(g), ck = cultureNear(hexes, sh);
     let town = null, td = Infinity;
-    for (const s of W.settlements) { if (s.tier === 'village') continue; const h = hexes[s.hex], d = Math.hypot(h.x - sh.x, h.y - sh.y); if (d < td) { td = d; town = s; } }
+    for (const s of W.settlements) { if (s.tier === 'village') continue; const d = Math.hypot(s.x - sh.x, s.y - sh.y); if (d < td) { td = d; town = s; } }
     F.seas.push({ name: town && td < 120 && rng.chance(0.6) ? FN.bayOf.replace('{n}', town.name) : rng.pick(FN.bays.map((p) => p.replace('{n}', fresh(ck)))), ...sh, size: g.length, bay: true });
   }
   const sides = [-Math.PI / 2, Math.PI, Math.PI / 2, 0].map((ang, k) => [FN.sides[k], ang]); // north, west, south, east

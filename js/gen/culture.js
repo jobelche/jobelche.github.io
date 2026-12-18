@@ -17,8 +17,11 @@
 // CULTURES is the register the rest of the program reads: one entry per family, under
 // its key ('hearth'), and one per people of the world now open, under 'family.name'
 // ('hearth.wealdmen'), which is what a settlement's `culture` holds.
+import { peoplesAt } from './landread.js';
+export { peoplesAt };
 import { makeRng } from './rng.js';
-import { neighbors, hexDistance } from './hexgrid.js';
+import { neighbors, hexDistance, HEX } from './hexgrid.js';
+import { groundAt } from './landread.js';
 import { spread, landCell } from './domains.js';
 import { TABLES, byKey } from './tables.js';
 import { landTraits, plus, blend, fit, allowed, best, draw, offers } from './traits.js';
@@ -81,7 +84,7 @@ export function seatState(settlements, seat) {
   if (!seat) return st;
   if (seat.tier === 'capital' || seat.tier === 'city') st.urban = 1;
   if (seat.coastal) st.shore = 1;
-  if (settlements.some((o) => o.realm >= 0 && o.realm !== seat.realm && hexDistance(o.hex, seat.hex) <= near)) st.prey = 1;
+  if (settlements.some((o) => o.realm >= 0 && o.realm !== seat.realm && Math.hypot(o.at[0] - seat.at[0], o.at[1] - seat.at[1]) <= near * HEX * Math.sqrt(3))) st.prey = 1; // (within so many hex steps, as the crow flies)
   return st;
 }
 // The state of a people: of all the seats it holds (and of an empire it once raised).
@@ -95,10 +98,12 @@ export function peopleState(world, ck) {
 export const wayFits = (way, st) => !!way && !(way.unless || []).some((k) => st[k]) && (way.only || []).every((k) => st[k]);
 export const wayOf = (people) => (people ? WAYS[people.way] : null);
 
-export function assignCultures({ seed, hexes, settlements, realms, empires, provinces }) {
+export function assignCultures(world) {
+  const { seed, hexes, settlements, realms, empires, provinces } = world;
   const rng = makeRng(`${seed}:culture`);
-  const land = (i) => landTraits(hexes[i]);
-  const seats = provinces.map((p) => land(settlements[p.seat].hex));
+  // (The land of a place, or of an old empire's heart: the ground it stands on, gen/settlements.js.)
+  const land = (x) => landTraits(groundAt(world, x.at, x.tier || 'city'));
+  const seats = provinces.map((p) => land(settlements[p.seat]));
   const left = TABLES.families.slice(), pool = [];
   // How well a family suits a land, on one scale for all of them (a family whose table
   // lists many likings is not thereby at home everywhere).
@@ -161,31 +166,30 @@ export function assignCultures({ seed, hexes, settlements, realms, empires, prov
   const ruling = {};
   for (const r of realms) {
     const cap = settlements[r.capital];
-    r.family = family(land(cap.hex));
-    r.culture = people(r.family, land(cap.hex), ruling); // (two realms of one family are seldom the same people)
+    r.family = family(land(cap));
+    r.culture = people(r.family, land(cap), ruling); // (two realms of one family are seldom the same people)
     ruling[r.culture] = -1.5;
     const subjects = rng.shuffle(pool.filter((f) => f.key !== r.family)).slice(0, rng.weighted([[0, 2], [1, 5], [2, 3]]));
     for (const pid of r.provinces) {
-      const p = provinces[pid], seat = settlements[p.seat], ctx = land(seat.hex);
+      const p = provinces[pid], seat = settlements[p.seat], ctx = land(seat);
       if (seat.id === r.capital) { p.culture = r.culture; continue; }
-      const d = hexDistance(seat.hex, cap.hex);
+      const d = Math.hypot(seat.at[0] - cap.at[0], seat.at[1] - cap.at[1]) / (HEX * Math.sqrt(3));
       if (subjects.length && d >= 5 && rng.chance(Math.min(0.6, 0.15 + (d - 5) * 0.05))) {
         const fam = subjects.map((f) => [f.key, suit(f, ctx) + rng.next() * 0.8]).sort((a, b) => b[1] - a[1])[0][0];
         p.culture = people(fam, ctx);
       } else p.culture = people(r.family, ctx, { [r.culture]: d < 6 ? 0.9 : 0.2 });
     }
   }
-  for (const e of empires) e.culture = people(family(land(e.center), 0.8), land(e.center));
+  for (const e of empires) e.culture = people(family(land(e), 0.8), land(e));
   const at = (hx) => (hx.province >= 0 ? provinces[hx.province].culture : hx.realm >= 0 ? realms[hx.realm].culture : null);
   for (const s of settlements) {
-    const hx = hexes[s.hex];
-    s.culture = at(hx) || people(family(land(s.hex)), land(s.hex)); // (the wilds belong to whichever people best fit them)
+    // (Of the people whose ground it stands on: its province's, or its realm's.)
+    s.culture = at(s) || people(family(land(s)), land(s)); // (the wilds belong to whichever people best fit them)
     if (s.foundedBy != null) {
       const ec = empires[s.foundedBy].culture;
       if (ec !== s.culture) s.oldCulture = ec;
     }
   }
-  for (const hx of hexes) hx.culture = at(hx);
   const cultures = [];
   const add = (k) => { if (k && !cultures.includes(k)) cultures.push(k); };
   realms.forEach((r) => add(r.culture)); provinces.forEach((p) => add(p.culture)); settlements.forEach((s) => add(s.culture)); empires.forEach((e) => add(e.culture));
@@ -216,7 +220,8 @@ export function assignCultures({ seed, hexes, settlements, realms, empires, prov
 // under what is known of it (its homeland, its family, its way of life): a style pack of
 // those its family's builders know, a habit of naming, and a faith with the shape of its
 // temples. Then each province takes the pack that suits its own land.
-export function settleStyles({ seed, hexes, settlements, provinces, cultures, peoples, homes, realms }) {
+export function settleStyles(world) {
+  const { seed, hexes, settlements, provinces, cultures, peoples, homes, realms } = world;
   const rng = makeRng(`${seed}:style`), known = {}, built = {};
   for (const k of cultures) {
     const rec = peoples[k], F = FAM[rec.family], W = WAYS[rec.way];
@@ -242,7 +247,7 @@ export function settleStyles({ seed, hexes, settlements, provinces, cultures, pe
   for (const r of realms || []) r.treasury = tr.weighted(Object.entries((FAM[r.family] && FAM[r.family].treasury) || { coin: 1 }));
   const F = makeFaiths(seed, cultures, CULTURES, known);
   for (const k of cultures) peoples[k].faith = F.of[k];
-  for (const p of provinces) p.pack = packForLand(FAM[peoples[p.culture].family].packs, peoples[p.culture].pack, hexes[settlements[p.seat].hex], `${seed}:${p.id}`);
+  for (const p of provinces) p.pack = packForLand(FAM[peoples[p.culture].family].packs, peoples[p.culture].pack, groundAt(world, settlements[p.seat].at, 'town'), `${seed}:${p.id}`);
   return { faiths: F.faiths };
 }
 
@@ -257,27 +262,6 @@ export function settleStyles({ seed, hexes, settlements, provinces, cultures, pe
 // blend at its middle, and a place at the spot it was founded on.
 const PEOPLE_CELL = 4; // cells of the land's raster to one cell of the peoples'
 const HOME = { scale: 3.5, w: 1 }, OLD = { scale: 0.6, w: 0.35, shows: 0.08 }, LEAST = 0.02;
-export function peoplesAt(world, x, y) {
-  const P = world.domains && world.domains.peoples;
-  if (!P) return { mix: [], old: null };
-  const i0 = Math.max(0, Math.min(P.W - 1, Math.floor(x / P.CS))), j0 = Math.max(0, Math.min(P.H - 1, Math.floor(y / P.CS))), n = P.W * P.H;
-  // (The cell the spot is in, or the nearest one that has land in it.)
-  let q = -1;
-  search: for (let r = 0; r < 6; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
-    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
-    const i = i0 + di, j = j0 + dj;
-    if (i < 0 || j < 0 || i >= P.W || j >= P.H || !P.has[j * P.W + i]) continue;
-    q = j * P.W + i; break search;
-  }
-  if (q < 0) return { mix: [], old: null };
-  const mix = [];
-  P.keys.forEach((c, k) => { const v = P.share[k * n + q]; if (v) mix.push([c, v / 255]); });
-  const tot = mix.reduce((a, [, w]) => a + w, 0) || 1;
-  for (const m of mix) m[1] /= tot;
-  mix.sort((a, b) => b[1] - a[1]);
-  const e = P.old[q];
-  return { mix, old: e >= 0 ? { culture: world.empires[e].culture, w: P.oldW[q] / 255, empire: e } : null };
-}
 export function blendCultures(world) {
   const { hexes, settlements, empires, ruins, provinces, realms } = world, G = world.ground, D = world.domains, N = G.N;
   const keys = [], idx = (c) => { let i = keys.indexOf(c); if (i < 0) { i = keys.length; keys.push(c); } return i; };
@@ -313,7 +297,7 @@ export function blendCultures(world) {
     for (let k = 0; k < N; k++) if (own[k] === key) seeds.push([k, 0]);
     if (seeds.length) layer(seeds, key, HOME.scale, HOME.w);
   });
-  for (const e of empires) layer([[landCell(G, (e.at || [hexes[e.center].x])[0], (e.at || [0, hexes[e.center].y])[1]), 0]], keys.indexOf(e.culture), e.radius * OLD.scale, OLD.w, e.id);
+  for (const e of empires) layer([[landCell(G, e.at[0], e.at[1]), 0]], keys.indexOf(e.culture), e.radius * OLD.scale, OLD.w, e.id);
   const share = new Uint8Array(keys.length * n), has = new Uint8Array(n), oldB = new Uint8Array(n);
   for (let q = 0; q < n; q++) {
     let tot = 0;
@@ -324,17 +308,10 @@ export function blendCultures(world) {
     oldB[q] = Math.min(255, Math.round(oldW[q] * 255));
   }
   D.peoples = { W: pw, H: ph, CS: G.CS * PEOPLE_CELL, keys, share, has, old, oldW: oldB };
-  // What each hex reads off it: the blend at its middle.
-  for (const hx of hexes) {
-    if (hx.water) continue;
-    const here = peoplesAt(world, hx.x, hx.y);
-    hx.cultureMix = here.mix;
-    hx.oldLayer = here.old;
-  }
   for (const s of settlements) {
     // (At the spot the place was founded on, not its hex's middle.)
-    const hx = hexes[s.hex], spot = s.at || [hx.x, hx.y], here = peoplesAt(world, spot[0], spot[1]).mix;
-    const mix = (here.length ? here : hx.cultureMix || [[s.culture, 1]]).map(([c, w]) => [c, w]);
+    const here = peoplesAt(world, s.at[0], s.at[1]).mix;
+    const mix = (here.length ? here : [[s.culture, 1]]).map(([c, w]) => [c, w]);
     // The people of the place dominate in their own towns even near a border.
     const own = mix.find(([c]) => c === s.culture);
     if (own) own[1] = Math.max(own[1], 0.55); else mix.unshift([s.culture, 0.55]);

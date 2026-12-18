@@ -33,6 +33,7 @@
 import { TABLES } from './tables.js';
 import { wayOf, wayFits, peopleState } from './culture.js';
 import { HEX, hexAt } from './hexgrid.js';
+import { SPOT_UNITS } from './habitability.js';
 import { cellBiome } from './terrain.js';
 import { makeGround, HEIGHT_M } from './ground.js';
 import { makeNoise } from './noise.js';
@@ -42,6 +43,7 @@ import { makeWater } from '../render/detailtile.js';
 import { makeTarns } from './tarns.js';
 
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
+const STEP_U = HEX * Math.sqrt(3); // map units to a hex step
 const UNIT_M = MI * 1609.34; // metres per map unit
 const G = 1; // routing grid, map units
 const ROADK = 0.35; // going on a road already there, against 1 for open level ground
@@ -66,9 +68,9 @@ const pullOf = (s) => (s.tier === 'capital' || s.tier === 'city' ? Infinity : s.
 // Travellers a day between a road's two ends: more between big places, fewer with
 // distance (a gravity model). Local market traffic is added at each crossing.
 function throughTraffic(r, hexes, settlements) {
-  const a = settlements[hexes[r.path[0]].settlement], b = settlements[hexes[r.path[r.path.length - 1]].settlement];
+  const a = settlements[r.a], b = settlements[r.b];
   if (!a || !b) return 0;
-  const miles = Math.max(6, (r.path.length - 1) * 12);
+  const miles = Math.max(6, Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) * MI);
   return (0.0026 * (a.pop || 0) * (b.pop || 0)) / (miles * miles);
 }
 
@@ -95,66 +97,83 @@ export function roadNext(r) {
   return up ? { to: up.name, more: Math.max(1, Math.ceil(up.from - (r.traffic || 0))) } : null;
 }
 export const roadName = (r) => (r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : (RD.ladder.find((s) => s.key === r.grade) || RD.ladder[1]).name);
+// (Reckoned on the land: the roads' own ways, spot by spot, are the net that travel goes over.
+// Two roads are joined wherever their ways share a spot, and a place is on the net at the
+// spot its roads set out from. No hex comes into it.)
+const SPOT_OF = (p) => Math.round(p[0] / SPOT_UNITS - 0.5) + 100000 * Math.round(p[1] / SPOT_UNITS - 0.5);
 export function growTogether(roads, hexes, settlements, settle = false) {
   // (settle: the towns have done their growing; the roads only take up their traffic.)
   const passing = new Map();
-  const used = roads.filter((r) => r.path && r.path.length >= 2), adj = new Map();
-  const link = (a, b, r) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push([b, r]); };
-  for (const r of used) for (let k = 1; k < r.path.length; k++) { link(r.path[k - 1], r.path[k], r); link(r.path[k], r.path[k - 1], r); }
-  const on = (s) => adj.has(s.hex), towns = settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort' && on(s));
+  const used = roads.filter((r) => r.way && r.way.length >= 2), adj = new Map();
+  for (const r of used) if (!r.ancient) r.grade = r.grade || 'track';
+  const going = (r) => (r.ancient ? (r.kept ? RD.going.highway : RD.going.path) : RD.going[r.grade]);
+  // (Each stretch between two spots, with the road it is of and its length in hex steps.)
+  const link = (a, b, r, len) => { if (!adj.has(a)) adj.set(a, []); adj.get(a).push([b, r, len]); };
+  for (const r of used) { r.keys = r.way.map(SPOT_OF); for (let k = 1; k < r.way.length; k++) { const len = Math.hypot(r.way[k][0] - r.way[k - 1][0], r.way[k][1] - r.way[k - 1][1]) / STEP_U; link(r.keys[k - 1], r.keys[k], r, len); link(r.keys[k], r.keys[k - 1], r, len); } }
+  const node = new Map(settlements.map((s) => [s, SPOT_OF(nodeAt(adj, s.at))]));
+  const on = (s) => adj.has(node.get(s)), towns = settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort' && on(s));
   // (A village's market: the town it looks to, up through any village between.)
   const marketOf = (s) => { let p = s; for (let n = 0; n < 6 && p.parent >= 0 && settlements[p.parent]; n++) { p = settlements[p.parent]; if (p.tier !== 'village') return p; } return null; };
   const villages = settlements.filter((s) => s.tier === 'village' && on(s) && marketOf(s) && on(marketOf(s)));
   const base = new Map(towns.map((s) => [s, s.pop])), grown = new Map();
-  for (const r of used) if (!r.ancient) r.grade = r.grade || 'track';
-  const going = (r) => (r.ancient ? (r.kept ? RD.going.highway : RD.going.path) : RD.going[r.grade]);
-  const ekey = (a, b) => (a < b ? a * 100000 + b : b * 100000 + a);
+  const ekey = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`);
   for (let round = 0; round < (settle ? 1 : RD.rounds); round++) {
     const flow = new Map(), add = (a, b, t) => flow.set(ekey(a, b), (flow.get(ekey(a, b)) || 0) + t);
     for (const a of towns) {
       // The quickest way from this town to everywhere on the roads.
-      const best = new Map([[a.hex, 0]]), prev = new Map(), open = [[0, a.hex]];
-      while (open.length) {
-        let m = 0; for (let k = 1; k < open.length; k++) if (open[k][0] < open[m][0]) m = k;
-        const [c, i] = open.splice(m, 1)[0];
+      const start = node.get(a), best = new Map([[start, 0]]), prev = new Map(), hc = [0], hi = [start];
+      const push = (c, i) => { let j = hc.length; hc.push(c); hi.push(i); while (j > 0) { const p = (j - 1) >> 1; if (hc[p] <= c) break; hc[j] = hc[p]; hi[j] = hi[p]; j = p; } hc[j] = c; hi[j] = i; };
+      const pop = () => { const c = hc[0], i = hi[0], lc = hc.pop(), li = hi.pop(), m = hc.length; if (m) { let j = 0; for (;;) { let k = 2 * j + 1; if (k >= m) break; if (k + 1 < m && hc[k + 1] < hc[k]) k++; if (hc[k] >= lc) break; hc[j] = hc[k]; hi[j] = hi[k]; j = k; } hc[j] = lc; hi[j] = li; } return [c, i]; };
+      while (hc.length) {
+        const [c, i] = pop();
         if (c > best.get(i)) continue;
-        for (const [n, r] of adj.get(i) || []) { const nc = c + going(r); if (nc < (best.get(n) ?? Infinity)) { best.set(n, nc); prev.set(n, i); open.push([nc, n]); } }
+        for (const [n, r, len] of adj.get(i) || []) { const nc = c + going(r) * len; if (nc < (best.get(n) ?? Infinity)) { best.set(n, nc); prev.set(n, i); push(nc, n); } }
       }
       const send = (from, t) => { for (let i = from; prev.has(i); i = prev.get(i)) add(i, prev.get(i), t); };
       for (const b of towns) {
-        if (b.id <= a.id || !best.has(b.hex)) continue;
-        const miles = Math.max(6, Math.hypot(hexes[a.hex].x - hexes[b.hex].x, hexes[a.hex].y - hexes[b.hex].y) * MI);
-        send(b.hex, (RD.between * a.pop * b.pop) / (miles * miles));
+        if (b.id <= a.id || !best.has(node.get(b))) continue;
+        const miles = Math.max(6, Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) * MI);
+        send(node.get(b), (RD.between * a.pop * b.pop) / (miles * miles));
       }
-      for (const v of villages) if (marketOf(v) === a && best.has(v.hex)) send(v.hex, RD.market * v.pop);
+      for (const v of villages) if (marketOf(v) === a && best.has(node.get(v))) send(node.get(v), RD.market * v.pop);
     }
     // Each road is what its traffic pays for: the traffic over it, taken along its length.
     for (const r of used) {
       let t = 0;
-      for (let k = 1; k < r.path.length; k++) t += flow.get(ekey(r.path[k - 1], r.path[k])) || 0;
-      r.traffic = Math.round((t / (r.path.length - 1)) * 10) / 10;
+      for (let k = 1; k < r.keys.length; k++) t += flow.get(ekey(r.keys[k - 1], r.keys[k])) || 0;
+      r.traffic = Math.round((t / (r.keys.length - 1)) * 10) / 10;
       if (!r.ancient) r.grade = roadGrade(r.traffic);
     }
     // (What passes through every place on the roads, villages too.)
-    for (const s of settlements) if (on(s)) { let t = 0; for (const [n] of adj.get(s.hex)) t += flow.get(ekey(s.hex, n)) || 0; passing.set(s, { through: Math.round(t / 2), ways: new Set(adj.get(s.hex).map(([n]) => n)).size }); }
+    const through = (s) => { let t = 0; const seen = new Set(); for (const [n] of adj.get(node.get(s))) { if (seen.has(n)) continue; seen.add(n); t += flow.get(ekey(node.get(s), n)) || 0; } return [t, seen.size]; };
+    for (const s of settlements) if (on(s)) { const [t, ways] = through(s); passing.set(s, { through: Math.round(t / 2), ways }); }
     if (settle) break;
     // Each town grows by what passes through it.
     for (const s of towns) {
-      let through = 0;
-      for (const [n] of adj.get(s.hex)) through += flow.get(ekey(s.hex, n)) || 0;
-      const g = Math.min(RD.grow.most, Math.max(0, RD.grow.per * Math.log2(through / 2 / RD.grow.from)));
+      const g = Math.min(RD.grow.most, Math.max(0, RD.grow.per * Math.log2(through(s)[0] / 2 / RD.grow.from)));
       grown.set(s, g);
       s.pop = Math.round((base.get(s) * (1 + g)) / 10) * 10;
     }
   }
   for (const [s, g] of grown) if (g >= 0.03) s.trade = Math.round(g * 100) / 100; else delete s.trade;
   for (const r of roads) {
+    delete r.keys;
     if (r.traffic === undefined) r.traffic = 0;
     // A link between two towns is a made road, kept in repair for wagons, when its traffic
     // pays for that, or half as much where it joins two realms and earns tolls.
-    if (r.link && r.path && r.path.length > 1) { const a = settlements[hexes[r.path[0]].settlement], b = settlements[hexes[r.path[r.path.length - 1]].settlement]; r.long = r.grade === 'road' || r.grade === 'highway' || (!!a && !!b && a.realm !== b.realm && r.traffic >= RD.tollAt); }
+    if (r.link && r.way && r.way.length > 1) { const a = settlements[r.a], b = settlements[r.b]; r.long = r.grade === 'road' || r.grade === 'highway' || (!!a && !!b && a.realm !== b.realm && r.traffic >= RD.tollAt); }
   }
   return passing;
+}
+// The spot of the roads' net a place is at: where it was founded, if a road passes there, or
+// the nearest spot that one does (within a spot or two: a road sets out from the nearest land).
+function nodeAt(adj, at) {
+  const i0 = Math.round(at[0] / SPOT_UNITS - 0.5), j0 = Math.round(at[1] / SPOT_UNITS - 0.5);
+  for (let r = 0; r <= 2; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+    if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+    if (adj.has(i0 + di + 100000 * (j0 + dj))) return [(i0 + di + 0.5) * SPOT_UNITS, (j0 + dj + 0.5) * SPOT_UNITS];
+  }
+  return [(i0 + 0.5) * SPOT_UNITS, (j0 + 0.5) * SPOT_UNITS];
 }
 
 // Places change their kind by growing (data/setting.json, "roads.promote"): a village
@@ -166,7 +185,7 @@ export function promotePlaces(world, passing) {
   // house do not come to rule from a city because a road made their camp rich.)
   const fits = () => (world.cultures || []).every((ck) => { const way = wayOf((world.peoples || {})[ck]); return !way || wayFits(way, peopleState(world, ck)); });
   const sound = fits();
-  const P = RD.promote, STEPS = (a, b) => Math.hypot(hexes[a.hex].x - hexes[b.hex].x, hexes[a.hex].y - hexes[b.hex].y) / (HEX * Math.sqrt(3)), changed = [];
+  const P = RD.promote, STEPS = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) / (HEX * Math.sqrt(3)), changed = [];
   const busy = (s) => (passing.get(s) || { through: 0, ways: 0 });
   const cities = settlements.filter((s) => s.tier === 'town' && (s.trade || 0) >= P.city.trade && busy(s).through >= P.city.through).sort((a, b) => busy(b).through - busy(a).through).slice(0, P.city.most);
   for (const s of cities) { s.tier = 'city'; if (sound && !fits()) { s.tier = 'town'; continue; } s.grewFrom = 'town'; changed.push(s); }
@@ -651,49 +670,47 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
 
   // ---- Every road in turn: the empire's first (new roads follow the old roadbeds), then
   // the busiest, so quiet tracks join the roads already there.
-  const siteOf = (i) => { const st = settlements[hexes[i].settlement]; return st && st.x != null ? st : null; };
-  // A hex with no place in it is reached at its middle, or the nearest dry ground to it.
+  // (A road's end that is no place, an old road's at a ruin, is the nearest dry ground to it.)
   const dry = (x, y) => {
     if (wetAt(x, y) <= 0.45) return [x, y];
     for (let r = 1; r <= 8; r++) for (let a = 0; a < 12; a++) { const u = x + Math.cos(a * 0.5236) * r, v = y + Math.sin(a * 0.5236) * r; if (wetAt(u, v) <= 0.45) return [r2(u), r2(v)]; }
     return [x, y];
   };
   growTogether(roads, hexes, settlements, true);
+  // (How near its way a place must stand for a road to think of going through it, and each way's bounds.)
+  const BY = 0.6 * STEP_U;
+  for (const r of roads) if (r.way) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of r.way) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } r.box = [x0, y0, x1, y1]; }
   const rank = (r) => (r.ancient && r.kept ? 0 : r.ancient ? 1 : r.long ? 2 : 3);
   const order = roads.map((r, i) => i).sort((a, b) => rank(roads[a]) - rank(roads[b]) || roads[b].traffic - roads[a].traffic || a - b);
   for (const ri of order) {
     const r = roads[ri];
     delete r.pts; delete r.bypass;
-    if (!r.path || r.path.length < 2) continue;
-    const cls = ROAD_KINDS[roadKind(r)], last = r.path.length - 1;
-    // (Where the way was found over the land, gen/landways.js, the road is laid along it:
-    // through each hex by the middle of the way's passage through it, not by the hex's middle.)
-    const passage = new Map();
-    if (r.path.way) for (const [x, y, h] of r.path.way) { if (!passage.has(h)) passage.set(h, []); passage.get(h).push([x, y]); }
-    const through = (i) => { const p = passage.get(i); return p && p.length ? p[p.length >> 1] : [hexes[i].x, hexes[i].y]; };
-    const spine = r.path.map((i) => { const st = siteOf(i); return st ? [st.x, st.y] : through(i); });
-    // (An old road that ends at a ruin ends where the ruin stands.)
-    const end = (k) => { const at = hexes[r.path[k]].ruinAt; return siteOf(r.path[k]) ? spine[k].slice() : at && r.ancient ? dry(at[0], at[1]) : dry(spine[k][0], spine[k][1]); };
-    const start = end(0), goal = end(last);
-    // The places a road may go through on its way: every place of the hexes it passes (a
-    // hex may hold several: gen/settlements.js), in the order the way comes to them. Each
-    // is gone through if that costs the road less than the place is worth to it, and
-    // passed by if not: so it is where a place stands by the way that decides it, not
-    // whose hex the road is in.
-    const mids = [], endSites = [siteOf(r.path[0]), siteOf(r.path[last])];
-    const along = (x, y, k) => { const w = r.path.way; if (!w) return k; let b = 0, bd = Infinity; for (let j = 0; j < w.length; j++) { const d = (w[j][0] - x) ** 2 + (w[j][1] - y) ** 2; if (d < bd) { bd = d; b = j; } } return b; };
-    r.path.forEach((h, k) => {
-      for (const id of hexes[h].places || (hexes[h].settlement >= 0 ? [hexes[h].settlement] : [])) {
-        const st = settlements[id];
-        if (!st || st.x == null || ((k === 0 || k === last) && st === endSites[k === 0 ? 0 : 1])) continue;
-        mids.push({ p: [st.x, st.y], st, hex: h, o: along(st.x, st.y, k) });
-      }
-    });
-    mids.sort((a, b) => a.o - b.o);
+    if (!r.way || r.way.length < 2) continue;
+    const cls = ROAD_KINDS[roadKind(r)];
+    // The road is laid along the way that was found for it over the land (gen/landways.js):
+    // from the place it sets out from to the place it goes to, each where it stands, by a
+    // point of the way every hex step or so between. No hex comes into it.
+    const A = r.a != null ? settlements[r.a] : null, B = r.b != null ? settlements[r.b] : null, W0 = r.way;
+    const start = A && A.x != null ? [A.x, A.y] : dry(W0[0][0], W0[0][1]), goal = B && B.x != null ? [B.x, B.y] : dry(W0[W0.length - 1][0], W0[W0.length - 1][1]);
+    const spine = [start];
+    for (let k = 5; k < W0.length - 3; k += 5) spine.push([W0[k][0], W0[k][1]]);
+    spine.push(goal);
+    // The places a road may go through on its way: every place that stands within `by` of
+    // the way, in the order the way comes to them. Each is gone through if that costs the
+    // road less than the place is worth to it, and passed by if not.
+    const mids = [];
+    for (const st of settlements) {
+      if (st === A || st === B || st.x == null) continue;
+      let at = -1, bd = BY * BY;
+      if (st.x < r.box[0] - BY || st.x > r.box[2] + BY || st.y < r.box[1] - BY || st.y > r.box[3] + BY) continue;
+      for (let k = 0; k < W0.length; k++) { const d = (W0[k][0] - st.x) ** 2 + (W0[k][1] - st.y) ** 2; if (d < bd) { bd = d; at = k; } }
+      if (at >= 0) mids.push({ p: [st.x, st.y], st, o: at });
+    }
+    mids.sort((m, n) => m.o - n.o || m.st.id - n.st.id);
     // A town keeps a crossing at its own door, so a new one there costs a road less.
     const ctx = { towns: [] };
     const keeps = (st) => (st.tier === 'village' || st.tier === 'fort' ? 0.85 : 0.5);
-    for (const k of [0, last]) { const st = siteOf(r.path[k]); if (st) ctx.towns.push([st.x, st.y, keeps(st)]); }
+    for (const st of [A, B]) if (st && st.x != null) ctx.towns.push([st.x, st.y, keeps(st)]);
     for (const m of mids) ctx.towns.push([m.p[0], m.p[1], keeps(m.st)]);
     const hubs = [start, goal, ...mids.map((m) => m.p)], needs = [start, ...mids.map((m) => m.p)];
     let F = frameFor(spine, hubs, false);
@@ -705,13 +722,13 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
       head = pathFrom(F, F.A, start, cls, ctx);
       if (!head) continue;
     }
-    const chain = [start], bypass = [], stops = [];
+    const chain = [start], stops = [];
     let cur = start, curCost = head.cost;
     for (const m of mids) {
       const on = pathFrom(F, F.A, m.p, cls, ctx);
       let leg = null;
       if (on) { spread(F, F.B, m.p, [cur], cls, ctx); leg = pathFrom(F, F.B, cur, cls, ctx); }
-      if (!leg || leg.cost + on.cost - curCost > pullOf(m.st)) { if (hexes[m.hex].settlement === m.st.id) bypass.push(m.hex); continue; }
+      if (!leg || leg.cost + on.cost - curCost > pullOf(m.st)) continue;
       chain.push(...leg.cells, m.p);
       cur = m.p; curCost = on.cost; stops.push(m.st.id);
     }
@@ -719,17 +736,12 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     chain.push(...tail.cells, goal);
     const own = [], marks = [];
     r.pts = lineOf(chain, cls, own, marks);
-    if (bypass.length) r.bypass = bypass;
-    for (const k of [0, last]) { const st = siteOf(r.path[k]); if (st) stops.push(st.id); }
-    r.stops = stops;
+    // (The places it goes through, its two ends among them, in the order of its line.)
+    r.stops = [...(A ? [A.id] : []), ...stops, ...(B ? [B.id] : [])];
     lay(ri, r.pts, chain, own, marks);
   }
 
-  // ---- Which hexes a road really runs through (its line, not the hexes it was planned by).
-  for (const r of roads) {
-    if (!r.pts) continue;
-    for (let k = 0; k < r.pts.length; k++) { const i = hexAt(r.pts[k][0], r.pts[k][1]); if (i >= 0) hexes[i].way = true; }
-  }
+  for (const r of roads) delete r.box;
   // Where a road crosses a brook (the stream a lake lies on: gen/terrain.js) people wade,
   // or a road with any traffic has a small bridge: the same rule, a short span. The roads
   // were laid with no thought for a brook, as for every stream too small to be a river;

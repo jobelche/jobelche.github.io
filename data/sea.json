@@ -1,6 +1,7 @@
 {
  "about": "Ways by water between the places that keep boats on the sea or on a lake (gen/sea.js). A place's roadstead is the open water its boats can get out to: within so many hexes of it along its own shore ('roadstead'). A leg is costed by the water it crosses ('cost', for each hex of shallows, open sea, deep sea and lake): ships keep to the coast where they can. Towns with a harbour are ports; on each sea the ports are joined by the fewest legs that link them all, none longer than 'maxLeg' (in cost), and now and then by one more ('extra': a port's next nearest, if it is no more than 'within' times as far as its nearest, with this 'chance'). A village or fort that keeps boats is called at by the coasters of the nearest port within 'call'. 'milesADay' is a day's sail; a leg whose water is colder than 'iceBelow' is shut in winter.",
  "roadstead": 2,
+ "open": { "sea": 60, "lake": 6 },
  "cost": { "coast": 1, "ocean": 1.25, "deep": 2, "lake": 1 },
  "maxLeg": 45,
  "extra": { "within": 1.6, "chance": 0.5 },

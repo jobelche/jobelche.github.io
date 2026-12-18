@@ -9,7 +9,7 @@
 //   Connections roads → guard posts at border crossings → daughter villages along roads
 //   People      knowledge of the land → how the countryside is organised → population
 //   Finishing   water around each town → road exits → descriptions
-import { makeLandPathfinder } from './landways.js';
+import { makeLandPathfinder, roadOf } from './landways.js';
 import { validateWorld } from './validate.js';
 import { nameFeatures } from './features.js';
 import { makeRng } from './rng.js';
@@ -17,9 +17,10 @@ import { worldName } from './names.js';
 import { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX } from './hexgrid.js';
 import { BIOMES, landName, PRODUCE, TIER_LABEL, placeKind } from './land.js';
 import { generateTerrain } from './terrain.js';
-import { sampleHexes } from './hexes.js';
-import { assessLand } from './habitability.js';
-import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages, placeMines, assignProduce, seatPlaces } from './settlements.js';
+import { overlayHexes } from './overlay.js';
+import { landGrid } from './habitability.js';
+import { makeSettlementFactory, uniqueName, findCore, placeTowns, placeVillages, placeMines, assignProduce, seatPlaces, domainAt } from './settlements.js';
+import { cellAt } from './domains.js';
 import { buildEmpires, datesForTheRest } from './history.js';
 import { growRealms, formProvinces, nameProvinces, crownRealms, seatRulers, holdClaims, supplyForts } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
@@ -38,23 +39,23 @@ import { writeChronicle } from './chronicle.js';
 
 export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, landName, PRODUCE, TIER_LABEL, placeKind };
 
-export function generateWorld(seed, onProgress = () => {}) {
+// (probe(label, W): called after each stage with the world so far; tests/overlay.mjs uses it.)
+export function generateWorld(seed, onProgress = () => {}, probe = null) {
   const rng = makeRng(`${seed}:world`);
   const W = { seed, rng, settlements: [] };
   const stages = [
     ['Raising the land and carving its rivers', 60, () => {
       W.terrain = generateTerrain(rng, MAP_W, MAP_H, (f, label) => onProgress(f * 0.6, label), seed);
     }],
-    ['Mapping the land into hexes', 3, () => { W.hexes = sampleHexes(W.terrain, seed); }],
-    ['Finding water and farmland', 3, () => { measureFertility(W); assessLand(rng, W.hexes); }],
+    ['Finding water and farmland', 3, () => { landGrid(W); }],
     ['Founding towns and cities', 3, () => {
-      W.addSettlement = makeSettlementFactory(seed, rng, W.hexes, W.settlements, W);
-      Object.assign(W, findCore(rng, W.hexes));
+      W.addSettlement = makeSettlementFactory(seed, rng, null, W.settlements, W);
+      Object.assign(W, findCore(W));
       placeTowns(W);
     }],
     ['Remembering the fallen empires', 6, () => {
       // (Ways are found over the land itself: gen/landways.js.)
-      W.findPath = makeLandPathfinder(W);
+      W.ways = makeLandPathfinder(W);
       Object.assign(W, buildEmpires(W));
       for (const r of W.ruins) if (r.beside != null) W.settlements[r.beside].ruinBeside = r.name;
     }],
@@ -90,7 +91,8 @@ export function generateWorld(seed, onProgress = () => {}) {
       crownRealms(W);
       nameProvinces(W);
       // Everything founded from now on takes the people of its province (or its parent).
-      W.cultureAt = (hx, parent) => (hx.province >= 0 ? W.provinces[hx.province].culture : hx.realm >= 0 ? W.realms[hx.realm].culture : parent >= 0 ? W.settlements[parent].culture : W.cultures[0]);
+      // (Of the people whose ground the spot is: its province's, or its realm's; of its parent's in the wilds.)
+      W.cultureAt = (at, parent) => { const d = domainAt(W, at); return d.province >= 0 ? W.provinces[d.province].culture : d.sphereProvince >= 0 ? W.provinces[d.sphereProvince].culture : d.sphere >= 0 ? W.realms[d.sphere].culture : parent >= 0 ? W.settlements[parent].culture : W.cultures[0]; };
     }],
     ['Settling villages', 2, () => { placeVillages(W); }],
     ['Opening mines', 1, () => { placeMines(W); assignProduce(W); }],
@@ -100,8 +102,8 @@ export function generateWorld(seed, onProgress = () => {}) {
     ['Posting guards at the border crossings', 1, () => {
       const posts = placeGuardPosts(W);
       for (const p of posts) {
-        const path = W.findPath(p.hex, W.settlements[p.parent].hex);
-        if (path) { path.forEach((i) => (W.hexes[i].road = true)); W.roads.push({ path, long: true }); }
+        const found = W.ways.findWay(p.at, W.settlements[p.parent].at);
+        if (found && found.way.length > 1) { W.ways.lay(found); W.roads.push(roadOf(found, { long: true, a: p.id, b: p.parent })); }
       }
     }],
     ['Spreading daughter villages along the roads', 2, () => {
@@ -124,14 +126,13 @@ export function generateWorld(seed, onProgress = () => {}) {
       // and what trade added is added again.
       const passing = growTogether(W.roads, W.hexes, W.settlements);
       const changed = promotePlaces(W, passing);
-      seatPlaces(W.hexes, W.settlements); // (a hex is known by the greatest place in it)
       if (changed.length) {
         computePopulation(W);
         for (const s of W.settlements) if (s.trade && !changed.includes(s)) s.pop = Math.round((s.pop * (1 + s.trade)) / 10) * 10;
       }
     }],
     ['Setting each town on its ground', 2, () => {
-      for (const s of W.settlements) { s.realm = W.hexes[s.hex].realm; s.province = W.hexes[s.hex].province; }
+      for (const s of W.settlements) { const d = domainAt(W, s.at); s.realm = d.realm; s.province = d.province; }
       blendCultures(W);
       siteSettlements(W);
       siteGeometry(W);
@@ -142,7 +143,7 @@ export function generateWorld(seed, onProgress = () => {}) {
     }],
     ['Charting the ways by sea', 1, () => { W.seaRoutes = chartSeas(W); }],
     ['Writing down what each place is like', 1, () => {
-      for (const s of W.settlements) s.site = describeSite(s, W.hexes);
+      for (const s of W.settlements) s.site = describeSite(s, W);
     }],
     ['Naming rivers, mountains, forests and seas', 1, () => { W.features = nameFeatures(W); }],
     ['Seating the rulers and telling the old tales', 1, () => {
@@ -152,17 +153,21 @@ export function generateWorld(seed, onProgress = () => {}) {
     }],
     ['Writing the chronicle', 1, () => { W.chronicle = writeChronicle(W); }],
     ['Checking the world for problems', 1, () => { W.check = validateWorld(W); }],
+    // Last of all, and only now: the hexes are laid over the finished land and told what
+    // lies under each (gen/overlay.js). Nothing above had a hex to ask.
+    ['Laying the hexes over the land', 3, () => { overlayHexes(W); }],
   ];
   const total = stages.reduce((a, [, w]) => a + w, 0);
   let done = 0;
   for (const [label, weight, run] of stages) {
     onProgress(done / total, label);
     run();
+    if (probe) probe(label, W);
     done += weight;
   }
   onProgress(1, 'Done');
   return {
-    seed, name: worldName(rng), hexes: W.hexes, domains: W.domains, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
+    seed, name: worldName(rng), hexes: W.hexes, domains: W.domains, springs: W.springs, battles: W.battles, coreAt: W.coreAt, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
     provinces: W.provinces, cultures: W.cultures, peoples: W.peoples, faiths: W.faiths, roads: W.roads, crossings: W.crossings, seaRoutes: W.seaRoutes, chronicle: W.chronicle, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
   };
 }

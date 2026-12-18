@@ -1,7 +1,8 @@
 // Stage: where people could live. Water sources (river, coast, lake, spring, or rain
 // caught in cisterns), food from the land, and how many people the land within a
 // day's walk could feed.
-import { within, HEX } from './hexgrid.js';
+import { within, HEX, hexAt } from './hexgrid.js';
+import { makeRng } from './rng.js';
 import { cellBiome, CS } from './terrain.js';
 import { makeFertility, FERTILE } from './fertility.js';
 import { BIOMES } from './land.js';
@@ -13,12 +14,14 @@ import { TABLES } from './tables.js';
 const WILD = { plains: 0.6, grass: 0.8, beach: 0.7, forest: 0.9, hills: 0.8, swamp: 0.5, tundra: 0.35, desert: 0.05, mountain: 0.2, snow: 0, lake: 1.5, coast: 1.2, ocean: 0.3, deep: 0 };
 const FARMED = 18; // food from a hex that is all fertile ground
 
-export function assessLand(rng, hexes) {
-  // Springs: rare wells of water in dry or rough country.
-  for (const hx of hexes) {
-    if (hx.water || hx.river || hx.coastal) continue;
-    if ((hx.biome === 'desert' && rng.chance(0.07)) || ((hx.biome === 'hills' || hx.biome === 'tundra') && rng.chance(0.03))) hx.spring = true;
-  }
+// What a hex is told of its water and food: a reading of the land for the hex laid over
+// it, made after the land's own reckoning (the springs are points of the land: landGrid).
+// Nothing is decided here, and no dice are thrown.
+export function assessLand(world) {
+  const hexes = world.hexes;
+  landGrid(world);
+  for (const hx of hexes) delete hx.spring;
+  for (const [x, y] of world.springs || []) { const i = hexAt(x, y); if (i >= 0 && !hexes[i].water) hexes[i].spring = true; }
   for (const hx of hexes) {
     // Beside a lake: four square miles or more of fresh lake lie in this hex, or a tarn big
     // enough to build by, so its shore is here to stand on. (A lake that fills the next hex
@@ -73,10 +76,35 @@ export function landGrid(world) {
     if (biome === 'hills') hilly[q] = 1;
     going[q] = (BIOMES[biome] && BIOMES[biome].move) || 1;
   }
-  return (world.landGrid = { w, h, n, SPOT, hilly, going, wide, food, kind, biomes, bio, fert, toll: null });
+  // Springs: rare wells of water in dry or rough country, each at a spot of the land (with
+  // dice of their own, so that nothing else is moved by them). Not where a river or the
+  // shore is at hand. As many as there were when they were thrown for hex by hex: so many
+  // to each hex's worth of such ground (data/setting.json, founding.springs).
+  const SP = TABLES.setting.founding.springs, perSpot = (SPOT * SPOT) / (1.5 * Math.sqrt(3) * HEX * HEX), dice = makeRng(`${seed}:springs`), springs = [], spring = new Uint8Array(n);
+  for (let q = 0; q < n; q++) {
+    if (kind[q] !== 1) continue;
+    const b = biomes[bio[q] - 1], chance = b === 'desert' ? SP.desert : SP.rough.includes(b) ? SP.other : 0, roll = dice.next(), ox = dice.next(), oy = dice.next();
+    if (!chance || roll >= chance * perSpot) continue;
+    const i = q % w, j = (q / w) | 0;
+    let shore = false;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const i1 = i + di, j1 = j + dj; if (i1 >= 0 && j1 >= 0 && i1 < w && j1 < h && (!kind[j1 * w + i1] || kind[j1 * w + i1] === 2)) shore = true; }
+    if (shore) continue;
+    spring[q] = 1; springs.push([Math.round((i + 0.25 + ox * 0.5) * SPOT * 100) / 100, Math.round((j + 0.25 + oy * 0.5) * SPOT * 100) / 100]);
+  }
+  // (A spring feeds the country round it, as it fed its hex.)
+  const near = Math.round((0.5 * HEX * Math.sqrt(3)) / SPOT);
+  for (let q = 0; q < n; q++) {
+    if (!spring[q]) continue;
+    const i = q % w, j = (q / w) | 0;
+    for (let dj = -near; dj <= near; dj++) for (let di = -near; di <= near; di++) { const i1 = i + di, j1 = j + dj; if (i1 >= 0 && j1 >= 0 && i1 < w && j1 < h && di * di + dj * dj <= near * near && kind[j1 * w + i1]) food[j1 * w + i1] += SP.food; }
+  }
+  world.springs = springs;
+  return (world.landGrid = { w, h, n, SPOT, hilly, going, wide, food, kind, biomes, bio, fert, spring, toll: null });
 }
 export function landKeep(world) {
   const { seed, terrain: T } = world, G = landGrid(world), { w, h, n, hilly, going, wide, food, kind } = G;
+  if (G.spots) return G.spots;
+  const capOf = new Float32Array(n);
   const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX;
   const R = Math.ceil((2.5 * STEP) / SPOT), near = Math.ceil((0.55 * STEP) / SPOT), share = (SPOT * SPOT) / AREA, spots = [];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -92,8 +120,9 @@ export function landKeep(world) {
       cap += food[p] * (d < 0.5 ? 1 : d < 1.5 ? 0.8 : 0.5);
       // (Mining country within a day: hills and mountains, by what share of the land in reach.)
       if (d <= 1.5 && kind[p]) { all++; if (kind[p] === 3 || hilly[p]) rough++; }
-      if (!water && Math.abs(di) <= near && Math.abs(dj) <= near && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2)) water = true;
+      if (!water && Math.abs(di) <= near && Math.abs(dj) <= near && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2 || G.spring[p])) water = true;
     }
+    capOf[q] = cap * share;
     spots.push({ q, x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, food: food[q], cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
   }
   const { traffic, bridged, toll } = naturalRoutes(spots, { w, h, kind, going, wide, STEP });
@@ -108,6 +137,7 @@ export function landKeep(world) {
     p.routes = m; p.crossing = cross;
   }
   G.spots = spots; // (the villages, mines and forts founded later are founded on them too)
+  G.cap = capOf; // (what the land round each spot can keep, by spot)
   return spots;
 }
 

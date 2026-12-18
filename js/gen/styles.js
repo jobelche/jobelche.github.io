@@ -12,7 +12,7 @@
 // A town's wall is a separate choice, made from the pack's habits, what the country
 // round the town can supply, and how rich the town is: a forest town of stone-builders
 // may still have only a palisade, and the capital of the same country a wall of stone.
-import { neighbors, hexDistance } from './hexgrid.js';
+import { groundAt, landRound, realmsRound, stepsBetween, peoplesAt } from './landread.js';
 import { TABLES, byKey } from './tables.js';
 import { landTraits, plus, fit, allowed } from './traits.js';
 import { PRODUCE } from './land.js';
@@ -47,14 +47,15 @@ export function packForLand(packKeys, base, hx, salt) {
 // builder, how rich it is, and whatever its people's way of life and building give.
 const RICH = { capital: 1, city: 0.75, town: 0.3, fort: 0.35, village: 0.1 };
 export function townTraits(world, s, culture) {
-  const hx = world && world.hexes ? world.hexes[s.hex] : null;
-  let ctx = hx ? landTraits(hx) : {};
-  if (hx) {
-    const near = [hx, ...neighbors(hx.i).filter((n) => n >= 0).map((n) => world.hexes[n])].filter((h) => h && !h.water);
-    const share = (f) => (near.length ? near.filter(f).length / near.length : 0);
-    ctx['wood-near'] = share((h) => h.biome === 'forest');
-    ctx['stone-near'] = share((h) => h.biome === 'hills' || h.biome === 'mountain' || h.biome === 'snow');
-    ctx['clay-near'] = (hx.river ? 0.5 : 0) + share((h) => h.biome === 'plains' || h.biome === 'grass') * 0.5;
+  // (Read off the land where the place stands: its own ground, and the country within a
+  // day's carting, a hex step and a half round it.)
+  const here = world && world.terrain && s.at ? groundAt(world, s.at, s.tier === 'village' || s.tier === 'fort' ? s.tier : 'town') : null;
+  let ctx = here ? landTraits({ ...here, biome: s.biome || here.biome, river: s.river, coastal: s.coastal, lakeside: s.lakeside }) : {};
+  if (here) {
+    const near = landRound(world, s.at, 1.5);
+    ctx['wood-near'] = near.share('forest');
+    ctx['stone-near'] = near.share('hills', 'mountain', 'snow');
+    ctx['clay-near'] = (s.river ? 0.5 : 0) + near.share('plains', 'grass') * 0.5;
   } else { ctx['wood-near'] = 0.3; ctx['stone-near'] = 0.3; ctx['clay-near'] = 0.3; }
   // What the place itself yields puts building stuff to hand (a quarry, a timber camp,
   // a clay pit): each kind of produce says what it brings near (data/produce.json).
@@ -142,16 +143,16 @@ export function standing(world, s, traits, faith, civics) {
   if (s.spring) set('spring');
   if (s.cistern && !s.river && !s.spring && !s.lakeside && !s.coastal) set('cistern');
   if ((s.cultureMix || []).filter(([c]) => c !== s.culture).reduce((a, [, w]) => a + w, 0) >= 0.3) set('mixed');
-  const hx = world && world.hexes ? world.hexes[s.hex] : null;
+  const onLand = world && world.terrain && s.at;
   // How well the land feeds the place: its own ground, or for a town the country it draws on.
-  ctx.plenty = Math.max(0, Math.min(1, Math.max(((hx && hx.food) || 0) / 8, (s.cap || 0) / 65)));
+  ctx.plenty = Math.max(0, Math.min(1, Math.max((onLand ? landRound(world, s.at, 0.55).food : 0) / 8, (s.cap || 0) / 65)));
   if (ctx.plenty >= 0.7) set('abundant');
-  if (hx && hx.oldLayer) set('in-empire');
+  if (onLand && peoplesAt(world, s.at[0], s.at[1]).old) set('in-empire');
   const realm = world && world.realms && s.realm >= 0 ? world.realms[s.realm] : null;
   if (realm) {
     set(`rule:${realm.rule || 'crown'}`);
     const capital = world.settlements[realm.capital];
-    if (capital && hexDistance(capital.hex, s.hex) >= 10) set('far');
+    if (capital && capital.at && s.at && stepsBetween(capital.at, s.at) >= 10) set('far');
   }
   if (world && world.settlements) {
     let top = s;
@@ -187,12 +188,12 @@ export const ESTABLISHMENTS = byKey(TABLES.establishments);
 // What is known of where a place stands, beyond its land and people.
 export function situation(world, s, traits) {
   const ctx = { ...traits };
-  const hx = world && world.hexes ? world.hexes[s.hex] : null;
   const realm = world && world.realms && s.realm >= 0 ? world.realms[s.realm] : null;
-  if (hx) {
-    const near = neighbors(hx.i).filter((n) => n >= 0).map((n) => world.hexes[n]).filter((h) => h && !h.water);
-    if (near.some((h) => h.realm >= 0 && h.realm !== hx.realm)) ctx.border = 1;
-    if (hx.realm < 0 || near.some((h) => h.realm < 0)) ctx.frontier = 1;
+  if (world && world.domains && s.at) {
+    // (Whose ground lies a hex step from the place, on eight sides.)
+    const near = realmsRound(world, s.at);
+    if (near.some((r) => r >= 0 && r !== s.realm)) ctx.border = 1;
+    if (s.realm < 0 || near.some((r) => r < 0)) ctx.frontier = 1;
   }
   const age = s.founded != null ? -s.founded : 0;
   if (age > 250) ctx.old = Math.min(1, age / 900);
@@ -207,7 +208,7 @@ export function situation(world, s, traits) {
   if (exits.some(through)) ctx.road = 1;
   if ((s.pop || 0) <= 300) ctx.small = 1;
   const parent = world && world.settlements && s.parent >= 0 ? world.settlements[s.parent] : null;
-  if (s.tier === 'village' && exits.length <= 1 && !ctx.road && (!parent || hexDistance(s.hex, parent.hex) >= 2)) ctx.remote = 1;
+  if (s.tier === 'village' && exits.length <= 1 && !ctx.road && (!parent || !parent.at || !s.at || stepsBetween(s.at, parent.at) >= 1.5)) ctx.remote = 1;
   return ctx;
 }
 export function civicsOf(world, s, traits, C) {

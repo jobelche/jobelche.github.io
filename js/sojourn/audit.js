@@ -23,6 +23,7 @@ import { isHigh, PRODUCE } from '../gen/land.js';
 import { fallFits } from '../gen/chronicle.js';
 import { provinceTitles } from '../gen/realms.js';
 import { calendarOf, unfitMonths, YEAR_DAYS } from '../gen/calendar.js';
+import { waterOf, wayOverWater } from '../gen/sea.js';
 import { PATTERNS, THIN_FOLK, countryNote } from '../gen/population.js';
 import { fieldSystem, farmTraits, USE_KEYS } from '../places/hexfields.js';
 import { BUILT_MARKS } from '../places/facts.js';
@@ -301,23 +302,16 @@ export function auditWorld(world, visited = null) {
   {
     const TOWN = new Set(['capital', 'city', 'town']), R = world.seaRoutes || [];
     const ports = S.filter((s) => s.harbour === 'sea' && TOWN.has(s.tier));
-    // The sea each port is on (a port is on the sea of the water hexes round it).
-    const sea = new Map(), label = new Int32Array(H.length).fill(-1);
-    let seas = 0;
-    for (const h of H) {
-      if (!h.water || h.lakeHex || label[h.i] >= 0) continue;
-      const q = [h.i]; label[h.i] = seas;
-      for (let k = 0; k < q.length; k++) for (const n of neighbors(q[k])) if (n >= 0 && label[n] < 0 && H[n].water && !H[n].lakeHex) { label[n] = seas; q.push(n); }
-      seas++;
-    }
-    for (const p of ports) sea.set(p.id, new Set(neighbors(p.hex).filter((n) => n >= 0 && label[n] >= 0).map((n) => label[n])));
+    // The water each port's boats lie on, and how far apart two ports stand: asked of the
+    // water and the land, not of the hexes laid over them.
+    const sea = new Map(ports.map((p) => [p.id, waterOf(world, p)]));
+    const milesApart = (a, b) => (Math.hypot(a.x - b.x, a.y - b.y) / (HEX * Math.sqrt(3))) * MILES_PER_HEX;
     const sailing = new Set(R.flatMap((r) => [r.a, r.b]));
     // A port with no way by water, though another port stands on its sea within 300 miles.
-    const idle = ports.filter((p) => !sailing.has(p.id) && ports.some((o) => o !== p && hexDistance(o.hex, p.hex) * MILES_PER_HEX <= 300 && [...sea.get(o.id)].some((x) => sea.get(p.id).has(x))));
+    const idle = ports.filter((p) => !sailing.has(p.id) && sea.get(p.id) >= 0 && ports.some((o) => o !== p && sea.get(o.id) === sea.get(p.id) && milesApart(o, p) <= 300));
     add('sea.harbours-without-sea-routes', 'The sea', 'Ports with no way by sea, though another port stands on the same sea within 300 miles', idle.map((s) => s.name), ports.length);
-    // A way by water crosses water: at most three hexes of shore at each end.
-    const dry = R.filter((r) => r.path.slice(4, -4).some((i) => !H[i].water) || r.path.filter((i) => H[i].water).length === 0)
-      .map((r) => `${S[r.a].name} to ${S[r.b].name}`);
+    // A way by water lies over water: no more than half a hex of land in any one stretch of it.
+    const dry = R.filter((r) => wayOverWater(world, r).dry > MILES_PER_HEX / 2).map((r) => `${S[r.a].name} to ${S[r.b].name}`);
     add('sea.route-over-land', 'The sea', 'Ways by water that cross land', dry, R.length);
     const wrong = R.filter((r) => S[r.a].harbour !== r.water || S[r.b].harbour !== r.water).map((r) => `${S[r.a].name} to ${S[r.b].name}`);
     add('sea.route-without-harbour', 'The sea', 'Ways by water that end where no boats are kept', wrong, R.length);

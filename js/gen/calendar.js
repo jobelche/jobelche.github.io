@@ -3,7 +3,8 @@
 // a few days over. What the months are called is each people's own: named for the work
 // and weather of its homeland, drawn once for the people in this world. Each people
 // counts its years from something it remembers.
-import { inEmpire } from './history.js';
+import { inEmpireAt } from './history.js';
+import { ownGround, groundAt } from './landread.js';
 import { TABLES } from './tables.js';
 import { makeRng } from './rng.js';
 import { hexDistance } from './hexgrid.js';
@@ -23,10 +24,8 @@ export function seasonOfDay(day) {
 
 // What is known of a people's homeland: its own hexes, taken together.
 export function homeland(world, ck) {
-  const mine = world.hexes.filter((h) => !h.water && h.culture === ck);
-  const list = mine.length ? mine : world.hexes.filter((h) => !h.water && h.settlement >= 0 && world.settlements[h.settlement].culture === ck);
-  const step = Math.max(1, Math.floor(list.length / 40));
-  return blend(list.filter((h, k) => k % step === 0).map((h) => landTraits(h)));
+  // (Forty points of its own country, spread over the whole of it: gen/landread.js.)
+  return blend(ownGround(world, ck, 40).map((at) => landTraits(groundAt(world, at, 'village'))));
 }
 
 const made = new WeakMap();
@@ -49,7 +48,7 @@ export function calendarOf(world, ck) {
   const count = new Map();
   for (const s of S) if (s.realm >= 0) count.set(s.realm, (count.get(s.realm) || 0) + 1);
   const realm = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => world.realms[id])[0] || null;
-  const empire = (world.empires || []).filter((e) => S.some((s) => inEmpire(e, world.hexes, s.hex))).sort((a, b) => b.end - a.end)[0] || null;
+  const empire = (world.empires || []).filter((e) => S.some((s) => inEmpireAt(e, s.at))).sort((a, b) => b.end - a.end)[0] || null;
   const town = S.filter((s) => ['capital', 'city', 'town'].includes(s.tier)).sort((a, b) => a.founded - b.founded)[0] || null;
   const known = {};
   if (realm) known.realm = 1;

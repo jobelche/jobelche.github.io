@@ -24,11 +24,6 @@ const STEP_OVER = { shore: 1.2, sea: 2, deep: 4, road: 0.5, oldRoad: 0.8, river:
 // land's own raster.
 export function computeKnowledge(world) {
   const { hexes } = world, G = world.ground, D = world.domains;
-  // (Old roads, as the pairs of neighbouring hexes they pass through.)
-  world.oldWays = [];
-  for (const hx of hexes) if (hx.oldRoad) for (const n of neighbors(hx.i)) if (n > hx.i && hexes[n].oldRoad) world.oldWays.push([hx, hexes[n]]);
   const know = knowOn(world, REACH, STEP_OVER);
-  delete world.oldWays;
   D.know = Uint8Array.from(know, (v) => Math.round(Math.min(1, v) * 255));
-  for (const hx of hexes) hx.know = D.know[cellAt(G, hx.x, hx.y)] / 255;
 }

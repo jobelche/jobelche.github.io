@@ -11,6 +11,7 @@ import { TABLES } from './tables.js';
 import { makeRng } from './rng.js';
 import { allowed, fit } from './traits.js';
 import { CULTURES } from './culture.js';
+import { peoplesAt } from './landread.js';
 import { styleOf } from './styles.js';
 import { defaultFaith } from './faith.js';
 import { personOf } from './names.js';
@@ -20,7 +21,7 @@ const PLACE = { capital: 'city', city: 'city', town: 'town', village: 'village',
 const TOLD = 0.85; // the share of tales a world tells at all
 
 function tell(tale, s, world, rng) {
-  const hx = world.hexes[s.hex];
+  const old = s.at ? peoplesAt(world, s.at[0], s.at[1]).old : null; // (the old empire whose ground the place stands on)
   let top = s;
   for (let k = 0; k < 6 && top.parent >= 0; k++) top = world.settlements[top.parent];
   const words = {
@@ -28,7 +29,7 @@ function tell(tale, s, world, rng) {
     name: s.name,
     person: personOf(rng, s.culture).name,
     years: rng.int(20, 60),
-    empire: hx.oldLayer && world.empires[hx.oldLayer.empire] ? world.empires[hx.oldLayer.empire].name : 'old empire',
+    empire: old && world.empires[old.empire] ? world.empires[old.empire].name : 'old empire',
     market: top.name,
   };
   return tale.desc.replace(/\{(\w+)\}/g, (m, k) => (words[k] != null ? words[k] : m));

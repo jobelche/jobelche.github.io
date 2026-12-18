@@ -4,9 +4,10 @@
 // realm, the land is divided into provinces, each governed from a seat: the capital's
 // own crown lands, and the realm's other cities and largest towns. Every hex belongs to
 // the province whose seat is cheapest to reach.
+import { roadOf } from './landways.js';
 import { makeGround, landCell, cellAt, spread, readInto } from './domains.js';
 import { TABLES } from './tables.js';
-import { neighbors } from './hexgrid.js';
+import { neighbors, HEX } from './hexgrid.js';
 import { BIOMES } from './land.js';
 import { realmName, placeName, personName, personOf } from './names.js';
 import { makeRng } from './rng.js';
@@ -52,8 +53,14 @@ function growFrom(hexes, seeds, limit, assign) {
   }
 }
 
-// Where a place stands on the ground: its own spot, or its hex's middle.
-const spot = (G, hexes, s) => landCell(G, s.x ?? hexes[s.hex].x, s.y ?? hexes[s.hex].y);
+// Where a place stands on the ground: the spot it was founded on.
+const spot = (G, hexes, s) => landCell(G, s.at[0], s.at[1]);
+const STEP_U = HEX * Math.sqrt(3), HEX_AREA = 1.5 * Math.sqrt(3) * HEX * HEX;
+// How much land each of a raster's holders has, in hexes' worth (a realm's size is told so).
+function sizes(D, raster, n) { const out = new Float64Array(n), a = (D.CS * D.CS) / HEX_AREA; for (let k = 0; k < raster.length; k++) if (raster[k] >= 0 && raster[k] < n) out[raster[k]] += a; return Array.from(out, (v) => Math.round(v)); }
+// What the hexes are told (a reading of the land, for the hexes laid over it: nothing is decided by it).
+function tellHexes() { /* (the hexes are told at the end: gen/overlay.js) */ }
+const here = (D, s) => cellAt(D, s.at[0], s.at[1]);
 
 export function growRealms(world) {
   const { rng, hexes, settlements } = world;
@@ -67,11 +74,11 @@ export function growRealms(world) {
   }));
   spread(G, capitals.map((s, k) => [spot(G, hexes, s), k]), () => 60, D.sphere);
   D.realm.set(D.sphere);
-  readInto(G, hexes, D.realm, 'realm');
-  // (A capital's own hex is its realm's, wherever in the hex it stands.)
-  capitals.forEach((s, k) => { hexes[s.hex].realm = k; });
-  for (const hx of hexes) if (hx.realm >= 0) realms[hx.realm].hexes++;
-  for (const s of settlements) s.realm = hexes[s.hex].realm;
+  sizes(D, D.realm, realms.length).forEach((v, k) => { realms[k].hexes = v; });
+  // (A place is of the realm whose ground it stands on.)
+  for (const s of settlements) s.realm = D.realm[here(D, s)];
+  capitals.forEach((s, k) => { s.realm = k; });
+  tellHexes(world);
   return realms;
 }
 
@@ -95,22 +102,16 @@ export function formProvinces(world) {
       realm.provinces.push(id);
     }
   }
-  spread(G, provinces.map((p) => [spot(G, hexes, settlements[p.seat]), p.id]), (n, k) => (D.sphere[n] === provinces[k].realm ? 60 : 0), D.sphereProvince);
+  // (Every piece of a realm's ground is of one of its provinces: the nearest seat's, over the land.)
+  spread(G, provinces.map((p) => [spot(G, hexes, settlements[p.seat]), p.id]), (n, k) => (D.sphere[n] === provinces[k].realm ? 1e9 : 0), D.sphereProvince);
   D.province.set(D.sphereProvince);
-  readInto(G, hexes, D.province, 'province');
-  // (A hex is of a province of its own realm: where its middle reads otherwise, it has none
-  // until a neighbour's is given it below; and a seat's hex is its own province's.)
-  for (const hx of hexes) if (hx.province >= 0 && provinces[hx.province].realm !== hx.realm) hx.province = -1;
-  for (const p of provinces) { const hx = hexes[settlements[p.seat].hex]; if (hx.realm === p.realm) hx.province = p.id; }
-  for (let pass = 0; pass < 4; pass++) for (const hx of hexes) {
-    if (hx.water || hx.realm < 0 || hx.province >= 0) continue;
-    for (const n of neighbors(hx.i)) if (n >= 0 && hexes[n].realm === hx.realm && hexes[n].province >= 0) { hx.province = hexes[n].province; break; }
-  }
-  for (const hx of hexes) if (hx.province >= 0) provinces[hx.province].hexes++;
+  sizes(D, D.province, provinces.length).forEach((v, k) => { provinces[k].hexes = v; });
   for (const s of settlements) {
-    s.province = hexes[s.hex].province;
+    s.province = D.province[here(D, s)];
     if (s.province >= 0 && provinces[s.province].seat === s.id) s.seat = true;
   }
+  for (const p of provinces) { const seat = settlements[p.seat]; seat.province = p.id; seat.seat = true; }
+  tellHexes(world);
   return provinces;
 }
 
@@ -126,84 +127,55 @@ export function holdClaims(world) {
   // On the land: each place holds the ground within its reach (so many hex steps, over
   // land, inside its own realm's sphere). What no place reaches is nobody's.
   const reaches = [];
-  const left = new Int8Array(hexes.length).fill(-1);
   let top = 0;
-  for (const hx of hexes) { hx.sphere = hx.realm ?? -1; hx.sphereProvince = hx.province ?? -1; }
   for (const s of settlements) {
-    if (hexes[s.hex].sphere < 0) continue;
+    const sphere = D.sphere[here(D, s)];
+    if (sphere < 0) continue;
     let reach = C.reach[s.kind === 'guard post' ? 'post' : s.tier] ?? C.reach.village;
     if (rng.chance(C.less)) reach -= 1;
-    if (reach > left[s.hex]) left[s.hex] = reach;
     top = Math.max(top, reach);
-    reaches.push([s, reach]);
-  }
-  // Each hex keeps the longest reach still left when it is come to.
-  for (let r = top; r > 0; r--) {
-    for (const hx of hexes) {
-      if (left[hx.i] !== r) continue;
-      for (const n of neighbors(hx.i)) {
-        if (n < 0 || hexes[n].water || hexes[n].sphere !== hx.sphere) continue;
-        if (left[n] < r - 1) left[n] = r - 1;
-      }
-    }
+    reaches.push([s, reach, sphere]);
   }
   const held = new Int8Array(G.N).fill(-1);
   {
     // (A head start of what the greatest reach has over this one, so that one spreading serves all.)
-    spread(G, reaches.map(([s, reach]) => [spot(G, hexes, s), hexes[s.hex].sphere, top - reach]), (n, k) => (D.sphere[n] === k ? top - 0.5 : 0), held, true); // (half a step short: a place may stand half a hex from its hex's middle)
+    spread(G, reaches.map(([s, reach, sphere]) => [spot(G, hexes, s), sphere, top - reach]), (n, k) => (D.sphere[n] === k ? top - 0.5 : 0), held, true);
+    // (A place holds the ground it stands on, however short its reach.)
+    for (const [s, , sphere] of reaches) { const k = spot(G, null, s); if (held[k] < 0) held[k] = sphere; }
     for (let k = 0; k < G.N; k++) { D.realm[k] = held[k]; D.province[k] = held[k] >= 0 ? D.sphereProvince[k] : -1; }
   }
-  for (const r of realms) r.hexes = 0;
-  for (const p of provinces) p.hexes = 0;
-  for (const hx of hexes) {
-    if (hx.water || hx.sphere < 0) continue;
-    // (A hex is held if the land at its middle is, or a place stands in it.)
-    const mid = cellAt(G, hx.x, hx.y), onLand = Number.isFinite(G.cost[mid]);
-    if (hx.settlement < 0 && (onLand ? held[mid] < 0 : left[hx.i] < 0)) { hx.realm = -1; hx.province = -1; continue; }
-    realms[hx.realm].hexes++;
-    if (hx.province >= 0) provinces[hx.province].hexes++;
-  }
+  sizes(D, D.realm, realms.length).forEach((v, k) => { realms[k].hexes = v; });
+  sizes(D, D.province, provinces.length).forEach((v, k) => { provinces[k].hexes = v; });
+  // (A place is of the realm and province whose ground it stands on: its own ground is always held.)
+  for (const s of settlements) { const k = spot(G, null, s); s.realm = D.realm[k]; s.province = D.province[k]; }
+  tellHexes(world);
 }
 
 // A fort is fed from its market town, and the way between them cannot lie through
 // another realm's land. Where the track that was cut does, the fort looks to another
 // town of its own realm that it can reach, or a new track is cut round. And a fort set to
 // watch a border watches the wilds instead, if no other realm holds land near it.
-export function supplyForts({ hexes, settlements, roads, findPath }) {
-  const C = REALMS.claims;
-  const foreign = (f) => (hx) => hx.realm >= 0 && hx.realm !== f.realm;
-  // The towns a fort can reach along roads without leaving its own or unclaimed land.
-  const reachable = (f) => {
-    const bad = foreign(f), seen = new Set([f.hex]), q = [f.hex], found = [];
-    for (let k = 0; k < q.length; k++) {
-      for (const n of neighbors(q[k])) {
-        if (n < 0 || seen.has(n) || hexes[n].water || !hexes[n].road || bad(hexes[n])) continue;
-        seen.add(n); q.push(n);
-        const o = hexes[n].settlement >= 0 ? settlements[hexes[n].settlement] : null;
-        if (o && o.realm === f.realm && o.tier !== 'village' && o.tier !== 'fort') found.push(o);
-      }
-    }
-    return found;
-  };
-  const near = (i, d) => {
-    const seen = new Set([i]);
-    let ring = [i];
-    for (let k = 0; k < d; k++) {
-      const next = [];
-      for (const c of ring) for (const n of neighbors(c)) if (n >= 0 && !seen.has(n)) { seen.add(n); next.push(n); }
-      ring = next;
-    }
-    return [...seen];
-  };
+export function supplyForts(world) {
+  const { settlements, roads, ways } = world, D = world.domains, C = REALMS.claims;
+  const realmAt = (x, y) => D.realm[cellAt(D, x, y)];
   for (const f of settlements) {
     if (f.tier !== 'fort') continue;
-    if (f.fortWhy === 'border' && !near(f.hex, C.rivalWithin).some((i) => !hexes[i].water && hexes[i].realm >= 0 && hexes[i].realm !== f.realm)) f.fortWhy = 'wilds';
+    const foreign = (x, y) => { const r = realmAt(x, y); return r >= 0 && r !== f.realm; };
+    // (Whether another realm holds land within reach of the fort: looked for on the land round it.)
+    if (f.fortWhy === 'border') {
+      let rival = false;
+      const R = C.rivalWithin * STEP_U;
+      for (let dy = -R; dy <= R && !rival; dy += D.CS * 2) for (let dx = -R; dx <= R; dx += D.CS * 2) { if (dx * dx + dy * dy > R * R) continue; const x = f.at[0] + dx, y = f.at[1] + dy; if (x < 0 || y < 0 || x >= D.W * D.CS || y >= D.H * D.CS) continue; if (D.land[cellAt(D, x, y)] && foreign(x, y)) { rival = true; break; } }
+      if (!rival) f.fortWhy = 'wilds';
+    }
     if (f.parent < 0) continue;
-    const towns = reachable(f);
+    // The towns a fort can reach along roads without leaving its own or unclaimed land.
+    const reached = ways.alongRoads(f.at, (x, y) => !foreign(x, y));
+    const towns = settlements.filter((o) => o.realm === f.realm && o.tier !== 'village' && o.tier !== 'fort' && reached(o.at));
     if (towns.includes(settlements[f.parent])) continue;
     if (towns.length) {
-      // Another town of its own realm is at the end of a road already.
-      const old = settlements[f.parent], now = towns[0];
+      // Another town of its own realm is at the end of a road already: the nearest of them.
+      const old = settlements[f.parent], now = towns.sort((a, b) => Math.hypot(a.at[0] - f.at[0], a.at[1] - f.at[1]) - Math.hypot(b.at[0] - f.at[0], b.at[1] - f.at[1]) || a.id - b.id)[0];
       old.villages = (old.villages || []).filter((v) => v !== f.id);
       (now.villages = now.villages || []).push(f.id);
       f.parent = now.id;
@@ -211,8 +183,8 @@ export function supplyForts({ hexes, settlements, roads, findPath }) {
       continue;
     }
     // No road will do: cut a track that keeps out of the other realm's land.
-    const path = findPath(f.hex, settlements[f.parent].hex, 6000, (hx) => (foreign(f)(hx) ? Infinity : 0));
-    if (path) { path.forEach((i) => (hexes[i].road = true)); roads.push({ path, long: true }); }
+    const found = ways.findWay(f.at, settlements[f.parent].at, { block: foreign });
+    if (found && found.way.length > 1) { ways.lay(found); roads.push(roadOf(found, { long: true, a: f.id, b: f.parent })); }
   }
 }
 

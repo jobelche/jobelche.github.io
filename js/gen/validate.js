@@ -1,24 +1,22 @@
 // The last stage before the map is shown: check the world for anything broken, mend
 // what can be mended, and list what could not. Problems are kept on the world so the
 // tests (and the curious) can see them.
-import { hexDistance } from './hexgrid.js';
 
 export function validateWorld(W) {
   const problems = [], fixed = [];
-  const S = W.settlements, H = W.hexes;
+  const S = W.settlements, T = W.terrain;
   const towns = S.filter((s) => s.tier !== 'village' && s.tier !== 'fort');
   const nearestTown = (s) => {
     let best = null, bd = Infinity;
-    for (const t of towns) { if (t === s) continue; const d = hexDistance(H[s.hex], H[t.hex]); if (d < bd) { bd = d; best = t; } }
+    for (const t of towns) { if (t === s) continue; const d = Math.hypot(t.at[0] - s.at[0], t.at[1] - s.at[1]); if (d < bd) { bd = d; best = t; } }
     return best;
   };
   const names = new Map();
   for (const s of S) {
-    const hx = H[s.hex];
-    if (!hx) { problems.push(`${s.name} has no hex`); continue; }
-    if (hx.water) problems.push(`${s.name} stands in water`);
-    // (A hex may hold several places: each must be among its hex's, and the hex's chief one must be one of them.)
-    if (!(hx.places || []).includes(s.id)) { (hx.places = hx.places || []).push(s.id); if (!(hx.settlement >= 0)) hx.settlement = s.id; fixed.push(`${s.name} re-marked on its hex`); }
+    if (!s.at) { problems.push(`${s.name} stands nowhere`); continue; }
+    // (Where it stands is land: asked of the land's own raster at its ground.)
+    const x = s.x ?? s.at[0], y = s.y ?? s.at[1], k = Math.max(0, Math.min(T.H - 1, Math.floor(s.at[1] / T.CS))) * T.W + Math.max(0, Math.min(T.W - 1, Math.floor(s.at[0] / T.CS)));
+    if (T.water[k] && T.water[Math.max(0, Math.min(T.H - 1, Math.floor(y / T.CS))) * T.W + Math.max(0, Math.min(T.W - 1, Math.floor(x / T.CS)))]) problems.push(`${s.name} stands in water`);
     if (s.tier !== 'village' && s.tier !== 'fort' && !(s.river || s.coastal || s.spring || s.lakeside || s.cistern)) {
       s.cistern = true; fixed.push(`${s.name} given a cistern for water`);
     }
@@ -37,7 +35,7 @@ export function validateWorld(W) {
     if (names.has(s.name)) problems.push(`two places called ${s.name}`);
     names.set(s.name, s.id);
   }
-  for (const r of W.roads) if (!r.path || r.path.length < 2) problems.push('a road with no length');
+  for (const r of W.roads) if (!r.way || r.way.length < 2) problems.push('a road with no length');
   for (const R of W.realms) if (!(R.capital >= 0 && S[R.capital])) problems.push(`realm ${R.name} has no capital`);
   return { problems, fixed };
 }

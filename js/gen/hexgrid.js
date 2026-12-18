@@ -16,8 +16,13 @@ export const CORNERS = [...Array(6)].map((_, i) => {
   return [Math.cos(a), Math.sin(a)];
 });
 
+// The hexes are laid over a finished map, and the map owes them nothing: the grid may be
+// moved (setOverlayShift, used by tests/overlay.mjs to prove it) and the land, its places
+// and its roads come out the same.
+let OX = 0, OY = 0;
+export function setOverlayShift(dx = 0, dy = 0) { OX = dx; OY = dy; }
 export function hexCenter(col, row) {
-  return [HEX * SQ3 * (col + 0.5 * (row & 1)) + HEX * SQ3 / 2, HEX * 1.5 * row + HEX];
+  return [HEX * SQ3 * (col + 0.5 * (row & 1)) + HEX * SQ3 / 2 + OX, HEX * 1.5 * row + HEX + OY];
 }
 
 export const MAP_W = HEX * SQ3 * (COLS + 0.5);
@@ -44,7 +49,8 @@ export function hexDistance(a, b) {
   return Math.max(Math.abs(ax - bx), Math.abs(ay - by), Math.abs(az - bz));
 }
 
-export function hexAt(x, y) {
+export function hexAt(x0, y0) {
+  const x = x0 - OX, y = y0 - OY;
   const row = Math.round((y - HEX) / (HEX * 1.5));
   let best = -1, bd = Infinity;
   for (let r = row - 1; r <= row + 1; r++) {
@@ -53,7 +59,7 @@ export function hexAt(x, y) {
     for (let c = col - 1; c <= col + 1; c++) {
       if (c < 0 || c >= COLS) continue;
       const [cx, cy] = hexCenter(c, r);
-      const d = (cx - x) ** 2 + (cy - y) ** 2;
+      const d = (cx - x0) ** 2 + (cy - y0) ** 2;
       if (d < bd) { bd = d; best = r * COLS + c; }
     }
   }

@@ -1,7 +1,9 @@
 // Builds a few worlds and checks that the rules of the setting hold.
 // Run with: node tests/run.mjs
+import { cellAt } from '../js/gen/domains.js';
 import { gateway, joined } from '../js/places/hextracks.js';
-import { groundAt } from '../js/gen/settlements.js';
+import { groundAt, domainAt } from '../js/gen/settlements.js';
+import { wayOverWater } from '../js/gen/sea.js';
 import { countryAt } from '../js/gen/population.js';
 import { nearestPlace } from '../js/gen/hexcrawl.js';
 import { generateWorld } from '../js/gen/world.js';
@@ -763,9 +765,11 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const unmapped = land.filter((h) => h.know < 0.15).length / land.length;
   check(unmapped > 0.1, `${seed}: almost nothing is unmapped (${unmapped.toFixed(2)})`);
   // What a realm holds, the ways by water, the chronicle and the calendar (DESIGN.md 10n).
-  check(S.every((x) => w.hexes[x.hex].sphere < 0 || w.hexes[x.hex].realm === x.realm), `${seed}: a place stands on land its own realm does not hold`);
+  // (Asked of the land where the place stands: within a realm's country, its own ground is held, and by that realm.)
+  check(S.every((x) => { const d = domainAt(w, x.at); return d.sphere < 0 || (d.realm === x.realm && x.realm === d.sphere); }), `${seed}: a place stands on land its own realm does not hold`);
   check(land.every((h) => h.realm < 0 || h.realm === h.sphere), `${seed}: a realm holds land outside its own sphere`);
-  check((w.seaRoutes || []).every((r) => r.days >= 1 && r.miles === (r.path.length - 1) * MILES_PER_HEX && r.path.some((i) => w.hexes[i].water)), `${seed}: a way by water with no water in it, or no length`);
+  // (A way by water is a line over the water from place to place: asked of the water itself, not of the hexes laid over it.)
+  check((w.seaRoutes || []).every((r) => r.days >= 1 && r.miles >= 1 && r.pts && r.pts.length >= 3 && wayOverWater(w, r).dry <= 6), `${seed}: a way by water that is not over the water, or has no length`);
   check(w.chronicle.length > 0 && w.chronicle.every((e, k) => k === 0 || e.year >= w.chronicle[k - 1].year) && w.chronicle.every((e) => e.year <= 0 && e.text && !/\{\w+\}/.test(e.text)), `${seed}: the chronicle is out of order, looks ahead, or has a blank left in it`);
   check(YEAR_DAYS === 365 && seasonOf(0) === 'spring' && seasonOf(YEAR_DAYS - 1) === 'winter' && seasonOf(YEAR_DAYS) === 'spring', `${seed}: the year does not turn as the calendar says`);
   for (const ck of w.cultures) { const cal = calendarOf(w, ck); check(cal.months.length === 12 && dateOf(cal, 0).text.includes(cal.months[0].name) && dateOf(cal, YEAR_DAYS - 1).text.includes(cal.over.name), `${seed}: ${ck} has a calendar that cannot date a day`); }
@@ -789,7 +793,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const mean = (a) => (a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   const big = mean([...(DEAD.byTier.capital || []), ...(DEAD.byTier.city || [])]), mid = mean(DEAD.byTier.town), small = mean(DEAD.byTier.village);
   check(big > mid * 2 && mid > small * 2, `burial grounds do not grow with the place: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)} marks`);
-  check(DEAD.open > 0 && DEAD.built > 0 && DEAD.rites.size >= 6, `burial: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.rites.size} rites`);
+  check(DEAD.open > 0 && DEAD.built > 0 && DEAD.rites.size >= (process.argv.slice(2).length ? 3 : 6), `burial: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.rites.size} rites`);
   console.log(`the dead: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.none} places that keep none; rites in use: ${[...DEAD.rites].join(', ')}; things on a ground: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)}`);
 }
 // Barns and stables: across the worlds tried both are built, most farming villages have

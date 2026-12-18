@@ -2,7 +2,8 @@
 // "Authoring Hierarchical Road Networks" (2011): a proximity graph on travel cost, so a
 // link is kept only if no other town lies "between" its two ends. Each road's line on the
 // land is then found in roadlines.js.
-import { neighbors, hexDistance } from './hexgrid.js';
+import { roadOf, nearWay } from './landways.js';
+import { neighbors, hexDistance, HEX } from './hexgrid.js';
 import { BIOMES } from './land.js';
 
 // A* over the hex grid with a binary heap. Existing roads (even overgrown ancient ones)
@@ -43,29 +44,27 @@ export function makePathfinder(hexes) {
 // Present-day roads. Every village, mine and fort has a track to its market town. Towns
 // are joined by a sparse proximity network; busy links are roads, quiet ones tracks.
 // Between two realms only the single cheapest link survives. Boom towns are too new.
-export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
-  const roads = ancientRoads.slice();
+export function buildRoads({ hexes, settlements, ways, ancientRoads }) {
+  const roads = ancientRoads.slice(), STEP = HEX * Math.sqrt(3);
+  const steps = (a, b) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) / STEP;
   for (const st of settlements) {
     if (st.parent < 0) continue;
-    // (A place that shares its hex with a greater one has no road of its own on the map: it
-    // is joined to the ways there are by a lane, like any village of the country close up.)
-    if (hexes[st.hex].settlement !== st.id) continue;
-    const path = findPath(st.hex, settlements[st.parent].hex);
-    if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: st.tier === 'fort' }); }
+    const found = ways.findWay(st.at, settlements[st.parent].at);
+    if (found && found.way.length > 1) { ways.lay(found); roads.push(roadOf(found, { long: st.tier === 'fort', a: st.id, b: st.parent })); }
   }
   const nodes = settlements.filter((s) => s.tier !== 'village' && s.tier !== 'fort' && !s.boom);
   const cache = new Map();
   const pathOf = (a, b) => {
     const k = a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`;
-    if (!cache.has(k)) cache.set(k, findPath(a.hex, b.hex, 6000));
+    if (!cache.has(k)) cache.set(k, a.id < b.id ? ways.findWay(a.at, b.at) : ways.findWay(b.at, a.at));
     return cache.get(k);
   };
   const cost = (a, b) => { const p = pathOf(a, b); return p ? p.cost : Infinity; };
   const G = 3; // sparseness: 2 is a Gabriel graph; higher keeps fewer links
   const pairs = new Map();
   for (const a of nodes) {
-    const near = nodes.filter((b) => b !== a && hexDistance(a.hex, b.hex) <= 26).sort((p, q) => hexDistance(a.hex, p.hex) - hexDistance(a.hex, q.hex)).slice(0, 6);
-    for (const b of near) pairs.set(a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`, [a, b]);
+    const near = nodes.filter((b) => b !== a && steps(a, b) <= 26).sort((p, q) => steps(a, p) - steps(a, q) || p.id - q.id).slice(0, 6);
+    for (const b of near) pairs.set(a.id < b.id ? `${a.id}-${b.id}` : `${b.id}-${a.id}`, a.id < b.id ? [a, b] : [b, a]);
   }
   const kept = [];
   for (const [a, b] of pairs.values()) {
@@ -74,10 +73,10 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
     let blocked = false;
     for (const p of nodes) {
       if (p === a || p === b) continue;
-      if (hexDistance(a.hex, p.hex) + hexDistance(b.hex, p.hex) > hexDistance(a.hex, b.hex) * 1.7) continue;
+      if (steps(a, p) + steps(b, p) > steps(a, b) * 1.7) continue;
       if (cab ** G >= cost(a, p) ** G + cost(b, p) ** G) { blocked = true; break; }
     }
-    if (!blocked) kept.push({ a, b, cab, path: pathOf(a, b) });
+    if (!blocked) kept.push({ a, b, cab, found: pathOf(a, b) });
   }
   const links = [], bridge = new Map();
   for (const e of kept) {
@@ -91,73 +90,42 @@ export function buildRoads({ hexes, settlements, findPath, ancientRoads }) {
   const sorted = links.map((e) => e.traffic).sort((x, y) => y - x);
   const busy = sorted[Math.floor(sorted.length * 0.45)] || 0;
   for (const e of links) {
-    if (ancientRoads.some((r) => r.kept && r.path.includes(e.a.hex) && r.path.includes(e.b.hex))) continue;
-    e.path.forEach((p) => (hexes[p].road = true));
-    roads.push({ path: e.path, long: e.traffic >= busy || e.a.realm !== e.b.realm, link: true });
+    // (An old road still kept up passes both towns already.)
+    if (ancientRoads.some((r) => r.kept && nearWay(r.way, e.a.at) < 0.6 && nearWay(r.way, e.b.at) < 0.6)) continue;
+    ways.lay(e.found);
+    roads.push(roadOf(e.found, { long: e.traffic >= busy || e.a.realm !== e.b.realm, link: true, a: e.a.id, b: e.b.id }));
   }
   return roads;
 }
 
-// The direction a road leaves a place, from its line on the land a few miles out.
-function leaveAngle(r, k, dir, hexes, at = null) {
-  const h = at ? { x: at[0], y: at[1] } : hexes[r.path[k]];
-  if (!r.pts) { const nb = hexes[r.path[k + dir]]; return Math.atan2(nb.y - h.y, nb.x - h.x); }
-  let best = 0, bd = Infinity;
-  r.pts.forEach(([x, y], i) => { const d = Math.hypot(x - h.x, y - h.y); if (d < bd) { bd = d; best = i; } });
-  // Walk the line in the direction of the neighbouring hex.
-  const nb = hexes[r.path[k + dir]];
-  const fwd = r.pts[Math.min(r.pts.length - 1, best + 3)], back = r.pts[Math.max(0, best - 3)];
-  const step = Math.hypot(fwd[0] - nb.x, fwd[1] - nb.y) < Math.hypot(back[0] - nb.x, back[1] - nb.y) ? 1 : -1;
-  for (let i = best; i >= 0 && i < r.pts.length; i += step) {
-    const [x, y] = r.pts[i];
-    if (Math.hypot(x - h.x, y - h.y) >= 5) return Math.atan2(y - h.y, x - h.x);
-  }
-  return Math.atan2(nb.y - h.y, nb.x - h.x);
-}
-
-// Where each road leaves each settlement, so town maps show the same roads.
-export function computeExits({ hexes, settlements, roads, ruins }) {
-  const placeAt = (i) => hexes[i].settlement;
+// Where each road leaves each settlement, so town maps show the same roads. Read off the
+// roads' own lines: a road leaves a place it goes through (its stops: gen/roadlines.js)
+// both ways along its line, measured from where the place stands, and is told by where
+// that way leads. Roads that leave by much the same way are one exit.
+export function computeExits({ settlements, roads, ruins }) {
   for (const st of settlements) st.exits = [];
   const rank = { 'imperial road': 3, 'long road': 2, 'cart track': 1, 'overgrown imperial road': 0 };
   for (const r of roads) {
-    const p = r.path;
-    for (let k = 0; k < p.length; k++) {
-      const sid = placeAt(p[k]);
-      if (sid < 0 || (r.bypass && r.bypass.includes(p[k]))) continue; // the road passes this place by
-      const st = settlements[sid];
-      for (const dir of [-1, 1]) {
-        const nb = p[k + dir];
-        if (nb == null) continue;
-        const end = dir < 0 ? p[0] : p[p.length - 1];
-        const dest = placeAt(end);
-        const ruin = dest < 0 && hexes[end].ruin != null ? ruins[hexes[end].ruin].name : null;
-        const kind = r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track';
-        const angle = leaveAngle(r, k, dir, hexes);
-        const ex = st.exits.find((e) => e.via === nb);
-        if (ex) {
-          if (dest >= 0 && dest !== sid && !ex.to.includes(dest)) ex.to.push(dest);
-          if (rank[kind] > rank[ex.kind]) ex.kind = kind;
-          if (ruin && !ex.ruin) ex.ruin = ruin;
-        } else st.exits.push({ via: nb, angle, kind, to: dest >= 0 && dest !== sid ? [dest] : [], ruin });
-      }
-    }
-    // The hexes' other places that this road goes through (its stops: gen/roadlines.js): each
-    // has the road leaving it both ways, measured from where the place itself stands.
-    if (r.pts && r.stops) for (const id of r.stops) {
+    if (!r.pts || !r.stops) continue;
+    const kind = r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track';
+    for (const id of r.stops) {
       const st = settlements[id];
-      if (!st || st.x == null || hexes[st.hex].settlement === id) continue;
+      if (!st || st.x == null) continue;
       let at = 0, bd = Infinity;
       r.pts.forEach(([x, y], i) => { const d = Math.hypot(x - st.x, y - st.y); if (d < bd) { bd = d; at = i; } });
-      const kind = r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track';
       for (const dir of [-1, 1]) {
         let far = null;
         for (let i = at + dir; i >= 0 && i < r.pts.length; i += dir) { far = r.pts[i]; if (Math.hypot(far[0] - st.x, far[1] - st.y) >= 5) break; }
         if (!far || Math.hypot(far[0] - st.x, far[1] - st.y) < 1) continue;
-        const angle = Math.atan2(far[1] - st.y, far[0] - st.x), end = dir < 0 ? p[0] : p[p.length - 1], dest = placeAt(end), via = `by${Math.round(angle * 3)}`;
-        const ex = st.exits.find((e) => e.via === via);
-        if (ex) { if (dest >= 0 && dest !== id && !ex.to.includes(dest)) ex.to.push(dest); if (rank[kind] > rank[ex.kind]) ex.kind = kind; }
-        else st.exits.push({ via, angle, kind, to: dest >= 0 && dest !== id ? [dest] : [], ruin: null });
+        const angle = Math.atan2(far[1] - st.y, far[0] - st.x), dest = dir < 0 ? r.a : r.b, ruinId = dir < 0 ? r.ra : r.rb;
+        const ruin = dest == null && ruinId != null && ruins && ruins[ruinId] ? ruins[ruinId].name : null;
+        // (The same exit as another road's that leaves within about a sixth of a turn of it.)
+        const ex = st.exits.find((e) => Math.abs(Math.atan2(Math.sin(e.angle - angle), Math.cos(e.angle - angle))) < 0.5);
+        if (ex) {
+          if (dest != null && dest !== id && !ex.to.includes(dest)) ex.to.push(dest);
+          if (rank[kind] > rank[ex.kind]) ex.kind = kind;
+          if (ruin && !ex.ruin) ex.ruin = ruin;
+        } else st.exits.push({ angle, kind, to: dest != null && dest !== id ? [dest] : [], ruin });
       }
     }
   }

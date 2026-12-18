@@ -3088,21 +3088,35 @@ with a landing on a great river that the world did not count, because a brook ra
 (the world now sees any boat-carrying river within a place's reach, as the town's own map
 does, and judges it by the place's own country).
 
-**What a hex still is.** A hex is now a reading of the land and a way of pointing at it:
-its realm, province, knowledge, peoples, country folk, custom and market are all read
-off rasters of the land; its kind of country, height and water are a sample of the
-terrain. What is still made by the hex:
+**Hexes last (the world).** The world is now built with no hexes in it at all. No stage
+of the making has a hex to ask: places are founded on spots of the land, roads and old
+roads find their way spot by spot and are laid from place to place, realms, peoples,
+knowledge and the country folk are rasters of the land, the seas are charted on the
+water itself (its bodies numbered as a boat sails them, each place's boats on the nearest
+open water), ranges and forests are named off a coarse square picture of the land, and
+the chronicle's battles are fought at points. The first reckoning of the land (water,
+food, what ground could feed) is of spots; springs are points with dice of their own.
 
-1. A place's ground is kept inside its hex, and a road ends at a hex's chief place: a
-   companion is on a road only where one goes through it, and otherwise has a lane.
-2. The districts. The country close up is still laid out one district at a time (a hex
-   with wandering bounds), each on its own: field systems change at a bound and a village
-   cannot plough across it. Laying the whole country out from the land is the end of
-   this road.
-3. Travel. The hex crawl, the route tool and the sojourner move hex by hex, at so many
-   hours to a hex. That is what the hexes are for.
-4. The first reckoning of the land (water, food, what a hex could feed) is still made by
-   the hex, and used to find the heart of the country and for springs and cisterns.
+The very last stage, *Laying the hexes over the land* (`gen/overlay.js`), samples the
+hexes off the finished map and gives each its readings: its country and water, its realm
+and people, which places, roads, ruins, sea lanes and battlefields lie in it. A hex that
+has a place or a road in it is land, whatever the sample says. Nothing reads a hex before
+that stage, because there is none.
+
+**The proof.** `node tests/overlay.mjs [seed] [dx dy]` builds the same world twice, the
+second time with the whole hex grid moved (by 7.3, 5.1 units unless told), and compares
+every stage and every record of the finished world but the hex readings themselves. It
+says *the same land wherever the hexes are laid*, or names the first stage, part and
+field that differ. All four test worlds pass. Anything that ever lets a hex shape the
+world again fails it.
+
+**What a hex still is.** A reading of the land and a way of pointing at it, and the unit
+of travel: the hex crawl, the route tool and the sojourner move hex by hex, at so many
+hours to a hex. That is what the hexes are for.
+
+**What is still to do.** The country close up is still laid out one district at a time,
+and a district is still a hex with wandering bounds. Laying the districts out from the
+land is the last of this road.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

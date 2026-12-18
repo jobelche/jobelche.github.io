@@ -3,7 +3,10 @@ import { COLS, ROWS, HEX, hexCenter, hexAt } from './hexgrid.js';
 import { makeTarns } from './tarns.js';
 import { cellBiome } from './terrain.js';
 
-export function sampleHexes(terrain, seed) {
+// landAt(x, y): points of the land that make the hex they fall in a hex of land whatever
+// share of it is water (a place stands there, or a road runs through: one can walk in it).
+export function sampleHexes(terrain, seed, landAt = []) {
+  const walked = new Set(landAt.map(([x, y]) => hexAt(x, y)));
   const N = COLS * ROWS;
   const { W: TW, H: TH, CS } = terrain;
   const hexes = new Array(N);
@@ -23,7 +26,7 @@ export function sampleHexes(terrain, seed) {
       else { eLand += terrain.elev[k]; maxFlow = Math.max(maxFlow, terrain.flow[k]); if (terrain.salt && terrain.salt[k] === 2) flats++; }
     }
     n = Math.max(1, n);
-    const water = wat > n / 2;
+    const water = wat > n / 2 && !(walked.has(i) && wat < n);
     const h = water ? eWat / Math.max(1, wat) : eLand / Math.max(1, n - wat);
     const river = !water && maxFlow > terrain.riverThr * 2 ? Math.max(1, Math.round(Math.sqrt(maxFlow / terrain.riverThr))) : 0;
     hexes[i] = { i, col, row, x, y, h, m: rSum / n, t: tSum / n, water, lakeHex: water && lak > wat / 2, saltHex: water && lak > wat / 2 && brine > lak / 2, lakeIn: !water && lak - brine >= 3, seaIn: !water && wat - lak >= 3, saltIn: !water && (brine >= 3 || flats >= 6), biome: null, river, realm: -1, province: -1, settlement: -1, road: false };

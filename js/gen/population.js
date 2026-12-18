@@ -12,6 +12,7 @@
 // A 12-mile hex is about 125 square miles: on good farmland that is room for a dozen
 // or more villages. The map shows the principal village of each hex; the panel says
 // how many more there are.
+import { roadOf } from './landways.js';
 import { TABLES } from './tables.js';
 import { neighbors, hexDistance, hexAt, HEX } from './hexgrid.js';
 import { landGrid } from './habitability.js';
@@ -41,7 +42,7 @@ export function ruralDensity(hx) {
 // (On the land: it stands at a spot of the road's own way, and keeps its distance from the
 // places there are as the crow flies.)
 export function addSatellites(world) {
-  const { rng, hexes, settlements, addSettlement, findPath, roads, inCoreAt } = world;
+  const { rng, hexes, settlements, addSettlement, ways, roads, inCoreAt } = world;
   const added = [], S = TABLES.setting.founding.places.daughter;
   // (Whether the ground can keep a village is judged where it would stand: what the country
   // within half a hex or so of the spot carries, not what its hex does.)
@@ -54,34 +55,32 @@ export function addSatellites(world) {
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const i1 = i + di, j1 = j + dj, p = j1 * G.w + i1; if (i1 < 0 || j1 < 0 || i1 >= G.w || j1 >= G.h || !G.kind[p]) continue; sum += (WILD_DENSITY[G.biomes[G.bio[p] - 1]] || 0) + (G.fert[p] / 4) * FARM_DENSITY.villages; m++; }
     return m ? sum / m : 0;
   };
-  const fits = (hx) => hx && hx.road && !hx.water && hx.settlement < 0 && hx.realm >= 0;
-  // Where the roads run: the spots of each road's way, or the middle of a hex whose road
-  // has none.
+  // Where the roads run: the spots of each road's way over the land.
+  const D = world.domains, realmAt = (x, y) => D.realm[cellAt(D, x, y)];
   const candidates = [], seen = new Set();
-  for (const r of roads) for (const [x, y, h] of r.path.way || r.path.map((i) => [hexes[i].x, hexes[i].y, i])) {
+  for (const r of roads) for (const [x, y] of r.way || (r.path && r.path.way) || []) {
     const key = `${Math.round(x)},${Math.round(y)}`;
-    if (seen.has(key) || !fits(hexes[h]) || !inCoreAt(x, y, 2) || carries(x, y) < S.carries) continue;
-    seen.add(key); candidates.push({ hx: hexes[h], at: [x, y] });
+    if (seen.has(key) || realmAt(x, y) < 0 || !inCoreAt(x, y, 2) || carries(x, y) < S.carries) continue;
+    seen.add(key); candidates.push({ at: [x, y] });
   }
   rng.shuffle(candidates);
-  for (const { hx, at } of candidates) {
-    if (hx.settlement >= 0 || settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < S.apart)) continue;
+  for (const { at } of candidates) {
+    if (settlements.some((o) => stepsApart(foundedAt(o, hexes), at) < S.apart)) continue;
     const parent = settlements.filter((o) => o.tier !== 'fort' && stepsApart(foundedAt(o, hexes), at) <= S.parent)
       .sort((a, b) => stepsApart(foundedAt(a, hexes), at) - stepsApart(foundedAt(b, hexes), at))[0];
     if (!parent) continue;
-    const v = addSettlement(hx, 'village', parent.id, at);
-    v.at = at;
+    const v = addSettlement(at, 'village', parent.id);
     v.satellite = true;
-    v.produce = produceFor(groundAt(world, at, hx, 'village'), rng);
+    v.produce = produceFor(groundAt(world, at, 'village'), rng);
     v.supply = [...new Set(v.produce.map((p) => PRODUCE[p].cat))];
-    v.realm = hx.realm;
+    v.realm = realmAt(at[0], at[1]);
     parent.villages.push(v.id);
     // Its goods reach the market town at the top of the chain.
     let top = parent;
     while (top.parent >= 0 && top.tier === 'village') top = settlements[top.parent];
     for (const c of v.supply) if (!top.supply.includes(c)) top.supply.push(c);
-    const path = hx.settlement === v.id ? findPath(hx.i, parent.hex) : null;
-    if (path) { path.forEach((p) => (hexes[p].road = true)); roads.push({ path, long: false }); }
+    const found = ways.findWay(at, parent.at);
+    if (found && found.way.length > 1) { ways.lay(found); roads.push(roadOf(found, { long: false, a: v.id, b: parent.id })); }
     added.push(v);
     if (added.length > S.most) break;
   }
@@ -153,7 +152,7 @@ export function computePopulation(world) {
   const road = new Uint8Array(n);
   const mark = (ax, ay, bx, by) => { const m = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (G.SPOT * 0.5))); for (let k = 0; k <= m; k++) { const i = Math.floor((ax + ((bx - ax) * k) / m) / G.SPOT), j = Math.floor((ay + ((by - ay) * k) / m) / G.SPOT); if (i >= 0 && j >= 0 && i < G.w && j < G.h) road[j * G.w + i] = 1; } };
   for (const r of world.roads || []) {
-    const pts = r.path && r.path.way ? r.path.way : (r.path || []).map((i) => [hexes[i].x, hexes[i].y]);
+    const pts = r.way || [];
     for (let k = 1; k < pts.length; k++) mark(pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1]);
   }
   // Each spot of ground is worked from the place that can reach it most cheaply. Off the
@@ -166,7 +165,7 @@ export function computePopulation(world) {
   const area = (G.SPOT * G.SPOT * HEX_AREA_SQMI) / (1.5 * Math.sqrt(3) * HEX * HEX), people = new Uint16Array(n), served = new Int16Array(n).fill(-1);
   const homesteads = K.keys.indexOf('homesteads') + 1;
   for (const s of settlements) { s.catchment = 0; s.farmHexes = 0; }
-  const sum = new Float64Array(hexes.length), votes = hexes.map(() => null), tilled = new Float64Array(settlements.length);
+  const tilled = new Float64Array(settlements.length);
   for (let q = 0; q < n; q++) {
     if (!G.kind[q]) continue;
     const i = q % G.w, j = (q / G.w) | 0;
@@ -176,22 +175,8 @@ export function computePopulation(world) {
     const p = who[q] >= 0 ? full : full * COUNTRY.unreached;
     people[q] = Math.min(65535, Math.round(p)); served[q] = who[q];
     if (who[q] >= 0) { settlements[who[q]].catchment += p; tilled[who[q]] += area; }
-    // (A hex reads its share: the spot's ground by quarters, each to the hex it lies in.)
-    for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const h = hexAt((i + 0.5 + ox / 4) * G.SPOT, (j + 0.5 + oy / 4) * G.SPOT);
-      if (h < 0 || hexes[h].water) continue;
-      sum[h] += p / 4;
-      const v = votes[h] || (votes[h] = new Map());
-      v.set(who[q], (v.get(who[q]) || 0) + 1);
-    }
   }
   K.people = people; K.served = served;
-  for (const hx of hexes) {
-    hx.ruralPop = hx.water ? 0 : Math.round(sum[hx.i]);
-    let top = -1, most = 0;
-    for (const [k, c] of votes[hx.i] || []) if (c > most) { most = c; top = k; }
-    hx.servedBy = hx.water ? -1 : top;
-  }
   for (const s of settlements) { s.catchment = Math.round(s.catchment); s.farmHexes = Math.round(tilled[s.id] / 25) / 5; } // (in hexes' worth of ground, to the nearest 25 square miles)
   // Villages: the principal village holds a slice of its land's people; the rest live
   // in smaller villages and hamlets a few miles apart.
@@ -274,7 +259,7 @@ export function assignPatterns(world) {
     const x = ((q % G.w) + 0.5) * G.SPOT, y = (((q / G.w) | 0) + 0.5) * G.SPOT, k = cellAt(D, x, y);
     const frontier = !(far[q] > P.frontier) || D.know[k] / 255 < P.known;
     const realm = realmOf[q] >= 0 ? realms[realmOf[q]] : null, biome = G.biomes[G.bio[q] - 1];
-    const heartland = empires.some((e) => Math.hypot((e.at ? e.at[0] : hexes[e.center].x) - x, (e.at ? e.at[1] : hexes[e.center].y) - y) <= e.radius * P.heartland * STEP);
+    const heartland = empires.some((e) => Math.hypot(e.at[0] - x, e.at[1] - y) <= e.radius * P.heartland * STEP);
     let p;
     if (ROUGH.has(biome)) p = frontier ? 'nucleated' : 'hamlets';
     else if (frontier || !realm) p = 'nucleated';
@@ -287,25 +272,6 @@ export function assignPatterns(world) {
     custom[q] = keys.indexOf(p) + 1;
   }
   D.country = { W: G.w, H: G.h, CS: G.SPOT, keys, custom, served: null, people: null };
-  // A hex is told by the custom of most of its ground.
-  const votes = hexes.map(() => null), near = new Float32Array(hexes.length).fill(99);
-  for (let q = 0; q < n; q++) {
-    if (!custom[q]) continue;
-    const h = hexAt(((q % G.w) + 0.5) * G.SPOT, (((q / G.w) | 0) + 0.5) * G.SPOT);
-    if (h < 0) continue;
-    const v = votes[h] || (votes[h] = new Uint16Array(keys.length + 1));
-    v[custom[q]]++;
-    if (far[q] < near[h]) near[h] = far[q];
-  }
-  for (const hx of hexes) {
-    if (hx.water) continue;
-    const v = votes[hx.i];
-    let top = 0;
-    if (v) for (let c = 1; c < v.length; c++) if (v[c] > v[top]) top = c;
-    if (!top) { const c = countryAt(world, hx.x, hx.y); top = c ? keys.indexOf(c.custom) + 1 : keys.indexOf('nucleated') + 1; }
-    hx.pattern = keys[top - 1];
-    hx.borderDist = Math.round(Math.min(99, near[hx.i]));
-  }
 }
 
 // What each village-tier settlement actually is, given how its country is organised
@@ -314,7 +280,7 @@ export function applyPatterns(world) {
   const { hexes, settlements } = world;
   for (const s of settlements) {
     if (s.tier !== 'village' || s.kind === 'mining camp') continue;
-    const at = foundedAt(s, hexes), c = countryAt(world, at[0], at[1]), p = c ? c.custom : hexes[s.hex].pattern;
+    const c = countryAt(world, s.at[0], s.at[1]), p = c ? c.custom : 'nucleated';
     s.pattern = p;
     if (p === 'homesteads') s.kind = 'crossroads hamlet';
     else if (p === 'estates') s.kind = 'estate';
