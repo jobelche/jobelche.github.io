@@ -18,7 +18,8 @@ import { exploreHex, rollEntry, seasonOf } from '../gen/hexcrawl.js';
 import { YEAR_DAYS, calendarOf, dateOf } from '../gen/calendar.js';
 import { hexDistance, neighbors, MILES_PER_HEX, COLS, ROWS } from '../gen/hexgrid.js';
 import { PRODUCE, isHigh } from '../gen/land.js';
-import { generateHexMap } from '../places/hexmap.js';
+import { districtMap } from '../places/country.js';
+import { districtsOf } from '../places/districts.js';
 import { siteTown } from '../places/townsite.js';
 import { generateCity } from '../places/city.js';
 import { townFacts, houseFacts, passingFacts } from '../places/facts.js';
@@ -224,13 +225,14 @@ export function sojourn(world, opts = {}, onProgress = () => {}) {
   const stretch = baseStays > 0 ? Math.max(0.1, (budget - walkHours / hoursADay) / baseStays) : 0;
 
   // ---- A town's page, copied out, with a few of its houses looked into.
+  // (The country round it: its district's, places/districts.js.)
   const maps = new Map(), getHex = (i) => {
-    if (!maps.has(i)) { maps.set(i, generateHexMap(world, i)); if (maps.size > 14) maps.delete(maps.keys().next().value); }
+    if (!maps.has(i)) { maps.set(i, districtMap(world, i)); if (maps.size > 14) maps.delete(maps.keys().next().value); }
     return maps.get(i);
   };
   const look = S.look || {};
   const visit = (s) => {
-    const c = generateCity(siteTown(s, getHex(s.hex), world, getHex));
+    const c = generateCity(siteTown(s, getHex(districtsOf(world).of(s)), world, getHex));
     const facts = townFacts(world, c, home.id), seen = [];
     for (const [type, n] of Object.entries(look)) {
       const all = c.buildings.filter((b) => b.type === type && b.name);

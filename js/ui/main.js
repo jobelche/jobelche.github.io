@@ -17,10 +17,11 @@ import { formatPrice, priceText } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, drawPicked, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit, planReach } from '../render/building.js';
-import { generateHexMap, HEX_R, MI } from '../places/hexmap.js';
-import { farmingText, fieldSystem } from '../places/hexfields.js';
+import { districtMap, HEX_R, MI } from '../places/country.js';
+import { districtsOf } from '../places/districts.js';
+import { farmingText, fieldSystem } from '../places/fields.js';
 import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown, placeItem } from '../places/townsite.js';
-import { prerenderHex, drawHex, hexHit } from '../render/hex.js';
+import { prerenderCountry, drawCountry, countryHit } from '../render/country.js';
 import { makeDetail } from '../render/detail.js';
 import { theme, inkPen, cssVars } from '../render/ink.js';
 import { grainAir, vignetteAir, blankAir } from '../render/aerial.js';
@@ -51,7 +52,7 @@ const st = {
   view: 'world', city: null, cityId: -1, cityCache: new Map(),
   building: null, detail: null, floor: 0, selHex: -1, selBuilding: null, selRoom: null,
   cam: { x: 0, y: 0, s: 1 }, fitS: 1, savedCams: {}, home: -1, company: [],
-  hexCache: new Map(), hexId: -1, hexmap: null, heximg: null, hexSel: null,
+  landCache: new Map(), hexSel: null,
   // The gazetteer beside the map of the world: 'auto' until the reader opens or shuts it
   // (then 'open' or 'closed'). What each view's word of advice has been seen and moved past.
   drawer: 'auto', hinted: {}, navAt: 0,
@@ -138,7 +139,7 @@ function requestDraw() { if (!pending) { pending = true; requestAnimationFrame(d
 function draw() {
   pending = false;
   if (!st.world) return;
-  placesInView.clear(); hexesInView.clear(); // (filled again by whatever this drawing shows)
+  placesInView.clear(); landInView.clear(); // (filled again by whatever this drawing shows)
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.save();
@@ -195,7 +196,7 @@ function takeShot(key) {
   theme.ink = false; theme.aerial = true;
   try { drawCity(g, st.city, cam, { w, h }, { selBuilding: null, fitS: st.fitS, backdrop: (c) => cityBackdrop(c, w, h), page: { w: W, h: H }, avoid: overMap() }); } finally { theme.ink = was; theme.aerial = false; g.restore(); }
   grainAir(g, w, h);
-  Object.assign(shot, { cam: { x: cam.x, y: cam.y, s: cam.s }, w, h, key, places: new Set(placesInView), hexes: new Set(hexesInView) });
+  Object.assign(shot, { cam: { x: cam.x, y: cam.y, s: cam.s }, w, h, key, places: new Set(placesInView), hexes: new Set(landInView) });
 }
 function drawCityAir() {
   const cam = st.cam, key = shotKey();
@@ -219,7 +220,7 @@ function drawCityAir() {
   if (!kept || (!moved && !good) || cover < 0.55 || k > 2.6) { clearTimeout(shot.timer); takeShot(key); place(); }
   else {
     for (const id of shot.places) placesInView.add(id);
-    for (const id of shot.hexes) hexesInView.add(id);
+    for (const id of shot.hexes) landInView.add(id);
     if (!good) { clearTimeout(shot.timer); shot.timer = setTimeout(requestDraw, 150); } // (still moving: sharpen it once it stops)
   }
   ctx.save();
@@ -277,7 +278,7 @@ function writeHash(push) {
   if (st.company.length) p.set('co', st.company.map((m) => `${m.name}~${m.bg}`).join('|'));
   if (st.view === 'world' && st.selHex >= 0) p.set('hex', st.selHex);
   if (st.view === 'city' || st.view === 'building') {
-    if (typeof st.cityId === 'string') { const [h, k] = st.cityId.slice(1).split(':'); p.set('hex', h); p.set('place', k); } else p.set('town', st.cityId);
+    if (typeof st.cityId === 'string') { const [h, k] = st.cityId.slice(1).split(':'); p.set('land', h); p.set('place', k); } else p.set('town', st.cityId);
   }
   if (st.view === 'building') p.set('b', st.building.id);
   const url = `#${p}`;
@@ -392,7 +393,7 @@ async function loadWorld(seed) {
   if (st.tiles) st.tiles.dispose();
   st.tiles = makeDetail(st.world, requestDraw);
   st.cityCache.clear();
-  st.hexCache.clear();
+  st.landCache.clear();
   st.route = null; st.routeStart = -1; st.routeMode = false; st._trustFor = st._daysFor = null;
   st.notes = loadNotes(seed);
   st.selHex = -1;
@@ -432,7 +433,7 @@ function setInk(on) {
   if (!st.world) return;
   for (const c of [st.terrain, st.fog]) if (c) c.width = c.height = 0;
   makeWorldImages();
-  for (const e of st.hexCache.values()) for (const key of ['img', 'air']) if (e[key]) { e[key].width = e[key].height = 0; e[key] = null; }
+  for (const e of st.landCache.values()) for (const key of ['img', 'air']) if (e[key]) { e[key].width = e[key].height = 0; e[key] = null; }
   for (const c of st.cityCache.values()) if (c._relief) { c._relief.width = c._relief.height = 0; c._relief = null; }
   if (st.view === 'world' && st.selHex < 0 && !st.route) renderPanel(); // (the world's panel says how the map is drawn)
   requestDraw();
@@ -449,80 +450,106 @@ function checkWorldImages() {
 // A phone may also drop canvas pixels while the app is in the background.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && st.view === 'world') { checkWorldImages(); requestDraw(); } });
 
-// Hex detail is built the first time a hex is opened, then kept for a while.
-// Its picture is only made when a town needs the land around it as a backdrop.
-function hexData(i) {
-  let e = st.hexCache.get(i);
-  if (!e) e = { hm: generateHexMap(st.world, i), img: null };
-  st.hexCache.delete(i); st.hexCache.set(i, e);
+// The country close up is laid out a district at a time (places/districts.js: districts
+// come from the land, not from the hexes). A district's detail is built the first time it
+// is looked at, then kept for a while. Its picture is only made when a town needs the land
+// around it as a backdrop.
+const DG = () => districtsOf(st.world);
+// The district a place stands in (one of the map's, or a village of the close-up).
+const districtOf = (s) => (s.synthetic ? s.district : DG().of(s));
+// Where a thing of the close-up stands on the map.
+const itemAt = (it) => { const D = DG().list[it.d]; return { x: D.x + it.x / MI, y: D.y + it.y / MI }; };
+function landData(d) {
+  let e = st.landCache.get(d);
+  if (!e) e = { hm: districtMap(st.world, d), img: null };
+  st.landCache.delete(d); st.landCache.set(d, e);
   trimHexes();
   return e;
 }
-// Kept: every hex the close-up map is showing now, and the ten others most lately used.
+// What the close-up shows inside one hex: read off the districts that lie under it (a hex
+// is laid over the country and may take in parts of several). With 'build', districts not
+// yet looked at are built; without, only those already built are read (null if none).
+function hexCountry(i, build) {
+  const h = st.world.hexes[i], G = DG(), ds = new Set();
+  for (let k = -1; k < 18; k++) {
+    const r = k < 0 ? 0 : k < 6 ? HEX * 0.5 : HEX * 0.93, a = (k * Math.PI) / (k < 6 ? 3 : 6);
+    const d = G.at(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r);
+    if (d >= 0) ds.add(d);
+  }
+  const built = [...ds].filter((d) => build || st.landCache.has(d));
+  if (!built.length) return null;
+  const items = [], home = G.at(h.x, h.y);
+  let spots = 0, farming = null, step = 0;
+  for (const d of built) {
+    const hm = landData(d).hm;
+    step = hm.fertileStep;
+    for (const it of hm.items) if (hexAt(hm.x + it.x / MI, hm.y + it.y / MI) === i) items.push(it);
+    for (const [u, v] of hm.fertileSpots) if (hexAt(hm.x + u / MI, hm.y + v / MI) === i) spots++;
+    if (d === home || !farming) farming = hm.farming || farming;
+  }
+  // (Its good ground can only be measured once all the country under it has been looked at.)
+  return { items, fertileSqMi: built.length === ds.size ? spots * step * step : undefined, farming };
+}
+// Kept: every district the close-up map is showing now, and the ten others most lately used.
 // (The same rule as for places, below: with a fixed number kept, a screen wide enough to
 // show more hexes than that would have each new one push out another still on the page.)
-const hexesInView = new Set();
+const landInView = new Set();
 function trimHexes() {
   let spare = 0;
-  for (const i of st.hexCache.keys()) if (!hexesInView.has(i)) spare++;
-  for (const [i, e] of st.hexCache) {
+  for (const i of st.landCache.keys()) if (!landInView.has(i)) spare++;
+  for (const [i, e] of st.landCache) {
     if (spare <= 10) break;
-    if (hexesInView.has(i)) continue;
+    if (landInView.has(i)) continue;
     for (const key of ['img', 'air']) if (e[key]) e[key].width = e[key].height = 0;
-    st.hexCache.delete(i); spare--;
+    st.landCache.delete(i); spare--;
   }
 }
-function getHexMap(i) {
-  const e = hexData(i);
-  if (!e.img || imageLost(e.img)) e.img = watch(prerenderHex(e.hm));
-  return e;
-}
-// The continent map's close-up layer: each hex in view adds its villages, farms, tracks
-// and fields, made one hex at a time between frames so zooming never stalls.
+// The continent map's close-up layer: each district in view adds its villages, farms,
+// tracks and fields, made one district at a time between frames so zooming never stalls.
 const hexQueue = [];
 let hexPumping = false;
 function pumpHexes() {
-  const i = hexQueue.shift();
-  if (i != null && st.world && !st.hexCache.has(i)) { hexData(i); requestDraw(); }
+  const d = hexQueue.shift();
+  if (d != null && st.world && !st.landCache.has(d)) { landData(d); requestDraw(); }
   if (hexQueue.length) setTimeout(pumpHexes, 0); else hexPumping = false;
 }
 const hexLayer = {
-  hexes: new Set(), footprints: new Set(), list: [],
+  ruins: new Set(), footprints: new Set(), list: [],
   draw(ctx, phase) {
     const cam = st.cam, w = st.world;
     if (phase === 'fields') {
-      this.hexes.clear(); this.footprints.clear(); this.list = [];
-      const rx = W / 2 / cam.s + HEX, ry = H / 2 / cam.s + HEX;
-      for (const h of w.hexes) {
-        if (h.water || h.know < 0.08 || Math.abs(h.x - cam.x) > rx || Math.abs(h.y - cam.y) > ry) continue;
-        hexesInView.add(h.i);
-        const e = st.hexCache.get(h.i);
-        if (e) { this.hexes.add(h.i); this.list.push([h, e.hm]); }
-        else if (!hexQueue.includes(h.i)) hexQueue.push(h.i);
+      this.ruins.clear(); this.footprints.clear(); this.list = [];
+      const rx = W / 2 / cam.s, ry = H / 2 / cam.s, L = DG().list;
+      for (const D of L) {
+        const reach = D.R / MI;
+        if (D.know < 0.08 || Math.abs(D.x - cam.x) > rx + reach || Math.abs(D.y - cam.y) > ry + reach) continue;
+        landInView.add(D.i);
+        const e = st.landCache.get(D.i);
+        if (e) { this.list.push([D, e.hm]); for (const it of e.hm.items) if (it.kind === 'ruin') this.ruins.add(it.ruin); }
+        else if (!hexQueue.includes(D.i)) hexQueue.push(D.i);
       }
       // Nearest first.
-      hexQueue.sort((a, b) => Math.hypot(w.hexes[a].x - cam.x, w.hexes[a].y - cam.y) - Math.hypot(w.hexes[b].x - cam.x, w.hexes[b].y - cam.y));
+      hexQueue.sort((a, b) => Math.hypot(L[a].x - cam.x, L[a].y - cam.y) - Math.hypot(L[b].x - cam.x, L[b].y - cam.y));
       if (hexQueue.length > 40) hexQueue.length = 40;
       if (hexQueue.length && !hexPumping) { hexPumping = true; setTimeout(pumpHexes, 0); }
     }
     // Fade in over the first stretch of zoom.
     ctx.save();
     ctx.globalAlpha = Math.min(1, (cam.s / MI - HEX_DETAIL) / (HEX_DETAIL * 0.4));
-    for (const [h, hm] of this.list) {
-      ctx.save(); ctx.translate(h.x, h.y); ctx.scale(1 / MI, 1 / MI);
-      const c = { x: (cam.x - h.x) * MI, y: (cam.y - h.y) * MI, s: cam.s / MI };
-      drawHex(ctx, w, hm, null, c, { phase, view: { w: W, h: H }, sel: st.selHex === h.i ? st.hexSel : null, place: placeFor(h.i), onFootprint: (sid) => this.footprints.add(sid) });
+    for (const [D, hm] of this.list) {
+      ctx.save(); ctx.translate(D.x, D.y); ctx.scale(1 / MI, 1 / MI);
+      const c = { x: (cam.x - D.x) * MI, y: (cam.y - D.y) * MI, s: cam.s / MI };
+      drawCountry(ctx, w, hm, null, c, { phase, view: { w: W, h: H }, sel: st.hexSel && st.hexSel.d === D.i ? st.hexSel : null, place: placeFor(D.i), onFootprint: (sid) => this.footprints.add(sid) });
       ctx.restore();
     }
     ctx.restore();
   },
 };
-// Places inside a hex get their names only when someone looks at them.
-const hexPlaceName = (i, it) => placeNameInHex(st.world, i, it);
-function nameHexPlace(i, it) { return (it.name = hexPlaceName(i, it)); }
-// A village, hamlet, estate or farm inside a hex, as a settlement a town map can be built for.
-const hexPlace = (i, idx) => makeHexPlace(st.world, hexData(i).hm, i, idx, (j) => hexData(j).hm);
-// Town maps take their rivers, shore, fields, slopes and roads from their hex (townsite.js).
+// Places of the close-up get their names only when someone looks at them.
+function nameHexPlace(it) { return (it.name = placeNameInHex(st.world, it.d, it)); }
+// A village, hamlet, estate or farm of a district, as a settlement a town map can be built for.
+const hexPlace = (d, idx) => makeHexPlace(st.world, landData(d).hm, d, idx, (j) => landData(j).hm);
+// Town maps take their rivers, shore, fields, slopes and roads from their district (townsite.js).
 function getCity(id) {
   if (!st.cityCache.has(id)) {
     if (typeof id === 'string') {
@@ -530,7 +557,7 @@ function getCity(id) {
       st.cityCache.set(id, generateCity(hexPlace(h, k)));
     } else {
       const s = st.world.settlements[id];
-      st.cityCache.set(id, generateCity(siteTown(s, hexData(s.hex).hm, st.world, (j) => hexData(j).hm)));
+      st.cityCache.set(id, generateCity(siteTown(s, landData(districtOf(s)).hm, st.world, (j) => landData(j).hm)));
     }
   }
   const c = st.cityCache.get(id);
@@ -539,7 +566,7 @@ function getCity(id) {
   return c;
 }
 // Kept: every place the map is showing now, the town being walked, and the five others
-// most lately used. (A hex seen close up can show a dozen villages at once. When only
+// most lately used. (Country seen close up can show a dozen villages at once. When only
 // five places were kept whatever was in view, each new one pushed out another that was
 // still on the page, and the map went on building them, over and over, for as long as
 // it was open there.)
@@ -554,13 +581,13 @@ function trimPlaces() {
     st.cityCache.delete(id); spare--;
   }
 }
-// Towns and villages drawn inside the hex map are built when first seen, one at a time.
+// Towns and villages drawn on the close-up map are built when first seen, one at a time.
 const M_PER_MI = 1609.34;
 const placeQueue = [];
 let pumping = false;
 function placeFor(hexId) {
   return (it) => {
-    const id = it.kind === 'main' ? it.sid : `h${hexId}:${it.idx}`;
+    const id = it.kind === 'main' ? it.sid : `d${hexId}:${it.idx}`;
     placesInView.add(id);
     if (st.cityCache.has(id)) return st.cityCache.get(id);
     if (!placeQueue.includes(id)) placeQueue.push(id);
@@ -574,18 +601,18 @@ function pumpPlaces() {
   if (id != null && st.world) { getCity(id); requestDraw(); }
   if (placeQueue.length) setTimeout(pumpPlaces, 0); else { pumping = false; st.placesGen = (st.placesGen | 0) + 1; } // (all built: a town's kept picture is taken again with them in it)
 }
-// The land around a town is its hex map, drawn in the town's metres.
+// The land around a town is its district's map, drawn in the town's metres.
 function cityBackdrop(ctx, vw = W, vh = H) {
-  // (The hex's picture is kept once for each way it is drawn: as the map draws it, and
+  // (The district's picture is kept once for each way it is drawn: as the map draws it, and
   // painted, for the view from the air.)
-  const s = st.city.settlement, e = hexData(s.hex), hm = e.hm, key = theme.aerial ? 'air' : 'img';
-  if (!e[key] || imageLost(e[key])) e[key] = watch(prerenderHex(hm));
+  const s = st.city.settlement, d = districtOf(s), e = landData(d), hm = e.hm, key = theme.aerial ? 'air' : 'img';
+  if (!e[key] || imageLost(e[key])) e[key] = watch(prerenderCountry(hm));
   const img = e[key];
   const it = s.synthetic ? s.hexItem : placeItem(hm, s);
   if (!it) return;
   ctx.save(); ctx.scale(M_PER_MI, M_PER_MI); ctx.translate(-it.x, -it.y);
   const cam = { x: it.x + st.cam.x / M_PER_MI, y: it.y + st.cam.y / M_PER_MI, s: st.cam.s * M_PER_MI };
-  drawHex(ctx, st.world, hm, img, cam, { backdrop: true, skip: it, view: { w: vw, h: vh }, place: placeFor(s.hex) });
+  drawCountry(ctx, st.world, hm, img, cam, { backdrop: true, skip: it, view: { w: vw, h: vh }, place: placeFor(d) });
   ctx.restore();
 }
 
@@ -603,8 +630,6 @@ function goHex(i, push = true) {
   st.selHex = i; st.hexSel = null;
   writeHash(push); renderPanel(); requestDraw();
 }
-// The hex the panel describes up close, and its detail.
-function closeHex() { return st.selHex >= 0 ? { i: st.selHex, hm: hexData(st.selHex).hm } : null; }
 
 // A town and a building are each a page of a book: the map to the left, a block of its
 // particulars to the right, and everything else about it in two columns underneath (the
@@ -714,11 +739,11 @@ async function applyHash() {
   let co = p.get('co');
   if (co === null) { try { co = localStorage.getItem(`company:${seed}`); } catch (e) { co = null; } }
   st.company = co ? co.split('|').filter(Boolean).map((x) => { const [name, bg] = x.split('~'); return { name, bg }; }) : [];
-  const town = p.get('town'), b = p.get('b'), hex = p.get('hex'), place = p.get('place');
-  if (hex !== null && place !== null && st.world.hexes[+hex]) {
+  const town = p.get('town'), b = p.get('b'), hex = p.get('hex'), land = p.get('land'), place = p.get('place');
+  if (land !== null && place !== null && DG().list[+land]) {
     // (The address is written once, by the last step: a link to a building must never
     // pass through its town's address on the way, or a reload at that moment loses it.)
-    const id = `h${+hex}:${+place}`;
+    const id = `d${+land}:${+place}`;
     if (st.view !== 'city' || st.cityId !== id || b === null) goCity(id, false, false);
     if (b !== null && st.city.buildings[+b]) goBuilding(+b, false); else writeHash(false);
   } else if (town !== null && st.world.settlements[+town]) {
@@ -916,7 +941,7 @@ function farmedRow(s, c) {
   const sys = s.farming && fieldSystem(s.farming), own = c ? closesText(c) : '';
   return sys ? `<dt>Fields</dt><dd>${esc(sys.name.charAt(0).toUpperCase() + sys.name.slice(1))}${own ? `; ${esc(own)}` : ''}</dd>` : '';
 }
-// How a hex is farmed (places/hexfields.js, data/fields.json): the ways its fields are cut
+// How a hex is farmed (places/fields.js, data/fields.json): the ways its fields are cut
 // up, and what the commonest of them is, in a sentence. Known once the hex has been drawn.
 function fieldsRow(farming) {
   const said = farmingText(farming);
@@ -969,6 +994,8 @@ function crossingsHtml(w, i) {
 }
 function hexPanel(i, country = null) {
   const w = st.world, h = w.hexes[i];
+  // (What the close-up has found in this hex, if the country under it has been looked at.)
+  const seen = h.water ? null : hexCountry(i, false);
   const lvl = knowLevel(h.know), K = KNOW_LEVELS[lvl];
   const code = `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`;
   // Hearsay can be wrong: in rumored country the reported terrain may not be the real one.
@@ -1007,8 +1034,8 @@ function hexPanel(i, country = null) {
     <dt>Terrain</dt><dd>${landName(h)}${h.river ? ', river' : h.brook ? `, ${WATER.words[h.brook]}` : ''}${h.lakeIn ? ', lake' : ''}${h.saltIn ? ', salt lake and salt flats' : ''}${h.tarns ? `, ${h.tarns === 1 ? 'a tarn' : `${h.tarns} tarns`}` : ''}${h.road ? ', road' : ''}</dd>
     <dt>Elevation</dt><dd>${Math.round(Math.max(0, h.h) * 12000).toLocaleString()} ft</dd>
     <dt>Country</dt><dd>${h.pattern ? `${esc(countryLabel(h))}. <span class="sub">${esc(country || countryNote(h))}</span>` : '—'}</dd>
-    <dt>Good farmland</dt><dd>${farmlandText(h, st.hexCache.has(i) ? st.hexCache.get(i).hm.fertileSqMi : undefined)}</dd>
-    ${fieldsRow(st.hexCache.has(i) ? st.hexCache.get(i).hm.farming : null)}
+    <dt>Good farmland</dt><dd>${farmlandText(h, seen ? seen.fertileSqMi : undefined)}</dd>
+    ${fieldsRow(seen ? seen.farming : null)}
     <dt>Country folk</dt><dd>${h.ruralPop ? `about ${nf(h.ruralPop)}${h.servedBy >= 0 ? `, farming for ${esc(w.settlements[h.servedBy].name)}` : ', in scattered farmsteads'}` : 'none'}</dd>
     <dt>Crossing</dt><dd>about ${ex.travelHours} hours on foot</dd>
     <dt>Forage DC</dt><dd>${ex.forage}</dd>
@@ -1034,9 +1061,9 @@ function farmlandText(h, sqmi = (h.fertile || 0) * 125) {
   return `about ${n} of its 125 square miles (${share < 0.06 ? 'scarce' : share < 0.15 ? 'in patches' : share < 0.3 ? 'a good share' : 'rich country'})`;
 }
 function hexDetailPanel() {
-  const w = st.world, i = st.selHex, h = w.hexes[i], hm = hexData(i).hm;
+  const w = st.world, i = st.selHex, h = w.hexes[i], hc = hexCountry(i, true);
   const counts = {};
-  for (const it of hm.items) if (PLACE_WORDS[it.kind]) counts[it.kind] = (counts[it.kind] || 0) + 1;
+  for (const it of hc ? hc.items : []) if (PLACE_WORDS[it.kind]) counts[it.kind] = (counts[it.kind] || 0) + 1;
   const list = Object.entries(counts).map(([k, n]) => `${n} ${PLACE_WORDS[k]}${n === 1 ? '' : 's'}`).join(', ');
   let html = `${collapseBtn}<h2>Hex ${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}</h2><div class="sub">12 miles across · ${landName(h)}${h.realm >= 0 ? ` · ${esc(w.realms[h.realm].name)}` : ''}</div>`;
   const it = st.hexSel;
@@ -1046,10 +1073,10 @@ function hexDetailPanel() {
       const s = w.settlements[it.sid];
       html += `<h3>${esc(s.name)}</h3><p>${placeKind(s)}, population ${fmtPop(s.pop)}.</p><p class="sub">${esc(s.site)}</p><button class="btn" data-city="${s.id}">Enter ${esc(s.name)} →</button>`;
     } else if (PLACE_WORDS[it.kind]) {
-      const name = nameHexPlace(i, it);
-      const pl = hexPlace(i, it.idx);
+      const name = nameHexPlace(it);
+      const pl = hexPlace(it.d, it.idx);
       html += `<h3>${esc(name)}</h3><p>A ${PLACE_WORDS[it.kind]} of about ${pl.pop} people${pl.parent >= 0 ? `, farming for ${esc(w.settlements[pl.parent].name)}` : ''}.${it.riverDir != null ? ' It stands by the river.' : ''}${it.coastDir != null ? ' It looks out over the water.' : ''}</p>
-      <button class="btn" data-act="enterplace" data-idx="${it.idx}">Walk into ${esc(name)} →</button>`;
+      <button class="btn" data-act="enterplace" data-d="${it.d}" data-idx="${it.idx}">Walk into ${esc(name)} →</button>`;
     } else if (it.kind === 'ruin') html += `<h3>Ruins of ${esc(w.ruins[it.ruin].name)}</h3><p>${esc(ruinText(w, w.ruins[it.ruin]))}</p>`;
     else if (it.kind === 'feature') html += `<h3>${esc(it.data[0])}</h3><p>${esc(it.data[1])}</p>`;
     else if (it.kind === 'landmark') html += `<h3>${esc(it.data)}</h3><p>A landmark the locals give directions by.</p>`;
@@ -1363,9 +1390,9 @@ function cardHtml() {
   const more = open ? '' : `<button type="button" class="btn small secondary" data-act="more">More</button>`;
   const code = `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`;
   if (deep() && st.hexSel) {
-    const it = st.hexSel, at = { x: h.x + it.x / MI, y: h.y + it.y / MI };
+    const it = st.hexSel, at = itemAt(it);
     if (it.kind === 'main') { const s = w.settlements[it.sid]; return { at, html: `${shut}<b>${esc(s.name)}</b><div class="sub">${esc(placeKind(s))} · pop. ${fmtPop(s.pop)}</div><div class="acts"><button type="button" class="btn small" data-city="${s.id}">Enter ${icon('enter', 14)}</button>${more}</div>` }; }
-    if (PLACE_WORDS[it.kind]) { const name = nameHexPlace(i, it); return { at, html: `${shut}<b>${esc(name)}</b><div class="sub">${cap(PLACE_WORDS[it.kind])}</div><div class="acts"><button type="button" class="btn small" data-act="enterplace" data-idx="${it.idx}">Walk in ${icon('enter', 14)}</button>${more}</div>` }; }
+    if (PLACE_WORDS[it.kind]) { const name = nameHexPlace(it); return { at, html: `${shut}<b>${esc(name)}</b><div class="sub">${cap(PLACE_WORDS[it.kind])}</div><div class="acts"><button type="button" class="btn small" data-act="enterplace" data-d="${it.d}" data-idx="${it.idx}">Walk in ${icon('enter', 14)}</button>${more}</div>` }; }
     const name = it.kind === 'ruin' ? `Ruins of ${w.ruins[it.ruin].name}` : it.kind === 'feature' ? it.data[0] : it.kind === 'landmark' ? it.data : null;
     return name && !open ? { at, html: `${shut}<b>${esc(name)}</b><div class="acts">${more}</div>` } : null;
   }
@@ -1434,7 +1461,7 @@ const onSheetClick = (e) => {
   if (act === 'openhex') { goHex(st.selHex); return; }
   if (act === 'clearroute') { st.route = null; renderPanel(); requestDraw(); return; }
   if (act === 'tohex') { goHex(st.city.settlement.hex); return; }
-  if (act === 'enterplace') { goCity(`h${st.selHex}:${+t.dataset.idx}`); return; }
+  if (act === 'enterplace') { goCity(`d${+t.dataset.d}:${+t.dataset.idx}`); return; }
   if (act === 'remove') {
     st.company.splice(+t.dataset.k, 1);
     saveCompany(); renderPanel();
@@ -1485,16 +1512,17 @@ function tap(sx, sy) {
     return;
   }
   if (st.view === 'world' && deep()) {
-    // Close up: the place under the finger, in whichever hex it lies.
-    const i = hexAt(p.x, p.y);
+    // Close up: the place under the finger, in whichever district it lies; and the hex
+    // that lies over the spot, for pointing at it.
+    const i = hexAt(p.x, p.y), d = DG().at(p.x, p.y);
     if (i < 0) return;
-    const h = st.world.hexes[i], hm = hexData(i).hm;
-    const it = hexHit(hm, (p.x - h.x) * MI, (p.y - h.y) * MI, MI / st.cam.s);
+    const hm = d >= 0 ? landData(d).hm : null;
+    const it = hm ? countryHit(hm, (p.x - hm.x) * MI, (p.y - hm.y) * MI, MI / st.cam.s) : null;
     // (A town that already has its card, whether it was picked here or found by name, is gone into by the next tap on it.)
     if (it && st.selHex === i && it.kind === 'main' && (it === st.hexSel || !st.hexSel)) { goCity(it.sid); return; }
-    if (it && it === st.hexSel && st.selHex === i && it.idx != null) { goCity(`h${i}:${it.idx}`); return; }
+    if (it && it === st.hexSel && st.selHex === i && it.idx != null) { goCity(`d${it.d}:${it.idx}`); return; }
     st.selHex = i; st.hexSel = it;
-    if (it && it.idx != null) nameHexPlace(i, it);
+    if (it && it.idx != null) nameHexPlace(it);
     writeHash(false); renderPanel();
   } else if (st.view === 'world') {
     // A town's mark is picked for its town, wherever in its hex the mark stands; anywhere
@@ -1642,7 +1670,7 @@ function zoomOutOf() {
   } else if (st.view === 'city') {
     // Back onto the continent map, over the same spot, as close as it goes.
     const s = st.city.settlement, c = { x: st.cam.x, y: st.cam.y };
-    const h = st.world.hexes[s.hex], it = s.synthetic ? s.hexItem : placeItem(hexData(s.hex).hm, s);
+    const h = landData(districtOf(s)).hm, it = s.synthetic ? s.hexItem : placeItem(h, s);
     const u = (it ? it.x : 0) + c.x / M_PER_MI, v = (it ? it.y : 0) + c.y / M_PER_MI;
     goWorld();
     st.selHex = s.hex; st.hexSel = it || null;
@@ -1921,7 +1949,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (st.view === 'city') over = !!cityHit(st.city, p.x, p.y);
   else if (st.view === 'world' && !st.routeMode) {
     if (!deep()) over = !!townAt(p);
-    else if (i >= 0 && st.hexCache.has(i)) { const h = st.world.hexes[i], it = hexHit(st.hexCache.get(i).hm, (p.x - h.x) * MI, (p.y - h.y) * MI, MI / st.cam.s); over = !!it && (it.kind === 'main' || it.idx != null); }
+    else if (i >= 0) { const d = DG().at(p.x, p.y), h = d >= 0 && st.landCache.has(d) ? st.landCache.get(d).hm : null, it = h ? countryHit(h, (p.x - h.x) * MI, (p.y - h.y) * MI, MI / st.cam.s) : null; over = !!it && (it.kind === 'main' || it.idx != null); }
   }
   canvas.classList.toggle('over', over);
   if (st.view !== 'world') { tip.hidden = true; return; }

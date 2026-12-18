@@ -7,7 +7,7 @@
 import { roadOf } from './landways.js';
 import { makeGround, landCell, cellAt, spread, readInto } from './domains.js';
 import { TABLES } from './tables.js';
-import { neighbors, HEX } from './hexgrid.js';
+import { HEX } from './hexgrid.js';
 import { BIOMES } from './land.js';
 import { realmName, placeName, personName, personOf } from './names.js';
 import { makeRng } from './rng.js';
@@ -19,47 +19,12 @@ export const REALM_COLORS = REALMS.colors;
 
 const stepCost = (hx) => (BIOMES[hx.biome].move || 1) + (hx.river ? 1 : 0);
 
-function growFrom(hexes, seeds, limit, assign) {
-  const N = hexes.length;
-  const cost = new Float32Array(N).fill(Infinity);
-  const heap = [];
-  const push = (c, i, k) => {
-    heap.push([c, i, k]);
-    for (let j = heap.length - 1; j > 0;) { const p = (j - 1) >> 1; if (heap[p][0] <= heap[j][0]) break; [heap[p], heap[j]] = [heap[j], heap[p]]; j = p; }
-  };
-  const pop = () => {
-    const top = heap[0], last = heap.pop();
-    if (heap.length) {
-      heap[0] = last;
-      for (let j = 0; ;) {
-        let m = j; const l = 2 * j + 1, r = l + 1;
-        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
-        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
-        if (m === j) break;
-        [heap[j], heap[m]] = [heap[m], heap[j]]; j = m;
-      }
-    }
-    return top;
-  };
-  seeds.forEach(([i, k]) => { cost[i] = 0; assign(i, k); push(0, i, k); });
-  while (heap.length) {
-    const [c, i, k] = pop();
-    if (c > cost[i]) continue;
-    for (const n of neighbors(i)) {
-      if (n < 0 || hexes[n].water) continue;
-      const nc = c + stepCost(hexes[n]);
-      if (nc < cost[n] && nc < limit(n, k)) { cost[n] = nc; assign(n, k); push(nc, n, k); }
-    }
-  }
-}
-
 // Where a place stands on the ground: the spot it was founded on.
 const spot = (G, hexes, s) => landCell(G, s.at[0], s.at[1]);
 const STEP_U = HEX * Math.sqrt(3), HEX_AREA = 1.5 * Math.sqrt(3) * HEX * HEX;
 // How much land each of a raster's holders has, in hexes' worth (a realm's size is told so).
 function sizes(D, raster, n) { const out = new Float64Array(n), a = (D.CS * D.CS) / HEX_AREA; for (let k = 0; k < raster.length; k++) if (raster[k] >= 0 && raster[k] < n) out[raster[k]] += a; return Array.from(out, (v) => Math.round(v)); }
 // What the hexes are told (a reading of the land, for the hexes laid over it: nothing is decided by it).
-function tellHexes() { /* (the hexes are told at the end: gen/overlay.js) */ }
 const here = (D, s) => cellAt(D, s.at[0], s.at[1]);
 
 export function growRealms(world) {
@@ -78,7 +43,6 @@ export function growRealms(world) {
   // (A place is of the realm whose ground it stands on.)
   for (const s of settlements) s.realm = D.realm[here(D, s)];
   capitals.forEach((s, k) => { s.realm = k; });
-  tellHexes(world);
   return realms;
 }
 
@@ -111,7 +75,6 @@ export function formProvinces(world) {
     if (s.province >= 0 && provinces[s.province].seat === s.id) s.seat = true;
   }
   for (const p of provinces) { const seat = settlements[p.seat]; seat.province = p.id; seat.seat = true; }
-  tellHexes(world);
   return provinces;
 }
 
@@ -148,7 +111,6 @@ export function holdClaims(world) {
   sizes(D, D.province, provinces.length).forEach((v, k) => { provinces[k].hexes = v; });
   // (A place is of the realm and province whose ground it stands on: its own ground is always held.)
   for (const s of settlements) { const k = spot(G, null, s); s.realm = D.realm[k]; s.province = D.province[k]; }
-  tellHexes(world);
 }
 
 // A fort is fed from its market town, and the way between them cannot lie through

@@ -1,28 +1,33 @@
-// A single 12-mile hex in detail, built only when someone opens it.
+// One district of the country in detail, built only when someone looks at it.
 //
-// The land comes from the world terrain under the hex, sampled finely and roughened
-// with local relief; rivers and coasts follow the world's. On it go the hex's own
-// settlement (from the world), and everything else 12 miles has room for: the villages,
-// hamlets, estates or homesteads its people live in (from the world's population and
-// countryside pattern), tracks between them, fields, ruins and landmarks.
-// Nothing here is named until it is clicked.
+// A district is a stretch of country round a named place, or a stretch of open country
+// of about the same size (places/districts.js): it comes from the land, and the hexes the
+// map is read by have no part in it. The land comes from the world terrain under the
+// district, sampled finely and roughened with local relief; rivers and coasts follow the
+// world's. On it go the district's own named places (from the world), and everything
+// else its ground has room for: the villages, hamlets, estates or homesteads its people
+// live in (from the world's population and the custom of the ground), tracks between
+// them, fields and ruins. Nothing here is named until it is clicked.
+//
+// Last of all, and shaping nothing, what the hex crawl finds in the hexes laid over this
+// ground is marked where it lies (the "finds": features and landmarks).
 import { TABLES } from '../gen/tables.js';
-import { makeCells } from './cells.js';
+import { districtsOf } from './districts.js';
 import { makeRng } from '../gen/rng.js';
 import { makeNoise } from '../gen/noise.js';
-import { HEX, neighbors } from '../gen/hexgrid.js';
+import { HEX } from '../gen/hexgrid.js';
 import { cellBiome } from '../gen/terrain.js';
 import { exploreHex } from '../gen/hexcrawl.js';
 import { makeSpline } from '../gen/ground.js';
 import { makeWater } from '../render/detailtile.js';
 import { streamLines } from '../gen/riverlines.js';
-import { layoutFields } from './hexfields.js';
+import { layoutFields } from './fields.js';
 import { makeFertility, FERTILE } from '../gen/fertility.js';
 import { FARM_DENSITY, countryAt } from '../gen/population.js';
-import { layTracks } from './hextracks.js';
+import { layTracks } from './tracks.js';
 
 export const MI = 12 / (HEX * Math.sqrt(3)); // miles per world map unit
-export const HEX_R = 12 / Math.sqrt(3); // corner radius of a 12-mile hex, in miles
+export const HEX_R = 12 / Math.sqrt(3); // corner radius of a 12-mile hex, in miles (for the hexes drawn over the country)
 const RES = 0.06; // miles per cell
 // Round off a polyline's corners (Chaikin), keeping its ends.
 function smooth(pts, n = 2) {
@@ -39,32 +44,38 @@ function smooth(pts, n = 2) {
 }
 
 export function inHex(x, y) {
-  // Pointy-top hex, 12 miles flat-to-flat (x), centred on (0,0).
+  // Pointy-top hex, 12 miles flat-to-flat (x), centred on (0,0). (For drawing the hex
+  // that is laid over the country; no part of the country is laid out by it.)
   const ax = Math.abs(x), ay = Math.abs(y);
   return ax <= 6 && ay <= HEX_R - ax / Math.sqrt(3);
 }
 
-export function generateHexMap(world, i) {
-  const hx = world.hexes[i];
+export function districtMap(world, d) {
+  const DG = districtsOf(world), D = DG.list[d];
   const T = world.terrain;
-  const rng = makeRng(`${world.seed}:hexmap:${i}`);
+  const rng = makeRng(`${world.seed}:district:${d}`);
   const nz = makeNoise(rng);
-  const RAD = HEX_R + 2.2; // include a margin of the neighbouring land
+  const RAD = D.R + 2.2; // include a margin of the neighbouring land
   const N = Math.ceil((2 * RAD) / RES);
-  const toWorld = (u, v) => [hx.x + u / MI, hx.y + v / MI];
+  const toWorld = (u, v) => [D.x + u / MI, D.y + v / MI];
   const wetness = makeWater(T, world.seed);
   const splines = new Map();
   const sample = (arr, wx, wy) => { let f = splines.get(arr); if (!f) splines.set(arr, (f = makeSpline(T, arr))); return f(wx, wy); };
 
-  // The district this hex's country is laid out as: the hex with its edges moved a little
-  // this way and that (places/cells.js). A point is in it if its shifted place is in the hex.
-  const district = makeCells(world).forHex(i);
-  const owns = (u, v) => { const p = district.shifted(u, v); return inHex(p[0], p[1]); };
+  // The district's own ground: the points of the land nearer its middles than any other's,
+  // by bounds that wander a little (places/districts.js).
+  const district = DG.frame(d);
+  const owns = district.owns;
   // How far inside the district's bound a point is, in miles (less than nothing: outside it).
   const KEEP = TABLES.setting.districts.keep;
-  const fromBound = (u, v) => { const p = district.shifted(u, v), ax = Math.abs(p[0]), ay = Math.abs(p[1]); return Math.min(6 - ax, (HEX_R - ay - ax / Math.sqrt(3)) * (Math.sqrt(3) / 2)); };
+  const fromBound = district.fromBound;
 
   // ---- Land
+  // (A named place stands on dry ground by the true waterline, though it may be at the
+  // water's very edge: the cell of this grid it stands in is counted land, whichever side
+  // of the shore the cell's own middle falls.)
+  const stand = new Set();
+  for (const id of D.places) { const o = world.settlements[id]; if (o && o.x != null) stand.add(Math.floor(((o.y - D.y) * MI + RAD) / RES) * N + Math.floor(((o.x - D.x) * MI + RAD) / RES)); }
   const elev = new Float32Array(N * N), level = new Float32Array(N * N), water = new Uint8Array(N * N), biome = new Array(N * N), rainA = new Float32Array(N * N), tempA = new Float32Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = -RAD + (x + 0.5) * RES, v = -RAD + (y + 0.5) * RES;
@@ -72,9 +83,9 @@ export function generateHexMap(world, i) {
     const e = sample(T.elev, wx, wy);
     const wf = wetness(wx, wy); // the same coastline as the continent's close-up map
     const k = y * N + x;
-    const isWater = wf > 0.5;
+    const isWater = wf > 0.5 && !stand.has(k);
     water[k] = isWater ? 1 : 0;
-    // The hex's own bumps fade out over the last furlong before the water, so that the
+    // The district's own bumps fade out over the last furlong before the water, so that the
     // land comes down to a shore and does not stand over it as a bank.
     const relief = (nz.fbm(u / 1.6, v / 1.6, 5) - 0.5) * (0.05 + Math.max(0, e) * 0.35) * Math.max(0, Math.min(1, (0.5 - wf) / 0.07));
     elev[k] = isWater ? Math.min(-0.01, e) : Math.max(0.002, e + relief);
@@ -97,8 +108,8 @@ export function generateHexMap(world, i) {
   // not counted.)
   for (const r of streamLines(T, world.seed)) {
     const reach = (RAD + 1) / MI;
-    if (r.wash || r.x1 < hx.x - reach || r.x0 > hx.x + reach || r.y1 < hx.y - reach || r.y0 > hx.y + reach) continue;
-    rivers.push({ pts: r.pts.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]), w: r.w / 1609.34, ...(r.brook ? { brook: true } : {}) }); // miles
+    if (r.wash || r.x1 < D.x - reach || r.x0 > D.x + reach || r.y1 < D.y - reach || r.y0 > D.y + reach) continue;
+    rivers.push({ pts: r.pts.map(([x, y]) => [(x - D.x) * MI, (y - D.y) * MI]), w: r.w / 1609.34, ...(r.brook ? { brook: true } : {}) }); // miles
   }
   const distToRiver = (u, v) => {
     let best = Infinity, dir = 0, side = 1, px = 0, py = 0, w = 0;
@@ -122,7 +133,7 @@ export function generateHexMap(world, i) {
   };
 
   // Where a place's river and shore lie, in metres from it, so its own map can put them
-  // exactly where the hex map has them.
+  // exactly where the country's map has them.
   const M = 1609.34;
   const siteWater = (it, riverMax) => {
     const r = rivers.length ? distToRiver(it.x, it.y) : { d: Infinity };
@@ -140,66 +151,46 @@ export function generateHexMap(world, i) {
     }
   };
 
-  // ---- The hex's own settlement, sited where its reason for being is.
+  // ---- The district's named places, each where the world put it (so it is in the same
+  // place on the continent map). The greatest is its chief place; the others are places
+  // of the map like it, with pages of their own: here they are joined to the ways by lanes
+  // and farm the ground round them.
   const items = [];
-  const S = hx.settlement >= 0 ? world.settlements[hx.settlement] : null;
+  const S = D.settlement >= 0 ? world.settlements[D.settlement] : null;
   let main = null;
-  if (S) {
-    // Where the world put it, so it is in the same place on the continent map.
-    const best = S.x != null ? [(S.x - hx.x) * MI, (S.y - hx.y) * MI] : [0, 0];
-    {
-      main = { kind: 'main', sid: S.id, x: best[0], y: best[1] };
-      // Town maps take their water from here, so the two always agree.
-      siteWater(main, 1.5);
-      items.push(main);
-    }
-  }
-  // The other places of the hex (its chief one's companions: gen/settlements.js), each where
-  // the world put it. They are places of the map like the chief one, with pages of their
-  // own; here they are joined to the ways by lanes and farm the ground round them.
   const companions = [];
-  for (const id of hx.places || []) {
+  for (const id of D.places) {
     const o = world.settlements[id];
-    if (id === hx.settlement || !o || o.x == null) continue;
-    const it = { kind: 'main', sid: o.id, companion: true, x: (o.x - hx.x) * MI, y: (o.y - hx.y) * MI };
+    if (!o || o.x == null) continue;
+    const it = { kind: 'main', sid: o.id, x: (o.x - D.x) * MI, y: (o.y - D.y) * MI };
+    // Town maps take their water from here, so the two always agree.
     siteWater(it, 1.5);
-    items.push(it); companions.push(it);
+    items.push(it);
+    if (id === D.settlement) main = it; else { it.companion = true; companions.push(it); }
   }
-  if (hx.ruin != null) {
+  for (const id of D.ruins) {
     // (Where the world put it, if that is dry ground of this district; or as near as may be.)
-    const R0 = world.ruins[hx.ruin], r0 = R0 && R0.x != null ? [(R0.x - hx.x) * MI, (R0.y - hx.y) * MI] : null;
+    const R0 = world.ruins[id], r0 = [(R0.x - D.x) * MI, (R0.y - D.y) * MI];
     for (let k = 0; k < 60; k++) {
-      const far = r0 ? Math.min(3, k * 0.06) : 0, u = r0 ? r0[0] + (k ? rng.range(-far, far) : 0) : rng.range(-4.5, 4.5), v = r0 ? r0[1] + (k ? rng.range(-far, far) : 0) : rng.range(-4.5, 4.5);
+      const far = Math.min(3, k * 0.06), u = r0[0] + (k ? rng.range(-far, far) : 0), v = r0[1] + (k ? rng.range(-far, far) : 0);
       if (!owns(u, v) || isWet(u, v)) continue;
-      if (main && Math.hypot(u - main.x, v - main.y) < (world.ruins[hx.ruin].beside != null ? 0.6 : 1.5)) continue;
-      items.push({ kind: 'ruin', ruin: hx.ruin, x: u, y: v });
-      break;
-    }
-  }
-  const ex = exploreHex(world, hx);
-  for (const [kind, data] of [['feature', ex.feature], ['landmark', ex.landmark]]) {
-    if (!data) continue;
-    for (let k = 0; k < 60; k++) {
-      const u = rng.range(-5, 5), v = rng.range(-5, 5);
-      if (!owns(u, v) || isWet(u, v)) continue;
-      items.push({ kind, x: u, y: v, data });
+      if (main && Math.hypot(u - main.x, v - main.y) < (R0.beside != null ? 0.6 : 1.5)) continue;
+      items.push({ kind: 'ruin', ruin: id, x: u, y: v });
       break;
     }
   }
 
   // ---- Roads: the world's roads, along the same lines on the land as on the world map.
-  // Near the settlement they bend to meet it where the hex map has put it.
+  // Near the settlement they bend to meet it where this map has put it.
   const roads = [];
   const kindOf = (r) => (r.ancient ? (r.kept ? 'imperial road' : 'overgrown imperial road') : r.long ? 'long road' : 'cart track');
   const reach = (RAD + 1) / MI;
   for (const r of world.roads) {
-    if (!r.path.includes(i)) {
-      // A road that only clips the hex still shows if its line passes through.
-      if (!r.pts || !r.pts.some(([x, y]) => Math.hypot(x - hx.x, y - hx.y) < reach)) continue;
-    }
-    const src = r.pts || r.path.map((k) => [world.hexes[k].x, world.hexes[k].y]);
-    const local = src.map(([x, y]) => [(x - hx.x) * MI, (y - hx.y) * MI]);
-    // Keep the part near this hex (one point either side so it runs off the edge).
+    // (Any road whose line passes near: asked of the line itself.)
+    const src = r.pts || r.way;
+    if (!src || !src.some(([x, y]) => Math.hypot(x - D.x, y - D.y) < reach)) continue;
+    const local = src.map(([x, y]) => [(x - D.x) * MI, (y - D.y) * MI]);
+    // Keep the part near this district (one point either side so it runs off the edge).
     let pts = [];
     local.forEach((p, k) => {
       const near = Math.hypot(p[0], p[1]) < RAD + 1;
@@ -217,11 +208,11 @@ export function generateHexMap(world, i) {
   const F = makeFertility(T, world.seed);
   const GS = RES * 4, gn = Math.ceil((2 * RAD) / GS) + 2, soilG = new Float32Array(gn * gn), easeG = new Float32Array(gn * gn);
   for (let y = 0; y < gn; y++) for (let x = 0; x < gn; x++) {
-    const g = F.ground(hx.x + (-RAD + x * GS) / MI, hx.y + (-RAD + y * GS) / MI);
+    const g = F.ground(D.x + (-RAD + x * GS) / MI, D.y + (-RAD + y * GS) / MI);
     soilG[y * gn + x] = g.soil; easeG[y * gn + x] = g.ease;
   }
   const SS = RES * 2, sn = Math.ceil((2 * RAD) / SS) + 2, siltG = new Float32Array(sn * sn);
-  if (rivers.length) for (let y = 0; y < sn; y++) for (let x = 0; x < sn; x++) siltG[y * sn + x] = F.silt(hx.x + (-RAD + x * SS) / MI, hx.y + (-RAD + y * SS) / MI);
+  if (rivers.length) for (let y = 0; y < sn; y++) for (let x = 0; x < sn; x++) siltG[y * sn + x] = F.silt(D.x + (-RAD + x * SS) / MI, D.y + (-RAD + y * SS) / MI);
   const lerpG = (G, n, step, u, v) => {
     const fx = Math.max(0, Math.min(n - 1.001, (u + RAD) / step)), fy = Math.max(0, Math.min(n - 1.001, (v + RAD) / step));
     const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * n + x0;
@@ -229,10 +220,10 @@ export function generateHexMap(world, i) {
   };
   // How fertile a spot is, 0 to 1; FERTILE and over is ground worth ploughing.
   const fertAt = (u, v) => (isWet(u, v) ? 0 : Math.max(lerpG(soilG, gn, GS, u, v), lerpG(siltG, sn, SS, u, v) * lerpG(easeG, gn, GS, u, v)));
-  // Every spot of fertile ground in the hex, an eighth of a mile apart.
+  // Every spot of fertile ground in the district, an eighth of a mile apart.
   const fertileSpots = [];
-  // (Of the district, whose bounds sway a little either side of the hex's edge: places/cells.js.)
-  for (let v = -HEX_R - 1; v <= HEX_R + 1; v += SS) for (let u = -7; u <= 7; u += SS) if (owns(u, v) && fertAt(u, v) >= FERTILE) fertileSpots.push([u, v]);
+  const EXT = Math.ceil(D.R / SS) * SS;
+  for (let v = -EXT; v <= EXT; v += SS) for (let u = -EXT; u <= EXT; u += SS) if (owns(u, v) && fertAt(u, v) >= FERTILE) fertileSpots.push([u, v]);
   const fertileSqMi = fertileSpots.length * SS * SS;
 
   // ---- Countryside: places stand where the land within a walk can feed them. A village
@@ -240,20 +231,20 @@ export function generateHexMap(world, i) {
   // head; fields further off are not worth the walk: Chisholm's rule), and grows to
   // some 500 where there is more. A pocket of good ground too small for that, and too
   // far from any village to be worked from it, has a hamlet; elsewhere people live in
-  // hamlets or on single farms by custom (the hex's pattern); and where there is no
+  // hamlets or on single farms by custom (the ground's own); and where there is no
   // good ground at all, a few herders. Each place takes the ground nearest it, so the
-  // next must find its own: how many places a hex holds is what its land allows.
-  const pattern = hx.pattern || 'nucleated';
-  const pop = hx.ruralPop || 0;
+  // next must find its own: how many places a district holds is what its land allows.
+  const pattern = D.pattern || 'nucleated';
+  const pop = D.ruralPop || 0;
   // (How people settle, and whether a market reaches them, is read off the land for each
-  // piece of ground and not taken for the whole hex: gen/population.js, countryAt. So where
-  // villages give way to lone farms is a line across the country, not a hex's edge.)
+  // piece of ground and not taken for the whole district: gen/population.js, countryAt. So
+  // where villages give way to lone farms is a line across the country, not a bound.)
   const SPOT = SS * SS, densityOf = (g) => (g === 'homesteads' ? FARM_DENSITY.homesteads : FARM_DENSITY.villages), perSqMi = densityOf(pattern);
-  const groupAt = (u, v) => { const c = countryAt(world, hx.x + u / MI, hx.y + v / MI); return !c ? (hx.servedBy < 0 ? 'unserved' : pattern) : c.served < 0 ? 'unserved' : c.custom || pattern; };
+  const groupAt = (u, v) => { const c = countryAt(world, D.x + u / MI, D.y + v / MI); return !c ? (D.servedBy < 0 ? 'unserved' : pattern) : c.served < 0 ? 'unserved' : c.custom || pattern; };
   const ORDERS = { nucleated: ['village', 'outlier'], estates: ['estate', 'outlier'], hamlets: ['hamlet'], homesteads: ['farm'], unserved: ['farm'] };
   const sortsOf = (g) => ORDERS[g] || ORDERS.nucleated;
   const claimed = new Uint8Array(fertileSpots.length), fhash = new Map();
-  const fbk = (u, v) => Math.floor((u + 8) / 0.5) + Math.floor((v + 8) / 0.5) * 64;
+  const fbk = (u, v) => Math.floor((u + 32) / 0.5) + Math.floor((v + 32) / 0.5) * 256;
   fertileSpots.forEach(([u, v], k) => { const q = fbk(u, v); if (!fhash.has(q)) fhash.set(q, []); fhash.get(q).push(k); });
   // Unclaimed fertile spots within r miles of a spot, as [distance, index].
   const landNear = (u, v, r) => {
@@ -272,7 +263,7 @@ export function generateHexMap(world, i) {
     for (const [, k] of list) { if (n >= want) break; claimed[k] = 1; n++; }
     return Math.round(n * SPOT * per);
   };
-  // The hex's own town or village farms the ground round it first.
+  // The district's own town or village farms the ground round it first.
   if (main) take(main.x, main.y, 1.8, S.tier === 'village' ? S.pop : Math.min(900, S.pop * 0.25));
   for (const o of companions) take(o.x, o.y, 1.2, Math.min(500, world.settlements[o.sid].pop));
   //         walk to the fields, fewest and most people, room between places, room from the town, spots tried
@@ -291,7 +282,7 @@ export function generateHexMap(world, i) {
   const byRiver = (u, v) => rivSq.has(fbk(u, v)) || rivSq.has(fbk(u + 0.35, v)) || rivSq.has(fbk(u - 0.35, v)) || rivSq.has(fbk(u, v + 0.35)) || rivSq.has(fbk(u, v - 0.35));
   const placed = [];
   const room = (u, v, gap, clear) => {
-    if (!owns(u, v) || isWet(u, v) || wetness(hx.x + u / MI, hx.y + v / MI) > 0.46) return false; // clear of the true waterline
+    if (!owns(u, v) || isWet(u, v) || wetness(D.x + u / MI, D.y + v / MI) > 0.46) return false; // clear of the true waterline
     // (A district does not know what its neighbour has put on the other side of their
     // bound, so each keeps a part of its room back from it: two villages either side of a
     // bound are then no nearer than villages are anywhere. data/setting.json, districts.keep.)
@@ -305,7 +296,7 @@ export function generateHexMap(world, i) {
     return true;
   };
   const put = (kind, u, v, gap, extra) => {
-    const it = { kind, x: u, y: v, seed: `${world.seed}:hex${i}:${placed.length}`, idx: placed.length, gap, ...extra };
+    const it = { kind, x: u, y: v, seed: `${world.seed}:district${d}:${placed.length}`, idx: placed.length, gap, ...extra };
     placed.push(it); items.push(it);
     return it;
   };
@@ -352,15 +343,15 @@ export function generateHexMap(world, i) {
     }
   }
   // Herders, woodcutters and the like on the rough ground: a few lone steadings, and
-  // where the hex has no other place at all, one hamlet of theirs.
-  for (let got = 0, tries = 0, n = hx.servedBy < 0 || main || placed.some((p) => p.kind !== 'farm') || roughFolk < 200 ? 0 : 1; got < n && tries < 60; tries++) {
-    const u = rng.range(-5.5, 5.5), v = rng.range(-HEX_R, HEX_R);
+  // where the district has no other place at all, one hamlet of theirs.
+  for (let got = 0, tries = 0, n = D.servedBy < 0 || main || placed.some((p) => p.kind !== 'farm') || roughFolk < 200 ? 0 : 1; got < n && tries < 160; tries++) {
+    const u = rng.range(-D.R, D.R), v = rng.range(-D.R, D.R);
     if (!room(u, v, 1.6, 1.2) || fertAt(u, v) >= FERTILE || !(byRiver(u, v) || rng.chance(0.25))) continue;
     put('hamlet', u, v, 1.6, { rough: true, pop: rng.int(20, 45) });
     got++;
   }
-  for (let got = 0, tries = 0, n = Math.min(6, Math.round(roughFolk / 60)); got < n && tries < n * 40; tries++) {
-    const u = rng.range(-6, 6), v = rng.range(-HEX_R, HEX_R);
+  for (let got = 0, tries = 0, n = Math.min(6, Math.round(roughFolk / 60)); got < n && tries < n * 100; tries++) {
+    const u = rng.range(-D.R, D.R), v = rng.range(-D.R, D.R);
     if (!room(u, v, 1.5, 1.1) || fertAt(u, v) >= FERTILE) continue;
     const k = cellAt(u, v), rv = rivers.length ? distToRiver(u, v).d : 9;
     if (rng.next() * 3 > ({ plains: 3, grass: 2.5, beach: 1, forest: 1, hills: 0.8, swamp: 0.3, tundra: 0.3, desert: 0.1, mountain: 0.05, snow: 0 }[biome[k]] || 0) + (rv < 0.6 ? 1 : 0)) continue;
@@ -370,16 +361,33 @@ export function generateHexMap(world, i) {
   for (const it of placed) delete it.gap;
 
   // ---- Lanes: each village, hamlet and estate joins the nearest way there is, over the
-  // lie of the land (hextracks.js).
-  const wetVal = (u, v) => wetness(hx.x + u / MI, hx.y + v / MI);
-  const laid = layTracks(world, i, { RAD, rivers, roads, main, shifted: district.shifted, places: [...companions, ...placed.filter((p) => p.kind !== 'farm')], wetVal, isWet, anyWater: water.includes(1) });
+  // lie of the land (tracks.js).
+  const wetVal = (u, v) => wetness(D.x + u / MI, D.y + v / MI);
+  const laid = layTracks(world, d, { RAD, rivers, roads, main, inside: district.inside, places: [...companions, ...placed.filter((p) => p.kind !== 'farm')], wetVal, isWet, anyWater: water.includes(1) });
   const tracks = laid.tracks;
   for (const p of placed) siteWater(p, 0.5);
 
   // The waterline exactly (the same test the continent's close-up map draws from); the
   // grid above is only as fine as its cells.
-  const hm = { i, RAD, RES, N, elev, level, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: hx.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS, owns, shifted: district.shifted };
-  // ---- Fields: one layout for the whole hex, shared by every level (hexfields.js).
-  hm.fields = layoutFields(world, hm, i);
+  const hm = { d, x: D.x, y: D.y, R: D.R, RAD, RES, N, elev, level, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: D.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS, owns, shifted: district.shifted, inside: district.inside };
+  // ---- Fields: one layout for the whole district, shared by every level (fields.js).
+  hm.fields = layoutFields(world, hm, d);
+  // ---- The finds of the hex crawl, marked where they lie. They are of the hexes laid
+  // over the country and not of the country: each hex's find lies at a spot of that hex
+  // (the same spot whoever asks), and is marked on the map of whichever district that
+  // spot is in. Nothing above knows of them.
+  const reachH = RAD / MI + HEX;
+  for (const h of world.hexes || []) {
+    if (h.water || Math.abs(h.x - D.x) > reachH || Math.abs(h.y - D.y) > reachH) continue;
+    const ex = exploreHex(world, h), fr = makeRng(`${world.seed}:finds:${h.i}`);
+    for (const [kind, data] of [['feature', ex.feature], ['landmark', ex.landmark]]) {
+      let spot = null;
+      for (let k = 0; k < 60 && !spot; k++) { const u = fr.range(-5, 5), v = fr.range(-5, 5); if (inHex(u, v) && wetness(h.x + u / MI, h.y + v / MI) < 0.4) spot = [h.x + u / MI, h.y + v / MI]; }
+      if (!data || !spot || DG.at(spot[0], spot[1]) !== d) continue;
+      items.push({ kind, x: (spot[0] - D.x) * MI, y: (spot[1] - D.y) * MI, data, hex: h.i, find: true });
+    }
+  }
+  // (Each thing on the map knows whose map it is on.)
+  for (const it of items) it.d = d;
   return hm;
 }

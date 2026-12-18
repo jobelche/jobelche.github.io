@@ -12,7 +12,7 @@ import { drawWall } from './walls.js';
 import { drawSign } from './signs.js';
 import { AIR, airPen, airCss, asIs, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
-import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/hexfields.js';
+import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/fields.js';
 
 // The painted town map's colours are data (data/paints.json, "town"): the ground by the
 // kind of land, fields, streets, the roads in, plazas and trees.
@@ -345,7 +345,7 @@ function drawBoat(ctx, b, px) {
 }
 
 // A field's box as four corners, and a town's own close by the shape its people give a
-// plot (places/hexfields.js); and either put on a path.
+// plot (places/fields.js); and either put on a path.
 const boxPts = (f) => { const c = Math.cos(f.rot), s = Math.sin(f.rot); return [[-f.w / 2, -f.h / 2], [f.w / 2, -f.h / 2], [f.w / 2, f.h / 2], [-f.w / 2, f.h / 2]].map(([u, v]) => [f.cx + u * c - v * s, f.cy + u * s + v * c]); };
 const closePts = (f) => (f.plot && f.plot !== 'rect' ? plotOutline(f) : boxPts(f));
 function tracePts(P, pts) {
@@ -404,7 +404,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   for (const f of opts.backdrop ? [] : city.outerFields || []) { // (with the hex drawn behind, they are already there)
     if (Math.abs(f.cx) > B * 1.05 + f.h || Math.abs(f.cy) > B * 1.05 + f.h) continue;
     // (Each by its own outline, which is not always a rectangle; the strips it is ploughed
-    // in, or else furrows the long way of it: places/hexfields.js.)
+    // in, or else furrows the long way of it: places/fields.js.)
     const O = f.pts || boxPts(f), long = f.w >= f.h;
     if (f.u) { drawPlot(ctx, f, O, px); continue; } // (an orchard, a vineyard or a paddock)
     ctx.fillStyle = FIELD_TINTS[f.c & 3];
@@ -804,7 +804,7 @@ export function cityHit(city, x, y) {
   return best;
 }
 
-// A plot that is not ploughed (places/hexfields.js, data/fields.json "uses"), on the town's
+// A plot that is not ploughed (places/fields.js, data/fields.json "uses"), on the town's
 // own map: the grass of an orchard (its trees are among the town's trees), a vineyard with
 // its rows of vines, a paddock inside its fence.
 const PLOTS = TABLES.paints.plots, BEASTS = TABLES.paints.beasts, USES = TABLES.fields.uses;

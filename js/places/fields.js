@@ -23,7 +23,7 @@
 // or beast on it.
 import { makeRng } from '../gen/rng.js';
 import { hexPlacePop, hexPlaceKind, clearRadius } from './size.js';
-import { neighbors, HEX } from '../gen/hexgrid.js';
+import { districtsOf, MI as MI_U } from './districts.js';
 import { FERTILE } from '../gen/fertility.js';
 import { TABLES } from '../gen/tables.js';
 import { landTraits, plus, offers, allowed, fit } from '../gen/traits.js';
@@ -37,9 +37,7 @@ export const USE_KEYS = Object.keys(FIELDS.uses).filter((k) => FIELDS.uses[k] &&
 const SYSTEMS = FIELDS.systems;
 
 const M = 1609.34;
-const HEX_R = 12 / Math.sqrt(3);
 const RELIEF_M = 2400; // metres for one unit of world height
-const inHex = (x, y) => { const ax = Math.abs(x), ay = Math.abs(y); return ax <= 5.99 && ay <= HEX_R - 0.012 - ax / Math.sqrt(3); };
 
 export const fieldCorners = (f) => {
   const c = Math.cos(f.rot), s = Math.sin(f.rot), a = f.w / 2, b = f.h / 2;
@@ -247,7 +245,7 @@ export function fieldPlough(f, every = 0.022) {
 }
 
 // How a people farm, as far as the tables know them: who they are, how they are
-// settled, and what the place that this country feeds grows. (hm: the hex's detail, or
+// settled, and what the place that this country feeds grows. (hm: the district's detail, or
 // just { culture, pattern }.)
 export function farmTraits(world, hm, hx) {
   const K = CULTURES[hm.culture] || {}, give = [...(K.gives || []), ...(K.traits || [])];
@@ -268,11 +266,10 @@ function hullOf(P) {
 export function layoutFields(world, hm, i) {
   const rng = makeRng(`${world.seed}:fields:${i}`);
   const fields = [];
-  // (In this district: the hex with its edges moved a little, places/cells.js; a field keeps
-  // a few yards inside its bounds, as it did inside the hex's edge.)
-  const own = (x, y) => { const p = hm.shifted ? hm.shifted(x, y) : [x, y]; return inHex(p[0], p[1]); };
+  // (In this district, places/districts.js: a field keeps a few yards inside its bounds.)
+  const own = (x, y) => hm.inside(x, y, -0.012);
   // Things looked up by where they are: half-mile squares.
-  const CELL = 0.5, ci = (v) => Math.floor((v + 12) / CELL), key = (ix, iy) => ix * 4096 + iy;
+  const CELL = 0.5, ci = (v) => Math.floor((v + 40) / CELL), key = (ix, iy) => ix * 4096 + iy;
   const fhash = new Map(), shash = new Map();
   const add = (map, x0, y0, x1, y1, v) => {
     for (let iy = ci(y0); iy <= ci(y1); iy++) for (let ix = ci(x0); ix <= ci(x1); ix++) {
@@ -316,11 +313,10 @@ export function layoutFields(world, hm, i) {
     const cx = Math.floor((x + hm.RAD) / hm.RES), cy = Math.floor((y + hm.RAD) / hm.RES);
     return cx >= 0 && cy >= 0 && cx < N && cy < N && coast[cy * N + cx] === 1 && hm.wetness(x, y) > 0.49;
   };
-  // A town just over the edge in the next hex keeps its own ground clear too.
-  const hx = world.hexes[i], MI = 12 / (HEX * Math.sqrt(3));
-  for (const n of neighbors(i)) {
-    const o = n >= 0 ? world.hexes[n] : null;
-    for (const id of (o && (o.places || (o.settlement >= 0 ? [o.settlement] : []))) || []) { const s = world.settlements[id]; if (s && s.x != null) places.push({ x: (s.x - hx.x) * MI, y: (s.y - hx.y) * MI, clear: clearRadius(s) / M, reach: 0 }); }
+  // A town just over the bound in the next district keeps its own ground clear too.
+  const DG = districtsOf(world), hx = DG.list[i], MI = MI_U;
+  for (const n of hx.nb) {
+    for (const id of DG.list[n].places) { const s = world.settlements[id]; if (s && s.x != null) places.push({ x: (s.x - hx.x) * MI, y: (s.y - hx.y) * MI, clear: clearRadius(s) / M, reach: 0 }); }
   }
   const free = (f) => {
     const cs = fieldOutline(f), n = cs.length;
@@ -382,10 +378,10 @@ export function layoutFields(world, hm, i) {
     base.steep = hm.fertileSpots.length ? sum / hm.fertileSpots.length : 0;
     base.waterside = hx.biome === 'swamp' || hx.lakeside || hx.river ? 1 : 0;
   }
-  // (The draw is thrown once for a people in a province, not hex by hex: neighbours of
+  // (The draw is thrown once for a people in a province, not district by district: neighbours of
   // one people farm alike wherever their land and their way of settling are alike, and a
-  // field system does not change at the edge of every hex.)
-  const zone = hx.province >= 0 ? `p${hx.province}` : hx.realm >= 0 ? `r${hx.realm}` : `h${i}`;
+  // field system does not change at every bound.)
+  const zone = hx.province >= 0 ? `p${hx.province}` : hx.realm >= 0 ? `r${hx.realm}` : `d${i}`;
   const ownRng = makeRng(`${world.seed}:farming:${hm.culture}:${zone}`), sysRng = makeRng(`${world.seed}:farming:${i}`);
   const sharp = (list) => list.map(([e, w]) => [e, Math.pow(w, CH.sharp ?? 1)]);
   const main = ownRng.weighted(sharp(offers(SYSTEMS, base, { base: CH.base, pull: CH.pull })));

@@ -4,7 +4,7 @@
 // throwing a shadow as long as it is high, grain over the whole and the corners darkened
 // as a lens darkens them.
 //
-// It is the painted drawing (render/town.js, render/hex.js) seen through this file:
+// It is the painted drawing (render/town.js, render/country.js) seen through this file:
 //   airPen       every colour asked for is faded and darkened, and a drawn outline
 //                becomes a soft dark edge
 //   groundAir    the tint and the mottling laid over everything that lies on the ground

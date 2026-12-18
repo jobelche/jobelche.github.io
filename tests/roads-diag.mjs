@@ -4,7 +4,8 @@
 // of hexes how many villages there are and how their tracks run.
 // Run with: node tests/roads-diag.mjs [seed] [hexes to sample]
 import { generateWorld } from '../js/gen/world.js';
-import { generateHexMap } from '../js/places/hexmap.js';
+import { districtMap } from '../js/places/country.js';
+import { districtsOf } from '../js/places/districts.js';
 import { riverLines } from '../js/gen/riverlines.js';
 import { makeSampler } from '../js/gen/sample.js';
 import { HEX } from '../js/gen/hexgrid.js';
@@ -92,13 +93,13 @@ if (world.crossings) {
 }
 
 // ---- Inside the hexes: places and their tracks.
-const cand = world.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 150);
+const cand = districtsOf(world).list.filter((h) => (h.ruralPop || 0) > 150);
 const step = Math.max(1, Math.floor(cand.length / SAMPLE));
 const agg = { hexes: 0, village: 0, hamlet: 0, estate: 0, farm: 0, tracks: 0, trackMi: 0, straight: 0, wading: 0, wadeWide: 0, ms: 0, maxPlaces: 0, pop: 0 };
 const counts = [];
 for (let q = 0; q < cand.length && agg.hexes < SAMPLE; q += step) {
   const h = cand[q], t1 = Date.now();
-  const hm = generateHexMap(world, h.i);
+  const hm = districtMap(world, h.i);
   agg.ms += Date.now() - t1; agg.hexes++; agg.pop += h.ruralPop || 0;
   let places = 0;
   for (const it of hm.items) if (agg[it.kind] != null) { agg[it.kind]++; if (it.kind !== 'farm') places++; }

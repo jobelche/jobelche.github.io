@@ -156,7 +156,7 @@ Base equipment prices follow the 5e SRD.
 | Chronicle and calendar | `chronicle.js`, `calendar.js` | What the world remembers, drawn under what is already true of it and dated so that nothing happens before it could; and each people's months and the year it counts from. |
 | Checks | `validate.js` | Looks for anything broken before the map is shown: places in water, towns without water, villages without a market, missing supplies, duplicate names, realms without a capital. Mends what it can and lists the rest. |
 
-Hexes, towns and buildings are built later, when someone opens them (`places/hexmap.js`, `places/city.js`, `places/building.js`). Each level takes its land from the one above: a hex from the world terrain, and a town from where it sits in its hex.
+The country close up, towns and buildings are built later, when someone looks at them (`places/country.js` by district, `places/districts.js`, `places/city.js`, `places/building.js`). Each level takes its land from the one above: a district from the world terrain, and a town from where it sits in its hex.
 
 ### Peoples
 
@@ -191,7 +191,7 @@ Towns are grown, not gridded (`js/places/city.js`):
 | --- | --- |
 | `data/` | The JSON tables everything is drawn from (see Data) |
 | `js/gen/` | World building: the pipeline (`world.js`), its stages, the worker, and rng, noise, names, hexgrid, land and hexcrawl. `tables.js` reads the tables, `traits.js` is the rule for drawing from them, `culture.js`, `styles.js`, `faith.js` and `naming.js` make the peoples |
-| `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types; the fields of a hex in their field systems (`hexfields.js`) and a town's burial ground (`graves.js`); `facts.js` is what a town's page says, as plain words and data, for the page and the sojourner alike The country close up is laid out by districts whose bounds wander either side of the hex's edge (`cells.js`), so no ruled line shows in the fields. |
+| `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types; the districts of the country, which come from the land and not from the hexes (`districts.js`), each one's close-up map (`country.js`), its lanes (`tracks.js`) and its fields in their field systems (`fields.js`) and a town's burial ground (`graves.js`); `facts.js` is what a town's page says, as plain words and data, for the page and the sojourner alike The country close up is laid out by districts whose bounds wander either side of the hex's edge (`cells.js`), so no ruled line shows in the fields. |
 | `js/sojourn/` | The sojourner: the journey and the record (`sojourn.js`), the count of contradictions (`audit.js`), the record told as a journal (`journal.js`), and the worker that walks one world off the main thread (`worker.js`) |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
 | `js/render/` | Drawing only: world map, town map, floor plans. The signs over doors are drawn by `signs.js`, on a canvas and on the page. Roofs and temple shapes by style pack are in `roofs.js`, walls in `walls.js`. The ink style is in `ink.js` (paper, ink, washes and pigments read from `data/inks.json`, and the pen that turns any colour to ink and wash), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up). A town from the air is in `aerial.js` (the air's pen, the ground, the coats a road is painted in and where ways meet, shadows, grain), read from `data/aerial.json` |

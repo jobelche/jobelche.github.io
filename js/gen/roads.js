@@ -3,43 +3,8 @@
 // link is kept only if no other town lies "between" its two ends. Each road's line on the
 // land is then found in roadlines.js.
 import { roadOf, nearWay } from './landways.js';
-import { neighbors, hexDistance, HEX } from './hexgrid.js';
+import { HEX } from './hexgrid.js';
 import { BIOMES } from './land.js';
-
-// A* over the hex grid with a binary heap. Existing roads (even overgrown ancient ones)
-// are cheaper to follow. The path carries its cost.
-export function makePathfinder(hexes) {
-  const stepCost = (hx) => (hx.road ? 0.5 : hx.oldRoad ? 0.7 : BIOMES[hx.biome].move || 1);
-  // (`toll`, if given, adds to the cost of entering a hex; a hex it prices at Infinity is shut.)
-  return function findPath(a, b, limit = 6000, toll = null) {
-    const g = new Map([[a, 0]]), from = new Map(), closed = new Set();
-    const heap = [[hexDistance(a, b) * 0.5, a]];
-    const push = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-    while (heap.length) {
-      const [, cur] = pop();
-      if (closed.has(cur)) continue;
-      closed.add(cur);
-      if (cur === b) {
-        const path = [b];
-        let k = b;
-        while (from.has(k)) { k = from.get(k); path.push(k); }
-        path.reverse();
-        path.cost = g.get(b);
-        return path;
-      }
-      for (const n of neighbors(cur)) {
-        if (n < 0 || hexes[n].water || closed.has(n)) continue;
-        const extra = toll ? toll(hexes[n]) : 0;
-        if (extra === Infinity) continue;
-        const ng = g.get(cur) + stepCost(hexes[n]) + extra;
-        if (ng < (g.has(n) ? g.get(n) : Infinity)) { g.set(n, ng); from.set(n, cur); push(ng + hexDistance(n, b) * 0.5, n); }
-      }
-      if (closed.size > limit) break;
-    }
-    return null;
-  };
-}
 
 // Present-day roads. Every village, mine and fort has a track to its market town. Towns
 // are joined by a sparse proximity network; busy links are roads, quiet ones tracks.

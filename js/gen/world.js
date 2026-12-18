@@ -24,7 +24,7 @@ import { cellAt } from './domains.js';
 import { buildEmpires, datesForTheRest } from './history.js';
 import { growRealms, formProvinces, nameProvinces, crownRealms, seatRulers, holdClaims, supplyForts } from './realms.js';
 import { placeForts, placeGuardPosts } from './defense.js';
-import { makePathfinder, buildRoads, computeExits } from './roads.js';
+import { buildRoads, computeExits } from './roads.js';
 import { roadGeometry, growTogether, promotePlaces } from './roadlines.js';
 import { addSatellites, computePopulation, assignPatterns, applyPatterns } from './population.js';
 import { computeKnowledge } from './knowledge.js';

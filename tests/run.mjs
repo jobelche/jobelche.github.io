@@ -1,7 +1,7 @@
 // Builds a few worlds and checks that the rules of the setting hold.
 // Run with: node tests/run.mjs
 import { cellAt } from '../js/gen/domains.js';
-import { gateway, joined } from '../js/places/hextracks.js';
+import { gateway, joined } from '../js/places/tracks.js';
 import { groundAt, domainAt } from '../js/gen/settlements.js';
 import { wayOverWater } from '../js/gen/sea.js';
 import { countryAt } from '../js/gen/population.js';
@@ -12,10 +12,10 @@ import { generateBuilding } from '../js/places/building.js';
 import { drawBuilding } from '../js/render/building.js';
 import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
-import { generateHexMap } from '../js/places/hexmap.js';
-import { makeCells } from '../js/places/cells.js';
+import { districtMap } from '../js/places/country.js';
+import { districtsOf } from '../js/places/districts.js';
 import { siteTown, hexPlace, placeItem } from '../js/places/townsite.js';
-import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem, USE_KEYS } from '../js/places/hexfields.js';
+import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem, USE_KEYS } from '../js/places/fields.js';
 import { riteOf } from '../js/gen/burial.js';
 import { riverLines, nearestRiver } from '../js/gen/riverlines.js';
 import { crossingKind } from '../js/gen/roadlines.js';
@@ -379,7 +379,7 @@ function checkHexFields(tag, hm) {
   const convex = (P) => { let sg = 0; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length], c = P[(k + 2) % P.length], cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); if (Math.abs(cr) < 1e-12) continue; if (sg && (cr > 0) !== (sg > 0)) return false; sg = cr > 0 ? 1 : -1; } return sg !== 0; };
   const odd = F.filter((f) => !FIELDS.systems[f.k] || (f.poly && (f.poly.length < 3 || !convex(f.poly)))).length;
   check(!odd, `${tag}: ${odd} fields have no system, or an outline that is not a simple convex shape`);
-  if (F.length) check(hm.farming && fieldSystem(hm.farming.main) && hm.farming.used.length > 0 && hm.farming.used.every((u) => fieldSystem(u.key)), `${tag}: the hex does not say how it is farmed`);
+  if (F.length) check(hm.farming && fieldSystem(hm.farming.main) && hm.farming.used.length > 0 && hm.farming.used.every((u) => fieldSystem(u.key)), `${tag}: the district does not say how it is farmed`);
   SHAPES.fields += F.length; SHAPES.shaped += F.filter((f) => f.poly).length;
   for (const u of (hm.farming && hm.farming.used) || []) SHAPES.systems.add(u.key);
 }
@@ -447,8 +447,8 @@ function checkRoads(seed, w) {
 function checkLanes(tag, hm, world = null) {
   let straight = 0, wet = 0, adrift = 0, wide = 0;
   const seg = (x, y, pts) => toLine(x, y, pts);
-  // (A lane may end at the district's bound, where it passes to the next: places/hextracks.js, gateway.)
-  const hx0 = world ? world.hexes[hm.i] : null, gates = hx0 ? neighbors(hm.i).filter((n) => n >= 0).map((n) => gateway(world, n, hm.i)).filter(Boolean).map((g) => [(g[0] - hx0.x) * 12 / (HEX * Math.sqrt(3)), (g[1] - hx0.y) * 12 / (HEX * Math.sqrt(3))]) : [];
+  // (A lane may end at the district's bound, where it passes to the next: places/tracks.js, gateway.)
+  const gates = world ? districtsOf(world).list[hm.d].nb.map((n) => gateway(world, n, hm.d)).filter(Boolean).map((g) => [(g[0] - hm.x) * 12 / (HEX * Math.sqrt(3)), (g[1] - hm.y) * 12 / (HEX * Math.sqrt(3))]) : [];
   hm.tracks.forEach((t, ti) => {
     let len = 0;
     for (let k = 1; k < t.length; k++) len += Math.hypot(t[k][0] - t[k - 1][0], t[k][1] - t[k - 1][1]);
@@ -534,14 +534,15 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   }
   let buildings = 0, jobs = 0, places = 0;
   const walls = {}, civics = {};
-  const hexes = new Map(), getHex = (j) => { if (!hexes.has(j)) hexes.set(j, generateHexMap(w, j)); return hexes.get(j); };
+  const DG = districtsOf(w);
+  const hexes = new Map(), getHex = (j) => { if (!hexes.has(j)) hexes.set(j, districtMap(w, j)); return hexes.get(j); };
   for (const s of S) {
-    // Towns are built the way the app builds them: on the land of their hex.
-    const hm = getHex(s.hex);
+    // Towns are built the way the app builds them: on the land of their district.
+    const hm = getHex(DG.of(s));
     const mine = placeItem(hm, s);
-    check(!!mine, `${seed}: ${s.name} is missing from its hex map`);
+    check(!!mine, `${seed}: ${s.name} is missing from its district's map`);
     if (!mine) continue;
-    check(!hm.isWet(mine.x, mine.y), `${seed}: ${s.name} sits in water on its hex map`);
+    check(!hm.isWet(mine.x, mine.y), `${seed}: ${s.name} sits in water on its district's map`);
     // A place the world's roads lead to stands on those roads.
     if (s.exits && s.exits.length && hm.roads.length) check(Math.min(...hm.roads.map((r) => toLine(mine.x, mine.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
     const c = generateCity(siteTown(s, hm, w, getHex));
@@ -563,7 +564,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     checkLanes(`${seed}: hex of ${s.name}`, hm, w);
     // A few of the hex's own villages and farms as well.
     if (s.id % 6 === 0) for (const it of hm.items.filter((x) => x.idx != null && x.seed).slice(0, 3)) {
-      const pc = generateCity(hexPlace(w, hm, s.hex, it.idx, getHex));
+      const pc = generateCity(hexPlace(w, hm, hm.d, it.idx, getHex));
       check(pc.buildings.length > 0, `${seed}: a ${it.kind} near ${s.name} has no buildings`);
       checkTown(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc, hm, it.x, it.y);
       checkDocks(`${seed}: ${it.kind} ${it.idx} near ${s.name}`, pc);
@@ -580,8 +581,8 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   }
   for (const hx of w.hexes) exploreHex(w, hx);
   check(w.roads.every((r) => !r.path || r.path.length < 2 || r.pts), `${seed}: ${w.roads.filter((r) => r.path && r.path.length > 1 && !r.pts).length} roads have no line on the map`);
-  // Unsettled country too: a sample of other hexes.
-  w.hexes.filter((h) => !h.water && h.settlement < 0).forEach((h, k) => { if (k % 40 === 0) { const hm = generateHexMap(w, h.i); checkHexFields(`${seed}: hex ${h.i}`, hm); checkLanes(`${seed}: hex ${h.i}`, hm, w); } });
+  // Unsettled country too: a sample of other districts.
+  DG.list.filter((D) => !D.places.length).forEach((D, k) => { if (k % 40 === 0) { const hm = districtMap(w, D.i); checkHexFields(`${seed}: district ${D.i}`, hm); checkLanes(`${seed}: district ${D.i}`, hm, w); } });
   // Peoples are blended on the land (gen/culture.js): a raster of the land with each people's
   // share of every cell. Every cell with land has shares that add up; a hex reads the blend
   // at its middle; a hex of a people's own country has a blend; and next to one another on
@@ -617,15 +618,17 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     for (let q = 0; q < n; q++) { onLand += K.people[q]; if (K.served[q] >= 0) byMarket.set(K.served[q], (byMarket.get(K.served[q]) || 0) + K.people[q]); }
     const inHexes = w.hexes.reduce((a, h) => a + (h.ruralPop || 0), 0);
     check(Math.abs(inHexes - onLand) <= onLand * 0.03, `${seed}: the hexes hold ${inHexes} country folk, the land ${onLand}`);
+    const inDistricts = DG.list.reduce((a, D) => a + D.ruralPop, 0);
+    check(Math.abs(inDistricts - onLand) <= onLand * 0.03, `${seed}: the districts hold ${inDistricts} country folk, the land ${onLand}`);
     const offBy = w.settlements.filter((s2) => Math.abs((s2.catchment || 0) - (byMarket.get(s2.id) || 0)) > 30 + (byMarket.get(s2.id) || 0) * 0.02);
     check(!offBy.length, `${seed}: ${offBy.length} places' country folk are not those of the ground worked from them (${offBy.slice(0, 2).map((s2) => `${s2.name} ${s2.catchment} against ${byMarket.get(s2.id) || 0}`).join('; ')})`);
     check(w.hexes.every((h) => h.water || K.keys.includes(h.pattern)), `${seed}: a hex of land with no custom of settlement`);
     const odd = w.settlements.filter((s2) => s2.tier === 'village' && s2.kind !== 'mining camp' && s2.at && (countryAt(w, s2.at[0], s2.at[1]) || {}).custom !== s2.pattern);
     check(!odd.length, `${seed}: ${odd.length} villages are not of the custom of the ground they stand on`);
     let amiss = 0, looked = 0, mixed = 0;
-    w.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 800).forEach((h, k) => {
+    DG.list.filter((D) => D.ruralPop > 800).forEach((h, k) => {
       if (k % 30) return;
-      const hm = generateHexMap(w, h.i), seen = new Set();
+      const hm = districtMap(w, h.i), seen = new Set();
       for (const it of hm.items) {
         if (!it.seed || it.rough) continue;
         const c = countryAt(w, h.x + it.x / MI, h.y + it.y / MI);
@@ -640,7 +643,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     // (And the hex crawl measures on the land: a place's own hex is its own fields.)
     const far = w.settlements.filter((s2) => nearestPlace(w, w.hexes[s2.hex]).near !== 0);
     check(!far.length, `${seed}: ${far.length} places are not near their own hex (${far.slice(0, 3).map((s2) => s2.name).join(', ')})`);
-    console.log(`${seed}: country: ${onLand} folk on the land, ${inHexes} in the hexes; ${looked} places looked at, ${mixed} hexes with ground of more than one custom`);
+    console.log(`${seed}: country: ${onLand} folk on the land, ${inHexes} in the hexes; ${looked} places looked at, ${mixed} districts with ground of more than one custom`);
   }
   // A hex may hold several places: every place is among its hex's, the hex's chief place is
   // the greatest of them, each has its own mark in the hex's close-up, and a companion (not
@@ -653,10 +656,11 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     check(!lesser.length, `${seed}: ${lesser.length} hexes are not known by the greatest place in them`);
     const comp = w.settlements.filter((s) => w.hexes[s.hex].settlement !== s.id);
     check(comp.every((s) => s.tier === 'village'), `${seed}: a companion that is not a village (${comp.filter((s) => s.tier !== 'village').map((s) => s.name).slice(0, 3).join(', ')})`);
+    // (Close up, a place is of its district: the lesser places of a district are joined to the ways.)
     let adrift = 0;
-    comp.forEach((s, k) => {
+    w.settlements.filter((s) => DG.list[DG.of(s)].settlement !== s.id).forEach((s, k) => {
       if (k % 6) return;
-      const hm = generateHexMap(w, s.hex), it = placeItem(hm, s);
+      const hm = districtMap(w, DG.of(s)), it = placeItem(hm, s);
       if (!it) { adrift++; return; }
       const joinedUp = it.onWay || hm.tracks.some((t) => [t[0], t[t.length - 1]].some(([x, y]) => Math.hypot(x - it.x, y - it.y) < 0.05)) || hm.roads.some((r) => toLine(it.x, it.y, r.pts) < 0.2) || hm.tracks.some((t) => toLine(it.x, it.y, t) < 0.2);
       if (!joinedUp) adrift++;
@@ -674,7 +678,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     check(w.empires.every((e) => e.at && hexAt(e.at[0], e.at[1]) === e.center), `${seed}: an old empire's heart is not a spot of the land in its own hex`);
     check(w.ruins.every((r) => r.x != null && hexAt(r.x, r.y) === r.hex), `${seed}: a ruin does not stand at a spot in its own hex`);
     let astray = 0;
-    w.ruins.forEach((r, k) => { if (k % 3) return; const hm = generateHexMap(w, r.hex), it = hm.items.find((x) => x.kind === 'ruin'), h = w.hexes[r.hex]; if (!it || Math.hypot(it.x - (r.x - h.x) * MI, it.y - (r.y - h.y) * MI) > 1) astray++; });
+    w.ruins.forEach((r, k) => { if (k % 3) return; const h = districtMap(w, DG.at(r.x, r.y)), it = h.items.find((x) => x.kind === 'ruin' && x.ruin === r.id); if (!it || Math.hypot(it.x - (r.x - h.x) * MI, it.y - (r.y - h.y) * MI) > 1) astray++; });
     check(astray === 0, `${seed}: ${astray} ruins are not shown where they stand in the country close up`);
   }
   // Districts and their neighbours: no two villages, estates or hamlets either side of a
@@ -683,14 +687,13 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   // lane to the point of their bound where it passes.
   {
     const GAP = { village: 1.2, estate: 1.1, hamlet: 0.7 }, MI = 12 / (HEX * Math.sqrt(3));
-    const maps = new Map(), get = (i) => { if (!maps.has(i)) maps.set(i, generateHexMap(w, i)); return maps.get(i); };
+    const maps = new Map(), get = (i) => { if (!maps.has(i)) maps.set(i, districtMap(w, i)); return maps.get(i); };
     let close = 0, joins = 0, loose = 0;
-    w.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 1500).forEach((h, k) => {
+    DG.list.filter((D) => D.ruralPop > 1500).forEach((h, k) => {
       if (k % 60) return;
       const A = get(h.i);
-      for (const nb of neighbors(h.i)) {
-        if (nb < 0 || w.hexes[nb].water) continue;
-        const B = get(nb), o = w.hexes[nb], dx = (o.x - h.x) * MI, dy = (o.y - h.y) * MI;
+      for (const nb of h.nb) {
+        const B = get(nb), o = DG.list[nb], dx = (o.x - h.x) * MI, dy = (o.y - h.y) * MI;
         for (const p of A.items) for (const q of B.items) {
           if (!p.seed || !q.seed || !GAP[p.kind] || !GAP[q.kind] || p.rough || q.rough) continue;
           if (Math.hypot(q.x + dx - p.x, q.y + dy - p.y) < Math.min(GAP[p.kind], GAP[q.kind]) * 0.7) close++;
@@ -708,23 +711,25 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     check(loose === 0, `${seed}: ${loose} of ${joins} lanes between districts are not carried on from the bound on both sides`);
     console.log(`${seed}: neighbours: ${joins} lanes between districts looked at, ${close} pairs of places too near across a bound`);
   }
-  // The country is laid out by districts whose bounds wander (places/cells.js), and a point
-  // of the land is in one district only: so every field and every place of a hex's own map
-  // is in that hex's district by the world's own reckoning, and the fields of two
-  // neighbouring maps cannot lie over one another. And the bound is not the hex's ruled
-  // edge: some of a district's fields lie beyond it.
+  // The country is laid out by districts that come from the land (places/districts.js), and
+  // a point of the land is in one district only: so every field and every place of a
+  // district's own map is in that district by the world's own reckoning, and the fields of
+  // two neighbouring maps cannot lie over one another. Every place of the map is in a
+  // district, every district with land has a map that can be made, and no hex is asked.
   {
-    const cells = makeCells(w), MI = 12 / (HEX * Math.sqrt(3)), ruled = (x, y) => { const ax = Math.abs(x), ay = Math.abs(y); return ax <= 6 && ay <= 12 / Math.sqrt(3) - ax / Math.sqrt(3); };
-    let strays = 0, beyond = 0, fields = 0;
-    w.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 1500).forEach((h, k) => {
+    const MI = 12 / (HEX * Math.sqrt(3));
+    let strays = 0, fields = 0;
+    DG.list.filter((D) => D.ruralPop > 1500).forEach((h, k) => {
       if (k % 25) return;
-      const hm = generateHexMap(w, h.i);
-      for (const f of hm.fields) { fields++; let out = false; for (const [x, y] of fieldOutline(f)) { if (cells.ownerAt(h.x + x / MI, h.y + y / MI) !== h.i) strays++; if (!ruled(x, y)) out = true; } if (out) beyond++; }
-      for (const it of hm.items) if (it.kind !== 'main' && cells.ownerAt(h.x + it.x / MI, h.y + it.y / MI) !== h.i) strays++;
+      const hm = districtMap(w, h.i);
+      for (const f of hm.fields) { fields++; for (const [x, y] of fieldOutline(f)) if (DG.at(h.x + x / MI, h.y + y / MI) !== h.i) strays++; }
+      for (const it of hm.items) if (it.kind !== 'main' && DG.at(h.x + it.x / MI, h.y + it.y / MI) !== h.i) strays++;
     });
     check(strays === 0, `${seed}: ${strays} fields or places lie outside their own district`);
-    check(!fields || beyond > 0, `${seed}: no field of ${fields} lies beyond its hex's ruled edge (the districts' bounds do not wander)`);
-    console.log(`${seed}: districts: ${fields} fields looked at, ${beyond} beyond their hex's ruled edge, ${strays} outside their district`);
+    check(w.settlements.every((s2) => { const d = DG.of(s2); return d >= 0 && DG.list[d].places.includes(s2.id); }), `${seed}: a place is not among the places of the district it stands in`);
+    check(DG.list.every((D) => D.R > 0 && D.R < 24 && D.nb.every((n) => DG.list[n].nb.includes(D.i))), `${seed}: a district with no ground, too great a reach, or a neighbour that does not know it`);
+    const areas = DG.list.map((D) => D.spots * 16 * MI * MI).sort((a, b) => a - b);
+    console.log(`${seed}: districts: ${DG.list.length} (${w.hexes.filter((h) => !h.water).length} hexes of land); a district is ${Math.round(areas[areas.length >> 1])} square miles at the median; ${fields} fields looked at, ${strays} outside their district`);
   }
   const rd = checkRoads(seed, w);
   // Lakes: a world has some, one of them large, and each is named. A salt lake has no

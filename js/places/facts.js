@@ -13,7 +13,7 @@ import { generateBuilding } from './building.js';
 import { TABLES } from '../gen/tables.js';
 import { allowed } from '../gen/traits.js';
 import { SEA, legText } from '../gen/sea.js';
-import { fieldSystem, farmingText, FIELDS, USE_KEYS } from './hexfields.js';
+import { fieldSystem, farmingText, FIELDS, USE_KEYS } from './fields.js';
 import { burialFor, burialText } from '../gen/burial.js';
 
 const nf = (n) => Math.round(n).toLocaleString('en-US');
@@ -270,7 +270,7 @@ export function townFacts(world, c, home = -1) {
     // What it does with its dead (gen/burial.js, places/graves.js): the rite, whether it is
     // open ground or built, what the ground is called and where it lies, what stands on it.
     dead: deadFacts(world, s, c),
-    // How the country round it is farmed (places/hexfields.js): the people's own way of cutting up their land.
+    // How the country round it is farmed (places/fields.js): the people's own way of cutting up their land.
     farming: s.farming && fieldSystem(s.farming) ? { key: s.farming, name: fieldSystem(s.farming).name, pattern: (s.farmed && s.farmed.pattern) || null, fields: farmingText(s.farmed) } : null,
     // What its own closes are used for, and its barns and stables (places/city.js).
     closes: closesOf(c), closesSaid: closesText(c) || null, yards: yardsOf(c), yardsSaid: yardsText(c) || null,

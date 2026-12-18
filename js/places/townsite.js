@@ -6,7 +6,8 @@ import { makeRng } from '../gen/rng.js';
 import { placeName, personName } from '../gen/names.js';
 import { produceFor } from '../gen/land.js';
 import { hexPlacePop, hexPlaceKind, townSize } from './size.js';
-import { neighbors, HEX } from '../gen/hexgrid.js';
+import { HEX, hexAt } from '../gen/hexgrid.js';
+import { districtsOf } from './districts.js';
 import { CULTURES, peoplesAt } from '../gen/culture.js';
 
 const MI_U = 12 / (HEX * Math.sqrt(3)); // miles per map unit
@@ -82,9 +83,9 @@ export function localRoads(hm, x, y, radM = 2400) {
 
 // Where roads and lanes cross rivers near a spot, in metres from it, and how each is
 // crossed (bridge, ford, ferry, or the ruin of a bridge): the world's own crossings for
-// its roads, the hex's for its lanes. A town map draws what the country map shows.
+// its roads, the district's for its lanes. A town map draws what the country map shows.
 export function localCrossings(world, hm, x, y, radM = 2400) {
-  const out = [], hx = world.hexes[hm.i];
+  const out = [], hx = hm;
   for (const c of world.crossings || []) {
     const cx = ((c.x - hx.x) * MI - x) * M, cy = ((c.y - hx.y) * MI - y) * M;
     if (Math.abs(cx) < radM && Math.abs(cy) < radM) out.push({ x: Math.round(cx), y: Math.round(cy), kind: c.kind, w: c.w });
@@ -96,7 +97,7 @@ export function localCrossings(world, hm, x, y, radM = 2400) {
   return out;
 }
 
-// The hex's fields near a spot, in metres from that spot: each the box it was cut from
+// The district's fields near a spot, in metres from that spot: each the box it was cut from
 // and, where it is not a rectangle, its true outline (pts); with the strips it is ploughed
 // in (n, and d for which way) and its field system (k: data/fields.json).
 export function localFields(hm, x, y, radM = 2400) {
@@ -114,24 +115,23 @@ export function localFields(hm, x, y, radM = 2400) {
   return out;
 }
 
-// The fields around a place, including those of the next hex where the place stands near
-// the edge of its own (getHex gives the detail of another hex).
+// The fields around a place, including those of the next district where the place stands
+// near the bound of its own (getHex gives the detail of another district).
 const MI = 12 / (HEX * Math.sqrt(3)); // miles per map unit
 export function fieldsAround(world, hm, x, y, s, getHex) {
   const radM = townSize(s).R * 3.2 + 320, out = localFields(hm, x, y, radM);
-  if (!getHex || Math.hypot(x, y) < 6 - radM / M) return out; // well inside its own hex
-  const hx = world.hexes[hm.i];
-  for (const n of neighbors(hm.i)) {
-    const o = n >= 0 ? world.hexes[n] : null;
-    if (!o || o.water) continue;
-    const dx = (o.x - hx.x) * MI, dy = (o.y - hx.y) * MI;
-    if (Math.hypot(x - dx, y - dy) > 12 / Math.sqrt(3) + radM / M) continue;
+  if (!getHex || hm.inside(x, y, -radM / M)) return out; // well inside its own district
+  const DG = districtsOf(world);
+  for (const n of DG.list[hm.d].nb) {
+    const o = DG.list[n];
+    const dx = (o.x - hm.x) * MI, dy = (o.y - hm.y) * MI;
+    if (Math.hypot(x - dx, y - dy) > o.R + radM / M) continue;
     out.push(...localFields(getHex(n), x - dx, y - dy, radM));
   }
   return out;
 }
 
-// The lie of the land around a place, from its hex map: heights in metres relative to the
+// The lie of the land around a place, from its district's map: heights in metres relative to the
 // place itself, on a grid 4 km across. Water counts as the water's level.
 export function reliefFor(hm, cx, cy) {
   const n = 41, half = 2000, out = new Float32Array(n * n);
@@ -149,20 +149,21 @@ export function reliefFor(hm, cx, cy) {
   return { n, half, data: out };
 }
 
-// Places inside a hex get their names only when someone looks at them.
+// Places inside a district get their names only when someone looks at them.
 export function hexPlaceName(world, i, it) {
   if (it.name) return it.name;
-  const r = makeRng(it.seed), c = world.hexes[i].culture;
+  const r = makeRng(it.seed), c = districtsOf(world).list[i].culture;
   // A farm or an estate is named the way its people name such things (gen/naming.js).
   if (it.kind === 'farm' || it.kind === 'estate') return nameThing(r, c, it.kind, { owner: personName(r, c) });
   return placeName(r, c);
 }
 
-// A village, hamlet, estate or farm inside a hex, as a settlement a town map can be built for.
+// A village, hamlet, estate or farm inside a district (number i), as a settlement a town
+// map can be built for.
 export function hexPlace(world, hm, i, idx, getHex) {
   const it = hm.items.find((x) => x.idx === idx && x.seed);
   if (!it) return null;
-  const hx = world.hexes[i], r = makeRng(`${it.seed}:place`);
+  const hx = districtsOf(world).list[i], r = makeRng(`${it.seed}:place`);
   // (Its market is the place its own ground is worked from, read off the land where it stands.)
   const here = countryAt(world, hx.x + it.x / MI_U, hx.y + it.y / MI_U);
   const parentId = hm.main ? hm.main.sid : here && here.served >= 0 ? here.served : hx.servedBy >= 0 ? hx.servedBy : -1;
@@ -171,15 +172,16 @@ export function hexPlace(world, hm, i, idx, getHex) {
   const rivers = localRivers(hm, it.x, it.y);
   const size = { tier: 'village', kind: hexPlaceKind(it), pop: hexPlacePop(it) };
   const place = {
-    id: `h${i}:${idx}`, synthetic: true, hexItem: it, ...size,
-    name: hexPlaceName(world, i, it), hex: i,
+    id: `d${i}:${idx}`, synthetic: true, hexItem: it, ...size,
+    // (Where it stands on the map, the district it is of, and the hex that lies over it.)
+    name: hexPlaceName(world, i, it), district: i, at: [hm.x + it.x / MI_U, hm.y + it.y / MI_U], hex: world.hexes ? hexAt(hm.x + it.x / MI_U, hm.y + it.y / MI_U) : -1,
     wet: wetFor(hm, it.x, it.y, size),
     // (Its blend of peoples is the land's where it stands, not its hex's.)
     culture: hx.culture || (parent && parent.culture), cultureMix: ((m) => (m.length ? m : hx.cultureMix))(peoplesAt(world, hx.x + it.x / MI_U, hx.y + it.y / MI_U).mix), produce, supply: parent ? parent.supply : [],
     parent: parentId, realm: hx.realm, province: hx.province, biome: hx.biome, pattern: hm.pattern, farming: hm.farming ? hm.farming.main : null,
     river: it.riverDir != null, rivers, outerFields: fieldsAround(world, hm, it.x, it.y, size, getHex), roads: localRoads(hm, it.x, it.y),
     crossings: localCrossings(world, hm, it.x, it.y),
-    // The water beside it is the sea where its hex has the sea's shore, else a lake or a tarn.
+    // The water beside it is the sea where its district has the sea's shore, else a lake or a tarn.
     coastal: it.coastDir != null && !!hx.coastal, lakeside: it.coastDir != null && !hx.coastal,
     relief: reliefFor(hm, it.x, it.y),
     seed: it.seed, villages: [], founded: parent && parent.founded != null ? Math.min(-5, parent.founded + r.int(20, 300)) : -r.int(50, 400),
@@ -190,10 +192,10 @@ export function hexPlace(world, hm, i, idx, getHex) {
   return place;
 }
 
-// A town of the world map takes its land from its hex: the rivers themselves, the shore on
-// the same side, the fields around it, the slopes, and roads leaving the way the hex's do.
-// The mark of a place of the map in its hex's close-up: its own, whether it is the hex's
-// chief place or a companion of it.
+// A town of the world map takes its land from its district: the rivers themselves, the shore
+// on the same side, the fields around it, the slopes, and roads leaving the way the
+// district's do. The mark of a place of the map in its district's close-up: its own,
+// whether it is the district's chief place or a lesser one.
 export const placeItem = (hm, s) => hm.items.find((it) => it.kind === 'main' && it.sid === s.id) || null;
 export function siteTown(s, hm, world, getHex) {
   const m = placeItem(hm, s);
@@ -203,7 +205,7 @@ export function siteTown(s, hm, world, getHex) {
   s.wet = wetFor(hm, m.x, m.y, s);
   s.rivers = localRivers(hm, m.x, m.y);
   s.outerFields = world ? fieldsAround(world, hm, m.x, m.y, s, getHex) : localFields(hm, m.x, m.y);
-  s.farming = hm.farming ? hm.farming.main : null; // (how the country round it is farmed: places/hexfields.js)
+  s.farming = hm.farming ? hm.farming.main : null; // (how the country round it is farmed: places/fields.js)
   s.farmed = hm.farming || null;
   // What it does with its dead (gen/burial.js), and whose tomb a capital has: its realm's founder's.
   if (world) {
@@ -213,7 +215,7 @@ export function siteTown(s, hm, world, getHex) {
   }
   s.roads = localRoads(hm, m.x, m.y);
   s.crossings = world ? localCrossings(world, hm, m.x, m.y) : [];
-  // Each road leaves town the way the hex's road does just outside it.
+  // Each road leaves town the way the country's road does just outside it.
   if (!s._exitsSited) {
     const dirs = [];
     for (const r of hm.roads) {

@@ -1,77 +1,83 @@
-// The lanes inside a hex: from each village, hamlet and estate to the nearest way already
-// there (the hex's town, a road through it, or a lane laid before), found the way roads
-// are (gen/roadlines.js) but on a grid of 200 yards: over the same land the map shades,
-// easier on a way already worn, wading only streams narrow enough to wade, and never
-// crossing a wide river that it can go round to a bridge or ferry. Lanes are nobody's
-// work but the feet that wore them, so they wander with the ground and join each other
-// like the branches of a tree (Helbing's trail model).
+// The lanes inside a district: from each village, hamlet and estate to the nearest way
+// already there (the district's town, a road through it, or a lane laid before), found the
+// way roads are (gen/roadlines.js) but on a grid of 200 yards: over the same land the map
+// shades, easier on a way already worn, wading only streams narrow enough to wade, and
+// never crossing a wide river that it can go round to a bridge or ferry. Lanes are
+// nobody's work but the feet that wore them, so they wander with the ground and join each
+// other like the branches of a tree (Helbing's trail model).
 //
-// A hex with no road of its own sends its lanes out across the edge toward its market,
-// and the hex next door carries them on from the same point of the edge.
-import { makeCells } from './cells.js';
+// A district with no road of its own sends its lanes out across its bound toward its
+// market, and the district next door carries them on from the same point of the bound.
+// (Districts and their bounds are of the land: places/districts.js. No hex is asked.)
+import { districtsOf, MI } from './districts.js';
 import { TABLES } from '../gen/tables.js';
-import { HEX, neighbors, hexDistance } from '../gen/hexgrid.js';
 import { makeGround } from '../gen/ground.js';
 import { makeNoise } from '../gen/noise.js';
 import { makeRng } from '../gen/rng.js';
 import { makeWater } from '../render/detailtile.js';
 import { riverLines, nearestRiver } from '../gen/riverlines.js';
 
-const MI = 12 / (HEX * Math.sqrt(3)), HEX_R = 12 / Math.sqrt(3), M = 1609.34;
+const M = 1609.34;
 const TS = 0.12; // miles between grid nodes
 const CRIT = 0.1; // the grade a loaded packhorse takes without zig-zagging
 const WAY = 0.3; // going on a way already there, against 1 for open level ground
 
-// How many hexes each hex is from one with a road or a place in it.
+// How many districts each district is from one with a road or a place in it.
 function wayDist(world) {
-  if (world._wayDist) return world._wayDist;
-  const H = world.hexes, d = new Int16Array(H.length).fill(-1), q = [];
-  for (const h of H) if (!h.water && (h.way || h.settlement >= 0)) { d[h.i] = 0; q.push(h.i); }
-  for (let k = 0; k < q.length; k++) for (const n of neighbors(q[k])) if (n >= 0 && !H[n].water && d[n] < 0) { d[n] = d[q[k]] + 1; q.push(n); }
-  return (world._wayDist = d);
+  const DG = districtsOf(world);
+  if (DG.memo.has('wayDist')) return DG.memo.get('wayDist');
+  const L = DG.list, d = new Int16Array(L.length).fill(-1), q = [];
+  for (const D of L) if (D.way) { d[D.i] = 0; q.push(D.i); }
+  for (let k = 0; k < q.length; k++) for (const n of L[q[k]].nb) if (d[n] < 0) { d[n] = d[q[k]] + 1; q.push(n); }
+  DG.memo.set('wayDist', d);
+  return d;
 }
-// The neighbour a roadless hex's lanes leave by: one nearer to a road, toward its market.
+// The neighbour a roadless district's lanes leave by: one nearer to a road, toward its market.
 export function trackOutlet(world, j) {
-  const H = world.hexes, d = wayDist(world);
-  if (H[j].water || d[j] <= 0) return -1;
-  const target = H[j].servedBy >= 0 ? world.settlements[H[j].servedBy].hex : -1;
+  const DG = districtsOf(world), L = DG.list, d = wayDist(world);
+  if (d[j] <= 0) return -1;
+  const market = L[j].servedBy >= 0 ? world.settlements[L[j].servedBy] : null;
   let best = -1, bs = Infinity;
-  for (const n of neighbors(j)) {
-    if (n < 0 || H[n].water || d[n] < 0 || d[n] >= d[j]) continue;
-    const s = (target >= 0 ? hexDistance(n, target) : 0) + n * 1e-6;
+  for (const n of L[j].nb) {
+    if (d[n] < 0 || d[n] >= d[j]) continue;
+    const s = (market ? Math.hypot(L[n].sx - market.x, L[n].sy - market.y) * MI / 12 : 0) + n * 1e-6;
     if (s < bs) { bs = s; best = n; }
   }
   return best;
 }
-// Does a lane leave this hex at all? Only if it has villages of its own, or carries the
-// lanes of a hex beyond it.
+// Does a lane leave this district at all? Only if it has villages of its own, or carries
+// the lanes of a district beyond it.
 export function carriesTracks(world, j) {
-  const memo = world._carries || (world._carries = new Map());
+  const DG = districtsOf(world), memo = DG.memo.get('carries') || DG.memo.set('carries', new Map()).get('carries');
   if (memo.has(j)) return memo.get(j);
-  const h = world.hexes[j];
-  let c = !h.water && h.servedBy >= 0 && (h.ruralPop || 0) >= 150 && h.pattern !== 'homesteads';
+  const h = DG.list[j];
+  let c = h.servedBy >= 0 && (h.ruralPop || 0) >= 150 && h.pattern !== 'homesteads';
   memo.set(j, c);
-  if (!c) for (const n of neighbors(j)) if (n >= 0 && trackOutlet(world, n) === j && carriesTracks(world, n)) { c = true; break; }
+  if (!c) for (const n of h.nb) if (trackOutlet(world, n) === j && carriesTracks(world, n)) { c = true; break; }
   memo.set(j, c);
   return c;
 }
-// Where a lane crosses the edge between two hexes: the lowest dry spot along it, clear of
-// any river. The same point whichever hex asks. In map units; null if the edge is water.
+// Where a lane crosses the bound between two districts: the lowest dry spot along it,
+// clear of any river, and toward its middle rather than its ends. The same point
+// whichever district asks. In map units; null if the bound is all water.
 export function gateway(world, a, b) {
-  const lo = Math.min(a, b), hi = Math.max(a, b), key = lo * 65536 + hi;
-  const memo = world._gates || (world._gates = new Map());
+  const DG = districtsOf(world), lo = Math.min(a, b), hi = Math.max(a, b), key = lo * 100000 + hi;
+  const memo = DG.memo.get('gates') || DG.memo.set('gates', new Map()).get('gates');
   if (memo.has(key)) return memo.get(key);
-  const A = world.hexes[lo], B = world.hexes[hi], dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
-  const ground = makeGround(world.terrain, world.seed), wet = makeWater(world.terrain, world.seed), lines = riverLines(world.terrain, world.seed), cells = makeCells(world);
+  const pts = DG.boundOf(lo, hi);
+  const ground = makeGround(world.terrain, world.seed), wet = makeWater(world.terrain, world.seed), lines = riverLines(world.terrain, world.seed);
   let best = null, bs = Infinity;
-  for (let k = -5; k <= 5; k++) {
-    // (A spot along the hex's ruled edge, and where the districts' own bound lies for it.)
-    const t = (k / 5) * 0.7 * (HEX / 2), [x, y] = cells.unshift((A.x + B.x) / 2 - (dy / L) * t, (A.y + B.y) / 2 + (dx / L) * t);
-    if (wet(x, y) > 0.4) continue;
-    const r = nearestRiver(lines, x, y, 0.5);
-    if (r.d < 0.25 + (r.r ? r.r.w / 2 / (MI * M) : 0)) continue;
-    const s = ground.metres(x, y) + Math.abs(k) * 0.5; // ties go to the middle of the edge
-    if (s < bs) { bs = s; best = [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]; }
+  if (pts.length) {
+    const mx = pts.reduce((t, p) => t + p[0], 0) / pts.length, my = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+    const far = Math.max(...pts.map((p) => Math.hypot(p[0] - mx, p[1] - my))) || 1;
+    for (const [x, y] of pts) {
+      const off = Math.hypot(x - mx, y - my);
+      if (off > far * 0.7 || wet(x, y) > 0.4) continue;
+      const r = nearestRiver(lines, x, y, 0.5);
+      if (r.d < 0.25 + (r.r ? r.r.w / 2 / (MI * M) : 0)) continue;
+      const s = ground.metres(x, y) + off * MI; // ties go to the middle of the bound
+      if (s < bs) { bs = s; best = [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]; }
+    }
   }
   memo.set(key, best);
   return best;
@@ -80,10 +86,12 @@ export function gateway(world, a, b) {
 // Whether a lane joins two neighbouring districts: both worked from a market and peopled
 // enough to have lanes of their own, and then by the fall of the dice for that pair.
 export function joined(world, a, b) {
-  const L = TABLES.setting.districts.lanes, A = world.hexes[a], B = world.hexes[b];
-  const peopled = (h) => !h.water && h.servedBy >= 0 && (h.ruralPop || 0) >= L.folk;
+  const L = TABLES.setting.districts.lanes, DG = districtsOf(world), A = DG.list[a], B = DG.list[b];
+  const peopled = (h) => h.servedBy >= 0 && (h.ruralPop || 0) >= L.folk;
   if (!peopled(A) || !peopled(B)) return false;
-  return makeRng(`${world.seed}:lane:${Math.min(a, b)}:${Math.max(a, b)}`).next() < L.share;
+  // (By where the two middles are, so the same pair has the same dice however they are numbered.)
+  const k = (D) => `${Math.round(D.sx * 10)},${Math.round(D.sy * 10)}`, [p, q] = [k(A), k(B)].sort();
+  return makeRng(`${world.seed}:lane:${p}:${q}`).next() < L.share;
 }
 
 const chaikin = (p, passes) => {
@@ -97,19 +105,20 @@ const chaikin = (p, passes) => {
 
 // env: { RAD, rivers [{pts, w} in miles], roads [{pts} in miles], main {x, y} or null,
 //        places [{x, y, ...}] to be joined up (each gets trackDir), wetVal(u, v) (the
-//        waterline exactly), isWet(u, v) (the hex's own grid), anyWater }
+//        waterline exactly), isWet(u, v) (the district's own grid), anyWater }
 // Returns { tracks: [polyline in miles], fords: [{ x, y, w (metres), kind }] }.
 export function layTracks(world, i, env) {
+  const DG = districtsOf(world);
   const { RAD, rivers, roads, main, places, wetVal, isWet, anyWater } = env;
-  const hx = world.hexes[i], ground = makeGround(world.terrain, world.seed), going = makeNoise(makeRng(`${world.seed}:going`));
+  const hx = DG.list[i], ground = makeGround(world.terrain, world.seed), going = makeNoise(makeRng(`${world.seed}:going`));
   const TN = Math.ceil((2 * RAD) / TS), NN = TN * TN;
   const ux = (c) => -RAD + ((c % TN) + 0.5) * TS, vy = (c) => -RAD + (((c / TN) | 0) + 0.5) * TS;
   const cellAt = (u, v) => { const x = Math.floor((u + RAD) / TS), y = Math.floor((v + RAD) / TS); return x < 0 || y < 0 || x >= TN || y >= TN ? -1 : y * TN + x; };
-  // (Inside the district: the hex with its edges moved a little, places/cells.js.)
-  const inside = (u0, v0, pad) => { const [u, v] = env.shifted ? env.shifted(u0, v0) : [u0, v0], ax = Math.abs(u), ay = Math.abs(v); return ax <= 6 + pad && ay <= HEX_R + pad - ax / Math.sqrt(3); };
+  // (Inside the district, or within so far of its bound: places/districts.js.)
+  const inside = env.inside;
 
   // ---- Rivers as lines, in buckets half a mile square.
-  const BS = 0.5, bk = (u, v) => Math.floor((u + 16) / BS) + Math.floor((v + 16) / BS) * 128, buckets = new Map(), piece = [];
+  const BS = 0.5, bk = (u, v) => Math.floor((u + 40) / BS) + Math.floor((v + 40) / BS) * 256, buckets = new Map(), piece = [];
   for (const r of rivers) for (let k = 0; k < r.pts.length - 1; k += 3) {
     const a = r.pts[k], b = r.pts[Math.min(r.pts.length - 1, k + 3)], id = piece.length;
     piece.push([a[0], a[1], b[0], b[1], r.w]);
@@ -177,7 +186,7 @@ export function layTracks(world, i, env) {
     return [r3(u + (going.noise(u * 9.1 + hx.x, v * 9.1) - 0.5) * 0.07), r3(v + (going.noise(u * 9.1, v * 9.1 + hx.y) - 0.5) * 0.07)];
   };
 
-  // ---- The ways already there: the town, the roads, and the way out of a roadless hex.
+  // ---- The ways already there: the town, the roads, and the way out of a roadless district.
   const way = new Uint8Array(NN), owner = new Int32Array(NN).fill(-1), wayPt = new Map();
   const fix = (u, v) => { const c = cellAt(u, v); if (c < 0) return; const b = wayPt.get(c), d = Math.hypot(u - ux(c), v - vy(c)); if (!way[c] || d < b.d) { way[c] = 1; wayPt.set(c, { p: [u, v], d }); } };
   for (const r of roads) for (let k = 1; k < r.pts.length; k++) {
@@ -188,18 +197,18 @@ export function layTracks(world, i, env) {
   const local = (g) => [(g[0] - hx.x) * MI, (g[1] - hx.y) * MI];
   const out = trackOutlet(world, i), gateOut = out >= 0 && carriesTracks(world, i) ? gateway(world, i, out) : null;
   if (gateOut) { const [u, v] = local(gateOut), c = cellAt(u, v); if (c >= 0) { way[c] = 1; wayPt.set(c, { p: [u, v], d: -1 }); } }
-  // Lanes coming in from roadless hexes beyond are carried on from the edge.
+  // Lanes coming in from roadless districts beyond are carried on from the bound.
   const todo = places.map((p) => ({ x: p.x, y: p.y, place: p }));
-  for (const n of neighbors(i)) {
-    if (n < 0 || trackOutlet(world, n) !== i || !carriesTracks(world, n)) continue;
+  for (const n of hx.nb) {
+    if (trackOutlet(world, n) !== i || !carriesTracks(world, n)) continue;
     const g = gateway(world, n, i);
     if (g) { const [u, v] = local(g); todo.push({ x: u, y: v, gate: true }); }
   }
   // Neighbouring districts are joined by a lane where both are peopled: it passes their
   // bound at the same point whichever side asks, and each side carries it on to the nearest
   // way it has. (Not across every bound: over 'share' of them. data/setting.json, districts.lanes.)
-  for (const n of neighbors(i)) {
-    if (n < 0 || !joined(world, i, n)) continue;
+  for (const n of hx.nb) {
+    if (!joined(world, i, n)) continue;
     const g = gateway(world, n, i);
     if (!g) continue;
     const [u, v] = local(g);

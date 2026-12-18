@@ -1,19 +1,20 @@
-// Draws hexes in detail (land, rivers, roads, lanes, places, fertile ground) as PNGs, for
+// Draws districts of the country in detail (land, rivers, roads, lanes, places, fertile ground) as PNGs, for
 // looking at what the countryside builder did. Not part of the site.
-// Run with: node tests/hex-map.mjs seed out [hex index ...]   (no index: the busiest few)
+// Run with: node tests/country-map.mjs seed out [district number ...]   (no number: the busiest few)
 import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { generateWorld } from '../js/gen/world.js';
-import { generateHexMap, MI } from '../js/places/hexmap.js';
+import { districtMap, MI } from '../js/places/country.js';
+import { districtsOf } from '../js/places/districts.js';
 import { makeGround } from '../js/gen/ground.js';
 import { hexPlacePop } from '../js/places/size.js';
 
 const [seed, out, ...ids] = process.argv.slice(2);
-const world = generateWorld(seed), ground = makeGround(world.terrain, seed);
+const world = await generateWorld(seed, () => {}), ground = makeGround(world.terrain, seed), DL = districtsOf(world).list;
 let list = ids.map(Number);
-if (!list.length) list = world.hexes.filter((h) => !h.water && (h.ruralPop || 0) > 2500).sort((a, b) => b.ruralPop - a.ruralPop).filter((h, k) => k % 9 === 0).slice(0, 4).map((h) => h.i);
+if (!list.length) list = DL.filter((h) => (h.ruralPop || 0) > 2500).sort((a, b) => b.ruralPop - a.ruralPop).filter((h, k) => k % 9 === 0).slice(0, 4).map((h) => h.i);
 for (const i of list) {
-  const t = Date.now(), hm = generateHexMap(world, i), ms = Date.now() - t, hx = world.hexes[i];
+  const t = Date.now(), hm = districtMap(world, i), ms = Date.now() - t, hx = DL[i];
   const S = 60, R = hm.RAD, W = Math.round(2 * R * S);
   const px = Buffer.alloc(W * W * 3);
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
@@ -29,8 +30,8 @@ for (const i of list) {
   execFileSync('convert', [ppm, bg]);
   const X = (u) => ((u + R) * S).toFixed(1), path = (pts) => pts.map(([u, v], k) => `${k ? 'L' : 'M'}${X(u)} ${X(v)}`).join('');
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${W}"><image href="file://${bg}" xlink:href="file://${bg}" width="${W}" height="${W}"/>`;
-  const hexPts = [0, 1, 2, 3, 4, 5].map((k) => { const a = Math.PI / 6 + (k * Math.PI) / 3, r = 12 / Math.sqrt(3); return [Math.cos(a) * r, Math.sin(a) * r]; });
-  svg += `<path d="${path(hexPts)}Z" fill="none" stroke="#0006" stroke-dasharray="6 6"/>`;
+  // (The district's own ground: a dot at every half mile of it.)
+  for (let v = -R; v <= R; v += 0.5) for (let u = -R; u <= R; u += 0.5) if (!hm.owns(u, v)) svg += `<circle cx="${X(u)}" cy="${X(v)}" r="1.2" fill="#0005"/>`;
   for (const r of hm.rivers) svg += `<path d="${path(r.pts)}" fill="none" stroke="#2f6fb0" stroke-width="${Math.max(1.5, r.w * S).toFixed(1)}" stroke-linecap="round"/>`;
   for (const r of hm.roads) svg += `<path d="${path(r.pts)}" fill="none" stroke="${r.kind.includes('imperial') ? '#333' : '#8a3b12'}" stroke-width="${r.kind === 'cart track' ? 2 : 3.2}"/>`;
   for (const t of hm.tracks) svg += `<path d="${path(t)}" fill="none" stroke="#6b3f1c" stroke-width="1.3"/>`;
@@ -44,7 +45,7 @@ for (const i of list) {
     svg += `<circle cx="${X(it.x)}" cy="${X(it.y)}" r="${r}" fill="${it.kind === 'farm' ? (it.rough ? '#888' : '#a33') : it.kind === 'estate' ? '#70c' : '#fff'}" stroke="#000"/>`;
     if (it.kind !== 'farm') svg += `<text x="${+X(it.x) + 6}" y="${+X(it.y) + 4}" font-size="10" font-family="sans-serif">${pop}</text>`;
   }
-  svg += `<text x="8" y="16" font-size="13" font-family="sans-serif">hex ${i}: ${hx.biome}, ${hx.pattern}, ${hx.ruralPop} country folk, ${hm.fertileSqMi.toFixed(1)} sq mi fertile; ${JSON.stringify(count)}; ${ms} ms</text></svg>`;
+  svg += `<text x="8" y="16" font-size="13" font-family="sans-serif">district ${i}: ${hx.biome}, ${hx.pattern}, ${hx.ruralPop} country folk, ${hm.fertileSqMi.toFixed(1)} sq mi fertile; ${JSON.stringify(count)}; ${ms} ms</text></svg>`;
   writeFileSync(`${out}.${i}.svg`, svg);
   execFileSync('rsvg-convert', [`${out}.${i}.svg`, '-o', `${out}.${i}.png`]);
   console.log('wrote', `${out}.${i}.png`, JSON.stringify(count), ms, 'ms');

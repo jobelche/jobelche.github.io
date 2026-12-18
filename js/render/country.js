@@ -1,6 +1,5 @@
 // A single hex in detail: land, rivers, roads, tracks, fields and every place in it.
 // Units are miles.
-import { HEX_R, inHex } from '../places/hexmap.js';
 import { CULTURES } from '../gen/culture.js';
 import { PACKS } from '../gen/styles.js';
 // A people's roofs seen from far off: the first colour of the pack it builds in.
@@ -10,20 +9,20 @@ import { AIR, onGround, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
 import { drawFootprint } from './town.js';
 import { landColor, riverColor, FIELD_TINTS, WET_FIELD } from './palette.js';
-import { fieldOutline, fieldLines, fieldPlough, plotRows, FIELDS, USE_KEYS } from '../places/hexfields.js';
+import { fieldOutline, fieldLines, fieldPlough, plotRows, FIELDS, USE_KEYS } from '../places/fields.js';
 const PLOTS = TABLES.paints.plots; // the colours of orchards, vineyards and paddocks, and of what stands on them
 import { theme, ink, WATER, KEEP, washOf, washed, water, dye, paint, grain, inkPen, handMark } from './ink.js';
 
 const M = 1609.34; // metres per mile
 
 
-export function prerenderHex(hm) {
+export function prerenderCountry(hm) {
   const { N, elev, water, biome } = hm;
   const c = document.createElement('canvas');
   c.width = N; c.height = N;
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(N, N);
-  // In ink the hex's own picture is only the sheet, with the thin wash of the land's
+  // In ink the district's own picture is only the sheet, with the thin wash of the land's
   // colour on it, and the blue wash on its water.
   if (theme.ink) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -55,20 +54,10 @@ export function prerenderHex(hm) {
   return c;
 }
 
-function hexOutline(ctx) {
-  ctx.beginPath();
-  for (let k = 0; k < 6; k++) {
-    const a = ((60 * k - 30) * Math.PI) / 180;
-    const x = Math.cos(a) * HEX_R, y = Math.sin(a) * HEX_R;
-    k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-  }
-  ctx.closePath();
-}
-
 // Colour, true width (miles) and narrowest width on screen (pixels).
 const ROAD = Object.fromEntries(TABLES.paints.countryRoads.map((r) => [r.key, [r.color, r.miles, r.pixels]])); // (data/paints.json)
 
-export function drawHex(ctx, world, hm, img, cam, opts) {
+export function drawCountry(ctx, world, hm, img, cam, opts) {
   if (!theme.ink) return drawHexIn(ctx, world, hm, img, cam, opts);
   // In ink, every colour this asks for is set as its tone of the one ink.
   inkPen(ctx, true);
@@ -79,18 +68,18 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   const { RAD } = hm;
   const back = !!opts.backdrop, skip = opts.skip;
   // On the continent map (phase 'fields' or 'places') the land, rivers and roads are the
-  // continent's own; this draws only what the hex adds, in two layers around the roads.
+  // continent's own; this draws only what the district adds, in two layers around the roads.
   const phase = opts.phase || null;
   ctx.save();
   if (!phase) {
     ctx.fillStyle = '#e8dcc0';
     ctx.fillRect(-RAD * 3, -RAD * 3, RAD * 6, RAD * 6);
-    // Neighbouring land, faded; then this hex at full strength. Behind a town, all of it.
+    // The land of the district and round it, behind a town.
     ctx.imageSmoothingEnabled = true;
     ctx.globalAlpha = back ? 1 : 0.35;
     ctx.drawImage(img, -RAD, -RAD, RAD * 2, RAD * 2);
     ctx.globalAlpha = 1;
-    if (back) { ctx.beginPath(); ctx.rect(-RAD, -RAD, RAD * 2, RAD * 2); ctx.clip(); } else { hexOutline(ctx); ctx.clip(); }
+    ctx.beginPath(); ctx.rect(-RAD, -RAD, RAD * 2, RAD * 2); ctx.clip();
     ctx.drawImage(img, -RAD, -RAD, RAD * 2, RAD * 2);
   }
   // What is in view, in miles, so only nearby places are drawn in detail.
@@ -99,7 +88,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   const pxPerMetre = cam.s / M;
 
   // Fields: long strips laid out along the roads and tracks leading out of each place,
-  // where the land is good; blocks where no road runs. Worked out once per hex, then kept
+  // where the land is good; blocks where no road runs. Worked out once per district, then kept
   // as one shape per colour, since they don't change.
   if (phase !== 'places') {
     if (!hm._fields) hm._fields = fieldShapes(hm);
@@ -258,7 +247,6 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   }
   ctx.restore();
   // Hex edge
-  if (!back && !phase) { ctx.strokeStyle = 'rgba(60,40,25,.85)'; ctx.lineWidth = 2.5 * px; hexOutline(ctx); ctx.stroke(); }
 
   // Labels: the hex's town, and anything already named by a click.
   for (const it of hm.items) {
@@ -272,15 +260,10 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     if (!name) continue;
     label(ctx, name, it.x, it.y - Math.max(0.22, 16 * px), (it.kind === 'main' ? 14 : 11) * px, { serif: true, bold: it.kind === 'main' });
   }
-  if (back || phase) return;
-  // Scale bar: one mile
-  const sx = -HEX_R * 0.9, sy = HEX_R * 0.98;
-  ctx.fillStyle = '#3b2f25'; ctx.fillRect(sx, sy, 1, 0.05);
-  label(ctx, '1 mile', sx + 0.5, sy - 0.18, 10 * px, {});
 }
 
 // The lines a field is ploughed in, for the ink map: the strips it is cut into, or a few
-// furrows the long way of it (places/hexfields.js). Strips are parted by a firmer line
+// furrows the long way of it (places/fields.js). Strips are parted by a firmer line
 // than furrows, so the two are kept as two paths.
 function furrowPath(hm) {
   const P = new Path2D(), S = new Path2D();
@@ -292,7 +275,7 @@ function furrowPath(hm) {
   return { furrows: P, strips: S };
 }
 
-// The hex's fields (hexfields.js) as one shape per colour, made once per hex: each field
+// The district's fields (fields.js) as one shape per colour, made once per district: each field
 // by its own outline, which is not always a rectangle. A field that is not ploughed (an
 // orchard, a vineyard, a paddock) has the colour of its use, not of a crop. Flooded fields
 // (paddies, the ditches round raised beds) are gathered in one more shape, to be washed blue.
@@ -355,7 +338,7 @@ function farmstead(ctx, it, culture) {
   ctx.restore();
 }
 
-export function hexHit(hm, x, y, px) {
+export function countryHit(hm, x, y, px) {
   let best = null, bd = Math.max(0.2, 14 * px);
   for (const it of hm.items) {
     const d = Math.hypot(it.x - x, it.y - y) - (it.kind === 'main' ? 0.3 : 0);

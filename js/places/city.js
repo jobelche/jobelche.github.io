@@ -28,7 +28,7 @@ import { PACKS, WALLS, ECONOMIES } from '../gen/styles.js';
 import { buildWall, wallBlocks, wallGrade, wallSizes, wallReach, WALL_RULE } from './walls.js';
 import { PRODUCE } from '../gen/land.js';
 import { townSize, boatable, dockReach, BARGE_RIVER } from './size.js';
-import { fieldSystem, fieldsOverlap, fieldCorners, plotOutline, plotRows, FIELDS, USE_KEYS } from './hexfields.js';
+import { fieldSystem, fieldsOverlap, fieldCorners, plotOutline, plotRows, FIELDS, USE_KEYS } from './fields.js';
 import { layGraves } from './graves.js';
 import { riteOf } from '../gen/burial.js';
 
@@ -1544,7 +1544,7 @@ export function generateCity(s) {
     if (inWater(cx, cy, 8) || !rectFree(cx, cy, w, h, rot, 2)) return false;
     markRect(cx, cy, w, h, rot, 6); // (6: one of the place's own closes)
     // (A close is a box of ground; how it is shaped inside its box is the habit of the
-    // people who farm round here: places/hexfields.js, plotOutline.)
+    // people who farm round here: places/fields.js, plotOutline.)
     fields.push({ cx, cy, w, h, rot, c, ...(c < 4 ? { plot: PLOT } : {}) });
     return true;
   };

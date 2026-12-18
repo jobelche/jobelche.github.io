@@ -2,10 +2,15 @@
 // Builds a world twice, the second time with the grid moved, and compares the LAND after
 // every stage: places (where founded, where they stand, what they are), roads (their ways
 // and lines), ruins, empires, and every raster of the land. Nothing that only says which
-// hex a thing is in is compared. Prints the first stage at which anything differs.
+// hex a thing is in is compared. Then the country close up: the districts (which come
+// from the land, places/districts.js) and a sample of their maps, place for place, lane
+// for lane and field for field; only the finds of the hex crawl, which are of the hexes,
+// are left out. Prints the first stage at which anything differs.
 // Run with: node tests/overlay.mjs [seed] [dx dy]
 import { setOverlayShift } from '../js/gen/hexgrid.js';
 import { generateWorld } from '../js/gen/world.js';
+import { districtsOf } from '../js/places/districts.js';
+import { districtMap } from '../js/places/country.js';
 
 const seed = process.argv[2] || 'dune', dx = +(process.argv[3] ?? 7.3), dy = +(process.argv[4] ?? 5.1);
 const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
@@ -37,12 +42,24 @@ function whole(world) {
   }
   return out;
 }
+// The country close up: every district, and a sample of their maps in full.
+function closeUp(world) {
+  const L = districtsOf(world).list, out = {};
+  out.districts = L.map((D) => [r2(D.x), r2(D.y), r2(D.sx), r2(D.sy), D.R, D.places.join(','), D.ruins.join(','), D.ruralPop, D.pattern, D.servedBy, D.nb.join(','), D.biome, D.culture || '', +D.way].join('|'));
+  const busy = L.filter((D) => D.ruralPop > 300), pick = busy.filter((D, k) => k % Math.ceil(busy.length / 12) === 0);
+  out.maps = pick.map((D) => {
+    const hm = districtMap(world, D.i);
+    return JSON.stringify({ d: D.i, items: hm.items.filter((it) => !it.find).map((it) => [it.kind, r2(it.x), r2(it.y), it.pop || 0, it.sid ?? '', it.ruin ?? '', r2(it.trackDir)].join(',')), tracks: hm.tracks.map(line), fords: hm.fords.map((f) => [r2(f.x), r2(f.y), f.kind].join(',')), fields: [hm.fields.length, r2(hm.fields.reduce((a, f) => a + f.x * 0.37 + f.y * 0.61 + f.w + f.h, 0))], fertile: r2(hm.fertileSqMi), farming: hm.farming ? hm.farming.main : '' });
+  });
+  return out;
+}
 function build(shiftX, shiftY) {
   setOverlayShift(shiftX, shiftY);
   const stages = [];
   const world = generateWorld(seed, () => {}, (label, W) => stages.push([label, digest(W)]));
   stages.push(['(the finished world)', digest(world)]);
   stages.push(['(everything the finished world says)', whole(world)]);
+  stages.push(['(the country close up)', closeUp(world)]);
   return stages;
 }
 const a = build(0, 0), b = build(dx, dy);
@@ -65,4 +82,4 @@ for (let k = 0; k < a.length && !bad; k++) {
   }
 }
 if (bad) { console.log(`${seed}: the land differs when the hexes are moved by ${dx}, ${dy}: first at "${bad.stage}", in ${bad.part} (${bad.counts[0]} against ${bad.counts[1]}), item ${bad.first}:\n  ${String(bad.here).slice(0, 300)}\n  ${String(bad.there).slice(0, 300)}`); process.exitCode = 1; }
-else console.log(`${seed}: the same land wherever the hexes are laid (moved by ${dx}, ${dy}; ${a.length} stages compared)`);
+else console.log(`${seed}: the same land wherever the hexes are laid (moved by ${dx}, ${dy}; ${a.length} stages compared, the last of them ${a[a.length - 1][1].districts.length} districts and ${a[a.length - 1][1].maps.length} of their maps close up)`);

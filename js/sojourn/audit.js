@@ -24,8 +24,9 @@ import { fallFits } from '../gen/chronicle.js';
 import { provinceTitles } from '../gen/realms.js';
 import { calendarOf, unfitMonths, YEAR_DAYS } from '../gen/calendar.js';
 import { waterOf, wayOverWater } from '../gen/sea.js';
+import { districtsOf } from '../places/districts.js';
 import { PATTERNS, THIN_FOLK, countryNote } from '../gen/population.js';
-import { fieldSystem, farmTraits, USE_KEYS } from '../places/hexfields.js';
+import { fieldSystem, farmTraits, USE_KEYS } from '../places/fields.js';
 import { BUILT_MARKS } from '../places/facts.js';
 import { burialOf, burialTraits } from '../gen/burial.js';
 
@@ -420,7 +421,8 @@ export function auditWorld(world, visited = null) {
       for (const t of visited) {
         if (!t.farming) continue;
         farmedN++;
-        const s = S[t.id], hx = world.hexes[s.hex], sys = fieldSystem(t.farming.key);
+        // (Of the district the town stands in: its fields are laid out by district, places/districts.js.)
+        const s = S[t.id], DGa = districtsOf(world), hx = DGa.list[DGa.of(s)], sys = fieldSystem(t.farming.key);
         const ctx = farmTraits(world, { culture: hx.culture, pattern: t.farming.pattern }, hx);
         ctx.steep = 1; ctx.waterside = hx.biome === 'swamp' || hx.lakeside || hx.river ? 1 : 0;
         if (!sys || !allowed(sys, ctx)) unfit.push(`${t.name}: ${t.farming.name}`);
