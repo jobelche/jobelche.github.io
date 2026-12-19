@@ -50,6 +50,37 @@ export function inHex(x, y) {
   return ax <= 6 && ay <= HEX_R - ax / Math.sqrt(3);
 }
 
+// The questions a district's map answers about its ground: is this spot water, how
+// fertile is it, is it the district's own. They are functions, and functions cannot be
+// sent from one thread to another: a map made on another thread (places/worker.js) arrives
+// without them and is given them here, read off the same numbers the map itself carries.
+export function dressMap(world, hm) {
+  const D = districtsOf(world).list[hm.d], fr = districtsOf(world).frame(hm.d);
+  const wetness = makeWater(world.terrain, world.seed);
+  const { RAD, RES, N, water } = hm, { gn, GS, soilG, easeG, sn, SS, siltG } = hm.soil;
+  const cellAt = (u, v) => {
+    const x = Math.floor((u + RAD) / RES), y = Math.floor((v + RAD) / RES);
+    return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x;
+  };
+  const isWet = (u, v) => { const k = cellAt(u, v); return k < 0 || water[k] === 1; };
+  const wetVal = (u, v) => wetness(D.x + u / MI, D.y + v / MI);
+  const lerpG = (G, n, step, u, v) => {
+    const fx = Math.max(0, Math.min(n - 1.001, (u + RAD) / step)), fy = Math.max(0, Math.min(n - 1.001, (v + RAD) / step));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k = y0 * n + x0;
+    return (G[k] * (1 - tx) + G[k + 1] * tx) * (1 - ty) + (G[k + n] * (1 - tx) + G[k + n + 1] * tx) * ty;
+  };
+  hm.isWet = isWet; hm.wetness = wetVal; hm.wetAt = (u, v) => wetVal(u, v) > 0.5;
+  hm.fertAt = (u, v) => (isWet(u, v) ? 0 : Math.max(lerpG(soilG, gn, GS, u, v), lerpG(siltG, sn, SS, u, v) * lerpG(easeG, gn, GS, u, v)));
+  hm.owns = fr.owns; hm.shifted = fr.shifted; hm.inside = fr.inside;
+  return hm;
+}
+// A map as it can be sent between threads: its numbers, without its functions.
+export function bareMap(hm) {
+  const out = {};
+  for (const [k, v] of Object.entries(hm)) if (typeof v !== 'function') out[k] = v;
+  return out;
+}
+
 export function districtMap(world, d) {
   const DG = districtsOf(world), D = DG.list[d];
   const T = world.terrain;
@@ -369,7 +400,8 @@ export function districtMap(world, d) {
 
   // The waterline exactly (the same test the continent's close-up map draws from); the
   // grid above is only as fine as its cells.
-  const hm = { d, x: D.x, y: D.y, R: D.R, RAD, RES, N, elev, level, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: D.culture, isWet, wetness: wetVal, wetAt: (u, v) => wetVal(u, v) > 0.5, fertAt, fertileSpots, fertileSqMi, fertileStep: SS, owns, shifted: district.shifted, inside: district.inside };
+  const hm = { d, x: D.x, y: D.y, R: D.R, RAD, RES, N, elev, level, water, biome, rain: rainA, temp: tempA, rivers, roads, tracks, fords: laid.fords, items, main, pattern, culture: D.culture, soil: { gn, GS, soilG, easeG, sn, SS, siltG }, fertileSpots, fertileSqMi, fertileStep: SS };
+  dressMap(world, hm);
   // ---- Fields: one layout for the whole district, shared by every level (fields.js).
   hm.fields = layoutFields(world, hm, d);
   // ---- The finds of the hex crawl, marked where they lie. They are of the hexes laid

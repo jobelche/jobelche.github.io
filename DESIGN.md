@@ -4,6 +4,31 @@ The rules of the setting and how the generator should follow them. Each idea is 
 **built**, **partly built** or **planned**. The README describes how the current code works;
 this file is the record of what the world is meant to be.
 
+## 0. What it is for *(noted 19 December 2026)*
+
+**The main use of the map is to supplement other people's tabletop games.** It is not a
+game of its own and should not grow into one. Someone running a table brings their own
+rules, their own story and their own players; what they want from this is a believable
+world to set them in, and things to say when the players ask "what is over that hill?",
+"what is the talk in the tavern?", "who rules here and who wants to?".
+
+Every design choice is weighed against that:
+
+- **Whoever runs the table is the reader.** Pages say what is so, plainly, and where
+  something said in the world is not so, the page says that too (the talk of the taverns
+  is marked true, partly true, false or gossip). Nothing is hidden from the reader to be
+  discovered by play; hiding it from the players is the reader's job.
+- **Everything points at the map.** A rumour, a job, a thread or a piece of news names real
+  towns, roads, ruins and hexes that can be gone to with one tap. Colour with nothing
+  behind it is worth little at a table.
+- **Rules stay out of the way.** The Mini Six numbers (section 11) are an aid, not the
+  frame: a town, its prices and its rumours must be usable with any system.
+- **It must be to hand.** At a table the map is on a phone or a tablet, often with poor
+  signal: it opens from the home screen, works without the network, and never stops under
+  the finger while it works something out (sections 10z to 10ab).
+- **Leave room.** Gossip about a governor is marked as the reader's to decide. The threads
+  give three or four steps and stop: how it ends is the table's business.
+
 ## 1. The world in one paragraph
 
 A low-magic, mostly self-sufficient medieval world. Towns feed themselves from the
@@ -3268,6 +3293,102 @@ town lists them first, each with what has gathered under it in this town; a buil
 page says what its spot is by and whether its ground is dear or cheap.
 
 The pulls throw dice of their own, so a town's streets and lots are what they were.
+
+### 10z. Off the page's own thread *(built 19 December 2026)*
+
+Laying out a district of the country took about a fifth of a second on a desk and a good
+deal longer on a phone, and a large town most of a second; both were done on the page's own
+thread, so the map stopped under the finger each time. Now both are made on a thread of
+their own (`js/places/worker.js`, asked through `js/ui/places.js`):
+
+- The page sends the finished world to the worker once. After that it asks for a
+  district's map or a town and goes on drawing; the district shows when it comes.
+  Entering a town not yet made shows "Laying out the streets…" over a map that still moves.
+- Everything is made from the world's seed, so what the worker makes is what the page
+  would have made. If a browser will not start the worker, or it fails, the page makes
+  them itself as before.
+- Functions cannot be sent between threads, and both things carried functions. A
+  district's map now carries the numbers its questions are answered from, and is given
+  its functions again on arrival (`dressMap` in `places/country.js`): the map made here and
+  the map sent across answer alike. A town is harder (its questions lean on everything
+  that laid it out), so everything the page asks of a town is read off once as plain
+  numbers (`places/townview.js`: the height of its ground, where its pulls are felt, which
+  stretches of street cross water) and the page asks only that.
+- Tested: a town and its district's map are copied as they would be sent, and must give
+  the same street crossings, the same heights, the same households and the same answers
+  about the ground (`tests/run.mjs`).
+
+### 10aa. The same world, sooner *(built 19 December 2026)*
+
+Building a world took about 17 seconds on the test machine; it takes about 12. Nothing
+about the world changed: a fingerprint of every number in it is the same before and after.
+
+- The flood that finds where water runs is run sixty times over every cell of the land. Its
+  heap is now worked in place, popped and pushed in exactly the order it was.
+- The distance from each cell to each mountain range was measured to every stretch of the
+  range; now the nearest stretch is found by squares and only that one measured. Out at
+  sea, where mountains count for nothing, it is not worked out at all.
+- The searches that spread realms, provinces and natural routes over the land share one
+  heap kept in typed arrays (`js/gen/heap.js`), sifting as the old ones did so that things
+  of equal cost still come out in the same order.
+- What remains is the erosion itself. Making it cheaper would change the worlds, and was
+  left alone.
+
+### 10ab. On the home screen, without the network *(built 19 December 2026)*
+
+The site can be installed (`manifest.webmanifest`, the marks in `icons/`) and opens with no
+network (`sw.js`). The site has no build step and its tables may be edited by hand at any
+time, so the rule is: **never show an old file while a new one can be had.** Every file
+is asked of the network first; the kept copy is used only when the network does not
+answer. All the site's own files are fetched and kept when the worker is installed, so
+that parts never opened (the sojourner) are there too. The list of them is written into
+`sw.js` by `node tools/offline.mjs`, and `node tests/offline.mjs` fails while it is out of
+date. Worlds already built are kept by the browser as before, so a saved world opens
+with no network; a new one can be built with none too.
+
+### 10ac. Storylines *(built 19 December 2026)*
+
+Three things for whoever runs the table (section 0), all in `data/stories.json` and
+`js/gen/stories.js`. None of it adds to the world or is kept with it: it is read off the
+finished world, from its seed, the same whoever asks.
+
+- **What is happening now.** One or two things in each realm, drawn from what is true of
+  it: an old ruler failing where the ruler has reigned long, a new one not yet sworn to,
+  a watched border where there is a neighbour, tax resisted where order is weak or there
+  was a rising, a road not safe, a great fair, sickness on a river, a failed harvest,
+  diggers at a real ruin, trouble at a real mine. Each names real places and people (the
+  governors of the provinces, by name) and is shown on the world's page and on the pages of
+  the towns it touches.
+- **Threads.** Each is three or four steps in different real places: a caravan lost on an
+  actual road, with the hex where the ruts turn off and the ruin they lead to; two
+  governors' claims to one seat, with the two seats, the town where the oath was witnessed
+  and the capital; a sickness along a river, traced upstream to its source; the two halves
+  of a seal in two ruins of the same fallen empire. A thread is listed on the world's page,
+  and each place it passes shows its own step.
+- **Talk of the town.** Every place hears a few things, more in a city than a village: a
+  ruin near by, a war of the chronicle and where it was fought, a good the town lacks and
+  the real town that makes it, the realm's news, the opening of a thread within a few days'
+  travel, a find of the hex crawl, the nearest crossing, gossip about a real governor, and
+  (once the town is laid out) a quarrel between two of its real quarters. **Some of it is
+  wrong.** Each thing said is marked true, partly true, false or gossip, with what is
+  really so beside it. A tavern's keeper tells two or three of the town's rumours, not
+  the same ones at every bar.
+
+**The logic.** A line may be used only where its `needs` are met by what is known of the
+realm, in the same way as every other table (`gen/traits.js`). What a line is *about* is
+found by a "cast": `road` finds a real road between two towns of the realm, `rivals` two
+governed provinces, `river` two towns on the same river, `ruinPair` two ruins of one
+empire, and so on. A line whose cast cannot be filled is not used. Which lines are drawn,
+which places are cast, and which rumours are true are all thrown by the world's seed.
+
+**Adding to it** is adding to the table: a new piece of news is a `needs`, a `cast`, and
+its lines; a new thread is a cast and its steps, each `at` one of the cast's places. A new
+*kind* of real thing to point at needs a new cast in `gen/stories.js`.
+
+Tested for every world (`tests/run.mjs`): every realm has news; every line is filled in;
+every place named is real; every thread passes through three different real places; what
+is marked true names the real thing at its real distance; and the talk is a mix of true
+and false.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

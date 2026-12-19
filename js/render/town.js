@@ -12,6 +12,7 @@ import { drawWall } from './walls.js';
 import { drawSign } from './signs.js';
 import { AIR, airPen, airCss, asIs, onGround, groundAir, groundFor, castShadows, wallShadow, drawWays } from './aerial.js';
 import { TABLES } from '../gen/tables.js';
+import { viewOf } from '../places/townview.js';
 import { treeStrip, TREE_CROWN, TREE_MID } from './inksymbols.js';
 import { plotOutline, fieldLines, plotRows, USE_KEYS } from '../places/fields.js';
 
@@ -151,17 +152,17 @@ function pullLean(b) {
 // pull is felt, and where two are felt at once their colours run together. Made once.
 function pullWash(city) {
   if (city._wash !== undefined) return city._wash;
-  if (typeof document === 'undefined' || !city.pullAt) return (city._wash = null);
-  const PT = TABLES.pulls, W = PT.wash, keys = Object.keys(PT.pulls), B = city.B, n = 150, step = (2 * B) / n;
+  const V = viewOf(city).wash;
+  if (typeof document === 'undefined' || !V) return (city._wash = null);
+  const PT = TABLES.pulls, W = PT.wash, keys = Object.keys(PT.pulls), n = V.n;
   const cv = document.createElement('canvas'); cv.width = cv.height = n;
   const g = cv.getContext('2d'), img = g.createImageData(n, n), D = img.data;
   const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = -B + (i + 0.5) * step, y = -B + (j + 0.5) * step, built = ramp(city.builtAt(x, y), W.built[0], W.built[1]);
-    if (!built || (city.inWater && city.inWater(x, y, 0))) continue;
-    const P = city.pullAt(x, y);
+    const at = j * n + i, built = ramp(V.built[at], W.built[0], W.built[1]);
+    if (!built) continue;
     let r = 0, gr = 0, b = 0, sum = 0, most = 0;
-    for (const k of keys) { const v = P[k] || 0; if (v < PT.show) continue; const w = v * v, c = PT.pulls[k].wash; r += c[0] * w; gr += c[1] * w; b += c[2] * w; sum += w; if (v > most) most = v; }
+    for (const k of keys) { const v = V.pulls[k] ? V.pulls[k][at] : 0; if (v < PT.show) continue; const w = v * v, c = PT.pulls[k].wash; r += c[0] * w; gr += c[1] * w; b += c[2] * w; sum += w; if (v > most) most = v; }
     if (!sum) continue;
     const o = (j * n + i) * 4;
     D[o] = r / sum; D[o + 1] = gr / sum; D[o + 2] = b / sum; D[o + 3] = 255 * W.strength * ramp(most, W.from, W.full) * built;
@@ -172,9 +173,7 @@ function pullWash(city) {
 // Hill shading and 5 m contour lines for a town's ground, drawn once into a canvas.
 function reliefCanvas(city) {
   if (city._relief !== undefined) return city._relief;
-  const B = city.B, n = 200, e = new Float32Array((n + 1) * (n + 1)), step = (2 * B) / n;
-  let lo = Infinity, hi = -Infinity;
-  for (let y = 0; y <= n; y++) for (let x = 0; x <= n; x++) { const v = city.elevM(-B + x * step, -B + y * step); e[y * (n + 1) + x] = v; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const B = city.B, { n, e, lo, hi } = viewOf(city).relief, step = (2 * B) / n;
   if (hi - lo < 2.5 || typeof document === 'undefined') return (city._relief = null);
   const cv = document.createElement('canvas'); cv.width = cv.height = n;
   const g = cv.getContext('2d'), img = g.createImageData(n, n), D = img.data;
@@ -292,14 +291,15 @@ function seaPath(city) {
 function bridgesAir(ctx, city) {
   if (!city._decks) {
     city._decks = [];
-    for (const st of city.streets) {
-      if (st.kind === 'lane') continue;
+    // (Which stretches of which streets are carried over the river by a bridge: places/townview.js.)
+    const bridged = new Map();
+    for (const [si, i, kind] of viewOf(city).spans) if (kind === 'bridge') { if (!bridged.has(si)) bridged.set(si, new Set()); bridged.get(si).add(i); }
+    for (const [si, over] of bridged) {
+      const st = city.streets[si];
       let run = null;
       const done = () => { if (run && run.length > 1) city._decks.push({ pts: run, w: st.w, paved: st.road === 'imperial road' }); run = null; };
       for (let i = 1; i < st.pts.length; i++) {
-        const [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i], mx = (ax + bx) / 2, my = (ay + by) / 2;
-        const over = city.inRiver(mx, my, 2) && !city.inSea(mx, my) && (city.crossKind ? city.crossKind(mx, my) : 'bridge') === 'bridge';
-        if (over) { if (!run) run = [[ax, ay]]; run.push([bx, by]); } else done();
+        if (over.has(i)) { if (!run) run = [st.pts[i - 1]]; run.push(st.pts[i]); } else done();
       }
       done();
     }
@@ -477,7 +477,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
   if (1 / px > 1.1) for (const f of [...city.fields, ...(city.outerFields || [])]) if (f.u && USES[f.u] && USES[f.u].drawn === 'fence' && Math.abs(f.cx) < B * 1.05 && Math.abs(f.cy) < B * 1.05) drawBeasts(ctx, f, f.pts || closePts(f), px);
 
   // What draws people where, as a faint wash on the ground (not in the view from the air).
-  const quarters = !theme.aerial && opts.quarters !== false && !!city.pullAt;
+  const quarters = !theme.aerial && opts.quarters !== false && !!viewOf(city).wash;
   const wash = quarters && pullWash(city);
   if (wash) {
     ctx.save();
@@ -487,7 +487,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     ctx.restore();
   }
   // The lie of the land: shading and contours.
-  const rel = city.elevM && reliefCanvas(city);
+  const rel = reliefCanvas(city);
   if (rel) {
     ctx.save();
     if (opts.backdrop) { ctx.beginPath(); ctx.arc(0, 0, B, 0, 7); ctx.clip(); }
@@ -606,12 +606,9 @@ function drawCityIn(ctx, city, cam, view, opts) {
     // river runs unbroken.
     ctx.lineCap = 'butt';
     if (theme.aerial) bridgesAir(ctx, city);
-    for (const st of city.streets) {
-      if (st.kind === 'lane') continue;
-      for (let i = 1; i < st.pts.length; i++) {
-        const [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i], mx = (ax + bx) / 2, my = (ay + by) / 2;
-        if (!city.inRiver(mx, my, 2) || city.inSea(mx, my)) continue;
-        const kind = city.crossKind ? city.crossKind(mx, my) : 'bridge';
+    for (const [si, i, kind] of viewOf(city).spans) {
+      {
+        const st = city.streets[si], [ax, ay] = st.pts[i - 1], [bx, by] = st.pts[i];
         if (kind === 'bridge' && theme.aerial) continue; // (drawn whole, above)
         if (kind === 'bridge') { ctx.strokeStyle = '#8a6a45'; ctx.setLineDash([]); ctx.lineWidth = st.w + 2; }
         else if (kind === 'ford') { ctx.strokeStyle = 'rgba(236,228,208,.9)'; ctx.setLineDash([1.5, 3.5]); ctx.lineWidth = Math.max(2.5, st.w * 0.6); }

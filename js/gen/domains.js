@@ -8,6 +8,7 @@
 // a ridge and never along the side of a hex. Each hex then only reads off what lies at
 // its middle (readInto), for the stages and the pages that still ask a hex.
 import { cellBiome, CS } from './terrain.js';
+import { makeCostHeap, STEP_X, STEP_Y, STEP_LEN } from './heap.js';
 import { BIOMES } from './land.js';
 import { HEX } from './hexgrid.js';
 
@@ -49,34 +50,20 @@ export function landCell(G, x, y) {
 // may go to take that cell (0: not at all); flat: every step costs its length only.
 export function spread(G, seeds, limit, out, flat = false) {
   const { W, H, N } = G, best = new Float64Array(N).fill(Infinity);
-  const hc = [], hi = [], hk = [];
-  const push = (c, i, k) => {
-    let j = hc.length; hc.push(c); hi.push(i); hk.push(k);
-    while (j > 0) { const p = (j - 1) >> 1; if (hc[p] <= c) break; hc[j] = hc[p]; hi[j] = hi[p]; hk[j] = hk[p]; j = p; }
-    hc[j] = c; hi[j] = i; hk[j] = k;
-  };
-  const pop = () => {
-    const c = hc[0], i = hi[0], k = hk[0], lc = hc.pop(), li = hi.pop(), lk = hk.pop(), n = hc.length;
-    if (n) {
-      let j = 0;
-      for (;;) { let m = 2 * j + 1; if (m >= n) break; if (m + 1 < n && hc[m + 1] < hc[m]) m++; if (hc[m] >= lc) break; hc[j] = hc[m]; hi[j] = hi[m]; hk[j] = hk[m]; j = m; }
-      hc[j] = lc; hi[j] = li; hk[j] = lk;
-    }
-    return [c, i, k];
-  };
-  for (const [i, k, head = 0] of seeds) if (head < best[i]) { best[i] = head; out[i] = k; push(head, i, k); }
-  const D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
-  while (hc.length) {
-    const [c, i, k] = pop();
+  const heap = makeCostHeap(), cost = G.cost, ford = G.ford, CS = G.CS;
+  for (const [i, k, head = 0] of seeds) if (head < best[i]) { best[i] = head; out[i] = k; heap.push(head, i, k); }
+  while (heap.size) {
+    heap.pop();
+    const c = heap.c, i = heap.i, k = heap.k;
     if (c > best[i]) continue;
     const x = i % W, y = (i / W) | 0;
-    for (const [dx, dy, len] of D) {
-      const x1 = x + dx, y1 = y + dy;
+    for (let d = 0; d < 8; d++) {
+      const x1 = x + STEP_X[d], y1 = y + STEP_Y[d], len = STEP_LEN[d];
       if (x1 < 0 || y1 < 0 || x1 >= W || y1 >= H) continue;
       const n = y1 * W + x1;
-      if (!Number.isFinite(G.cost[n])) continue;
-      const nc = c + (flat ? len * G.CS / STEP : len * G.CS * (G.cost[n] + G.cost[i]) / 2 + G.ford[n]);
-      if (nc < best[n] && nc < limit(n, k)) { best[n] = nc; out[n] = k; push(nc, n, k); }
+      if (!Number.isFinite(cost[n])) continue;
+      const nc = c + (flat ? len * CS / STEP : len * CS * (cost[n] + cost[i]) / 2 + ford[n]);
+      if (nc < best[n] && nc < limit(n, k)) { best[n] = nc; out[n] = k; heap.push(nc, n, k); }
     }
   }
   return best;

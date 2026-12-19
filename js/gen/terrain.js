@@ -21,12 +21,14 @@ const KS = 6 / CS;
 // The rain and hillslope steps below were tuned per cell at CS = 4; F4 keeps them the same per mile.
 const F4 = CS / 4;
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const NBX = Int8Array.from(NB, (v) => v[0]), NBY = Int8Array.from(NB, (v) => v[1]);
 const ND = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
 
 function makeHeap(n) {
   const idx = new Int32Array(n), pri = new Float64Array(n);
   let size = 0;
   return {
+    idx, pri, // (the flood below works these directly: the same heap, without the calls)
     get size() { return size; },
     clear() { size = 0; },
     push(i, p) {
@@ -63,28 +65,48 @@ function priorityFlood(h, W, H, rec, order, seen, heap, eps = 1e-5, sinks = null
   for (let y = 1; y < H - 1; y++) for (const x of [0, W - 1]) { const i = y * W + x; if (!seen[i]) { seen[i] = 1; rec[i] = i; heap.push(i, h[i]); } }
   // The bottom of a closed basin is an end for water too: what runs in never leaves.
   if (sinks) for (const i of sinks) if (!seen[i]) { seen[i] = 1; rec[i] = i; heap.push(i, h[i]); }
-  let k = 0;
-  while (heap.size) {
-    const c = heap.pop();
+  // (This runs sixty times over every cell of the land, and was the longest single thing in
+  // the making of a world; so the heap is worked here in place. It is the same heap, popped
+  // and pushed in the same order: the land that comes of it is the same to the last bit.)
+  const idx = heap.idx, pri = heap.pri;
+  let size = heap.size, k = 0;
+  while (size) {
+    // pop
+    const c = idx[0];
+    {
+      const li = idx[--size], lp = pri[size];
+      let j = 0;
+      for (;;) {
+        let ch = 2 * j + 1;
+        if (ch >= size) break;
+        if (ch + 1 < size && pri[ch + 1] < pri[ch]) ch++;
+        if (pri[ch] >= lp) break;
+        idx[j] = idx[ch]; pri[j] = pri[ch]; j = ch;
+      }
+      idx[j] = li; pri[j] = lp;
+    }
     order[k++] = c;
-    const cx = c % W, cy = (c / W) | 0;
+    const cx = c % W, cy = (c / W) | 0, hc = h[c];
     for (let d = 0; d < 8; d++) {
-      const x = cx + NB[d][0], y = cy + NB[d][1];
+      const x = cx + NBX[d], y = cy + NBY[d];
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const n = y * W + x;
       if (seen[n]) continue;
       seen[n] = 1;
-      if (h[n] <= h[c]) h[n] = h[c] + eps;
+      let p = h[n];
+      if (p <= hc) { p = hc + eps; h[n] = p; }
       rec[n] = c;
-      heap.push(n, h[n]);
+      // push
+      let j = size++;
+      while (j > 0) {
+        const parent = (j - 1) >> 1;
+        if (pri[parent] <= p) break;
+        idx[j] = idx[parent]; pri[j] = pri[parent]; j = parent;
+      }
+      idx[j] = n; pri[j] = p;
     }
   }
-}
-
-function segDist(px, py, ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  heap.clear();
 }
 
 export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = 'world') {
@@ -134,13 +156,37 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
   if (north.length > 4) ranges.push({ pts: north, h: rng.range(0.6, 0.85), w: 7 * KS, coastal: true });
 
   const h = new Float64Array(N), U = new Float32Array(N), temp = new Float32Array(N);
+  let most = 0;
+  for (const r of ranges) {
+    const g = (r.segs = new Float64Array((r.pts.length - 1) * 5));
+    for (let s = 1; s < r.pts.length; s++) {
+      const ax = r.pts[s - 1][0], ay = r.pts[s - 1][1], dx = r.pts[s][0] - ax, dy = r.pts[s][1] - ay, o = (s - 1) * 5;
+      g[o] = ax; g[o + 1] = ay; g[o + 2] = dx; g[o + 3] = dy; g[o + 4] = dx * dx + dy * dy || 1;
+    }
+    most = Math.max(most, r.pts.length);
+  }
+  const segX = new Float64Array(most), segY = new Float64Array(most), segQ = new Float64Array(most);
   for (let i = 0; i < N; i++) {
     if (i % TICK === 0) onProgress(0.04 + 0.04 * (i / N), 'Raising the mountains');
     const cx = i % W, cy = (i / W) | 0;
     let mtn = 0;
-    for (const r of ranges) {
+    // (Out at sea the mountains count for nothing, being multiplied by no land at all: not
+    // worked out there. On land, the nearest stretch of each range is found by the squares
+    // of the distances, and the distance itself taken only for the nearest: the same
+    // numbers as measuring every stretch, a good deal sooner.)
+    if (mask[i] > 0) for (const r of ranges) {
+      const g = r.segs, ns = g.length / 5;
+      let best = Infinity;
+      for (let s = 0, o = 0; s < ns; s++, o += 5) {
+        const ax = g[o], ay = g[o + 1], dx = g[o + 2], dy = g[o + 3];
+        const t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / g[o + 4]));
+        const ex = cx - ax - t * dx, ey = cy - ay - t * dy, q = ex * ex + ey * ey;
+        segX[s] = ex; segY[s] = ey; segQ[s] = q;
+        if (q < best) best = q;
+      }
       let d = Infinity;
-      for (let s = 1; s < r.pts.length; s++) d = Math.min(d, segDist(cx, cy, r.pts[s - 1][0], r.pts[s - 1][1], r.pts[s][0], r.pts[s][1]));
+      const near = best * (1 + 1e-9);
+      for (let s = 0; s < ns; s++) if (segQ[s] <= near) d = Math.min(d, Math.hypot(segX[s], segY[s]));
       mtn = Math.max(mtn, r.h * Math.exp(-(d * d) / (2 * r.w * r.w)));
     }
     const ridge = 1 - Math.abs(2 * nRidge.fbm(cx / (18 * KS), cy / (18 * KS), 5) - 1);
@@ -175,6 +221,11 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
   for (let pass = 0; pass < Math.round(4 * KS * KS); pass++) {
     for (let i = 0; i < N; i++) {
       const x = i % W, y = (i / W) | 0;
+      if (x > 0 && y > 0 && x < W - 1 && y < H - 1) { // (away from the edge: the same nine, added in the same order)
+        const a = i - W, b = i + W;
+        tmp[i] = (0 + rain[a - 1] + rain[a] + rain[a + 1] + rain[i - 1] + rain[i] + rain[i + 1] + rain[b - 1] + rain[b] + rain[b + 1]) / 9;
+        continue;
+      }
       let s = 0, c = 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const xx = x + dx, yy = y + dy;
@@ -211,9 +262,8 @@ export function generateTerrain(rng, mapW, mapH, onProgress = () => {}, seed = '
     for (let k = 0; k < N; k++) {
       const i = order[k], r = rec[i];
       if (r === i) continue;
-      const dx = Math.abs((i % W) - (r % W)), dy = Math.abs(((i / W) | 0) - ((r / W) | 0));
-      const d = dx && dy ? Math.SQRT2 : 1;
-      const F = (K[i] * dt * Math.pow(A[i], m)) / d;
+      const q = r - i, d = q === 1 || q === -1 || q === W || q === -W ? 1 : Math.SQRT2; // (straight or cornerwise to where its water goes)
+      const F = (K[i] * dt * Math.sqrt(A[i])) / d; // (the square root: m is a half)
       h[i] = (h[i] + dt * U[i] + F * h[r]) / (1 + F);
     }
     // Hillslope diffusion

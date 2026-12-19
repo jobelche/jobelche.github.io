@@ -17,7 +17,8 @@ import { formatPrice, priceText } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, drawPicked, cityHit, iconFor } from '../render/town.js';
 import { drawBuilding, roomHit, planReach } from '../render/building.js';
-import { districtMap, HEX_R, MI } from '../places/country.js';
+import { districtMap, dressMap, HEX_R, MI } from '../places/country.js';
+import { makePlaces } from './places.js';
 import { districtsOf } from '../places/districts.js';
 import { farmingText, fieldSystem } from '../places/fields.js';
 import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown, placeItem } from '../places/townsite.js';
@@ -34,6 +35,7 @@ import { SEA } from '../gen/sea.js';
 import { WATER } from '../gen/riverlines.js';
 import { BURIAL, burialFor, burialText } from '../gen/burial.js';
 import { yearsAgo, lineText } from '../gen/chronicle.js';
+import { STORIES, storiesOf, rumoursFor, barTalk } from '../gen/stories.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 import { icon, drawIcons } from './icons.js';
 import { TABLES } from '../gen/tables.js';
@@ -440,6 +442,10 @@ async function loadWorld(seed) {
   st.tiles = makeDetail(st.world, requestDraw);
   st.cityCache.clear();
   st.landCache.clear();
+  // (The country close up and the towns are made on a thread of their own: ui/places.js.)
+  if (st.places) st.places.stop();
+  landAsked.clear(); cityAsked.clear(); st.cityWait = null;
+  st.places = makePlaces(world);
   st.route = null; st.routeStart = -1; st.routeMode = false; st._trustFor = st._daysFor = null;
   st.notes = loadNotes(seed);
   st.selHex = -1;
@@ -505,6 +511,21 @@ const DG = () => districtsOf(st.world);
 const districtOf = (s) => (s.synthetic ? s.district : DG().of(s));
 // Where a thing of the close-up stands on the map.
 const itemAt = (it) => { const D = DG().list[it.d]; return { x: D.x + it.x / MI, y: D.y + it.y / MI }; };
+// (Asked of the other thread, when there is one: the map goes on moving while a district
+// is laid out, and the district shows when it comes. What must be had at once, a tap on
+// a place not yet laid out, is still made here.)
+const offThread = () => (st.places && !st.places.dead ? st.places : null);
+const landAsked = new Map(), cityAsked = new Map();
+function askLand(d) {
+  if (st.landCache.has(d)) return Promise.resolve();
+  if (landAsked.has(d)) return landAsked.get(d);
+  const world = st.world, P = offThread();
+  const p = P.land(d).then((hm) => {
+    if (st.world === world && !st.landCache.has(d)) { st.landCache.set(d, { hm: dressMap(world, hm), img: null }); trimHexes(); }
+  }, () => {}).then(() => { if (landAsked.get(d) === p) landAsked.delete(d); });
+  landAsked.set(d, p);
+  return p;
+}
 function landData(d) {
   let e = st.landCache.get(d);
   if (!e) e = { hm: districtMap(st.world, d), img: null };
@@ -521,6 +542,13 @@ function hexCountry(i, build) {
     const r = k < 0 ? 0 : k < 6 ? HEX * 0.5 : HEX * 0.93, a = (k * Math.PI) / (k < 6 ? 3 : 6);
     const d = G.at(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r);
     if (d >= 0) ds.add(d);
+  }
+  // (With the other thread at work the districts not yet laid out are asked of it, and the
+  // page is written again when they come: the hex's page never holds the map still.)
+  if (build && offThread()) {
+    const lack = [...ds].filter((d) => !st.landCache.has(d));
+    if (lack.length) { const world = st.world; Promise.all(lack.map(askLand)).then(() => { if (st.world === world && st.selHex === i && st.view === 'world') renderPanel(); }); }
+    build = false;
   }
   const built = [...ds].filter((d) => build || st.landCache.has(d));
   if (!built.length) return null;
@@ -580,8 +608,10 @@ function pumpAhead() {
   landAhead.clear();
   for (const D of want) landAhead.add(D.i);
   const next = want.find((D) => !st.landCache.has(D.i));
-  if (next) landData(next.i);
   canvas.dataset.ahead = String(want.filter((D) => st.landCache.has(D.i)).length); // (for whoever checks the page: how many are ready)
+  if (next && offThread()) { aheadTimer = -1; askLand(next.i).then(() => { aheadTimer = 0; if (st.world) { aheadTimer = setTimeout(pumpAhead, 0); } }); return; }
+  if (next) landData(next.i);
+  canvas.dataset.ahead = String(want.filter((D) => st.landCache.has(D.i)).length);
   if (next) aheadTimer = setTimeout(pumpAhead, 40); // (room for a drawing between one district and the next)
 }
 // The continent map's close-up layer: each district in view adds its villages, farms,
@@ -590,7 +620,10 @@ const hexQueue = [];
 let hexPumping = false;
 function pumpHexes() {
   const d = hexQueue.shift();
-  if (d != null && st.world && !st.landCache.has(d)) { landData(d); requestDraw(); }
+  if (d != null && st.world && !st.landCache.has(d)) {
+    if (offThread()) { askLand(d).then(() => { requestDraw(); pumpHexes(); }); return; }
+    landData(d); requestDraw();
+  }
   if (hexQueue.length) setTimeout(pumpHexes, 0); else hexPumping = false;
 }
 const hexLayer = {
@@ -630,6 +663,28 @@ function nameHexPlace(it) { return (it.name = placeNameInHex(st.world, it.d, it)
 // A village, hamlet, estate or farm of a district, as a settlement a town map can be built for.
 const hexPlace = (d, idx) => makeHexPlace(st.world, landData(d).hm, d, idx, (j) => landData(j).hm);
 // Town maps take their rivers, shore, fields, slopes and roads from their district (townsite.js).
+// A town made on the other thread is a copy: it is joined to the page's own world again,
+// its settlement the world's own (with what its site added), its mark the district's own.
+function adoptCity(id, c) {
+  if (typeof id === 'string') {
+    const [d, k] = id.slice(1).split(':').map(Number), e = st.landCache.get(d);
+    if (e && e.hm.items[k]) c.settlement.hexItem = e.hm.items[k];
+  } else {
+    const s = st.world.settlements[id];
+    Object.assign(s, c.settlement); c.settlement = s;
+  }
+  return c;
+}
+function askCity(id) {
+  if (st.cityCache.has(id)) return Promise.resolve();
+  if (cityAsked.has(id)) return cityAsked.get(id);
+  const world = st.world;
+  const p = offThread().city(id).then((c) => {
+    if (st.world === world && !st.cityCache.has(id)) { st.cityCache.set(id, adoptCity(id, c)); trimPlaces(); }
+  }, () => {}).then(() => { if (cityAsked.get(id) === p) cityAsked.delete(id); });
+  cityAsked.set(id, p);
+  return p;
+}
 function getCity(id) {
   if (!st.cityCache.has(id)) {
     if (typeof id === 'string') {
@@ -678,6 +733,7 @@ function placeFor(hexId) {
 function pumpPlaces() {
   let id = placeQueue.shift();
   while (id != null && !placesInView.has(id)) id = placeQueue.shift(); // (gone from view: not worth building)
+  if (id != null && st.world && !st.cityCache.has(id) && offThread()) { askCity(id).then(() => { requestDraw(); pumpPlaces(); }); return; }
   if (id != null && st.world) { getCity(id); requestDraw(); }
   if (placeQueue.length) setTimeout(pumpPlaces, 0); else { pumping = false; st.placesGen = (st.placesGen | 0) + 1; } // (all built: a town's kept picture is taken again with them in it)
 }
@@ -698,6 +754,7 @@ function cityBackdrop(ctx, vw = W, vh = H) {
 
 // A hex is just the continent map, zoomed until the hex fills the screen.
 function goHex(i, push = true) {
+  st.cityWait = null; waitNote(false);
   checkWorldImages();
   placeQueue.length = 0;
   st.navAt = performance.now(); closeAll();
@@ -765,6 +822,7 @@ function setDrawer(want) { st.drawer = want; renderPanel(); requestDraw(); }
 document.getElementById('gazTab').addEventListener('click', () => setDrawer('open'));
 bigMapBtn.addEventListener('click', () => { setBigMap(!document.body.classList.contains('mapbig')); resize(); if (!document.body.classList.contains('mapbig')) renderPanel(); });
 function goWorld(push = true) {
+  st.cityWait = null; waitNote(false);
   checkWorldImages();
   st.navAt = performance.now(); closeAll();
   st.view = 'world'; st.city = null; st.building = null; st.selBuilding = null;
@@ -774,7 +832,33 @@ function goWorld(push = true) {
   if (st.savedCams.world) st.cam = { ...st.savedCams.world };
   writeHash(push); renderPanel(); requestDraw();
 }
-function goCity(id, push = true, write = true) {
+// Entering a town. One not yet made is made on the other thread while the map waits with
+// a word of what is being done; 'then' is what follows once the reader is in it.
+function goCity(id, push = true, write = true, then = null) {
+  if (!st.cityCache.has(id) && offThread()) {
+    st.cityWait = id;
+    waitNote(true);
+    // (Its district's map with it: the country round the town is drawn from that.)
+    const d = typeof id === 'string' ? +id.slice(1).split(':')[0] : districtOf(st.world.settlements[id]);
+    Promise.all([askCity(id), d >= 0 ? askLand(d) : null]).then(() => {
+      if (st.cityWait !== id) return; // (the reader has gone elsewhere meanwhile)
+      st.cityWait = null; waitNote(false);
+      enterCity(id, push, write);
+      if (then) then();
+    });
+    return;
+  }
+  st.cityWait = null; waitNote(false);
+  enterCity(id, push, write);
+  if (then) then();
+}
+function waitNote(on) {
+  let el = document.getElementById('waitNote');
+  if (!el && on) { el = document.createElement('div'); el.id = 'waitNote'; el.setAttribute('role', 'status'); el.innerHTML = '<span class="spin"></span> Laying out the streets…'; document.body.appendChild(el); }
+  if (el) el.hidden = !on;
+  canvas.dataset.wait = on ? '1' : '';
+}
+function enterCity(id, push = true, write = true) {
   // (Where the map was being looked at from, to come back to: but only if it has been
   // looked at. A link straight to a town opens it before the map has been shown at all.)
   if (st.view === 'world' && st.mapSeen) st.savedCams.world = { ...st.cam };
@@ -824,11 +908,11 @@ async function applyHash() {
     // (The address is written once, by the last step: a link to a building must never
     // pass through its town's address on the way, or a reload at that moment loses it.)
     const id = `d${+land}:${+place}`;
-    if (st.view !== 'city' || st.cityId !== id || b === null) goCity(id, false, false);
-    if (b !== null && st.city.buildings[+b]) goBuilding(+b, false); else writeHash(false);
+    const inside = () => { if (b !== null && st.city.buildings[+b]) goBuilding(+b, false); else writeHash(false); };
+    if (st.view !== 'city' || st.cityId !== id || b === null) goCity(id, false, false, inside); else inside();
   } else if (town !== null && st.world.settlements[+town]) {
-    if (st.view !== 'city' || st.cityId !== +town || b === null) goCity(+town, false, false);
-    if (b !== null && st.city.buildings[+b]) goBuilding(+b, false); else writeHash(false);
+    const inside = () => { if (b !== null && st.city.buildings[+b]) goBuilding(+b, false); else writeHash(false); };
+    if (st.view !== 'city' || st.cityId !== +town || b === null) goCity(+town, false, false, inside); else inside();
   } else if (hex !== null && st.world.hexes[+hex]) goHex(+hex, false);
   else goWorld(false);
 }
@@ -988,6 +1072,31 @@ const collapseBtn = `<button type="button" class="chip drawerx" data-act="closed
 const signOf = (b) => signSvg(iconFor(b));
 
 // What the world remembers (gen/chronicle.js), oldest first, folded away until asked for.
+// ---------- storylines (gen/stories.js) ----------
+// What is happening now, the threads that run from place to place, and what is said in the
+// taverns: written for whoever runs the table, so each thing said has beside it whether it
+// is so, and each place named can be gone to.
+const placeLink = (p) => (p.kind === 'town' ? `<a class="link" data-city="${p.id}">${esc(p.name)}</a>` : `<a class="link" data-gohex="${p.kind === 'ruin' ? p.hex : p.id}">${esc(p.kind === 'ruin' ? `the ruins of ${p.name}` : p.name)}</a>`);
+const rumourHtml = (r) => `<li>\u201c${esc(r.text)}\u201d <span class="truth t-${r.truth}">${esc(r.label)}</span>${r.really ? ` <span class="sub">${esc(r.really)}</span>` : ''}${r.link ? ` <span class="sub">\u2192 ${placeLink(r.link)}</span>` : ''}</li>`;
+function threadHtml(t, here = null) {
+  return `<details class="thread"><summary><strong>${esc(t.title)}</strong> <span class="sub">${esc(t.hook)}</span></summary><ol>${t.steps.map((x, n) => `<li${here === n ? ' class="here"' : ''}><span class="where">${placeLink(x.place)}</span> ${esc(x.text)}</li>`).join('')}</ol></details>`;
+}
+// The world's page: each realm's news, and every thread.
+function storiesHtml(w) {
+  const ST = storiesOf(w), W = STORIES.words;
+  const now = w.realms.map((r) => { const l = ST.events.filter((e) => e.realm === r.id); return l.length ? `<p><strong>${esc(r.name)}</strong></p><ul class="now">${l.map((e) => `<li><em>${esc(e.title)}.</em> ${esc(e.text)}${e.where.length ? ` <span class="sub">\u2192 ${e.where.map(placeLink).join(', ')}</span>` : ''}</li>`).join('')}</ul>` : ''; }).join('');
+  return `${now ? `<h3>${esc(W.now)}</h3>${now}` : ''}${ST.threads.length ? `<h3>${esc(W.threads)}</h3><p class="sub">Each runs through several real places. Open one to follow it, step by step.</p>${ST.threads.map((t) => threadHtml(t)).join('')}` : ''}`;
+}
+// A town's or a hex's page: what touches this place.
+function storiesHere(kind, id) {
+  const ST = storiesOf(st.world), e = (kind === 'town' ? ST.byTown : ST.byHex).get(id), W = STORIES.words;
+  if (!e) return '';
+  return `${e.events.length ? `<h3>${esc(W.here)}</h3>${e.events.map((x) => `<p><em>${esc(x.title)}.</em> ${esc(x.text)}</p>`).join('')}` : ''}${e.steps.length ? `<h3>${esc(W.pass)}</h3>${e.steps.map((x) => threadHtml(x.thread, x.n)).join('')}` : ''}`;
+}
+function talkHtml(c) {
+  const l = rumoursFor(st.world, c.settlement, c);
+  return l.length ? `<h3>${esc(STORIES.words.talk)}</h3><p class="sub">What is said here, and beside each whether it is so.</p><ul class="talk">${l.map(rumourHtml).join('')}</ul>` : '';
+}
 function chronicleHtml(w) {
   const C = w.chronicle || [];
   if (!C.length) return '';
@@ -1005,6 +1114,7 @@ function worldPanel() {
   <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => { const C = CULTURES[c], P = (w.peoples || {})[c] || {}; return C ? `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(C.name)}</strong> <span class="sub">(${esc(C.kin)}) — ${esc(C.about.split('. ')[0].replace(/\.$/, ''))}. They build in ${esc((PACKS[P.pack] || {}).name || 'their own way')}.</span></li>` : ''; }).join('')}</ul>
   <h3>Faiths</h3><ul>${(w.faiths || []).map((f) => `<li><strong>${esc(f.name.charAt(0).toUpperCase() + f.name.slice(1))}</strong> <span class="sub">— ${esc(f.label)}s; held by ${esc((w.cultures || []).filter((c) => (w.peoples[c] || {}).faith === f.id && CULTURES[c]).map((c) => CULTURES[c].name).join(', ') || 'few now')}.</span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
+  ${storiesHtml(w)}
   ${chronicleHtml(w)}
   <h3>Roads and waters</h3><p>The old empires laid their roads out straight, and where they are still kept up they are the best there are; the newer roads follow the lie of the land. Where a road meets a river there is a bridge only if enough people cross to pay for one (or the realm or a garrison keeps it); otherwise a ford where the river is narrow, a ferry where it is wide. Places that stand on the sea, on a lake, or on a river wide enough for boats keep boats there: a harbour with piers at a town, a wharf along the bank of a river town, a landing or a jetty at a village.</p>
   <p>The farther from the great towns, the less anyone really knows: surveyed land, then travellers' accounts, then rumour, then blank parchment.</p>
@@ -1164,6 +1274,7 @@ function hexPanel(i, country = null) {
   if (ex.landmark) html += `<p><strong>Landmark:</strong> ${esc(ex.landmark)}</p>`;
   if (ex.local) html += `<p><strong>Who you might meet:</strong> ${esc(ex.local)}</p>`;
   if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
+  html += storiesHere('hex', i); // (a thread or the realm's news may touch this very hex: gen/stories.js)
   html += `<h3>Encounters</h3>${encounterHtml(ex)}`;
   return html;
 }
@@ -1271,6 +1382,7 @@ function cityPanel() {
   <p class="site"><strong>Why it's here:</strong> ${esc(s.site)}</p>
   <p class="site"><strong>History:</strong> ${esc(historyText(st.world, s))}</p>
   <p class="site"><strong>Land and people:</strong> ${esc(peopleText(st.world, s))}</p>
+  ${storiesHere('town', s.id)}
   ${trustBanner()}
   ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
   <p>${esc(s.name)} is ${/^[aeiou]/i.test(p.age) ? 'an' : 'a'} ${esc(p.age)} ${esc(p.sizeLabel)} in the ${landName(st.world.hexes[s.hex]).toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
@@ -1298,6 +1410,7 @@ function cityPanel() {
   ${guardsHtml(c)}
   ${cultureHtml(s)}
   ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? `${esc(v.kind)}: ` : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
+  ${talkHtml(c)}
   ${companyHtml(s)}
   <h3>Districts</h3>${c.districts.map((d) => `<p><strong>${esc(d.name)}</strong> — ${esc(d.trait.key)}: ${esc(d.trait.desc)}</p>`).join('')}
   ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${signOf(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${b.label || TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;
@@ -1340,6 +1453,7 @@ function buildingPanel(b = st.building, d = st.detail, inside = true) {
     <p><strong>Food</strong></p>${priceTable(d.menu.food, false, trust)}<p><strong>Drink</strong></p>${priceTable(d.menu.drinks, false, trust)}
     <p><strong>${b.type === 'inn' ? 'Lodging' : 'Rooms'}</strong></p>${priceTable(trust && !trust.rooms ? d.menu.rooms.map((r) => ({ ...r, price: r.price * 2 })) : d.menu.rooms, false, trust)}
     <p class="sub">About ${d.patrons} patrons inside right now.${trust && trust.level >= 3 ? ' Conversation drops when you walk in.' : ''}</p>
+    <h3>${esc(STORIES.words.bar)}</h3><ul class="talk">${barTalk(st.world, st.city, b).map(rumourHtml).join('')}</ul>
     <h3>Talk at the bar</h3><ul>${d.gossip.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>`;
   }
   if (d.shop) {
@@ -1545,9 +1659,10 @@ function placeCard() {
 }
 
 const onSheetClick = (e) => {
-  const t = e.target.closest('[data-city],[data-b],[data-floor],[data-act]');
+  const t = e.target.closest('[data-city],[data-gohex],[data-b],[data-floor],[data-act]');
   if (!t) return;
   if (t.dataset.city !== undefined) { goCity(+t.dataset.city); return; }
+  if (t.dataset.gohex !== undefined) { const h = st.world.hexes[+t.dataset.gohex]; if (h) { st.cam = { ...st.cam, x: h.x, y: h.y }; goHex(h.i); } return; }
   if (t.dataset.b !== undefined) {
     const b = st.city.buildings[+t.dataset.b];
     if (st.selBuilding === b || t.classList.contains('btn')) goBuilding(b.id);
@@ -2098,3 +2213,16 @@ document.getElementById('random').onclick = () => { closeAll(); st.savedCams = {
 drawIcons();
 resize();
 applyHash().then(() => requestDraw());
+
+// ---------- without the network ----------
+// The site's files are kept by the browser (sw.js) so that it opens with no network, and
+// can be put on a phone's home screen. (Not where the page is shown inside another, as a
+// preview is: there is nothing to install there.)
+{
+  let top = false;
+  try { top = window.top === window; } catch (e) { top = false; }
+  if (top && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    const keep = () => navigator.serviceWorker.register(new URL('../../sw.js', import.meta.url)).catch(() => { /* the browser will not have it: the site works as before */ });
+    if (document.readyState === 'complete') keep(); else window.addEventListener('load', keep);
+  }
+}

@@ -6,6 +6,7 @@ import { personName, firstName } from '../gen/names.js';
 import { shopInventory, tavernMenu } from '../rules/economy.js';
 import { tavernDescription, npcFirstName } from './profile.js';
 import { TABLES } from '../gen/tables.js';
+import { folkFor } from './pulls.js';
 import { allowed } from '../gen/traits.js';
 import { hexDistance } from '../gen/hexgrid.js';
 import { PACKS } from '../gen/styles.js';
@@ -158,7 +159,7 @@ export function generateBuilding(b, city, world) {
   };
   // (Who lives in a house leans to what draws people to its spot: soldiers by the barracks,
   // fishers by the water, farmhands at the edge; beside what any such house may hold.)
-  const drawn = city && city.folkAt && (b.type === 'house' || b.type === 'hovel') ? city.folkAt(b) : [];
+  const drawn = city && city.lean && (b.type === 'house' || b.type === 'hovel') ? folkFor(b, city.lean) : [];
   const occ = b.type === 'shop' ? null : drawn.length ? rng.weighted([...T.occ.map((o) => [o, 1]), ...drawn]) : rng.pick(T.occ);
   const owner = { name: b.owner, role: b.type === 'shop' ? `owner (${b.shop.toLowerCase()})` : occ, age: ownerAge, trait: traitFor(ownerAge) };
   const people = [owner];

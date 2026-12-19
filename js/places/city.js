@@ -2202,7 +2202,7 @@ export function generateCity(s) {
   })();
 
   return {
-    settlement: s, profile, R, B, angle: 0, treeNames, gathered, sorting: Math.round(pulls.sort * 100) / 100, pullAt: pulls.at, valueAt: (x, y) => pulls.valueOf(pulls.at(x, y)), builtAt: density, folkAt: pulls.folk, graves, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
+    settlement: s, profile, R, B, angle: 0, treeNames, gathered, sorting: Math.round(pulls.sort * 100) / 100, pullAt: pulls.at, valueAt: (x, y) => pulls.valueOf(pulls.at(x, y)), builtAt: density, folkAt: pulls.folk, lean: { sort: pulls.sort, cats: pulls.cats }, graves, housing, anchors, plazas, streets, exitRoads, buildings, fields, wall, innerWall, walled: !!(wall && !wall.bars && !wall.citadel), defence: wall ? defence : 'open', foreignQuarter, elevM, qanats, aqueducts, trees, underworld, outerFields,
     water, river, inWater, inSea, inRiver, piers, quays, boats, ferries, harbour, crossKind, sea: seaD ? { d: seaD, n: RN, half: RB, step: RG } : null, districts, god, ruins,
     bounds: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m },
   };

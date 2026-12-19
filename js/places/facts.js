@@ -11,6 +11,7 @@ import { effectiveTrust } from '../rules/jobs.js';
 import { priceText } from '../rules/economy.js';
 import { generateBuilding } from './building.js';
 import { TABLES } from '../gen/tables.js';
+import { viewOf } from './townview.js';
 import { allowed } from '../gen/traits.js';
 import { SEA, legText } from '../gen/sea.js';
 import { fieldSystem, farmingText, FIELDS, USE_KEYS } from './fields.js';
@@ -65,9 +66,7 @@ export function peopleText(W, s) {
 
 
 export function lieOfLand(c) {
-  let lo = Infinity, hi = -Infinity;
-  for (let k = 0; k < 64; k++) { const a = k * 2.4, d = c.R * Math.sqrt((k + 0.5) / 64); const e = c.elevM(Math.cos(a) * d, Math.sin(a) * d); lo = Math.min(lo, e); hi = Math.max(hi, e); }
-  const r = hi - lo;
+  const r = viewOf(c).rise;
   return r < 6 ? 'flat' : r < 18 ? `gently rolling, about ${Math.round(r)} m from lowest to highest street` : r < 45 ? `on a slope, about ${Math.round(r)} m from bottom to top` : `steep, built up a hillside about ${Math.round(r / 5) * 5} m high`;
 }
 // What a place produces, told as what becomes of each thing: how it is worked here, what

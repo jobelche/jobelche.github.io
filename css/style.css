@@ -449,3 +449,26 @@ details.chron summary { cursor: pointer; padding: 6px 0; color: var(--accent, #8
 details.chron ul { margin-top: 4px; }
 details.chron li { padding: 3px 0; line-height: 1.35; }
 details.chron li.k-town, details.chron li.k-age { opacity: .78; }
+
+/* A town being laid out on the other thread: a word of it over the map, which stays live. */
+#waitNote { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); z-index: 40; padding: 8px 14px; border: 1px solid var(--line, #8a7a5c); border-radius: 4px; background: var(--paper, #f3ead2); color: var(--ink, #2a2218); font: 600 14px/1.2 var(--body, Georgia, serif); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); pointer-events: none; white-space: nowrap; }
+#waitNote[hidden] { display: none; }
+#waitNote .spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: waitspin .8s linear infinite; }
+@keyframes waitspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #waitNote .spin { animation: none; } }
+
+/* Storylines: what is said, and beside it whether it is so. */
+ul.talk, ul.now { list-style: none; padding-left: 0; }
+ul.talk li, ul.now li { padding: 5px 0; line-height: 1.4; border-bottom: 1px dotted var(--line, #cdbb94); }
+ul.talk li:last-child, ul.now li:last-child { border-bottom: 0; }
+.truth { display: inline-block; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; font-size: .72em; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; vertical-align: 1px; }
+.truth.t-true { color: #3d6b35; }
+.truth.t-half { color: #8a6412; }
+.truth.t-false { color: #8a3a22; }
+.truth.t-gossip { color: #6b6257; }
+details.thread { border-top: 1px dotted var(--line, #cdbb94); padding: 4px 0; }
+details.thread summary { cursor: pointer; padding: 4px 0; line-height: 1.35; }
+details.thread ol { margin: 4px 0 8px; padding-left: 1.3em; }
+details.thread li { padding: 3px 0; line-height: 1.4; }
+details.thread li.here { background: rgba(138, 58, 34, .08); }
+details.thread .where { font-variant: small-caps; }

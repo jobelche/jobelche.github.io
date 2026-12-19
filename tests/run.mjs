@@ -12,8 +12,10 @@ import { generateBuilding } from '../js/places/building.js';
 import { drawBuilding } from '../js/render/building.js';
 import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
 import { exploreHex } from '../js/gen/hexcrawl.js';
-import { districtMap } from '../js/places/country.js';
+import { districtMap, dressMap, bareMap } from '../js/places/country.js';
+import { viewOf, bareCity } from '../js/places/townview.js';
 import { districtsOf } from '../js/places/districts.js';
+import { storiesOf, rumoursFor, placeAt as placeAtStory } from '../js/gen/stories.js';
 import { siteTown, hexPlace, placeItem } from '../js/places/townsite.js';
 import { fieldsOverlap, fieldCorners, fieldOutline, segHitsField, FIELDS, fieldSystem, USE_KEYS } from '../js/places/fields.js';
 import { riteOf } from '../js/gen/burial.js';
@@ -174,6 +176,32 @@ function checkCivics(tag, s, c, tally) {
 }
 
 // A town or village map against its hex: (hx0, hy0) is where the place stands in the hex, in miles.
+// A town and its district's map can be sent to another thread and still tell the page all
+// it asks (places/worker.js): as plain numbers they say what the town's own workings say.
+const sentTowns = new WeakMap();
+function checkSent(tag, c, hm, world) {
+  if (!world || (sentTowns.get(world) | 0) >= 3) return;
+  sentTowns.set(world, (sentTowns.get(world) | 0) + 1);
+  let sent = null, land = null;
+  try { sent = structuredClone(bareCity(c)); land = dressMap(world, structuredClone(bareMap(hm))); } catch (e) { check(false, `${tag}: cannot be sent between threads (${e.message})`); return; }
+  check(!Object.values(sent).some((v) => typeof v === 'function') && sent.view && sent.buildings.length === c.buildings.length, `${tag}: the town sent between threads is not whole`);
+  const V = sent.view;
+  let wrong = 0;
+  c.streets.forEach((st, si) => { if (st.kind === 'lane') return; for (let i = 1; i < st.pts.length; i++) {
+    const mx = (st.pts[i - 1][0] + st.pts[i][0]) / 2, my = (st.pts[i - 1][1] + st.pts[i][1]) / 2, over = c.inRiver(mx, my, 2) && !c.inSea(mx, my);
+    if (over !== V.spans.some((sp) => sp[0] === si && sp[1] === i)) wrong++;
+  } });
+  check(wrong === 0, `${tag}: ${wrong} street crossings differ in the town sent between threads`);
+  const n = V.relief.n, B = c.B;
+  for (const [i, j] of [[0, 0], [n >> 1, n >> 1], [n, 7], [33, n]]) if (Math.abs(V.relief.e[j * (n + 1) + i] - c.elevM(-B + i * (2 * B) / n, -B + j * (2 * B) / n)) > 1e-3) wrong++;
+  check(wrong === 0, `${tag}: the ground's height differs in the town sent between threads`);
+  check(!!V.wash === !!c.pullAt && (!V.wash || V.wash.built.some((v) => v > 0)), `${tag}: no built ground in the town sent between threads`);
+  const b = sent.buildings.find((x) => x.type === 'house' && x.pulls && Object.keys(x.pulls).length);
+  if (b) check(JSON.stringify(generateBuilding(b, sent, world).people) === JSON.stringify(generateBuilding(c.buildings[b.id], c, world).people), `${tag}: a household differs in the town sent between threads`);
+  let off = 0;
+  for (let k = 0; k < 400; k++) { const u = ((k * 37) % 200) / 100 * hm.RAD - hm.RAD, v = ((k * 91) % 200) / 100 * hm.RAD - hm.RAD; if (land.isWet(u, v) !== hm.isWet(u, v) || land.owns(u, v) !== hm.owns(u, v) || land.fertAt(u, v) !== hm.fertAt(u, v) || land.wetAt(u, v) !== hm.wetAt(u, v)) off++; }
+  check(off === 0 && land.items.length === hm.items.length && land.fields.length === hm.fields.length, `${tag}: the district's map sent between threads answers differently (${off})`);
+}
 function checkTown(tag, c, hm, hx0, hy0) {
   let wetB = 0, fieldB = 0, wetF = 0, stackF = 0;
   const outer = c.outerFields.map(rect), own = c.fields.map(rect);
@@ -536,6 +564,56 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     check(hx.know >= 0.15, `${seed}: ${s.name} is in unmapped country`);
     check(Array.isArray(s.supply) && s.supply.length > 0, `${seed}: ${s.name} has no supply`);
   }
+  // ---- Storylines (gen/stories.js): the realm's news, the threads, and the talk of the
+  // taverns all point at real things of this world, and are the same whoever asks.
+  {
+    const ST = storiesOf(w), again = storiesOf({ ...w });
+    const placeOk = (p) => p && (p.kind === 'town' ? !!w.settlements[p.id] && w.settlements[p.id].name === p.name : p.kind === 'ruin' ? !!w.ruins[p.id] && w.ruins[p.id].name === p.name : p.kind === 'hex' && !!w.hexes[p.id] && !w.hexes[p.id].water);
+    const whole = (t) => typeof t === 'string' && t.length > 12 && !/[{}]|undefined|null|NaN/.test(t);
+    check(JSON.stringify(ST.events) === JSON.stringify(again.events) && JSON.stringify(ST.threads) === JSON.stringify(again.threads), `${seed}: the storylines differ when asked for twice`);
+    for (const r of w.realms) check(ST.events.some((e) => e.realm === r.id), `${seed}: nothing is happening now in ${r.name}`);
+    for (const e of ST.events) {
+      check(whole(e.text) && e.talk.every(whole) && e.garbled.every(whole), `${seed}: the news "${e.title}" has a line not filled in: ${e.text}`);
+      check(e.where.length > 0 && e.where.every(placeOk), `${seed}: the news "${e.title}" is of no real place`);
+      for (const p of e.where) if (p.kind === 'town') check(e.text.includes(p.name) || e.talk.some((t) => t.includes(p.name)), `${seed}: the news "${e.title}" does not name ${p.name}, where it is`);
+    }
+    check(ST.threads.length >= Math.min(ALL_TABLES.stories.threads.least, w.settlements.length >> 3), `${seed}: only ${ST.threads.length} threads in the world`);
+    for (const t of ST.threads) {
+      check(whole(t.hook) && t.steps.every((x) => whole(x.text)), `${seed}: the thread "${t.title}" has a line not filled in`);
+      check(t.steps.length >= 3 && t.steps.every((x) => placeOk(x.place)), `${seed}: the thread "${t.title}" has a step in no real place`);
+      check(new Set(t.steps.map((x) => `${x.place.kind}:${x.place.id}`)).size >= 3, `${seed}: the thread "${t.title}" does not go through three different places`);
+      const reach = Math.max(...t.steps.map((x) => { const a = placeAtStory(w, t.steps[0].place), b = placeAtStory(w, x.place); return Math.hypot(a[0] - b[0], a[1] - b[1]) * 12 / (HEX * Math.sqrt(3)); }));
+      check(reach > 3, `${seed}: the thread "${t.title}" never leaves its first place`);
+    }
+    const starts = ST.threads.map((t) => `${t.steps[0].place.kind}:${t.steps[0].place.id}`);
+    check(new Set(starts).size === starts.length, `${seed}: two threads begin in the same place`);
+    for (const [id, e] of ST.byTown) check(!!w.settlements[id] && (e.events.length || e.steps.length), `${seed}: the storylines are noted at a town that is not there`);
+    // What is said in every town.
+    const tally = { true: 0, half: 0, false: 0, gossip: 0 }, kinds = {};
+    let none = 0, said = 0;
+    for (const s of w.settlements) {
+      const l = rumoursFor(w, s), most = ALL_TABLES.stories.rumours.count[s.kind ? 'other' : s.tier] || ALL_TABLES.stories.rumours.count.other;
+      if (!l.length) none++;
+      check(l.length <= most, `${seed}: ${s.name} hears ${l.length} rumours, more than a place of its size does`);
+      check(new Set(l.map((r) => r.text)).size === l.length, `${seed}: ${s.name} hears the same thing twice`);
+      for (const r of l) {
+        said++; tally[r.truth]++; kinds[r.kind] = (kinds[r.kind] || 0) + 1;
+        check(whole(r.text) && (r.truth === 'true' || whole(r.really)), `${seed}: a rumour at ${s.name} is not filled in: ${r.text} / ${r.really}`);
+        check(!r.link || placeOk(r.link), `${seed}: a rumour at ${s.name} points at no real place`);
+        check(r.kind !== 'feud', `${seed}: ${s.name} hears of its quarters before it has been laid out`);
+        // (What is true names the real thing, where it really is.)
+        if (r.truth === 'true' && (r.kind === 'ruin' || r.kind === 'short') && r.link) {
+          const at = placeAtStory(w, r.link), d = Math.hypot(at[0] - s.x, at[1] - s.y) * 12 / (HEX * Math.sqrt(3)), m = r.text.match(/(\d+) miles/);
+          check(r.text.includes(r.link.name), `${seed}: a true rumour at ${s.name} does not name ${r.link.name}`);
+          if (m) check(Math.abs(+m[1] - d) <= 3, `${seed}: a true rumour at ${s.name} puts ${r.link.name} ${m[1]} miles off; it is ${d.toFixed(0)}`);
+        }
+      }
+    }
+    check(none <= w.settlements.length * 0.1, `${seed}: ${none} places hear nothing at all`);
+    check(tally.true > 0 && tally.half + tally.false > 0 && tally.true > tally.false, `${seed}: what is said is not a mix of true and false (${JSON.stringify(tally)})`);
+    check(Object.keys(kinds).length >= 5, `${seed}: only ${Object.keys(kinds).length} kinds of thing are said`);
+    console.log(`  ${seed}: ${ST.events.length} things happening now, ${ST.threads.length} threads (${[...new Set(ST.threads.map((t) => t.key))].length} kinds), ${said} rumours ${JSON.stringify(tally)} of ${Object.keys(kinds).length} kinds`);
+  }
   let buildings = 0, jobs = 0, places = 0;
   const walls = {}, civics = {};
   const DG = districtsOf(w);
@@ -551,6 +629,9 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     if (s.exits && s.exits.length && hm.roads.length) check(Math.min(...hm.roads.map((r) => toLine(mine.x, mine.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, mine.x, mine.y);
+    checkSent(`${seed}: ${s.name}`, c, hm, w);
+    // (Once the town is laid out, its taverns may also tell of a quarrel between two of its real quarters.)
+    for (const r of rumoursFor(w, s, c)) if (r.kind === 'feud') check(c.districts.filter((d) => r.text.includes(d.name.replace(/^the /i, ''))).length >= 2, `${seed}: ${s.name}'s quarrel is between quarters it has not got: ${r.text}`);
     checkDocks(`${seed}: ${s.name}`, c);
     // Its trees follow the land (data/trees.json): every tree is of a known species; those
     // that grow of themselves are ones the land allows; what its gardens hold from elsewhere

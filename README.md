@@ -2,10 +2,14 @@
 
 A browser-based fantasy world generator that zooms from a whole continent down to a single room.
 
+**What it is for:** to lie beside other people's tabletop games. It is not a game itself. Whoever runs a table brings their own rules and story; this gives them a believable world to set it in, and something to say when the players ask what is over the hill or what the talk is in the tavern. Everything is written for that reader (see `DESIGN.md`, section 0).
+
 **Live site:** https://jobelche.github.io
 
 ## Map features
 
+- **Storylines** for whoever runs the table. Each realm has one or two things happening now, drawn from its own history; a dozen or so threads run through three or four real places each (a caravan lost on an actual road, two governors' claims to one seat, a sickness traced up a river); and every town has its talk, more in a city than a village, each rumour pointing at a real ruin, town, crossing or hex and marked true, partly true, false or gossip with what is really so. A tavern's keeper tells a few of them. All of it is in `data/stories.json`.
+- **To hand at the table.** The site installs to a phone's home screen and works without the network (`sw.js`, `manifest.webmanifest`); worlds already built open offline. Districts and towns are laid out on a thread of their own, so the map never stops under the finger.
 - Drawn in ink on bleached parchment and coloured by hand, as old maps were. Each kind of land has its own symbol (trees, firs, palms, bushes, tufts of grass, reeds, dots of sand, dunes, hills, mountains, snow peaks) over a thin wash of the land's own colour. Water is a blue wash that deepens out to sea, with rivers and the fine lines along the shore in blue ink. What people built has the most colour: red-brown roads, red towns and villages, fields in the colour of their crop, roofs and town walls in the colour of what they are made of.
 - Every colour of that map is in one table, `data/inks.json`: make the washes paler or richer, or change a pigment, without touching the drawing.
 - The fully painted map is one switch away (map layers, "Painted in full, not ink and wash"): atlas colours from height and climate, the same at every zoom level; snow on high ground, rivers darkening downstream.
@@ -84,10 +88,11 @@ The record is one JSON file (`format: "sojourner/1"`), about 0.3 MB a world, or 
 
 ## Data
 
-Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 44 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
+Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 45 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
 
 | Table | What it holds |
 | --- | --- |
+| `stories.json` | Storylines: what may be happening now in a realm and when, the threads and their steps, what is said in taverns in its true, half-true and false tellings, and how many rumours a place of each size hears |
 | `families.json` | The twelve culture families: language, names, gods, food, house shapes, which style packs and naming habits each knows |
 | `people_names.json`, `ways.json` | What a people may be called, and the ways of life it may have |
 | `styles.json` | The twelve style packs |
@@ -194,9 +199,13 @@ Towns are grown, not gridded (`js/places/city.js`):
 | `js/places/` | Settlement contents: town layout, town walls, buildings, profiles, building types; the districts of the country, which come from the land and not from the hexes (`districts.js`), each one's close-up map (`country.js`), its lanes (`tracks.js`) and its fields in their field systems (`fields.js`) and a town's burial ground (`graves.js`); `facts.js` is what a town's page says, as plain words and data, for the page and the sojourner alike The country close up is laid out by districts whose bounds wander either side of the hex's edge (`cells.js`), so no ruled line shows in the fields. |
 | `js/sojourn/` | The sojourner: the journey and the record (`sojourn.js`), the count of contradictions (`audit.js`), the record told as a journal (`journal.js`), and the worker that walks one world off the main thread (`worker.js`) |
 | `js/rules/` | Game rules: economy and prices, backgrounds, patrons, jobs and trust |
+| `js/gen/stories.js` | Storylines read off the finished world: each realm's news, the threads, and the talk of every town (`storiesOf`, `rumoursFor`, `barTalk`) |
+| `js/places/worker.js`, `js/ui/places.js` | Districts and towns made on a thread of their own and handed to the page as plain numbers (`places/townview.js`, `dressMap` in `places/country.js`) |
 | `js/render/` | Drawing only: world map, town map, floor plans. The signs over doors are drawn by `signs.js`, on a canvas and on the page. Roofs and temple shapes by style pack are in `roofs.js`, walls in `walls.js`. The ink style is in `ink.js` (paper, ink, washes and pigments read from `data/inks.json`, and the pen that turns any colour to ink and wash), `inksymbols.js` (the land's symbols and where they stand) and `inklines.js` (the shore traced close up). A town from the air is in `aerial.js` (the air's pen, the ground, the coats a road is painted in and where ways meet, shadows, grain), read from `data/aerial.json` |
 | `js/ui/` | Screen, panels, navigation, input. `main.js` also keeps a town's picture from the air between frames and lays a town's or a building's page out as a book's; `icons.js` is the tools' ink drawings; `maptools.js` draws the map's furniture (neatline, compass rose, scale, cartouche) and its overlays |
 | `tests/` | `node tests/run.mjs` builds several worlds and checks the setting's rules; `node tests/roads-diag.mjs` measures the road network; `python3 tests/ui-zoom.py` also checks that the map goes only so close, that a town is never shown beyond what is drawn of it, and that the close-up country is laid out ahead; `node tests/overlay.mjs [seed]` builds a world twice with the hex grid moved and proves the land comes out the same (the hexes are laid over the finished world last and shape nothing); `python3 tests/ui-zoom.py`, `python3 tests/ui-start.py`, `python3 tests/ui-sojourner.py` and `python3 tests/ui-page.py` drive the page in a browser (zooming between building, town and map; the start screen and progress bar; the sojourner's panel; the page itself at a desk's width and a phone's: the cover, the map and its gazetteer, a town's card and the ways in, the tools of each view, sheets that shut) |
+| more tests | `node tests/offline.mjs` (the list of files kept for use without the network is current); `python3 tests/ui-offline.py` (the page, a saved world and a town open with the network cut); `python3 tests/ui-stories.py` (news, threads and talk on the pages, every line filled in, every place named can be gone to) |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Use without the network and from the home screen. Every file is asked of the network first and the kept copy used only when there is none; `node tools/offline.mjs` rewrites the list of files kept, `node tests/offline.mjs` checks it |
 | `tools/` | `node tools/sojourner.mjs` walks worlds from the command line; `node tools/world-audit.mjs` counts a world's contradictions; `node tools/relic-mission.mjs` plays the relic mission |
 
 It uses plain JavaScript with no build step. To run it locally, use `python3 -m http.server` and open http://localhost:8000.

@@ -2,6 +2,7 @@
 // caught in cisterns), food from the land, and how many people the land within a
 // day's walk could feed.
 import { within, HEX, hexAt } from './hexgrid.js';
+import { makeCostHeap, STEP_X, STEP_Y, STEP_LEN } from './heap.js';
 import { makeRng } from './rng.js';
 import { cellBiome, CS } from './terrain.js';
 import { makeFertility, FERTILE } from './fertility.js';
@@ -107,20 +108,29 @@ export function landKeep(world) {
   const capOf = new Float32Array(n);
   const STEP = HEX * Math.sqrt(3), AREA = 1.5 * Math.sqrt(3) * HEX * HEX;
   const R = Math.ceil((2.5 * STEP) / SPOT), near = Math.ceil((0.55 * STEP) / SPOT), share = (SPOT * SPOT) / AREA, spots = [];
+  // (The spots within two and a half days of any spot lie the same way round every one of
+  // them: how far each is, what its food counts for at that distance, whether it is within
+  // a day and a half, whether it is near enough to drink from: worked out once, in the
+  // order they are gone through.)
+  const ringL = [], spring = G.spring;
+  for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+    const d = Math.hypot(di, dj) * SPOT / STEP;
+    if (d > 2.5) continue;
+    ringL.push(di, dj, d < 0.5 ? 1 : d < 1.5 ? 0.8 : 0.5, d <= 1.5 ? 1 : 0, Math.abs(di) <= near && Math.abs(dj) <= near ? 1 : 0);
+  }
+  const ring = Float64Array.from(ringL);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const q = j * w + i;
     if (kind[q] !== 1 && kind[q] !== 2) continue;
     let cap = 0, water = kind[q] === 2, rough = 0, all = 0;
-    for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
-      const i1 = i + di, j1 = j + dj;
+    for (let o = 0; o < ring.length; o += 5) {
+      const i1 = i + ring[o], j1 = j + ring[o + 1];
       if (i1 < 0 || j1 < 0 || i1 >= w || j1 >= h) continue;
-      const d = Math.hypot(di, dj) * SPOT / STEP;
-      if (d > 2.5) continue;
       const p = j1 * w + i1;
-      cap += food[p] * (d < 0.5 ? 1 : d < 1.5 ? 0.8 : 0.5);
+      cap += food[p] * ring[o + 2];
       // (Mining country within a day: hills and mountains, by what share of the land in reach.)
-      if (d <= 1.5 && kind[p]) { all++; if (kind[p] === 3 || hilly[p]) rough++; }
-      if (!water && Math.abs(di) <= near && Math.abs(dj) <= near && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2 || G.spring[p])) water = true;
+      if (ring[o + 3] && kind[p]) { all++; if (kind[p] === 3 || hilly[p]) rough++; }
+      if (!water && ring[o + 4] && (kind[p] === 0 ? food[p] >= WILD.coast : kind[p] === 2 || spring[p])) water = true;
     }
     capOf[q] = cap * share;
     spots.push({ q, x: (i + 0.5) * SPOT, y: (j + 0.5) * SPOT, food: food[q], cap: cap * share, water, ore: all ? rough / all : 0, hill: !!hilly[q], river: kind[q] === 2 });
@@ -162,27 +172,26 @@ function naturalRoutes(spots, { w, h, kind, going, wide, STEP }) {
   // passes to pay for one) bridged.
   const toll = new Float32Array(n), bridged = new Uint8Array(n);
   for (let q = 0; q < n; q++) if (kind[q] === 2) toll[q] = wide[q] ? R.ferry : R.ford;
-  const best = new Float64Array(n), prev = new Int32Array(n), D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  const best = new Float64Array(n), prev = new Int32Array(n), heap = makeCostHeap();
   for (let round = 0; round < 2; round++) {
   traffic.fill(0);
   for (let a = 0; a < ends.length; a++) {
     best.fill(Infinity); prev.fill(-1);
-    const hc = [], hi = [];
-    const push = (c, i) => { let j = hc.length; hc.push(c); hi.push(i); while (j > 0) { const p = (j - 1) >> 1; if (hc[p] <= c) break; hc[j] = hc[p]; hi[j] = hi[p]; j = p; } hc[j] = c; hi[j] = i; };
-    const pop = () => { const c = hc[0], i = hi[0], lc = hc.pop(), li = hi.pop(), m = hc.length; if (m) { let j = 0; for (;;) { let k = 2 * j + 1; if (k >= m) break; if (k + 1 < m && hc[k + 1] < hc[k]) k++; if (hc[k] >= lc) break; hc[j] = hc[k]; hi[j] = hi[k]; j = k; } hc[j] = lc; hi[j] = li; } return [c, i]; };
-    best[ends[a].q] = 0; push(0, ends[a].q);
-    while (hc.length) {
-      const [c, i] = pop();
+    heap.clear();
+    best[ends[a].q] = 0; heap.push(0, ends[a].q);
+    while (heap.size) {
+      heap.pop();
+      const c = heap.c, i = heap.i;
       if (c > best[i]) continue;
       const x = i % w, y = (i / w) | 0;
-      for (const [dx, dy, len] of D) {
-        const x1 = x + dx, y1 = y + dy;
+      for (let d = 0; d < 8; d++) {
+        const x1 = x + STEP_X[d], y1 = y + STEP_Y[d], len = STEP_LEN[d];
         if (x1 < 0 || y1 < 0 || x1 >= w || y1 >= h) continue;
         const q = y1 * w + x1;
         if (!kind[q]) continue; // water: no way over
         // (The going of the ground; a river to be forded costs a good deal, once.)
         const nc = c + len * (going[q] + going[i]) / 2 + (kind[q] === 2 && kind[i] !== 2 ? toll[q] : 0);
-        if (nc < best[q]) { best[q] = nc; prev[q] = i; push(nc, q); }
+        if (nc < best[q]) { best[q] = nc; prev[q] = i; heap.push(nc, q); }
       }
     }
     for (let b = a + 1; b < ends.length; b++) {

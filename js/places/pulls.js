@@ -36,6 +36,17 @@ const bell = (d, reach) => Math.exp(-(d * d) / (2 * reach * reach));
  *   river           the stretches of its river, in order, if it has one
  *   dry(x, y)       whether a spot is dry ground
  *   plain           true for a village, fort or camp: nothing is added to what it builds */
+// Who else is likely to live at a spot, beside what any house may hold: read off the
+// pulls felt at the building and how strongly this town sorts itself ('lean': kept with
+// the town, so that the page can ask without the town's own workings).
+export function folkFor(b, lean) {
+  const out = [], { sort, cats } = lean;
+  for (const [k, v] of Object.entries(b.pulls || {})) {
+    for (const [who, w] of PULLS[k].folk || []) out.push([who, w * v * sort]);
+    if (k === 'works') for (const c of cats) for (const [who, w] of (PULLS.works.by && PULLS.works.by[c]) || []) out.push([who, w * v * sort]);
+  }
+  return out;
+}
 export function makePulls(env) {
   const { s, R, anchors, density, height } = env;
   const rng = makeRng(`${s.seed}:pulls`);
@@ -182,14 +193,7 @@ export function makePulls(env) {
     if ((b.type === 'barracks' || b.type === 'keep') && src.barracks.length < 3) src.barracks.push([b.cx, b.cy]);
   };
   // Who else is likely to live at a spot, beside what any house may hold.
-  const folk = (b) => {
-    const out = [];
-    for (const [k, v] of Object.entries(b.pulls || {})) {
-      for (const [who, w] of PULLS[k].folk || []) out.push([who, w * v * sort]);
-      if (k === 'works') for (const c of cats) for (const [who, w] of (PULLS.works.by && PULLS.works.by[c]) || []) out.push([who, w * v * sort]);
-    }
-    return out;
-  };
+  const folk = (b) => folkFor(b, { sort, cats });
 
   /** What has gathered where, once the town is built: for each pull that is felt in it,
    *  how many buildings stand under it and the kinds commoner there than in the town at

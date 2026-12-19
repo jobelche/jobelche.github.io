@@ -1,0 +1,239 @@
+{
+  "about": "Storylines: what is happening now in each realm, threads that run across several real places, and what is said in the taverns. Nothing here is made up apart from the world: every line points at a real town, road, ruin, province, crossing or hex of the map (the 'cast', found by gen/stories.js), and a line may be used only where its 'needs' are met by what is known of the realm or the town. The map is made to lie beside other people's tabletop games, so everything here is written for whoever runs the table: what is said, whether it is so, and where it leads.",
+
+  "now": {
+    "perRealm": [1, 2],
+    "small": 3,
+    "events": [
+      { "key": "succession", "title": "An old ruler failing", "weight": 4, "needs": ["ruler:old"], "cast": ["rivals", "capital"], "gives": ["unrest"],
+        "text": [
+          "{rulerName}, {title}, has held the seat {years} years and is not expected to see another winter. {governor} of the {province} and {rival} of the {province2} each count their spears and their friends at {capital}.",
+          "{rulerName} has not been seen outside the hall at {capital} since the last harvest. {governor}, {govTitle} at {seatA}, and {rival}, {govTitle} at {seatB}, have both sent for their kin."
+        ],
+        "talk": ["{title} is dying, whatever the criers say, and {governor} of {seatA} means to have the seat.", "{rival} has been buying horses at {seatB}. Nobody buys that many horses to plough with."],
+        "garbled": ["{title} is dead already and they are keeping the body on ice until {governor} gets to {capital}."],
+        "really": "{rulerName} is alive, and failing." },
+      { "key": "newruler", "title": "A new ruler, not yet sworn to", "weight": 4, "needs": ["ruler:new"], "cast": ["province", "capital"], "gives": ["unrest"],
+        "text": [
+          "{rulerName} has been {title} {years} years. {governor} of the {province} has not yet come to {capital} to swear, and sends excuses about the roads.",
+          "The oaths to {rulerName} are still being taken. At {town} they were taken with the gates shut and the garrison under arms."
+        ],
+        "talk": ["{governor} has not sworn to the new {titleBare}, and at {town} they say that oath will never be sworn.", "The new {titleBare} is asking every province for a hostage. {town} has not sent one."],
+        "garbled": ["{governor} was strangled at {capital} on coming to swear, and the one at {town} now is a double."],
+        "really": "{governor} is alive at {town}, and has not sworn." },
+      { "key": "border", "title": "A watched border", "weight": 4, "needs": ["neighbour"], "cast": ["border"], "gives": ["war-talk"],
+        "text": [
+          "Since {war} the border with the {neighbour} is watched from {town}. Strangers on the road are stopped and asked their business, and anyone carrying letters is held.",
+          "Patrols ride out of {town} toward the {neighbour} every third day. Two have come back short of men, and nobody will say why."
+        ],
+        "talk": ["Carry no letters past {town}: they are holding anyone with a seal on him, since {war}.", "A patrol out of {town} came back four men short. It was not wolves."],
+        "garbled": ["The {neighbour} have crossed already and {town} has fallen; the criers are forbidden to say so."],
+        "really": "{town} stands, and is only watchful." },
+      { "key": "embassy", "title": "An embassy on the road", "weight": 2, "needs": ["neighbour"], "not": ["war:recent"], "cast": ["border", "capital"],
+        "text": [
+          "An embassy from the {neighbour} is on the road to {capital} by way of {town}, with forty riders and a closed litter. Some say it brings a marriage, some say a demand.",
+          "Envoys of the {neighbour} are lodged at {town} waiting for leave to go on to {capital}. Every inn on their road has been told to keep its best rooms."
+        ],
+        "talk": ["There is a closed litter with the envoys at {town}. A bride for {title}'s house, or a body going home.", "Forty riders from the {neighbour} ate {town} out of bread in two days and paid in strange coin."],
+        "garbled": ["The envoys were poisoned at {town} and the {neighbour} will have war for it."],
+        "really": "The envoys are well, and waiting." },
+      { "key": "tax", "title": "The tax resisted", "weight": 3, "needs": [["order:weak", "rising:past"]], "cast": ["province"], "gives": ["unrest"],
+        "text": [
+          "{title}'s gatherers were stoned out of the market at {town}. {governor}, {govTitle} of the {province}, has asked for soldiers and been sent promises.",
+          "The country round {town} has paid no tax since the harvest. {governor} hangs one man a week for it and it makes no difference."
+        ],
+        "talk": ["They stoned the tax-gatherers at {town}, and {governor} dare not go out without forty men.", "Pay nothing at {town} with {title}'s coin showing. They spit on it."],
+        "garbled": ["{town} has thrown out {governor} and chosen a headman of its own."],
+        "really": "{governor} still holds {town}, though not much beyond its walls." },
+      { "key": "bandits", "title": "A road not safe", "weight": 4, "cast": ["road"], "gives": ["bandits"],
+        "text": [
+          "A band has taken to the {roadKind} between {town} and {other}. Three loads have been lost this month, and the carters will only go in company.",
+          "Nobody travels the {roadKind} from {town} to {other} alone now. The band that works it takes goods and leaves the carters alive, so far."
+        ],
+        "talk": ["Do not take the {roadKind} to {other} with fewer than ten. Three loads gone this month.", "The band on the {other} road are old soldiers: they post sentries and they do not drink."],
+        "garbled": ["It is {other}'s own garrison robbing the road, in borrowed coats."],
+        "really": "They are a band of masterless men; the garrison is only idle." },
+      { "key": "fair", "title": "A great fair", "weight": 3, "cast": ["city"],
+        "text": [
+          "The great fair at {town} opens with the new moon. Every inn is full, every price is up, and the watch has been doubled.",
+          "Half the country is on the road to the fair at {town}. Horse-dealers, cloth-merchants and thieves have all come early for the good pitches."
+        ],
+        "talk": ["If you have anything to sell, the fair at {town} opens with the moon, and they are paying over the odds.", "No bed to be had in {town} for the fair. Men are sleeping under the carts."],
+        "garbled": ["The fair at {town} has been forbidden this year, for fear of the sickness."],
+        "really": "The fair is being held as always." },
+      { "key": "flux", "title": "A sickness on the river", "weight": 3, "needs": ["river"], "cast": ["river"], "gives": ["sickness"],
+        "text": [
+          "A flux is going down the river from {town}. {other} has shut its water-gate to boats from upstream, and buries its own dead outside the walls at night.",
+          "There is sickness at {town}, and it follows the river. At {other} they boil the water, and blame the boatmen."
+        ],
+        "talk": ["Drink nothing from the river below {town}. They are burying at night there.", "{other} has shut its gates to boats from upstream, and is right to."],
+        "garbled": ["It is the wells at {other} that were poisoned, by a stranger, for pay."],
+        "really": "It is a flux in the river water, and no one's doing." },
+      { "key": "dearth", "title": "A failed harvest", "weight": 3, "needs": [["dry", "cold", "order:weak"]], "cast": ["province"],
+        "text": [
+          "The harvest failed in the {province}. Grain goes to {town} under guard, and {governor} has fixed the price of bread at a figure no baker can sell at.",
+          "There is hunger in the {province}. The granary at {town} is shut, and {governor} is said to be selling out of it by night."
+        ],
+        "talk": ["Bread is under guard at {town}. Bring your own or go hungry.", "{governor} is selling the province's grain by night, to buyers from outside."],
+        "garbled": ["There is grain enough at {town}; it is all held back to push the price."],
+        "really": "The harvest truly failed. What is in the granary would not last a month." },
+      { "key": "diggers", "title": "Diggers at the old stones", "weight": 3, "needs": ["ruins"], "cast": ["ruin"],
+        "text": [
+          "Diggers at the ruins of {ruin} have broken into a chamber that was sealed since the {empire}. {governor} has put a guard on it and claimed whatever is inside for the province.",
+          "Men from {town} digging for cut stone at {ruin} found a stair going down. Two went in. The rest have walled it up again and will not say what they heard."
+        ],
+        "talk": ["They opened something at {ruin} that the {empire} shut on purpose.", "{governor} has a guard on the old {ruinKind} at {ruin}. You do not guard rubble."],
+        "garbled": ["They found the crown of the {empire} at {ruin}, and {governor} wears it in private."],
+        "really": "What was found is a stair and a sealed door, still unopened." },
+      { "key": "omen", "title": "A year of penance", "weight": 2, "cast": ["shrine"],
+        "text": [
+          "The priests of {god} at {shrineTown} have declared a sign: there is to be fasting until the next moon and no blood shed for any cause. The butchers and the hangman are both idle.",
+          "A sign has been read at {shrineTown}. The priests of {god} will not say what it was, only that the gates are to stand open three nights and no stranger is to be turned away."
+        ],
+        "talk": ["No meat at {shrineTown} till the moon, by order of the priests. And no hangings, which some are glad of.", "{shrineTown} must turn no stranger away for three nights. Every beggar in the country knows it."],
+        "garbled": ["The priests at {shrineTown} saw the death of {title} in the sign and are afraid to say it."],
+        "really": "The sign was of sickness among cattle, nothing of the ruler." },
+      { "key": "strike", "title": "Trouble at the workings", "weight": 3, "needs": ["mines"], "cast": ["mine"],
+        "text": [
+          "The lower level at {town} has flooded and nine men are behind the water. The masters want the level shut and written off. The miners want it drained, and have stopped work until it is.",
+          "The miners of {town} struck a new vein, and three parties already claim it: the masters, the {govTitle} at {other}, and the men who found it."
+        ],
+        "talk": ["Nine men behind the water at {town}, and the masters will not pay to drain it.", "They have hit something rich at {town}. Everyone who owns a pick is going up there."],
+        "garbled": ["The workings at {town} are played out and the masters are salting them to sell."],
+        "really": "The workings are sound." }
+    ]
+  },
+
+  "threads": {
+    "per": 14,
+    "least": 4,
+    "most": 18,
+    "list": [
+      { "key": "caravan", "title": "The caravan that never came", "weight": 4, "cast": ["road", "roadside"],
+        "hook": ["A caravan out of {town} for {other} is weeks overdue. {patron} will pay for news of it, and more for the goods."],
+        "steps": [
+          { "at": "town", "text": "{patron}, a factor here, sent six wagons up the {roadKind} to {other} with the season's {good} and has heard nothing since. One driver's wife says he was paid double to go, and told not to ask why." },
+          { "at": "roadHex", "text": "On the {roadKind}, about {miles} miles out of {town}: wheel-ruts turn off the road here, and there is a cast horseshoe and a driver's whip in the ditch. The ruts lead toward {lair}." },
+          { "at": "lair", "text": "The wagons are here, stripped and burnt. The drivers are not. Whoever took them took only one chest and left the rest to spoil; the tracks of shod horses go on toward {other}." },
+          { "at": "other", "text": "{buyer} of {other} was expecting the caravan, and one chest in particular. The band was hired here, with {buyer}'s money, and the drivers are held in a cellar until the chest is opened." }
+        ] },
+      { "key": "heirs", "title": "Two claims to one seat", "weight": 3, "needs": ["ruler:old"], "cast": ["rivals", "capital", "shrine"],
+        "hook": ["{governor} of {seatA} and {rival} of {seatB} both say the old {titleBare} named them heir. One of them has a paper. Neither will show it."],
+        "steps": [
+          { "at": "seatA", "text": "{governor} holds a letter in {rulerName}'s hand naming an heir, and wants it carried to {capital} unopened. The seal has been lifted and laid again; {governor} does not know that." },
+          { "at": "seatB", "text": "{rival} has no letter, but has the clerk who wrote it: {clerk}, kept comfortable under guard, who says the name in it was changed after it was sealed." },
+          { "at": "shrineTown", "text": "The oath was witnessed before {god} at {shrineTown}. {priest}, who held the lamp, remembers the name that was spoken, and has since been offered money by both sides to forget it." },
+          { "at": "capital", "text": "At {capital} the letter, the clerk and the witness can be set side by side before {rulerName} dies. If they are not, the garrison decides it, and the garrison has not been paid." }
+        ] },
+      { "key": "flux", "title": "What came down the river", "weight": 3, "needs": ["river"], "cast": ["river", "upstream"],
+        "hook": ["People are sickening along the river below {town}, one town after another. It is moving faster than a boat."],
+        "steps": [
+          { "at": "other", "text": "{other} was struck last and worst. {healer} has noticed that the households which draw from wells are untouched; only those who drink from the river sicken." },
+          { "at": "town", "text": "At {town}, upstream, it began a fortnight earlier, the week the river ran {colour}. The fishermen sold what floated up and said nothing." },
+          { "at": "source", "text": "Up the river from {town}: {sourceThing}. The water below it is fouled, and will be until it is cleared or buried. Someone has been here before, and marked the place, and left it." },
+          { "at": "town", "text": "{keeper} of {town} was told of it a month ago by a charcoal burner, and paid him to keep quiet: the town's whole trade is by the river, and word of a foul river ends it." }
+        ] },
+      { "key": "seal", "title": "The two halves of a seal", "weight": 3, "needs": ["ruins"], "cast": ["ruinPair", "capital"],
+        "hook": ["A scholar at {capital} is paying in silver for anything carved out of {ruin} or {ruin2}, and asks every seller the same three questions."],
+        "steps": [
+          { "at": "capital", "text": "{scholar} has half of a governor's seal of the {empire}, found in a market. With the other half, any door the {empire} sealed will open to its bearer, by law the present {titleBare} still honours for old grants of land." },
+          { "at": "ruin", "text": "At {ruin}, in the {ruinKind}: the record room, its shelves fallen in. One tablet lists where each governor's seal was kept when the {empire} fell. This one's other half went to {ruin2}." },
+          { "at": "ruin2", "text": "At {ruin2}: the strongroom under the {ruinKind2} has been dug for already, in the wrong corner. The half-seal is in the wall-niche the tablet names, with the bones of the clerk who hid it." },
+          { "at": "capital", "text": "The joined seal makes good a land grant of the {empire} covering half of the {province}. {scholar} means to sell it to whoever will pay most, and {governor} of the {province} has already heard." }
+        ] },
+      { "key": "stones", "title": "The border stones moved", "weight": 3, "needs": ["neighbour"], "cast": ["border", "roadside"],
+        "hook": ["The boundary stones near {town} are not where they were last year. Both sides say the other moved them."],
+        "steps": [
+          { "at": "town", "text": "Farmers of {town} found their best meadow on the wrong side of the stones this spring. {elder} has the old survey, which shows them a quarter mile off from where they stand now." },
+          { "at": "roadHex", "text": "At the stones: fresh sledge-tracks, and the old sockets still plain in the turf. One stone was dropped and split; the split face is clean. This was done within the month, with oxen." },
+          { "at": "lair", "text": "At {lair}, the oxen and the sledge, and three men who were paid by someone they never saw. The purse they were given was stitched in the {neighbour}, new, and heavier than the job was worth." },
+          { "at": "town", "text": "The purse was bought in {town}'s own market. {buyer}, who holds the next farm, moved the stones to sell the meadow twice, and let it be thought the {neighbour} had done it. Patrols on both sides are already out." }
+        ] },
+      { "key": "relic", "title": "A relic on the road", "weight": 2, "cast": ["shrine", "road"],
+        "hook": ["The priests of {god} at {shrineTown} have lost something they will not name, and are paying for word of a pedlar with a mule."],
+        "steps": [
+          { "at": "shrineTown", "text": "What is gone from the temple of {god} is small, old, and not valuable to anyone but the faithful. {priest} believes it was not stolen but sold, by one of the temple's own, to pay a debt." },
+          { "at": "town", "text": "A pedlar with a mule sold charms in the market at {town} and one thing he would not show. {buyer} offered for it and was refused; he was going on to {other}." },
+          { "at": "roadHex", "text": "On the {roadKind} toward {other}: the mule, grazing, its packs untouched, and the pedlar under a cairn somebody took the trouble to raise. The thing is not in the packs." },
+          { "at": "other", "text": "{keeper} of {other} has it, bought honestly from a pilgrim who found it on the road, and has built half a year's trade on showing it. Giving it back ruins {keeper}; keeping it brings {shrineTown}'s priests, and their friends." }
+        ] },
+      { "key": "deserters", "title": "The company that kept its arms", "weight": 3, "needs": [["war:recent", "bandits", "order:weak"]], "cast": ["road", "roadside"],
+        "hook": ["The band on the road from {town} to {other} drills at dawn. Somebody is feeding it, and it is not the carters."],
+        "steps": [
+          { "at": "other", "text": "{patron} of {other} lost a nephew to the band and wants him back, not avenged: the boy went of his own will. The band was a levy company, sent home unpaid, which stayed together instead." },
+          { "at": "roadHex", "text": "Their watch-post on the {roadKind}: a cold fire, a tally of carts cut in a post, and a sack of meal with a miller's mark from {town}." },
+          { "at": "town", "text": "{keeper}, a miller of {town}, sells the band meal at a fair price and tells them which loads are the {govTitle}'s. The band has robbed no one of {town} yet, and {town} has noticed." },
+          { "at": "lair", "text": "Their camp at {lair}: forty men, their captain {captain}, and a strongbox of unpaid tax taken back off the gatherers. {captain} will give up the road for the arrears of pay and a pardon, and for nothing less." }
+        ] },
+      { "key": "vein", "title": "Whose silver", "weight": 2, "needs": ["mines"], "cast": ["mine", "capital"],
+        "hook": ["They have struck something rich at {town}, and three men were dead by the end of the week."],
+        "steps": [
+          { "at": "town", "text": "The new vein at {town} was found by {finder}, a hired hand with no share. The masters say it is theirs by the lease. {finder} has gone, and the three sent to look came back dead." },
+          { "at": "other", "text": "At {other} the lease is kept. Read closely, it stops at the old boundary shaft, and the new vein runs beyond it. {clerk}, who keeps the rolls, has been offered a great deal to lose a page." },
+          { "at": "roadHex", "text": "Between the two, off the track: {finder}'s camp, well hidden. {finder} killed nobody, has a sample and the bearing of the vein, and wants one honest witness to carry them to {capital}." },
+          { "at": "capital", "text": "Unleased ore is {title}'s. Brought to {capital}, the claim makes {finder} rich and the masters of {town} tenants. They know which road leads there, and are watching it." }
+        ] }
+    ],
+    "sources": ["a tannery's waste pits, abandoned full", "a camp of the dead: a levy that died of fever on the march and was never buried", "a mine's drain, opened last spring into the stream", "a drowned herd, caught by the thaw in a narrow place"],
+    "colours": ["red", "the colour of rust", "white as milk", "black"]
+  },
+
+  "rumours": {
+    "count": { "capital": 6, "city": 5, "town": 4, "village": 2, "fort": 2, "other": 2 },
+    "bar": [2, 3],
+    "truth": { "true": 5, "half": 3, "false": 2 },
+    "reach": { "ruin": 60, "find": 30, "crossing": 40, "good": 90, "thread": 80 },
+    "words": { "true": "True", "half": "Partly true", "false": "False", "gossip": "Gossip" },
+    "kinds": [
+      { "key": "ruin", "weight": 4, "cast": "nearRuin",
+        "true": ["The old {ruinKind} of {ruin} lies {miles} miles {dir}. Shepherds will not graze within sight of it, and nobody remembers why.", "{ruin}, {miles} miles {dir}, was a {ruinKind} of the {empire}. Half the old walls in this country were robbed out of it."],
+        "half": ["There is {empire} silver under the {ruinKind} at {ruin}, {miles} miles {dir}. A man came back from there rich.", "Nobody who sleeps a night in {ruin}, {miles} miles {dir}, comes back the same. The last one came back grey."],
+        "false": ["{ruin}, {miles} miles {dir}, was never built by men. The stones are too big.", "{ruin} is an hour's walk {wrongDir}; you can see its towers from the road."],
+        "really": { "half": "{ruin} is real and is where they say. The rest is tavern talk: it was stripped long ago.", "false": "{ruin} is a {ruinKind} of the {empire}, abandoned {age} years, {miles} miles {dir}." } },
+      { "key": "war", "weight": 3, "cast": "war",
+        "true": ["A man here lost a hand at {battle}, in {war}, and will tell it for a drink.", "The dead of {war} are in a pit at {battle}. Nobody has put up a stone, because nobody agrees who won."],
+        "half": ["The {neighbour} never went home after {war}. They are camped a day past {battle} and waiting for the dry season."],
+        "false": ["{war} was fought over a woman, whatever the clerks wrote.", "We won at {battle}. Any man who says otherwise was not there."],
+        "really": { "half": "There was a war and a battle at {battle}; there is no camp.", "false": "{war} was fought {years} years ago over {cause}, and ended as {outcome}." } },
+      { "key": "short", "weight": 4, "cast": "good",
+        "true": ["{good} is dear here. What there is comes from {other}, {miles} miles {dir}, and the carters know it.", "Anyone bringing {goodLower} from {other} can name a price. There is none made nearer."],
+        "half": ["{other} has stopped sending {goodLower} altogether. Something has happened there."],
+        "false": ["No {goodLower} is to be had this side of the sea, at any price."],
+        "really": { "half": "{other} still sells {goodLower}; the carters are holding it back for the price.", "false": "{other}, {miles} miles {dir}, produces it." } },
+      { "key": "now", "weight": 5, "cast": "event",
+        "true": ["{talk}"], "half": ["{garbled}"], "false": ["{garbled}"],
+        "really": { "half": "{reallyEvent}", "false": "{reallyEvent}" } },
+      { "key": "thread", "weight": 5, "cast": "thread", "truth": "true",
+        "true": ["{hook}"] },
+      { "key": "find", "weight": 3, "cast": "find",
+        "true": ["{miles} miles {dir} of here: {find}. {findText}", "Ask the herdsmen about {findLower}, {miles} miles {dir}. They all know it and none of them go there after dark."],
+        "half": ["There is {findLower} {miles} miles {dir}, and something lives in it that takes sheep. And not only sheep."],
+        "false": ["There is nothing {dir} of here for three days' walk. Empty country."],
+        "really": { "half": "The place is real. Nothing lives there.", "false": "{find} lies {miles} miles {dir}." } },
+      { "key": "crossing", "weight": 2, "cast": "crossing",
+        "true": ["The {crossing} {miles} miles {dir} is the only dry way over for a day either side. Everything on that road goes by it.", "When the river is up, the {crossing} {miles} miles {dir} is shut, and the road with it."],
+        "half": ["The {crossing} {miles} miles {dir} is watched now. They are looking for someone."],
+        "false": ["The {crossing} {dir} of here went in the last flood. You will have to go round."],
+        "really": { "half": "The {crossing} is there and open. Nobody is watching it.", "false": "The {crossing} stands, {miles} miles {dir}." } },
+      { "key": "lord", "weight": 3, "cast": "lord", "truth": "gossip",
+        "gossip": ["{governor}, the {govTitle} at {seat}, has not slept in the same room twice since the spring.", "They say {governor} of {seat} keeps two sets of tax rolls, and {title} has only ever seen one.", "{governor} of {seat} was nobody's son. Ask where the old {govTitle}'s heir went.", "{title} trusts {governor} of {seat} above all the rest, and the rest know it."],
+        "really": { "gossip": "Nothing on the map says whether this is so: it is yours to decide." } },
+      { "key": "feud", "weight": 4, "cast": "quarters", "truth": "gossip",
+        "gossip": ["The {quarterA} and the {quarterB} have been at knives since a wedding went wrong. Do not drink in the one wearing the colours of the other.", "A boy from the {quarterA} was found in the {quarterB} with his hands broken. The watch has not asked who did it.", "The {quarterB} blames the {quarterA} for the fire last year. The {quarterA} says it was the {quarterB}'s own bakers."],
+        "really": { "gossip": "Both quarters are real; the quarrel is yours to make of what you like." } }
+    ]
+  },
+
+  "words": {
+    "dirs": ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"],
+    "causes": { "border": "where the border ran", "trade": "the trade of the roads", "insult": "an insult between two houses", "succession": "who should rule", "tribute": "tribute unpaid" },
+    "outcomes": { "draw": "a draw", "win": "a victory for one side and a grudge for the other", "loss": "a defeat still talked of" },
+    "noWar": "the last quarrel",
+    "now": "What is happening now",
+    "threads": "Threads",
+    "talk": "Talk of the town",
+    "bar": "Heard at the bar",
+    "here": "Here now",
+    "pass": "Threads that pass through here"
+  }
+}
