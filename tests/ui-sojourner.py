@@ -52,6 +52,16 @@ with sync_playwright() as p:
     w = rec['worlds'][0]
     check('the record saves as JSON', rec['format'] == 'sojourner/1' and w['seed'] == SEED and len(w['stops']) > 3 and len(w['legs']) == len(w['stops']) - 1 and 'checks' in w['audit'], f"{d.value.suggested_filename}, {w['world']['name']}, {len(w['stops'])} stops")
     check('every town stopped at has its page copied out', all('counts' in s['facts'] for s in w['stops'] if s['kind'] == 'town'), '')
+    # The findings alone: what is needed to mend a flaw, and small.
+    with pg.expect_download() as d2:
+        pg.click('#sjFlaws')
+    import os
+    fpath = d2.value.path(); f = json.load(open(fpath))
+    seeds = [x['seed'] for x in f['flawed']] + f['sound']
+    check('the findings save alone, small, with every world\'s seed', f['format'] == 'sojourner-findings/1' and SEED in seeds and f['walked'] == len(rec['worlds']) and f['checks'] == len(w['audit']['checks']) and os.path.getsize(fpath) < os.path.getsize(path) / 20, f"{os.path.getsize(fpath)} bytes against {os.path.getsize(path)}")
+    flawed_ids = sorted(c['id'] for c in w['audit']['checks'] if c['count'])
+    mine = next((x for x in f['flawed'] if x['seed'] == SEED), None)
+    check('the findings name every flaw the record has, and no check that found nothing', (sorted(c['id'] for c in mine['flaws']) if mine else []) == flawed_ids and sum(t['count'] for t in f['byCheck']) == sum(c['count'] for ww in rec['worlds'] for c in ww['audit']['checks']), str(flawed_ids))
     pg.click('#sjBack')
     time.sleep(0.5)
     check('Back returns to the start screen', pg.is_visible('#start') and not pg.is_visible('#sojourner'))

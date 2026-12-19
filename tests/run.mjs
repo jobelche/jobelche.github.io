@@ -203,6 +203,11 @@ function checkSent(tag, c, hm, world) {
   check(off === 0 && land.items.length === hm.items.length && land.fields.length === hm.fields.length, `${tag}: the district's map sent between threads answers differently (${off})`);
 }
 function checkTown(tag, c, hm, hx0, hy0) {
+  // A town stands on ground it can be built on, and its people have houses: no more than a
+  // quarter of them left to live beyond the plan. (The sojourner found a harbour town of a
+  // thousand with fourteen houses, set on a cliff the district's own map had raised along
+  // its shore: places/country.js, SHORE_FADE.)
+  if (c.housing && c.settlement && c.settlement.pop > 200) check(c.housing.beyond <= c.settlement.pop * 0.25, `${tag}: ${c.housing.beyond} of ${c.settlement.pop} live beyond the plan (${c.housing.houses} houses)`);
   let wetB = 0, fieldB = 0, wetF = 0, stackF = 0;
   const outer = c.outerFields.map(rect), own = c.fields.map(rect);
   for (const b of c.buildings) {

@@ -1328,6 +1328,36 @@ export function generateCity(s) {
     }
   }
 
+  // ---- Hemmed in. A place whose own ground would not take the houses its people need (a
+  // river through the middle of it, the sea, a slope too steep, the fields of the country
+  // pressing close) builds on outward: more houses beside those it has, on dry ground clear
+  // of the flood, nearer the middle sooner than farther off. (A third of the villages on
+  // rivers had half their houses and a third of their people "beyond the plan"; a place
+  // that already has the houses it needs is not touched by this.)
+  if (!crossroads && !fort && !camp && buildings.length && buildings.length < target * 0.9) {
+    const want = Math.round(target * 0.9), reach = Math.min(B * 0.85, R * 2.6);
+    // (A town keeps off its flood meadow altogether. A village set wholly on a river's
+    // meadow has nowhere else to go: it builds on the higher parts of it, as its first
+    // houses did, and keeps back only from the bank itself.)
+    const tooLow = (x, y) => { if (!village) return onFloodplain(x, y); if (!river) return false; const q = riverAt(x, y); return q.sg !== null && q.d < floodOf(q.sg.hw) * 0.4; };
+    for (let tries = 0; tries < target * 40 && buildings.length < want; tries++) {
+      // (Beside one of two houses taken at random: the one nearer the middle.)
+      const p = buildings[rng.int(0, buildings.length - 1)], q = buildings[rng.int(0, buildings.length - 1)];
+      const b = Math.hypot(p.cx, p.cy) <= Math.hypot(q.cx, q.cy) ? p : q;
+      const a = rng.range(0, Math.PI * 2), d = Math.max(b.w, b.h) / 2 + rng.range(7, 16);
+      const x = b.cx + Math.cos(a) * d, y = b.cy + Math.sin(a) * d;
+      if (Math.hypot(x, y) > reach || slopeAt(x, y) >= steepMax || tooLow(x, y)) continue;
+      const c0 = { cx: x, cy: y, w: rng.range(7.5, 10.5), h: rng.range(6.5, 9), rot: b.rot + (rng.chance(0.3) ? Math.PI / 2 : 0) + rng.range(-0.12, 0.12), D: density(x, y) };
+      const ward = wardFor(c0);
+      const type = rng.weighted(pulls.mix(ward === 'village' ? villageWeights : WARD_TYPES[ward], x, y, canBuild));
+      const bc = cultureAt(x, y);
+      const c = { ...fitShape(c0, shapeFor(type, bc, true)), culture: bc };
+      if (!rectFree(c.cx, c.cy, c.w, c.h, c.rot, 1.5)) continue;
+      markRect(c.cx, c.cy, c.w, c.h, c.rot);
+      addBuilding(c, type, ward, { district: districtOf(x, y) });
+    }
+  }
+
   // ---- Houses of business in proportion to the people (data/establishments.json).
   // Each kind is kept by so many people: an alehouse to every 150 among ale-drinkers, a
   // coffeehouse to every 700, an inn to every 2,000, no bakery at all where the staple
@@ -2179,7 +2209,7 @@ export function generateCity(s) {
     for (const b of buildings) delete b.households;
     for (const b of homes) b.households = 1;
     const soldiers = Math.round(buildings.reduce((a, b) => a + garrison(b.type), 0));
-    let left = pop - kept.length * P - soldiers - homes.length * P;
+    let left = (s.pop || pop) - kept.length * P - soldiers - homes.length * P; // (its true number: a guard post of ten is not thirty)
     const most = K.share[s.kind] || K.share[s.tier] || 2;
     if (left > 0 && homes.length) {
       // How many more households each house could take: by its floors, and by custom.

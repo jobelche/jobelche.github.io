@@ -3390,6 +3390,43 @@ every place named is real; every thread passes through three different real plac
 is marked true names the real thing at its real distance; and the talk is a mix of true
 and false.
 
+### 10ad. What seven walked worlds found *(19 December 2026)*
+
+Seven worlds were walked by the sojourner on a desktop machine (about 160 seconds each;
+3,400 to 4,500 miles, 23 to 29 towns a world) and the record sent back: 73 checks a
+world, 511 in all. **One flaw was found**, and following it up found two more of the same
+family that the sojourner could not have seen, because it stops only at towns.
+
+1. **A harbour town on a cliff** (Fengyang, pop. 1,060, in `wyrm-amber-174`: fourteen
+   houses, 670 people "beyond the plan"). The district's map gives the land its own
+   bumps and let them die away over the last furlong before the water, so that the land
+   should come down to a shore. Over a furlong, a hill two hundred metres high made a
+   cliff of itself: a band of ground steeper than 1 in 2 all along the shore, exactly where
+   a harbour town stands. The bumps now die away gently over most of a mile
+   (`SHORE_FADE` in `places/country.js`). Fengyang has its houses.
+2. **Villages on rivers with half their houses.** Checking every village of a world for
+   the same thing found 40 of 148 with over a quarter of their people beyond the plan,
+   every one of them on a river: the river cut their small ground in two and its flood
+   meadow took the rest. A place that has not the houses its people need now builds on
+   outward beside those it has, on dry ground, nearer the middle sooner; a village set
+   wholly on a flood meadow builds on the higher parts of it and keeps back only from the
+   bank (`places/city.js`, "Hemmed in"). A place that already has its houses is untouched.
+   2 of 148 remain short, both of about 100 people.
+3. **Estates of two hundred people with a dozen buildings.** An estate was always laid
+   out with twelve buildings however many it held. It now has the lord's house, its
+   barns, and a roof for each of its households (`places/size.js`).
+
+`tests/run.mjs` now holds every place of over 200 people to the rule the sojourner
+applied to towns: no more than a quarter of its people left to live beyond its plan.
+
+**The findings alone.** The whole record is half a megabyte a world, nearly all of it the
+journal. A flaw is mended from the world's seed and the name of what was wrong, since the
+world can be made again from its seed. The sojourner's panel now saves (or copies, to
+paste into a chat) **the findings**: each flawed world's seed with its flawed checks and
+their examples, the seeds found sound, each check's total, and any world that could not
+be walked, with the error it stopped on. Seven worlds come to under two thousand letters.
+The whole record and the journals can still be saved.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

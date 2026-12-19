@@ -81,6 +81,7 @@ export function bareMap(hm) {
   return out;
 }
 
+const SHORE_FADE = 0.25; // how far from the waterline (in the map's own measure of wetness) the land keeps its full relief
 export function districtMap(world, d) {
   const DG = districtsOf(world), D = DG.list[d];
   const T = world.terrain;
@@ -116,9 +117,14 @@ export function districtMap(world, d) {
     const k = y * N + x;
     const isWater = wf > 0.5 && !stand.has(k);
     water[k] = isWater ? 1 : 0;
-    // The district's own bumps fade out over the last furlong before the water, so that the
-    // land comes down to a shore and does not stand over it as a bank.
-    const relief = (nz.fbm(u / 1.6, v / 1.6, 5) - 0.5) * (0.05 + Math.max(0, e) * 0.35) * Math.max(0, Math.min(1, (0.5 - wf) / 0.07));
+    // The district's own bumps die away toward the water, so that the land comes down to a
+    // shore and does not stand over it as a bank. They die away gently and over a good way
+    // (most of a mile on a steep coast, more on a flat one): over the single furlong they
+    // once had, a hill two hundred metres high made a cliff of itself all along the shore,
+    // and a harbour town set there had no ground it could build on (the sojourner found one
+    // with fourteen houses for a thousand people).
+    const shore = Math.max(0, Math.min(1, (0.5 - wf) / SHORE_FADE));
+    const relief = (nz.fbm(u / 1.6, v / 1.6, 5) - 0.5) * (0.05 + Math.max(0, e) * 0.35) * shore * shore * (3 - 2 * shore);
     elev[k] = isWater ? Math.min(-0.01, e) : Math.max(0.002, e + relief);
     // The height of what you would stand or float on: the land, or the water's own
     // surface (a lake lies at its own height, not at the sea's).

@@ -6,7 +6,7 @@ export function townSize(s) {
   const village = s.tier === 'village', fort = s.tier === 'fort';
   const pop = Math.max(30, s.pop || 200);
   // Buildings at roughly one per household.
-  const target = s.kind === 'guard post' ? 3 : s.kind === 'crossroads hamlet' ? 7 : s.kind === 'estate' ? 12 : Math.round(Math.max(8, Math.min(4000, pop / (village ? 5 : 6))));
+  const target = s.kind === 'guard post' ? 3 : s.kind === 'crossroads hamlet' ? 7 : s.kind === 'estate' ? Math.max(12, Math.round(pop / 6)) /* (the lord's house, its barns, and a roof for each of its households) */ : Math.round(Math.max(8, Math.min(4000, pop / (village ? 5 : 6))));
   // Core radius from the ground the buildings need: about 150 m² each with yards and lanes.
   const R = Math.max(30, Math.min(420, Math.sqrt((target * 150) / Math.PI) * 1.15)) * (fort ? 0.9 : 1);
   return { pop, target, R };
