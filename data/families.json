@@ -312,7 +312,7 @@
   "signs": ["Crane", "Dragon", "Phoenix", "Carp", "Tiger", "Plum Blossom"],
   "looks": ["Jade", "Vermilion", "Golden", "Bright", "Tranquil", "Fragrant"],
   "names": {
-   "start": ["Lin", "Shan", "Hai", "Jing", "Wu", "Yan", "Qing", "Huai", "Song", "Lu", "Han", "Ning", "Bai", "Feng"],
+   "start": ["Lin", "Shan", "Hai", "Jing", "Wu", "Yan", "Qing", "Huai", "Song", "Lu", "Han", "Ning", "Bai", "Feng", "Nan", "Dong", "Xi", "Bei", "Chang", "Tai", "Jin", "Yun", "Gui", "Long", "Ping", "Xin"],
    "mid": ["", "", ""],
    "first": ["Wei", "Mei", "Jun", "Lian", "Hao", "Xiu", "Bo", "Yue", "Tao", "Lan", "Kang", "Ying", "Ren", "Zhi"],
    "women": ["Mei", "Lian", "Xiu", "Yue", "Lan", "Ying"],
@@ -324,7 +324,7 @@
    "tb": ["Crane", "Moon", "Bridge", "Pavilion", "Dragon", "Carp"],
    "gods": ["the Jade Sovereign", "Guanyu", "the Kitchen God", "the River Lord", "Mazu"],
    "domains": ["Heaven", "Mercy", "the Household", "Rivers", "Seafarers"],
-   "end": ["zhou", "an", "yang", "cheng", "ling", "kou", "tan", "du", "shan", "he"]
+   "end": ["zhou", "an", "yang", "cheng", "ling", "kou", "tan", "du", "shan", "he", "men", "hu", "jiang", "guan", "yuan", "chuan", "qiao", "pu"]
   },
   "food": [
    ["Rice and pickles", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],
@@ -1189,7 +1189,19 @@
     "Kiyo",
     "Furu",
     "Naka",
-    "Kita"
+    "Kita",
+    "Kami",
+    "Shimo",
+    "Nishi",
+    "Higashi",
+    "Minami",
+    "Ishi",
+    "Sugi",
+    "Ao",
+    "Kuro",
+    "Shira",
+    "Tsuru",
+    "Hana"
    ],
    "mid": ["", "", ""],
    "first": [
@@ -1228,7 +1240,7 @@
    "tb": ["Lantern", "Bridge", "Fox", "Carp", "Crossing", "Blossom"],
    "gods": ["Amateru", "Susano", "Inara", "Ebisu", "Yahata"],
    "domains": ["the Sun", "Storms", "Rice and Foxes", "Fishers and Luck", "Warriors"],
-   "end": ["hara", "saki", "shima", "yama", "gawa", "no", "da", "zaki", "ura", "machi", "se", "mura"]
+   "end": ["hara", "saki", "shima", "yama", "gawa", "no", "da", "zaki", "ura", "machi", "se", "mura", "zawa", "hama", "moto", "bashi", "numa", "dera"]
   },
   "food": [
    ["Rice and pickled plum", 2, {"not": ["cold"], "or": ["trading", "searoute", "tier:city", "tier:capital"]}],

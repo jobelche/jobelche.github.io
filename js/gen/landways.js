@@ -103,6 +103,40 @@ export function makeLandPathfinder(world) {
   }
   return { findWay, lay, alongRoads };
 }
+// Of a finished world: what can be reached from a point along its roads over ground that
+// allow(x, y) passes. It is asked of the land the roads were laid on, spot by spot, as
+// alongRoads above asks it while the world is made, and not of the hexes laid over it
+// afterwards: a road may keep to its own realm's land and still cut the corner of a hex
+// that is mostly another's. Returns a test of a point.
+const REACH = new WeakMap();
+export function roadReach(world, from, allow) {
+  const G = landGrid(world);
+  let made = REACH.get(world);
+  if (!made) {
+    made = new Uint8Array(G.n);
+    for (const r of world.roads) { if (r.ancient && !r.kept) continue; for (const [x, y] of r.way || []) made[Math.max(0, Math.min(G.h - 1, Math.floor(y / G.SPOT))) * G.w + Math.max(0, Math.min(G.w - 1, Math.floor(x / G.SPOT)))] = 1; }
+    REACH.set(world, made);
+  }
+  const cellNear = (x, y) => {
+    const i0 = Math.max(0, Math.min(G.w - 1, Math.floor(x / G.SPOT))), j0 = Math.max(0, Math.min(G.h - 1, Math.floor(y / G.SPOT)));
+    for (let r = 0; r < 8; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+      const i = i0 + di, j = j0 + dj;
+      if (i >= 0 && j >= 0 && i < G.w && j < G.h && G.kind[j * G.w + i]) return j * G.w + i;
+    }
+    return -1;
+  };
+  const start = cellNear(from[0], from[1]), seen = new Set([start]), q = [start];
+  for (let k = 0; k < q.length; k++) {
+    const x = q[k] % G.w, y = (q[k] / G.w) | 0;
+    for (const [dx, dy] of AROUND) {
+      const x1 = x + dx, y1 = y + dy, c = y1 * G.w + x1;
+      if (x1 < 0 || y1 < 0 || x1 >= G.w || y1 >= G.h || seen.has(c) || !made[c] || !allow((x1 + 0.5) * G.SPOT, (y1 + 0.5) * G.SPOT)) continue;
+      seen.add(c); q.push(c);
+    }
+  }
+  return (at) => seen.has(cellNear(at[0], at[1]));
+}
 // A road of the map, from a way that was found for it: the way itself, and (for the hexes
 // laid over the land afterwards) the hexes it passes through.
 export const roadOf = (found, more = {}) => ({ ...more, way: found.way });

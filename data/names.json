@@ -1,4 +1,5 @@
 {
+ "again": ["Lower", "Upper", "New", "Old", "Little", "Great", "Far", "Nether", "High", "East", "West", "North", "South"],
  "place": {
   "start": [
    "Ael",

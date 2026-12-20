@@ -128,8 +128,13 @@ export function datesForTheRest(world) {
   for (const s of boomCands.slice(0, rng.int(1, 3))) {
     const cat = s.supply.find((c) => Array.isArray(BOOM_REASONS[c]) && c === 'mining') || rng.pick(s.supply.filter((c) => Array.isArray(BOOM_REASONS[c]))) || 'mining';
     // (A reason its own ground allows: no gold in the river gravel where there is no river.)
-    const ground = landTraits(groundAt(world, s.at, s.tier)), fits = BOOM_REASONS[cat].filter((r) => allowed(r, ground));
-    s.boom = { reason: rng.pick(fits.length ? fits : BOOM_REASONS[cat]).text };
+    // (If nothing it lives on gives a reason its ground allows, it booms on another count:
+    // a town said to fish, with no water near, was given an eel fishery on a river it had
+    // not got. Some reasons need nothing of the ground, so one is always found.)
+    const ground = landTraits(groundAt(world, s.at, s.tier)), fitting = (c) => BOOM_REASONS[c].filter((r) => allowed(r, ground));
+    let fits = fitting(cat);
+    for (const c of ['mining', 'forestry', 'fishing', 'farming']) { if (fits.length) break; if (c !== cat) fits = fitting(c); }
+    s.boom = { reason: rng.pick(fits.length ? fits : BOOM_REASONS.farming.filter((r) => !r.needs)).text };
     s.founded = -rng.int(4, 30);
   }
   // Villages and forts follow their market town (never older than an empire city they serve).

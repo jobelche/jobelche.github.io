@@ -2,6 +2,14 @@
 // what can be mended, and list what could not. Problems are kept on the world so the
 // tests (and the curious) can see them.
 
+// A town with no river, shore, lake or spring keeps its water in cisterns. This is settled
+// before anything is written or told of the town: a tale that cannot be told of a place
+// with a cistern was being told of towns that were handed one afterwards (the sojourner
+// found the same tale so placed in four worlds).
+export function giveWater(W) {
+  for (const s of W.settlements) if (s.at && s.tier !== 'village' && s.tier !== 'fort' && !(s.river || s.coastal || s.spring || s.lakeside || s.cistern)) s.cistern = true;
+}
+
 export function validateWorld(W) {
   const problems = [], fixed = [];
   const S = W.settlements, T = W.terrain;

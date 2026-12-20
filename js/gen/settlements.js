@@ -18,6 +18,14 @@ export function uniqueName(rng, culture, settlements) {
   const used = new Set(settlements.map((x) => x.name));
   let n = placeName(rng, culture);
   for (let k = 0; k < 20 && used.has(n); k++) n = placeName(rng, culture);
+  // (A people with few names to give and many places to name runs out: the sojourner found
+  // a world with forty pairs of namesakes. The second of a name is told from the first as
+  // such places are: Lower Wuhe, New Hanzhou. data/names.json, "again".)
+  if (used.has(n)) {
+    const base = n, words = rng.shuffle([...TABLES.names.again]);
+    for (const w of words) { n = `${w} ${base}`; if (!used.has(n)) break; }
+    for (let k = 2; used.has(n) && k < 99; k++) n = `${base} ${k}`;
+  }
   return n;
 }
 

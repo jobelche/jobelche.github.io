@@ -5,6 +5,7 @@
 // nearest port. How far a leg may be, what each kind of water costs, how far a ship
 // goes in a day and when ice shuts a leg are data (data/sea.json).
 import { TABLES } from './tables.js';
+import { makeCostHeap } from './heap.js';
 import { HEX } from './hexgrid.js';
 import { landGrid } from './habitability.js';
 import { makeRng } from './rng.js';
@@ -70,6 +71,32 @@ function waters(world) {
 export function waterOf(world, s) {
   const W = waters(world), q = s.harbour === 'sea' || s.harbour === 'lake' ? W.roadstead(s) : -1;
   return q >= 0 ? W.body[q] : -1;
+}
+
+/** How far it is by water from one place's roadstead to each of some others', counted as a
+ *  leg is counted (data/sea.json, "cost": ships keep to the coast where they can);
+ *  Infinity where there is no way by water within 'limit'. Two ports may stand a hundred
+ *  miles apart on the same sea and a thousand apart by water, with the land between them. */
+export function sailCosts(world, a, others, limit = Infinity) {
+  const W = waters(world), { G, n, sea, CLASS, STEPS, body } = W, start = a.harbour === 'sea' || a.harbour === 'lake' ? W.roadstead(a) : -1;
+  if (start < 0) return others.map(() => Infinity);
+  const unit = G.SPOT / STEP, cost = (q) => SEA.cost[CLASS[sea[q]]] || 1;
+  const d = new Float64Array(n).fill(Infinity), heap = makeCostHeap();
+  d[start] = 0; heap.push(0, start);
+  while (heap.size) {
+    heap.pop();
+    const c = heap.c, i = heap.i;
+    if (c > d[i] || c > limit) continue;
+    const x = i % G.w, y = (i / G.w) | 0;
+    for (const [dx, dy, len] of STEPS) {
+      const x1 = x + dx, y1 = y + dy, q = y1 * G.w + x1;
+      if (x1 < 0 || y1 < 0 || x1 >= G.w || y1 >= G.h || body[q] !== body[i]) continue;
+      if (dx && dy && (!sea[y * G.w + x1] || !sea[y1 * G.w + x])) continue;
+      const nc = c + len * unit * (cost(q) + cost(i)) / 2;
+      if (nc < d[q]) { d[q] = nc; heap.push(nc, q); }
+    }
+  }
+  return others.map((o) => { const q = o.harbour === a.harbour ? W.roadstead(o) : -1; return q >= 0 ? d[q] : Infinity; });
 }
 
 /** How a way by water lies: its miles over water, and the longest stretch of it over land

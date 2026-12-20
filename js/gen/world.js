@@ -10,7 +10,7 @@
 //   People      knowledge of the land → how the countryside is organised → population
 //   Finishing   water around each town → road exits → descriptions
 import { makeLandPathfinder, roadOf } from './landways.js';
-import { validateWorld } from './validate.js';
+import { validateWorld, giveWater } from './validate.js';
 import { nameFeatures } from './features.js';
 import { makeRng } from './rng.js';
 import { worldName } from './names.js';
@@ -143,6 +143,7 @@ export function generateWorld(seed, onProgress = () => {}, probe = null) {
     }],
     ['Charting the ways by sea', 1, () => { W.seaRoutes = chartSeas(W); }],
     ['Writing down what each place is like', 1, () => {
+      giveWater(W); // (what a town drinks is known before it is described or told of: gen/validate.js)
       for (const s of W.settlements) s.site = describeSite(s, W);
     }],
     ['Naming rivers, mountains, forests and seas', 1, () => { W.features = nameFeatures(W); }],

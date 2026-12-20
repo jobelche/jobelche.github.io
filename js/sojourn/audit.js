@@ -23,7 +23,10 @@ import { isHigh, PRODUCE } from '../gen/land.js';
 import { fallFits } from '../gen/chronicle.js';
 import { provinceTitles } from '../gen/realms.js';
 import { calendarOf, unfitMonths, YEAR_DAYS } from '../gen/calendar.js';
-import { waterOf, wayOverWater } from '../gen/sea.js';
+import { waterOf, wayOverWater, sailCosts, SEA } from '../gen/sea.js';
+import { roadReach } from '../gen/landways.js';
+import { cellAt } from '../gen/domains.js';
+import { riverLines } from '../gen/riverlines.js';
 import { districtsOf } from '../places/districts.js';
 import { PATTERNS, THIN_FOLK, countryNote } from '../gen/population.js';
 import { fieldSystem, farmTraits, USE_KEYS } from '../places/fields.js';
@@ -60,6 +63,12 @@ export function auditWorld(world, visited = null) {
     const known = new Set([...S.map((s) => s.name), ...(world.ruins || []).map((r) => r.name)]);
     const lostEmpires = (world.empires || []).filter((e) => ![...known].some((n) => e.name.includes(n))).map((e) => e.name);
     add('names.empire-off-map', 'Names and offices', 'Old empires named for a place that is not on the map', lostEmpires, (world.empires || []).length);
+    // No two places of one name. (A people with few names to give ran out of them: one walked
+    // world had forty pairs of namesakes, and was caught only because six provinces were
+    // called after the wrong one of a pair.)
+    const seen = new Map();
+    for (const x of S) seen.set(x.name, (seen.get(x.name) || 0) + 1);
+    add('names.two-places-one-name', 'Names and offices', 'Places that share their name with another', [...seen].filter(([, n]) => n > 1).map(([name, n]) => `${name} (${n})`), S.length);
     const clash = world.provinces.filter((p) => !p.crown && p.place && byName.has(p.place) && byName.get(p.place).id !== p.seat).map((p) => `${p.name}, which is governed from ${S[p.seat].name}`);
     add('names.province-is-a-town-elsewhere', 'Names and offices', 'Provinces bearing the name of a town that lies elsewhere', clash, world.provinces.length);
     const titlesOf = (p) => provinceTitles(world.realms[p.realm].family);
@@ -283,19 +292,14 @@ export function auditWorld(world, visited = null) {
   }
   // ---- Forts: fed by a road that stays in their own realm.
   {
-    const bad = [], forts = S.filter((s) => s.tier === 'fort' && s.parent >= 0);
+    // (Asked of the land the roads were laid on, as the world asked it when it fed its
+    // forts, and not of the hexes laid over the land: a road that keeps to its own realm's
+    // ground may still cut the corner of a hex that is mostly another's. Fifty walked
+    // worlds had ten forts so miscounted.)
+    const bad = [], forts = S.filter((s) => s.tier === 'fort' && s.parent >= 0), D = world.domains;
     for (const f of forts) {
-      const goal = S[f.parent].hex, seen = new Set([f.hex]), q = [f.hex];
-      let found = false;
-      for (let k = 0; k < q.length && !found; k++) {
-        for (const nb of neighbors(q[k])) {
-          if (nb < 0 || seen.has(nb) || !H[nb].road || H[nb].water) continue;
-          if (H[nb].realm >= 0 && H[nb].realm !== f.realm && nb !== goal) continue;
-          if (nb === goal) { found = true; break; }
-          seen.add(nb); q.push(nb);
-        }
-      }
-      if (!found) bad.push(`${f.name}, fed from ${S[f.parent].name}`);
+      const reached = roadReach(world, f.at, (x, y) => { const r = D.realm[cellAt(D, x, y)]; return !(r >= 0 && r !== f.realm); });
+      if (!reached(S[f.parent].at)) bad.push(`${f.name}, fed from ${S[f.parent].name}`);
     }
     add('fort.fed-through-another-realm', 'Forts', "Forts whose only road to their market town runs through another realm's land", bad, forts.length);
   }
@@ -308,9 +312,11 @@ export function auditWorld(world, visited = null) {
     const sea = new Map(ports.map((p) => [p.id, waterOf(world, p)]));
     const milesApart = (a, b) => (Math.hypot(a.x - b.x, a.y - b.y) / (HEX * Math.sqrt(3))) * MILES_PER_HEX;
     const sailing = new Set(R.flatMap((r) => [r.a, r.b]));
-    // A port with no way by water, though another port stands on its sea within 300 miles.
-    const idle = ports.filter((p) => !sailing.has(p.id) && sea.get(p.id) >= 0 && ports.some((o) => o !== p && sea.get(o.id) === sea.get(p.id) && milesApart(o, p) <= 300));
-    add('sea.harbours-without-sea-routes', 'The sea', 'Ports with no way by sea, though another port stands on the same sea within 300 miles', idle.map((s) => s.name), ports.length);
+    // A port with no way by water, though another port lies within a leg's sail of it: by
+    // water, as a ship must go, not as the crow flies. (Two ports a hundred and seventy miles
+    // apart on the same sea were seven hundred apart by water, with the land between them.)
+    const idle = ports.filter((p) => !sailing.has(p.id) && sea.get(p.id) >= 0 && sailCosts(world, p, ports.filter((o) => o !== p && sea.get(o.id) === sea.get(p.id)), SEA.maxLeg).some((c) => c <= SEA.maxLeg));
+    add('sea.harbours-without-sea-routes', 'The sea', "Ports with no way by sea, though another port lies within a leg's sail of them", idle.map((s) => s.name), ports.length);
     // A way by water lies over water: no more than half a hex of land in any one stretch of it.
     const dry = R.filter((r) => wayOverWater(world, r).dry > MILES_PER_HEX / 2).map((r) => `${S[r.a].name} to ${S[r.b].name}`);
     add('sea.route-over-land', 'The sea', 'Ways by water that cross land', dry, R.length);
@@ -384,8 +390,11 @@ export function auditWorld(world, visited = null) {
     // A river is no narrower where it carries more water. (The water is what flows within
     // the town's own map, a mile and a half each way; the width is that of the widest river
     // the town's page tells of.)
-    const NEAR = 3; // map units: the town's own map is a square a mile and a half each way from its middle, and a stretch of river is about a unit long
-    const flowAt = (s) => Math.max(0, ...(world.rivers || []).filter((r) => Math.abs((r[0] + r[2]) / 2 - s.x) < NEAR && Math.abs((r[1] + r[3]) / 2 - s.y) < NEAR).map((r) => r[4]));
+    // (The water of the same river whose width is told: the widest of the rivers that cross
+    // the town's own map. A capital on a brook, with a great river clipping the far corner
+    // of its map, was being set down as a brook 244 metres wide.)
+    const NEAR = 2.75, lines = riverLines(world.terrain, world.seed); // map units: the town's own map is a square a mile and a half each way from its middle
+    const flowAt = (s) => { let best = null; for (const r of lines) { if (best && r.w <= best.w) continue; if (r.pts.some((p) => Math.abs(p[0] - s.x) < NEAR && Math.abs(p[1] - s.y) < NEAR)) best = r; } return best ? best.a : 0; };
     const onRiver = visited.filter((t) => t.river && t.river.width).map((t) => ({ t, w: t.river.widest || t.river.width, flow: flowAt(S[t.id]) })).filter((x) => x.flow > 0);
     // (Counted by town: each town whose river is narrower than that of some town with less water, said with the plainest case.)
     for (const a of onRiver) {

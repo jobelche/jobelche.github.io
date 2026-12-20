@@ -3,7 +3,11 @@
 import { cellAt } from '../js/gen/domains.js';
 import { gateway, joined } from '../js/places/tracks.js';
 import { groundAt, domainAt } from '../js/gen/settlements.js';
-import { wayOverWater } from '../js/gen/sea.js';
+import { wayOverWater, sailCosts, waterOf as waterOfPlace, SEA as SEA_TABLE } from '../js/gen/sea.js';
+import { roadReach } from '../js/gen/landways.js';
+import { cellAt as domainCell } from '../js/gen/domains.js';
+import { styleOf as styleOfPlace } from '../js/gen/styles.js';
+import { defaultFaith as defaultFaithOf } from '../js/gen/faith.js';
 import { countryAt } from '../js/gen/population.js';
 import { nearestPlace } from '../js/gen/hexcrawl.js';
 import { generateWorld } from '../js/gen/world.js';
@@ -557,6 +561,36 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const ms = Date.now() - t0;
   const S = w.settlements;
   for (const pr of w.check.problems) check(false, `${seed}: ${pr}`);
+  // ---- What fifty walked worlds found (DESIGN.md, 10ae), held here for every world.
+  {
+    const S = w.settlements;
+    // No two places of one name; a second of a name is told apart by a word (data/names.json).
+    check(new Set(S.map((x) => x.name)).size === S.length, `${seed}: two places share a name`);
+    // A tale is told only of a place it fits, as the place stands when the world is finished.
+    for (const x of S) {
+      if (!x.legend) continue;
+      const tale = ALL_TABLES.fsg.background_flavor.find((r) => r.key === x.legend.key);
+      check(!tale || allowed(tale, styleOfPlace(w, x, CULTURES, (ck) => defaultFaithOf(ck, CULTURES)).traits), `${seed}: the tale "${x.legend.key}" is told of ${x.name}, which it does not fit`);
+    }
+    // A town has its water settled before the world is checked, not handed to it at the last.
+    check(!w.check.fixed.some((f) => /cistern/.test(f)), `${seed}: a town was given its water only at the last check`);
+    // A boom town's cause is one its ground has.
+    for (const x of S) if (x.boom && /river/.test(x.boom.reason)) check(x.river || w.hexes[x.hex].river, `${seed}: ${x.name} booms on "${x.boom.reason}" and has no river`);
+    // A fort is fed by a road that keeps to its own realm's land: asked of the land.
+    const D = w.domains;
+    for (const f of S) {
+      if (f.tier !== 'fort' || !(f.parent >= 0)) continue;
+      const reached = roadReach(w, f.at, (x, y) => { const r = D.realm[domainCell(D, x, y)]; return !(r >= 0 && r !== f.realm); });
+      check(reached(S[f.parent].at), `${seed}: the fort ${f.name} is fed from ${S[f.parent].name} through another realm's land`);
+    }
+    // A port within a leg's sail of another, by water, has a way by sea.
+    const ports = S.filter((x) => x.harbour === 'sea' && ['capital', 'city', 'town'].includes(x.tier)), sailing = new Set((w.seaRoutes || []).flatMap((r) => [r.a, r.b]));
+    for (const p of ports) {
+      if (sailing.has(p.id) || waterOfPlace(w, p) < 0) continue;
+      const near = sailCosts(w, p, ports.filter((o) => o !== p && waterOfPlace(w, o) === waterOfPlace(w, p)), SEA_TABLE.maxLeg).some((c) => c <= SEA_TABLE.maxLeg);
+      check(!near, `${seed}: the port ${p.name} has no way by sea, with another port within a leg's sail`);
+    }
+  }
   checkPeoples(seed, w);
   if (w.check.fixed.length) console.log(`  mended: ${w.check.fixed.join('; ')}`);
   for (const s of S) {

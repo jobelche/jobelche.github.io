@@ -698,13 +698,29 @@ export function roadGeometry({ seed, terrain: T, hexes, roads, settlements = [] 
     // The places a road may go through on its way: every place that stands within `by` of
     // the way, in the order the way comes to them. Each is gone through if that costs the
     // road less than the place is worth to it, and passed by if not.
-    const mids = [];
+    const mids = [], line = [start, ...W0.slice(1, -1), goal];
     for (const st of settlements) {
       if (st === A || st === B || st.x == null) continue;
       let at = -1, bd = BY * BY;
       if (st.x < r.box[0] - BY || st.x > r.box[2] + BY || st.y < r.box[1] - BY || st.y > r.box[3] + BY) continue;
       for (let k = 0; k < W0.length; k++) { const d = (W0[k][0] - st.x) ** 2 + (W0[k][1] - st.y) ** 2; if (d < bd) { bd = d; at = k; } }
-      if (at >= 0) mids.push({ p: [st.x, st.y], st, o: at });
+      if (at < 0) continue;
+      // How far along the road the place stands: where on the line from the road's start,
+      // by its way, to its goal the place is nearest. (It was once the nearest point of
+      // the way, and a way has a point only every few miles: two villages by one point
+      // were taken in the order of their numbers, and a village lying just past the town
+      // the road ends at was "on the way" to it. One walked world had a road go out past
+      // its own goal to a village, back, out again, and back: across a river three times
+      // where there was no bridge.) A place that is nearest the very end of the line lies
+      // beyond the road, not along it, and the road does not go out to it.
+      let o = -1, od = Infinity;
+      for (let k = 1; k < line.length; k++) {
+        const [ax, ay] = line[k - 1], [bx, by] = line[k], dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((st.x - ax) * dx + (st.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        const d = (ax + t * dx - st.x) ** 2 + (ay + t * dy - st.y) ** 2;
+        if (d < od) { od = d; o = k - 1 + t; }
+      }
+      if (o <= 1e-6 || o >= line.length - 1 - 1e-6) continue;
+      mids.push({ p: [st.x, st.y], st, o });
     }
     mids.sort((m, n) => m.o - n.o || m.st.id - n.st.id);
     // A town keeps a crossing at its own door, so a new one there costs a road less.

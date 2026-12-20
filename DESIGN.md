@@ -3427,6 +3427,67 @@ their examples, the seeds found sound, each check's total, and any world that co
 be walked, with the error it stopped on. Seven worlds come to under two thousand letters.
 The whole record and the journals can still be saved.
 
+### 10ae. What fifty walked worlds found *(20 December 2026)*
+
+Fifty worlds were walked (1,341 towns, 183,000 miles; 73 checks a world, 3,650 in all)
+after the mending of 10ad. Sixteen worlds had something set down against them, under six
+heads. **Three were flaws of the world and three were flaws of the sojourner's own
+measuring**, and each is told apart here because the two are mended differently.
+
+*Flaws of the world, mended in the world:*
+
+1. **Namesakes.** One people (the Liang) could make only 140 different place-names, and
+   another (the Akitsu) 168, where a world has two or three hundred places: one world had
+   forty pairs of towns and villages of one name, and six of its provinces were "governed
+   from Wuhe" with two Wuhes on the map. Both peoples now have 468 names to give
+   (`data/families.json`), and where a name is still taken after twenty tries the second
+   place of it is told from the first as such places are: Lower Wuhe, New Hanzhou
+   (`data/names.json`, "again"). The sojourner now counts namesakes directly.
+2. **A tale told of a town it does not fit** (the same tale, in four worlds). A town
+   with no river, shore, lake or spring was handed a cistern at the world's very last
+   check, after the tales had been told: so a tale that cannot be told of a place with a
+   cistern was told of it. What a town drinks is now settled before the town is described
+   or told of (`giveWater` in `gen/validate.js`).
+3. **An eel fishery on a river that was not there.** A boom town takes its cause from
+   what it lives on; one said to fish, with no water near, had no cause its ground
+   allowed and was given one at random. It now booms on another count that its ground
+   does allow (`gen/history.js`).
+
+*Flaws of the measuring, mended in the sojourner:*
+
+4. **Forts "fed through another realm"** (ten, in six worlds). The world feeds its forts by
+   roads that keep to their own realm's *land*; the sojourner asked the *hexes*, and a
+   road that keeps to its own ground may still cut the corner of a hex that is mostly
+   another's. The check now asks the land the roads were laid on (`roadReach` in
+   `gen/landways.js`), as "hexes last" requires of everything. All ten are sound.
+5. **A brook 244 metres wide.** A capital on a brook had a great river clipping the far
+   corner of its map; the page told the width of the great river and the check set it
+   against the brook's water. The water is now that of the same river whose width is told.
+6. **A port with nowhere to sail.** It stood 170 miles from the next port as the crow
+   flies, on the same sea, and about seven hundred by water, with the land between. The
+   check now measures by water, as a ship must go (`sailCosts` in `gen/sea.js`).
+
+*And one more, found in the mending.* Giving two peoples more names changed one of the
+test worlds, and in the changed world a road ran 2.2 miles in a river. A road goes
+through the places that stand near its way, in the order it comes to them; that order
+was taken from the nearest point of the way, and a way has a point only every few miles.
+Two villages by one point were taken in the order of their numbers, and a village lying
+just *past* the town a road ends at counted as on the way to it: the road went out past
+its own goal, back, out again and back, across a river three times where there was no
+bridge. The order is now where each place stands along the line of the road, and a place
+beyond the road's end is not gone out to (`gen/roadlines.js`).
+
+**Left as it is, and worth knowing.** A road reaches a village a little off its line by
+going out to it and back by the same track, so on the map it reads as a branch. About a
+fifth of roads do this for a few miles; where two such villages share a stem, the stem is
+gone over three or four times. Nothing is drawn wrong by it, but the road's own line is
+longer than the road. Making each branch a track of its own would be the clean mend, and
+touches everything that reads a road's line.
+
+All sixteen worlds were built again and are sound on every one of the six, and
+`tests/run.mjs` holds every world to them. Worlds saved before this are rebuilt
+(`GEN_VERSION` 2026-12-20a).
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in
