@@ -249,7 +249,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
       ctx.moveTo(it.x - z, it.y + z * 0.2); ctx.lineTo(it.x - z, it.y - z); ctx.lineTo(it.x + z * 0.2, it.y - z);
       ctx.moveTo(it.x + z * 0.5, it.y - z); ctx.lineTo(it.x + z, it.y - z); ctx.lineTo(it.x + z, it.y + z); ctx.lineTo(it.x - z * 0.4, it.y + z);
       ctx.stroke();
-    } else if (it.kind === 'feature' || it.kind === 'landmark') {
+    } else if (it.kind === 'landmark' || (it.kind === 'feature' && !opts.players)) {
       const z = 0.07 * scale;
       ctx.fillStyle = '#7a3b2a';
       ctx.beginPath();
@@ -269,7 +269,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
     let name = null;
     if (it.kind === 'main') name = world.settlements[it.sid].name;
     else if (it.kind === 'ruin') name = `ruins of ${world.ruins[it.ruin].name}`;
-    else if (it.kind === 'feature') name = it.data[0];
+    else if (it.kind === 'feature') name = opts.players ? null : it.data[0];
     else if (it.kind === 'landmark') name = it.data;
     else if (it.name) name = it.name;
     if (!name) continue;
@@ -353,9 +353,12 @@ function farmstead(ctx, it, culture) {
   ctx.restore();
 }
 
-export function countryHit(hm, x, y, px) {
+// (What a hex-crawl turns up is not for the players' eyes: with 'players' it is neither drawn nor found by a tap.)
+export const hiddenFind = (it) => it.kind === 'feature';
+export function countryHit(hm, x, y, px, players = false) {
   let best = null, bd = Math.max(0.2, 14 * px);
   for (const it of hm.items) {
+    if (players && hiddenFind(it)) continue;
     const d = Math.hypot(it.x - x, it.y - y) - (it.kind === 'main' ? 0.3 : 0);
     if (d < bd) { bd = d; best = it; }
   }

@@ -35,6 +35,7 @@ import { SEA } from '../gen/sea.js';
 import { WATER } from '../gen/riverlines.js';
 import { BURIAL, burialFor, burialText } from '../gen/burial.js';
 import { yearsAgo, lineText } from '../gen/chronicle.js';
+import { gatherNotes, restoreNotes } from './notes.js';
 import { STORIES, storiesOf, rumoursFor, barTalk } from '../gen/stories.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 import { icon, drawIcons } from './icons.js';
@@ -50,7 +51,7 @@ const hint = document.getElementById('hint');
 const seedInput = document.getElementById('seed');
 
 const st = {
-  seed: null, world: null, terrain: null, fog: null, layers: loadLayers(), route: null, routeMode: false, routeStart: -1, notes: new Set(),
+  seed: null, world: null, terrain: null, fog: null, layers: loadLayers(), route: null, routeMode: false, routeStart: -1, notes: new Set(), player: loadPlayer(),
   view: 'world', city: null, cityId: -1, cityCache: new Map(),
   building: null, detail: null, floor: 0, selHex: -1, selBuilding: null, selRoom: null,
   cam: { x: 0, y: 0, s: 1 }, fitS: 1, savedCams: {}, home: -1, company: [],
@@ -82,6 +83,18 @@ function bounds() {
 // the world the page is the whole of it, gazetteer and all, so that opening the gazetteer
 // changes neither; what the map is then fitted into is the part of the page it has.
 const mainEl = document.querySelector('main');
+// On a tall page (a phone held upright) a land that is broader than it is high fills no
+// more than a third of the page when the whole of it is shown. There the map opens closer,
+// over the middle of where people live; the whole land is one press of the minus away.
+const OPEN_CLOSE = 1.39; // (short of 1.4, where the villages' marks come in: render/world.js)
+function openClose() {
+  const b = bounds(), bw = b.x1 - b.x0, bh = b.y1 - b.y0, k = Math.min(OPEN_CLOSE, (H / bh) / (W / bw) * 0.92);
+  if (k < 1.1 || !st.world) return;
+  const s = st.cam.s * k, half = W / 2 / s, S = st.world.settlements.filter((x) => x.tier !== 'village' && x.x != null);
+  if (!S.length) return;
+  const x = S.reduce((a, q) => a + q.x, 0) / S.length;
+  st.cam = { s, x: Math.max(b.x0 + half, Math.min(b.x1 - half, x)), y: st.cam.y };
+}
 function fit() {
   const b = bounds(), bw = b.x1 - b.x0, bh = b.y1 - b.y0;
   let pw = W, ph = H;
@@ -652,7 +665,7 @@ const hexLayer = {
     for (const [D, hm] of this.list) {
       ctx.save(); ctx.translate(D.x, D.y); ctx.scale(1 / MI, 1 / MI);
       const c = { x: (cam.x - D.x) * MI, y: (cam.y - D.y) * MI, s: cam.s / MI };
-      drawCountry(ctx, w, hm, null, c, { phase, view: { w: W, h: H }, sel: st.hexSel && st.hexSel.d === D.i ? st.hexSel : null });
+      drawCountry(ctx, w, hm, null, c, { phase, players: st.player, view: { w: W, h: H }, sel: st.hexSel && st.hexSel.d === D.i ? st.hexSel : null });
       ctx.restore();
     }
     ctx.restore();
@@ -748,7 +761,7 @@ function cityBackdrop(ctx, vw = W, vh = H) {
   if (!it) return;
   ctx.save(); ctx.scale(M_PER_MI, M_PER_MI); ctx.translate(-it.x, -it.y);
   const cam = { x: it.x + st.cam.x / M_PER_MI, y: it.y + st.cam.y / M_PER_MI, s: st.cam.s * M_PER_MI };
-  drawCountry(ctx, st.world, hm, img, cam, { backdrop: true, skip: it, view: { w: vw, h: vh }, place: placeFor(d) });
+  drawCountry(ctx, st.world, hm, img, cam, { backdrop: true, players: st.player, skip: it, view: { w: vw, h: vh }, place: placeFor(d) });
   ctx.restore();
 }
 
@@ -829,7 +842,7 @@ function goWorld(push = true) {
   setLayout();
   fit();
   st.mapSeen = true;
-  if (st.savedCams.world) st.cam = { ...st.savedCams.world };
+  if (st.savedCams.world) st.cam = { ...st.savedCams.world }; else openClose();
   writeHash(push); renderPanel(); requestDraw();
 }
 // Entering a town. One not yet made is made on the other thread while the map waits with
@@ -902,7 +915,7 @@ async function applyHash() {
   st.home = home !== null && st.world.settlements[+home] ? +home : -1;
   let co = p.get('co');
   if (co === null) { try { co = localStorage.getItem(`company:${seed}`); } catch (e) { co = null; } }
-  st.company = co ? co.split('|').filter(Boolean).map((x) => { const [name, bg] = x.split('~'); return { name, bg }; }) : [];
+  st.company = readCompany(co);
   const town = p.get('town'), b = p.get('b'), hex = p.get('hex'), land = p.get('land'), place = p.get('place');
   if (land !== null && place !== null && DG().list[+land]) {
     // (The address is written once, by the last step: a link to a building must never
@@ -958,7 +971,7 @@ const nf = (n) => Math.round(n).toLocaleString('en-US');
 
 // The colour a people is tinted on the map: its family's (data/families.json).
 const CULTURE_COLORS = new Proxy({}, { get: (_, k) => (CULTURES[k] && CULTURES[k].color) || '#888888' });
-const SHAPE_WORDS = { round: 'round houses', long: 'long halls', rect: 'rectangular houses', square: 'square houses', courtyard: 'courtyard houses' };
+const SHAPE_WORDS = { round: 'round house', long: 'long hall', rect: 'rectangular house', square: 'square house', courtyard: 'courtyard house' };
 // Who lives here: the people and their kin, how they live, how they build, what they
 // believe and how they name things. All of it is this world's own (gen/culture.js).
 function cultureHtml(s) {
@@ -975,7 +988,7 @@ function cultureHtml(s) {
   if (city) {
     const n = {};
     for (const b of city.buildings) if (SHAPE_WORDS[b.shape]) n[b.shape] = (n[b.shape] || 0) + 1;
-    shapes = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${v} ${SHAPE_WORDS[k]}`).join(', ');
+    shapes = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${v} ${SHAPE_WORDS[k]}${v === 1 ? '' : 's'}`).join(', ');
   }
   return `<h3>People and customs</h3>
   <p><strong>${esc(C.name)}</strong>${C.people ? `, a people of the ${esc(C.kin)}` : ''}. ${esc(C.about)}</p>
@@ -1077,25 +1090,28 @@ const signOf = (b) => signSvg(iconFor(b));
 // taverns: written for whoever runs the table, so each thing said has beside it whether it
 // is so, and each place named can be gone to.
 const placeLink = (p) => (p.kind === 'town' ? `<a class="link" data-city="${p.id}">${esc(p.name)}</a>` : `<a class="link" data-gohex="${p.kind === 'ruin' ? p.hex : p.id}">${esc(p.kind === 'ruin' ? `the ruins of ${p.name}` : p.name)}</a>`);
-const rumourHtml = (r) => `<li>\u201c${esc(r.text)}\u201d <span class="truth t-${r.truth}">${esc(r.label)}</span>${r.really ? ` <span class="sub">${esc(r.really)}</span>` : ''}${r.link ? ` <span class="sub">\u2192 ${placeLink(r.link)}</span>` : ''}</li>`;
+// (The players see what is said and nothing of whether it is so, or where it points.)
+const rumourHtml = (r) => st.player ? `<li>\u201c${esc(r.text)}\u201d</li>` : `<li>\u201c${esc(r.text)}\u201d <span class="truth t-${r.truth}">${esc(r.label)}</span>${r.really ? ` <span class="sub">${esc(r.really)}</span>` : ''}${r.link ? ` <span class="sub">\u2192 ${placeLink(r.link)}</span>` : ''}</li>`;
 function threadHtml(t, here = null) {
-  return `<details class="thread"><summary><strong>${esc(t.title)}</strong> <span class="sub">${esc(t.hook)}</span></summary><ol>${t.steps.map((x, n) => `<li${here === n ? ' class="here"' : ''}><span class="where">${placeLink(x.place)}</span> ${esc(x.text)}</li>`).join('')}</ol></details>`;
+  return `<details class="thread"><summary><strong>${esc(t.title)}</strong> <span class="sub">${esc(t.hook)}</span></summary><ol>${t.steps.map((x, n) => `<li${here && here.includes(n) ? ' class="here"' : ''}><span class="where">${placeLink(x.place)}</span> ${esc(x.text)}</li>`).join('')}</ol></details>`;
 }
 // The world's page: each realm's news, and every thread.
 function storiesHtml(w) {
+  if (st.player) return '';
   const ST = storiesOf(w), W = STORIES.words;
   const now = w.realms.map((r) => { const l = ST.events.filter((e) => e.realm === r.id); return l.length ? `<p><strong>${esc(r.name)}</strong></p><ul class="now">${l.map((e) => `<li><em>${esc(e.title)}.</em> ${esc(e.text)}${e.where.length ? ` <span class="sub">\u2192 ${e.where.map(placeLink).join(', ')}</span>` : ''}</li>`).join('')}</ul>` : ''; }).join('');
   return `${now ? `<h3>${esc(W.now)}</h3>${now}` : ''}${ST.threads.length ? `<h3>${esc(W.threads)}</h3><p class="sub">Each runs through several real places. Open one to follow it, step by step.</p>${ST.threads.map((t) => threadHtml(t)).join('')}` : ''}`;
 }
 // A town's or a hex's page: what touches this place.
 function storiesHere(kind, id) {
+  if (st.player) return '';
   const ST = storiesOf(st.world), e = (kind === 'town' ? ST.byTown : ST.byHex).get(id), W = STORIES.words;
   if (!e) return '';
-  return `${e.events.length ? `<h3>${esc(W.here)}</h3>${e.events.map((x) => `<p><em>${esc(x.title)}.</em> ${esc(x.text)}</p>`).join('')}` : ''}${e.steps.length ? `<h3>${esc(W.pass)}</h3>${e.steps.map((x) => threadHtml(x.thread, x.n)).join('')}` : ''}`;
+  return `${e.events.length ? `<h3>${esc(W.here)}</h3>${e.events.map((x) => `<p><em>${esc(x.title)}.</em> ${esc(x.text)}</p>`).join('')}` : ''}${e.steps.length ? `<h3>${esc(W.pass)}</h3>${e.steps.map((x) => threadHtml(x.thread, x.ns)).join('')}` : ''}`;
 }
 function talkHtml(c) {
   const l = rumoursFor(st.world, c.settlement, c);
-  return l.length ? `<h3>${esc(STORIES.words.talk)}</h3><p class="sub">What is said here, and beside each whether it is so.</p><ul class="talk">${l.map(rumourHtml).join('')}</ul>` : '';
+  return l.length ? `<h3>${esc(STORIES.words.talk)}</h3>${st.player ? '' : '<p class="sub">What is said here, and beside each whether it is so.</p>'}<ul class="talk">${l.map(rumourHtml).join('')}</ul>` : '';
 }
 function chronicleHtml(w) {
   const C = w.chronicle || [];
@@ -1185,6 +1201,7 @@ function lanesHtml(w, h) {
 }
 
 function encounterHtml(ex) {
+  if (st.player) return '';
   const modTxt = ex.mod ? ` ${ex.mod > 0 ? '+' : '−'} ${Math.abs(ex.mod)}` : '';
   let html = `<p class="sub">Check once a day: someone is met on a d6 roll of ${ex.chance === 2 ? '1–2' : '1'}. Then roll 2d6${modTxt} for how it goes.${ex.modWhy.length ? ` (${ex.modWhy.map(esc).join(', ')})` : ''}</p>
   <table class="price enc">${ex.table.map((e) => `<tr class="tone-${e.tone.replace(' ', '-').toLowerCase()}"><td class="q">${e.min === e.max ? e.min : `${e.min}–${e.max}`}</td><td><strong>${e.tone}.</strong> ${esc(e.text)}</td></tr>`).join('')}</table>
@@ -1251,10 +1268,10 @@ function hexPanel(i, country = null) {
     html += lvl <= 1 ? `<h3>Ruins of ${esc(r.name)}</h3><p>${esc(ruinText(w, r))}</p>` : `<h3>Old stones</h3><p>Travellers say the ruins of some great place stand here, from before any kingdom now living.</p>`;
   }
   const ex = exploreHex(w, h);
-  if (ex.water) return `${html}${h.saltHex ? '<p>A salt lake with no way out to the sea: nothing lives in it and it is not fit to drink, but its shores are white with salt for the taking.</p>' : ''}${lanesHtml(w, h)}<h3>${h.lakeHex ? 'On the lake' : 'At sea'}</h3>${encounterHtml(ex)}`;
+  if (ex.water) return `${html}${h.saltHex ? '<p>A salt lake with no way out to the sea: nothing lives in it and it is not fit to drink, but its shores are white with salt for the taking.</p>' : ''}${lanesHtml(w, h)}${st.player ? '' : `<h3>${h.lakeHex ? 'On the lake' : 'At sea'}</h3>${encounterHtml(ex)}`}`;
   if (lvl === 2) {
     html += `<dl class="stats"><dt>Said to be</dt><dd>${wrong ? reported.name : landName(h)}${h.river && !wrong ? ', with a river' : ''}</dd><dt>Crossing</dt><dd>Nobody agrees</dd><dt>Elevation</dt><dd>Unknown</dd></dl>
-    <h3>Tales told of this country</h3>${encounterHtml(ex)}`;
+    ${st.player ? '' : `<h3>Tales told of this country</h3>${encounterHtml(ex)}`}`;
     if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
     return html;
   }
@@ -1270,12 +1287,12 @@ function hexPanel(i, country = null) {
     <dt>Resource</dt><dd>${esc(ex.resource)}</dd>
     <dt>Weather</dt><dd>${esc(ex.weather)}</dd></dl>`;
   html += roadsHtml(w, i) + crossingsHtml(w, i);
-  if (ex.feature) html += `<h3>${esc(ex.feature[0])}</h3><p>${esc(ex.feature[1])}</p>`;
+  if (ex.feature && !st.player) html += `<h3>${esc(ex.feature[0])}</h3><p>${esc(ex.feature[1])}</p>`;
   if (ex.landmark) html += `<p><strong>Landmark:</strong> ${esc(ex.landmark)}</p>`;
-  if (ex.local) html += `<p><strong>Who you might meet:</strong> ${esc(ex.local)}</p>`;
+  if (ex.local && !st.player) html += `<p><strong>Who you might meet:</strong> ${esc(ex.local)}</p>`;
   if (ex.rumor) html += `<p class="flavor">${esc(ex.rumor)}</p>`;
   html += storiesHere('hex', i); // (a thread or the realm's news may touch this very hex: gen/stories.js)
-  html += `<h3>Encounters</h3>${encounterHtml(ex)}`;
+  if (!st.player) html += `<h3>Encounters</h3>${encounterHtml(ex)}`;
   return html;
 }
 
@@ -1307,7 +1324,7 @@ function hexDetailPanel() {
       html += `<h3>${esc(name)}</h3><p>A ${PLACE_WORDS[it.kind]} of about ${pl.pop} people${pl.parent >= 0 ? `, farming for ${esc(w.settlements[pl.parent].name)}` : ''}.${it.riverDir != null ? ' It stands by the river.' : ''}${it.coastDir != null ? ' It looks out over the water.' : ''}</p>
       <button class="btn" data-act="enterplace" data-d="${it.d}" data-idx="${it.idx}">Walk into ${esc(name)} →</button>`;
     } else if (it.kind === 'ruin') html += `<h3>Ruins of ${esc(w.ruins[it.ruin].name)}</h3><p>${esc(ruinText(w, w.ruins[it.ruin]))}</p>`;
-    else if (it.kind === 'feature') html += `<h3>${esc(it.data[0])}</h3><p>${esc(it.data[1])}</p>`;
+    else if (it.kind === 'feature' && !st.player) html += `<h3>${esc(it.data[0])}</h3><p>${esc(it.data[1])}</p>`;
     else if (it.kind === 'landmark') html += `<h3>${esc(it.data)}</h3><p>A landmark the locals give directions by.</p>`;
     html += '</div>';
   }
@@ -1361,7 +1378,7 @@ function guardsHtml(c) {
   const E = ECONOMIES[(s.style || {}).economy] || {};
   const rows = [
     ['Government', `${esc(cap(p.government.key))}${p.government.name ? `, ${esc(p.government.name)}` : ''}`],
-    ['Underworld', u ? `A ${esc(u.kind)} (about ${u.strength} hands) that ${esc(u.reach)}${front ? `; its front is ${link(front.id, front.name)}` : ''}` : 'Nothing to speak of; everyone knows everyone'],
+    ...(st.player ? [] : [['Underworld', u ? `A ${esc(u.kind)} (about ${u.strength} hands) that ${esc(u.reach)}${front ? `; its front is ${link(front.id, front.name)}` : ''}` : 'Nothing to speak of; everyone knows everyone']]),
     ['Altars', `${temples ? `${temples} temple${temples > 1 ? 's' : ''}` : 'no temple'}${shrines ? `, ${shrines} shrine${shrines > 1 ? 's' : ''}` : ''}; chiefly ${esc(c.god.name)}`],
     ['Resources', producesHtml(s, c)],
     ['Defenses', `${c.walled ? `${(WALLS[c.wall.material] || {}).name || 'stone'} walls with ${c.wall.gates.length} gate${c.wall.gates.length === 1 ? '' : 's'}${c.innerWall ? ' and an older wall inside them' : ''}` : c.wall && c.wall.citadel ? 'a walled citadel over an open town' : c.wall && c.wall.bars ? 'no walls, only bars across the roads' : 'no walls'}${n(['keep']) ? ', a keep' : ''}${n(['barracks']) ? `, ${n(['barracks'])} watch house${n(['barracks']) > 1 ? 's' : ''}` : ''}`],
@@ -1369,6 +1386,20 @@ function guardsHtml(c) {
   ];
   return `<h3>At a glance</h3><dl class="stats">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
+// A town's houses of business. A few are simply listed; a great city has hundreds, and
+// those are gathered by kind, each kind folded away under its name and number until it is
+// asked for (a capital's page once ran to six hundred lines).
+const FOLD = 12;
+function foldedList(list) {
+  const kindOf = (b) => (b.type === 'shop' ? b.shop : b.label || TYPES[b.type].label);
+  const row = (b, plain) => { const k = kindOf(b); return `<li>${signOf(b)} <a data-b="${b.id}">${esc(b.name)}</a>${plain || b.type === 'shop' || b.name.includes(k) ? '' : ` <span class="sub">${esc(k)}</span>`}</li>`; };
+  if (list.length <= FOLD) return `<ul class="list">${list.map((b) => row(b)).join('')}</ul>`;
+  const kinds = new Map();
+  for (const b of list) { const k = kindOf(b); if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(b); }
+  return [...kinds].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, l]) => (l.length === 1 ? `<ul class="list one">${row(l[0])}</ul>`
+    : `<details class="fold"><summary>${signOf(l[0])} ${esc(k)} <span class="n">${l.length}</span></summary><ul class="list">${l.sort((a, b) => (a.name < b.name ? -1 : 1)).map((b) => row(b, true)).join('')}</ul></details>`)).join('');
+}
+
 function cityPanel() {
   const c = st.city, s = c.settlement, p = c.profile;
   const count = (t) => c.buildings.filter((b) => b.type === t);
@@ -1387,12 +1418,12 @@ function cityPanel() {
   ${p.flavor ? `<p class="flavor">${esc(p.flavor)}</p>` : ''}
   <p>${esc(s.name)} is ${/^[aeiou]/i.test(p.age) ? 'an' : 'a'} ${esc(p.age)} ${esc(p.sizeLabel)} in the ${landName(st.world.hexes[s.hex]).toLowerCase()}${s.coastal ? ' on the coast' : ''}${s.river ? ' beside a river' : ''}, under the control of ${esc(p.government.key)}. ${esc(p.government.desc)}</p>
   <dl class="stats">
-    <dt>Ruled by</dt><dd>${esc(cap(p.government.key))}${p.government.name ? `, ${esc(p.government.name)}` : ''}</dd>
+    ${p.government.name ? `<dt>Ruled by</dt><dd>${esc(cap(p.government.key))}, ${esc(p.government.name)}</dd>` : `<dt>Government</dt><dd>${esc(cap(p.government.key))}</dd>`}
     ${s.province >= 0 ? (() => { const pv = st.world.provinces[s.province]; const seat = st.world.settlements[pv.seat]; return `<dt>Province</dt><dd>${esc(pv.name)}${pv.seat === s.id ? ' (seat of government)' : `, governed from <a class="link" data-city="${seat.id}">${esc(seat.name)}</a>`}${pv.governor ? `; ${esc(pv.title)} ${esc(pv.governor)}` : ` (${esc(pv.title)})`}</dd>`; })() : ''}
     <dt>Wealth</dt><dd>${esc(p.wealth.label)}</dd>
     <dt>Alignment</dt><dd>${esc(p.alignment)}</dd>
     <dt>Trait</dt><dd>${esc(p.trait)}</dd>
-    <dt>Density</dt><dd>${esc(p.density)}</dd>
+    <dt>Countryside</dt><dd>${esc(p.density)}</dd>
     <dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>
     ${farmedRow(s, c)}${treesRow(c)}${quartersRow(c)}
     ${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}
@@ -1412,8 +1443,9 @@ function cityPanel() {
   ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? `${esc(v.kind)}: ` : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
   ${talkHtml(c)}
   ${companyHtml(s)}
-  <h3>Districts</h3>${c.districts.map((d) => `<p><strong>${esc(d.name)}</strong> — ${esc(d.trait.key)}: ${esc(d.trait.desc)}</p>`).join('')}
-  ${groups.map(([title, list]) => list.length ? `<h3>${title}</h3><ul class="list">${list.map((b) => `<li>${signOf(b)} <a data-b="${b.id}">${esc(b.name)}</a>${b.type === 'shop' ? '' : ` <span class="sub">${b.label || TYPES[b.type].label}</span>`}</li>`).join('')}</ul>` : '').join('')}`;
+  <h3>Districts</h3>${c.districts.map((d) => `<p><strong>${esc(d.name)}</strong>${st.player && d.trait.key === 'Underworld' ? '' : ` — ${esc(d.trait.key)}: ${esc(d.trait.desc.replace(/[,;\s]+$/, '.'))}`}</p>`).join('')}
+  ${notable.length > FOLD ? `<p><button type="button" class="btn secondary" data-act="findb">${icon('lens', 16)} Find a building</button></p>` : ''}
+  ${groups.map(([title, list]) => (list.length ? `<h3>${title}${list.length > FOLD ? ` <small>(${list.length})</small>` : ''}</h3>${foldedList(list)}` : '')).join('')}`;
 }
 
 // A building's page is the same whether it is picked out on the town's map or gone into:
@@ -1446,7 +1478,7 @@ function buildingPanel(b = st.building, d = st.detail, inside = true) {
   ${inside && st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} ${st.selRoom.kind === 'sector' ? '' : `(${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)`}</p>` : ''}
   ${d.atmosphere ? `<p class="flavor">${esc(d.atmosphere)}</p>` : ''}
   <p>${esc(d.desc)}</p>
-  ${b.secret ? `<p class="sub"><strong>For the GM:</strong> ${esc(b.secret)}</p>` : ''}`;
+  ${b.secret && !st.player ? `<p class="sub"><strong>For the GM:</strong> ${esc(b.secret)}</p>` : ''}`;
   if (d.menu) {
     html += `<h3>Menu</h3><p><strong>Today's special:</strong> ${esc(d.menu.special)}</p>
     ${trust && trust.level >= 3 ? `<p class="sub">Strangers' prices (×${trust.mult}).</p>` : ''}
@@ -1462,11 +1494,11 @@ function buildingPanel(b = st.building, d = st.detail, inside = true) {
       return (credit ? '<p class="sub">Your patron\'s shop: credit given, 15% off.</p>' : '') + priceTable(d.shop.items, true, trust && credit ? { ...trust, mult: trust.mult * 0.85 } : trust);
     })()}`;
   }
-  html += `<h3>People</h3><ul>${d.people.map((p) => `<li><strong>${esc(p.name)}</strong>, ${esc(p.role)}, ${esc(p.stage || '')} — ${esc(p.trait)}</li>`).join('')}</ul>`;
+  html += `<h3>People</h3><ul>${d.people.map((p) => `<li><strong>${esc(p.name)}</strong>, ${esc(p.role)}, ${esc(p.stage || '')}${st.player ? '' : ` — ${esc(p.trait)}`}</li>`).join('')}</ul>`;
   if (d.sharing) html += `<p>${esc(d.sharing.text)}</p>`;
   if (d.garrison) html += `<p>Garrison: ${d.garrison} soldiers.</p>`;
   html += patronHtml(b);
-  if (d.trouble) html += `<h3>Trouble in the house</h3><p>${esc(d.trouble)}</p>`;
+  if (d.trouble && !st.player) html += `<h3>Trouble in the house</h3><p>${esc(d.trouble)}</p>`;
   return html;
 }
 
@@ -1625,7 +1657,7 @@ function cardHtml() {
     const it = st.hexSel, at = itemAt(it);
     if (it.kind === 'main') { const s = w.settlements[it.sid]; return { at, html: `${shut}<b>${esc(s.name)}</b><div class="sub">${esc(placeKind(s))} · pop. ${fmtPop(s.pop)}</div><div class="acts"><button type="button" class="btn small" data-city="${s.id}">Enter ${icon('enter', 14)}</button>${more}</div>` }; }
     if (PLACE_WORDS[it.kind]) { const name = nameHexPlace(it); return { at, html: `${shut}<b>${esc(name)}</b><div class="sub">${cap(PLACE_WORDS[it.kind])}</div><div class="acts"><button type="button" class="btn small" data-act="enterplace" data-d="${it.d}" data-idx="${it.idx}">Walk in ${icon('enter', 14)}</button>${more}</div>` }; }
-    const name = it.kind === 'ruin' ? `Ruins of ${w.ruins[it.ruin].name}` : it.kind === 'feature' ? it.data[0] : it.kind === 'landmark' ? it.data : null;
+    const name = it.kind === 'ruin' ? `Ruins of ${w.ruins[it.ruin].name}` : it.kind === 'feature' && !st.player ? it.data[0] : it.kind === 'landmark' ? it.data : null;
     return name && !open ? { at, html: `${shut}<b>${esc(name)}</b><div class="acts">${more}</div>` } : null;
   }
   if (h.settlement >= 0 && lvl < 3) {
@@ -1671,6 +1703,7 @@ const onSheetClick = (e) => {
   }
   if (t.dataset.floor !== undefined) { st.floor = +t.dataset.floor; st.selRoom = null; renderPanel(); requestDraw(); return; }
   const act = t.dataset.act;
+  if (act === 'findb') { $('findBtn').onclick(); return; }
   if (act === 'closedrawer') { st.routeTold = false; setDrawer('closed'); return; }
   if (act === 'more') { setDrawer('open'); return; }
   if (act === 'unpick') { st.selHex = -1; st.hexSel = null; writeHash(false); renderPanel(); requestDraw(); return; }
@@ -1750,7 +1783,7 @@ function tap(sx, sy) {
     const i = hexAt(p.x, p.y), d = DG().at(p.x, p.y);
     if (i < 0) return;
     const hm = d >= 0 ? landData(d).hm : null;
-    const it = hm ? countryHit(hm, (p.x - hm.x) * MI, (p.y - hm.y) * MI, MI / st.cam.s) : null;
+    const it = hm ? countryHit(hm, (p.x - hm.x) * MI, (p.y - hm.y) * MI, MI / st.cam.s, st.player) : null;
     // (A town that already has its card, whether it was picked here or found by name, is gone into by the next tap on it.)
     if (it && st.selHex === i && it.kind === 'main' && (it === st.hexSel || !st.hexSel)) { goCity(it.sid); return; }
     if (it && it === st.hexSel && st.selHex === i && it.idx != null) { goCity(`d${it.d}:${it.idx}`); return; }
@@ -1924,6 +1957,15 @@ function loadLayers() {
   for (const [name, value] of Object.entries(cssVars())) document.documentElement.style.setProperty(name, value);
   return L;
 }
+// (The home and the company as they are kept here, after a file of notes has been brought back.)
+const readCompany = (co) => (co ? co.split('|').filter(Boolean).map((x) => { const [name, bg] = x.split('~'); return { name, bg }; }) : []);
+function restoreCompany() {
+  try {
+    const home = localStorage.getItem(`home:${st.seed}`);
+    st.home = home !== null && st.world.settlements[+home] ? +home : -1;
+    st.company = readCompany(localStorage.getItem(`company:${st.seed}`));
+  } catch (e) { /* ignore */ }
+}
 function loadNotes(seed) {
   const set = new Set();
   try { for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (key.startsWith(`note:${seed}:`) && localStorage.getItem(key)) set.add(+key.split(':')[2]); } } catch (e) { /* ignore */ }
@@ -1933,7 +1975,7 @@ function overlayOpts() {
   const L = st.layers, home = st.home >= 0 ? st.world.settlements[st.home] : null;
   if (home && L.trust && st._trustFor !== st.home) { st._trust = trustMap(st.world, st.home); st._trustFor = st.home; }
   if (home && L.rings && st._daysFor !== st.home) { st._days = travelDays(st.world, home.hex); st._daysFor = st.home; }
-  return { fitS: st.fitS, trust: home && L.trust ? st._trust : null, days: home && L.rings ? st._days : null, route: st.route, routeStart: st.routeMode ? st.routeStart : -1, notes: st.notes };
+  return { fitS: st.fitS, trust: home && L.trust ? st._trust : null, days: home && L.rings ? st._days : null, route: st.route, routeStart: st.routeMode ? st.routeStart : -1, notes: st.player ? new Set() : st.notes };
 }
 const pop = document.getElementById('pop'), tip = document.getElementById('tip'), toolsEl = document.getElementById('tools'), menu = document.getElementById('menu'), menuBtn = document.getElementById('menuBtn');
 const $ = (id) => document.getElementById(id);
@@ -2135,6 +2177,61 @@ $('exportBtn').onclick = () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }, 'image/png');
 };
+// ---- The players' view. Everything on these pages is written for whoever runs the table;
+// with the eye shut the phone can be handed across it. What is hidden: whether a rumour is
+// so, the threads and the realm's news, the underworld and its front, troubles and
+// tempers in a house, encounter tables, what a hex-crawl would turn up, and the game
+// master's own notes. What anybody could see or be told is left.
+function loadPlayer() { try { return localStorage.getItem('playerView') === '1'; } catch (e) { return false; } }
+function syncPlayer() {
+  const b = $('playerBtn');
+  b.innerHTML = icon(st.player ? 'eyeShut' : 'eye'); b.classList.toggle('on', st.player);
+  b.setAttribute('aria-pressed', String(st.player));
+  b.title = st.player ? 'Player view is on: show the secrets again' : 'Player view: hide the secrets';
+  document.body.classList.toggle('players', st.player);
+}
+$('playerBtn').onclick = () => {
+  st.player = !st.player;
+  try { localStorage.setItem('playerView', st.player ? '1' : '0'); } catch (e) { /* ignore */ }
+  if (st.player && st.hexSel && st.hexSel.kind === 'feature') st.hexSel = null;
+  if (st.player) lastRoll = null;
+  closeAll(); syncPlayer();
+  const top = panel.scrollTop;
+  if (st.world) { renderPanel(); requestDraw(); }
+  panel.scrollTop = top;
+  sayBriefly(st.player ? 'Player view: the secrets are hidden' : 'Game master\u2019s view: everything is shown');
+};
+let sayTimer = 0;
+function sayBriefly(text) {
+  let el = $('say');
+  if (!el) { el = document.createElement('div'); el.id = 'say'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  el.textContent = text; el.hidden = false;
+  clearTimeout(sayTimer); sayTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+syncPlayer();
+// ---- Notes saved to a file and brought back (ui/notes.js).
+$('notesSave').onclick = () => {
+  let d;
+  try { d = gatherNotes(); } catch (e) { $('notesWord').textContent = 'This browser keeps no notes here.'; return; }
+  if (!Object.keys(d.worlds).length) { $('notesWord').textContent = 'There are no notes to save yet. Pick a hex on the map to write one.'; return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
+  a.download = `world notes ${d.made.slice(0, 10)}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const n = Object.keys(d.worlds).length;
+  $('notesWord').textContent = `Saved ${d.count} note${d.count === 1 ? '' : 's'} from ${n} world${n === 1 ? '' : 's'}.`;
+};
+$('notesLoad').onclick = () => $('notesFile').click();
+$('notesFile').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const r = restoreNotes(await f.text());
+    $('notesWord').textContent = `Brought back ${r.added} note${r.added === 1 ? '' : 's'}${r.joined ? `, and added to ${r.joined} you had already` : ''}${r.same ? `; ${r.same} ${r.same === 1 ? 'was' : 'were'} here already` : ''}.`;
+    if (st.world) { st.notes = loadNotes(st.seed); restoreCompany(); renderPanel(); requestDraw(); }
+  } catch (err) { $('notesWord').textContent = err.message; }
+};
 // ---- The world's own sheet, from its chip in the top bar: its seed, another, or chance.
 menuBtn.onclick = () => {
   if (!menu.hidden) { closeMenu(); return; }
@@ -2161,6 +2258,7 @@ function routePanel() {
 }
 // Notes on a hex, kept in this browser.
 function notesHtml(i) {
+  if (st.player) return ''; // (what the game master has written is his own)
   let v = '';
   try { v = localStorage.getItem(`note:${st.seed}:${i}`) || ''; } catch (e) { /* ignore */ }
   return `<h3>Your notes</h3><textarea class="note" data-note="${i}" placeholder="Anything to remember about this hex…">${esc(v)}</textarea>`;
@@ -2182,7 +2280,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (st.view === 'city') over = !!cityHit(st.city, p.x, p.y);
   else if (st.view === 'world' && !st.routeMode) {
     if (!deep()) over = !!townAt(p);
-    else if (i >= 0) { const d = DG().at(p.x, p.y), h = d >= 0 && st.landCache.has(d) ? st.landCache.get(d).hm : null, it = h ? countryHit(h, (p.x - h.x) * MI, (p.y - h.y) * MI, MI / st.cam.s) : null; over = !!it && (it.kind === 'main' || it.idx != null); }
+    else if (i >= 0) { const d = DG().at(p.x, p.y), h = d >= 0 && st.landCache.has(d) ? st.landCache.get(d).hm : null, it = h ? countryHit(h, (p.x - h.x) * MI, (p.y - h.y) * MI, MI / st.cam.s, st.player) : null; over = !!it && (it.kind === 'main' || it.idx != null); }
   }
   canvas.classList.toggle('over', over);
   if (st.view !== 'world') { tip.hidden = true; return; }

@@ -25,7 +25,15 @@ export function eponymOf(rng, ck, who) {
   return stem + end;
 }
 
+// (No place of these worlds is called by the name of a real one: Nagasaki, Rostov, Xinjiang.
+// The syllables of the peoples make some of them by chance: data/names.json, "real".)
+const REAL = new Set(N.real);
 export function placeName(rng, ck) {
+  let n = makePlaceName(rng, ck);
+  for (let k = 0; k < 40 && REAL.has(n); k++) n = makePlaceName(rng, ck);
+  return n;
+}
+function makePlaceName(rng, ck) {
   const n = cn(ck);
   if (n) {
     const E = CULTURES[ck].eponym;

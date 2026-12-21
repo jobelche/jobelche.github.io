@@ -562,13 +562,17 @@ export function drawWorld(ctx, world, cam, view, opts) {
   const showVillages = s > opts.fitS * 2;
   const showTowns = s > opts.fitS * 1.1;
   const symbols = [];
+  // (On a small page the marks are drawn smaller, or they hide the land they stand on: on a
+  // phone two hundred miles of country lay under a dozen cities. They come up to their full
+  // size as the map is brought closer.)
+  const small = Math.max(0.55, Math.min(1, Math.sqrt(view.w / 1000))), mk = small + (1 - small) * Math.max(0, Math.min(1, (s / opts.fitS - 1) / 4));
   for (const st of world.settlements) {
     const h = world.hexes[st.hex], x = st.x ?? h.x, y = st.y ?? h.y;
     if (h.know < 0.15) continue;
     if (st.tier === 'village' && !showVillages && s < opts.fitS * 1.4) continue;
     // (Its mark, which it keeps however close the map is brought: never smaller than the
     // ground its houses cover.)
-    const r = settlementSymbol(ctx, st, x, y, px * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))), (townSize(st).R / M_PER_UNIT) * 0.85);
+    const r = settlementSymbol(ctx, st, x, y, px * mk * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))), (townSize(st).R / M_PER_UNIT) * 0.85);
     const show = st.tier === 'capital' || st.tier === 'city' || ((st.tier === 'town' || st.tier === 'fort') && showTowns) || showVillages;
     if (show) symbols.push({ st, x, y, r, text: h.know < 0.4 ? `${st.name}?` : st.name, faded: h.know < 0.4 });
   }

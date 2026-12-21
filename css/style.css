@@ -103,7 +103,7 @@ canvas.routing { cursor: crosshair; }
 .corner { display: none; }
 /* (Until a map is on the page there is nothing for any of these to belong to: the cover,
    the sojourner's sheet and the bar that says a world is being built have the page alone.) */
-body:not(.mapped) .tools, body:not(.mapped) .hint, body:not(.mapped) .gaztab, body:not(.mapped) aside, body:not(.mapped) .card, body:not(.mapped) .corner, body:not(.mapped) #menuBtn, body:not(.mapped) #crumbs { display: none !important; }
+body:not(.mapped) .tools, body:not(.mapped) .hint, body:not(.mapped) .gaztab, body:not(.mapped) aside, body:not(.mapped) .card, body:not(.mapped) .corner, body:not(.mapped) #menuBtn, body:not(.mapped) #playerBtn, body:not(.mapped) #crumbs { display: none !important; }
 body.cover main { display: flex !important; }
 
 /* A word of advice at the foot of the map, which goes once the map has been moved. */
@@ -272,22 +272,22 @@ body.sheet.mapbig #stats, body.sheet.mapbig #panel { display: none; }
   #crumbs { font-size: 13.5px; }
   main { flex-direction: column; }
   .tools { top: 15px; left: 15px; gap: 5px; }
-  .chip { width: 36px; height: 36px; }
-  .chip.quiet { width: 28px; height: 28px; }
+  .chip { width: 44px; height: 44px; }
+  .chip.quiet { width: 40px; height: 40px; }
   .narrowonly { display: inline-flex; }
   .tray { display: none; position: absolute; left: 0; top: calc(100% + 5px); gap: 5px; padding: 6px; margin-left: -7px; border: 1px solid var(--rule); border-radius: 6px; background: rgba(246, 239, 220, .96); box-shadow: 0 4px 12px rgba(46, 36, 25, .35); }
-  .tools.open .tray { display: grid; grid-template-columns: repeat(3, 36px); }
+  .tools.open .tray { display: grid; grid-template-columns: repeat(3, 44px); }
   .tools.open .tray .chip { box-shadow: none; }
   body.sheet:not(.mapbig) .tools { top: 13px; left: 13px; gap: 4px; }
-  body.sheet:not(.mapbig) .chip:not(.quiet) { width: 31px; height: 31px; }
-  body.sheet:not(.mapbig) .tools.open .tray { grid-template-columns: repeat(3, 31px); }
   body.sheet:not(.mapbig) .corner { top: 13px; right: 13px; }
   body.sheet:not(.mapbig) .hint { font-size: 11px; padding: 3px 9px; bottom: 14px; }
   aside { width: auto; height: 46dvh; border-left: 0; border-top: 3px double var(--rule); padding: 10px 14px 30px; }
-  .gaztab { right: auto; left: 50%; top: auto; bottom: 0; transform: translateX(-50%); writing-mode: horizontal-tb; padding: 6px 16px 7px; border: 1px solid var(--rule); border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 14px; }
+  .gaztab { right: auto; left: 50%; top: auto; bottom: 0; transform: translateX(-50%); writing-mode: horizontal-tb; padding: 6px 16px 7px; min-height: 44px; border: 1px solid var(--rule); border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 14px; }
   .gaztab .ico { transform: none; }
   .hint { bottom: 44px; font-size: 12.5px; }
   .card { max-width: 220px; }
+  .card .cardx { width: 36px; height: 36px; }
+  .btn, .statblock .acts .btn, .statblock .tabs button { min-height: 44px; }
 }
 .enc td { padding: 4px; }
 .enc .tone-violent td:first-child { color: #8b1a0f; font-weight: 600; }
@@ -472,3 +472,18 @@ details.thread ol { margin: 4px 0 8px; padding-left: 1.3em; }
 details.thread li { padding: 3px 0; line-height: 1.4; }
 details.thread li.here { background: rgba(138, 58, 34, .08); }
 details.thread .where { font-variant: small-caps; }
+
+/* Lists folded away by kind (a great city's shops). */
+details.fold { border-bottom: 1px dotted var(--line, #cdbb94); }
+details.fold > summary { cursor: pointer; padding: 7px 0; line-height: 1.3; }
+details.fold > summary .n { float: right; color: #8a6d4a; font-size: .9em; }
+details.fold > ul.list, ul.list.one { margin: 0; padding-left: 14px; list-style: none; }
+.page ul.list.one { border-bottom: 1px dotted var(--line, #cdbb94); padding: 7px 0; margin: 0; }
+.page details.fold > ul.list { padding-left: 14px; }
+.page section:has(details.fold) { break-inside: auto; }
+@media (max-width: 760px) { details.fold > summary, details.thread > summary { min-height: 30px; padding: 9px 0; } }
+
+/* The players' view: a mark of it that cannot be missed, and what was just said. */
+body.players header { box-shadow: inset 0 -3px 0 #c0521a; }
+#say { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); z-index: 45; padding: 8px 14px; border: 1px solid var(--rule); border-radius: 4px; background: #fbf3de; color: var(--ink); font-size: 14px; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); pointer-events: none; max-width: 90vw; text-align: center; }
+#say[hidden] { display: none; }

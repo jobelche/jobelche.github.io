@@ -85,9 +85,18 @@ export function nameThing(rng, ck, kind, ctx = {}) {
     if (!ctx.taken || !ctx.taken.has(out)) break;
   }
   if (!out) out = (ctx.label || ctx.trade) && ctx.owner ? `${ctx.label || ctx.trade} of ${ctx.owner}` : ctx.label || ctx.trade || 'Nameless';
-  // Two of a name in one town: the later is the New one, or the Lower, or the Little.
+  // Two of a name in one town: the later is the New one, or the Lower, or its owner's.
   if (ctx.taken) {
-    if (ctx.taken.has(out)) { const base = out.replace(/^The /, ''); for (const w of ['New', 'Old', 'Lower', 'Upper', 'Little', 'Far']) { out = `The ${w} ${base}`; if (!ctx.taken.has(out)) break; } }
+    // (A great city has more shrines and shops than its people have names for: one capital
+    // had thirty-eight Far Sun Stones of Tlalok. After the New one and the Old, a house is
+    // known by whose it is, name and family, and then by both: data/names.json, "apart".)
+    if (ctx.taken.has(out)) {
+      const base = out.replace(/^The /, ''), what = ctx.label || ctx.trade, AP = TABLES.names.apart;
+      const whose = ctx.owner && what ? AP[!ctx.label && TRADER.test(what) ? 'trader' : 'other'].replace('{owner}', ctx.owner).replace('{what}', what) : null;
+      const tries = [...['New', 'Old'].map((w) => `The ${w} ${base}`), ...(whose ? [whose] : []), ...['Lower', 'Upper', 'Little', 'Far'].map((w) => `The ${w} ${base}`), ...(whose ? TABLES.names.again.map((w) => `The ${w} ${whose}`) : [])];
+      const free = tries.find((t) => !ctx.taken.has(t));
+      if (free) out = free; else { let k = 2; while (ctx.taken.has(`${base} (${k})`)) k++; out = `${base} (${k})`; }
+    }
     ctx.taken.add(out);
   }
   return out;

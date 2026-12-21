@@ -18,6 +18,7 @@
   <header>
     <div class="brand">Fantasy World Generator</div>
     <nav id="crumbs"></nav>
+    <button type="button" id="playerBtn" class="chip quiet" data-icon="eye" title="Player view: hide the secrets" aria-pressed="false"></button>
     <button type="button" id="menuBtn" class="chip quiet" data-icon="globe" title="This world, and other worlds" aria-haspopup="true" aria-expanded="false"></button>
     <div id="menu" class="pop menu" hidden>
       <button type="button" class="popx" data-close data-icon="close" data-icon-size="16" title="Close"></button>
@@ -31,6 +32,9 @@
         </div>
       </form>
       <button type="button" id="random" class="btn secondary wide" data-icon="die" data-icon-size="18">A world left to chance</button>
+      <h3>Your notes</h3>
+      <p class="sub" id="notesWord">Notes are kept in this browser only. Save them to a file to keep them safe or move them.</p>
+      <div class="seedrow"><button type="button" id="notesSave" class="btn secondary">Save to a file</button><button type="button" id="notesLoad" class="btn secondary">Bring back a file</button><input type="file" id="notesFile" accept=".json,application/json" hidden></div>
       <button type="button" id="toStart" class="linkish">The worlds opened here before →</button>
     </div>
   </header>

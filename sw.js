@@ -104,6 +104,7 @@ const FILES = [
  "js/ui/icons.js",
  "js/ui/main.js",
  "js/ui/maptools.js",
+ "js/ui/notes.js",
  "js/ui/places.js",
  "js/ui/sojourner.js",
  "js/ui/store.js",

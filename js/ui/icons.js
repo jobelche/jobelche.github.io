@@ -17,6 +17,9 @@ const LINES = {
   // A picture set down in a tray: save this view.
   save: '<path d="M12 4v10.5M7.8 10.6 12 14.8l4.2-4.2"/><path d="M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3"/>',
   help: '<circle cx="12" cy="12" r="8.2"/><path d="M9.4 9.6a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 2.1"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/>',
+  // An eye open: everything is shown. An eye shut: the players may look.
+  eye: '<path d="M3 12c2.4-4 5.4-6 9-6s6.6 2 9 6c-2.4 4-5.4 6-9 6s-6.6-2-9-6z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeShut: '<path d="M3 10.5c2.4 3.6 5.4 5.4 9 5.4s6.6-1.8 9-5.4"/><path d="M6.2 13.8 4.6 16.2M12 16v3M17.8 13.8l1.6 2.4"/>',
   // The world: a globe on its lines.
   globe: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c-3 2.4-3 14 0 16.4M12 3.8c3 2.4 3 14 0 16.4"/><path d="M5.3 7.6h13.4M5.3 16.4h13.4" stroke-width="1"/>',
   // A die, for a world left to chance.

@@ -36,7 +36,7 @@ def run(p, tag, opts, narrow):
     pg.goto(URL + '#seed=' + SEED); pg.reload(); ready(pg)
     box = pg.evaluate("(() => { const r = document.getElementById('map').getBoundingClientRect(), h = document.querySelector('header').getBoundingClientRect(); return [r.width, innerWidth, h.height, r.height, innerHeight]; })()")
     check(f'{tag}: the map of the world has the whole page', not has(pg, 'drawer') and not shown(pg, '#panel') and abs(box[0] - box[1]) < 2 and box[3] > box[4] - box[2] - 2, str(box))
-    check(f'{tag}: under a top bar of one line', box[2] <= 44, f'{box[2]} px')
+    check(f'{tag}: under a top bar of one line', box[2] <= 50, f'{box[2]} px')
     check(f'{tag}: with the tab of its gazetteer at its edge', shown(pg, '#gazTab'))
     check(f'{tag}: and advice at its foot', shown(pg, '#hint') and not pg.evaluate("document.getElementById('hint').classList.contains('gone')"), pg.inner_text('#hint'))
     if narrow:

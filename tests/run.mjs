@@ -139,7 +139,7 @@ function checkWall(tag, c) {
     check(!W.wet || (W.ditch > 0 && !!c.river), `${tag}: a moat with no river to fill it`);
     if (!old && !W.citadel) {
       const t = (WALLSIZE.by[M.key] = WALLSIZE.by[M.key] || []);
-      t.push([c.settlement.pop, W.T, W.high]); WALLSIZE.n++; WALLSIZE.ditched += W.ditch > 0 ? 1 : 0; WALLSIZE.moats += W.wet ? 1 : 0;
+      t.push([c.settlement.pop, W.T, W.high, c.settlement.tier === 'fort']); WALLSIZE.n++; WALLSIZE.ditched += W.ditch > 0 ? 1 : 0; WALLSIZE.moats += W.wet ? 1 : 0;
     }
     check(M.key !== 'timber' || W.water.every((x) => x.kind === 'piles'), `${tag}: a palisade crosses water on something other than piles`);
     for (const x of W.water) check(x.kind !== 'arches' || x.w <= 46.5, `${tag}: arches ${x.w.toFixed(0)} m long`);
@@ -506,7 +506,11 @@ function checkLanes(tag, hm, world = null) {
   check(!adrift, `${tag}: ${adrift} lanes lead nowhere`);
   check(!wide, `${tag}: ${wide} lanes wade a river too wide to wade`);
   const places = hm.items.filter((it) => it.seed && it.kind !== 'farm');
-  check(places.length <= 40, `${tag}: ${places.length} villages and hamlets in one hex`);
+  // (Forty to a hex of 125 square miles, and in that measure to a district, which may be twice
+  // as large: a rich one of 250 square miles with 46 is less crowded than a hex with 25.)
+  let own = 0;
+  for (let y = -hm.RAD; y <= hm.RAD; y += 0.8) for (let x = -hm.RAD; x <= hm.RAD; x += 0.8) if (hm.owns(x, y)) own += 0.64;
+  check(places.length <= Math.max(40, own * 40 / 125), `${tag}: ${places.length} villages and hamlets in ${Math.round(own)} square miles`);
   // Every village has the land to feed it within a walk.
   for (const it of places) if (it.kind === 'village') check(it.pop >= 120 && it.pop <= 500, `${tag}: a village of ${it.pop}`);
 }
@@ -624,6 +628,13 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
       const reach = Math.max(...t.steps.map((x) => { const a = placeAtStory(w, t.steps[0].place), b = placeAtStory(w, x.place); return Math.hypot(a[0] - b[0], a[1] - b[1]) * 12 / (HEX * Math.sqrt(3)); }));
       check(reach > 3, `${seed}: the thread "${t.title}" never leaves its first place`);
     }
+    // (A thread that comes back to a place is one thread there; no two threads open with the
+    // same words; and no tale is told twice while another that would fit is untold.)
+    for (const M of [ST.byTown, ST.byHex]) for (const [id, e] of M) check(new Set(e.steps.map((x) => x.thread)).size === e.steps.length, `${seed}: a thread is noted twice at ${id}`);
+    check(new Set(ST.threads.map((t) => t.hook)).size === ST.threads.length, `${seed}: two threads open with the same words`);
+    check(new Set(ST.threads.map((t) => t.key)).size >= Math.min(ST.threads.length, 7), `${seed}: only ${new Set(ST.threads.map((t) => t.key)).size} kinds of thread among ${ST.threads.length}`);
+    // (No place has the name of a real city or province.)
+    { const real = new Set(ALL_TABLES.names.real), bad = [...w.settlements, ...w.ruins].filter((x) => real.has(x.name)); check(!bad.length, `${seed}: real places' names are given: ${bad.map((x) => x.name).join(', ')}`); }
     const starts = ST.threads.map((t) => `${t.steps[0].place.kind}:${t.steps[0].place.id}`);
     check(new Set(starts).size === starts.length, `${seed}: two threads begin in the same place`);
     for (const [id, e] of ST.byTown) check(!!w.settlements[id] && (e.events.length || e.steps.length), `${seed}: the storylines are noted at a town that is not there`);
@@ -639,6 +650,11 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
         said++; tally[r.truth]++; kinds[r.kind] = (kinds[r.kind] || 0) + 1;
         check(whole(r.text) && (r.truth === 'true' || whole(r.really)), `${seed}: a rumour at ${s.name} is not filled in: ${r.text} / ${r.really}`);
         check(!r.link || placeOk(r.link), `${seed}: a rumour at ${s.name} points at no real place`);
+        check(!r.link || r.link.kind !== 'town' || r.link.id !== s.id, `${seed}: a rumour at ${s.name} points to ${s.name} itself`);
+        // (An army that "never went home" is not camped in its own country.)
+        const camp = r.text.match(/^The (.+) never went home after .* a day past (.+) and waiting/), at = camp && w.settlements.find((x) => x.name === camp[2]);
+        if (at && at.realm >= 0) check(!w.realms[at.realm].name.includes(camp[1]), `${seed}: at ${s.name} the ${camp[1]} is said to be camped away from home, in its own country`);
+        check(!/ is dear here| ended as | over (heirs|herds|faith|sea|mines|river),/.test(r.text + r.really), `${seed}: a rumour at ${s.name} is badly put: ${r.text} ${r.really}`);
         check(r.kind !== 'feud', `${seed}: ${s.name} hears of its quarters before it has been laid out`);
         // (What is true names the real thing, where it really is.)
         if (r.truth === 'true' && (r.kind === 'ruin' || r.kind === 'short') && r.link) {
@@ -669,6 +685,11 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, mine.x, mine.y);
     checkSent(`${seed}: ${s.name}`, c, hm, w);
+    { // No two houses of business, shrines or halls of one town share a name.
+      const seen = new Map(); let twice = 0, ex = '';
+      for (const b of c.buildings) if (['inn', 'tavern', 'shop', 'shrine', 'temple', 'guildhall'].includes(b.type) && b.name) { if (seen.has(b.name)) { twice++; ex = b.name; } seen.set(b.name, 1); }
+      check(!twice, `${seed}: ${s.name} has ${twice} houses of business of a name with another (${ex})`);
+    }
     // (Once the town is laid out, its taverns may also tell of a quarrel between two of its real quarters.)
     for (const r of rumoursFor(w, s, c)) if (r.kind === 'feud') check(c.districts.filter((d) => r.text.includes(d.name.replace(/^the /i, ''))).length >= 2, `${seed}: ${s.name}'s quarrel is between quarters it has not got: ${r.text}`);
     checkDocks(`${seed}: ${s.name}`, c);
@@ -979,9 +1000,10 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const lines = [];
   for (const [key, list] of Object.entries(WALLSIZE.by)) {
     list.sort((a, b) => a[0] - b[0]);
-    const half = Math.floor(list.length / 2), mean = (l, k) => l.reduce((a, x) => a + x[k], 0) / Math.max(1, l.length);
-    const small = list.slice(0, half), great = list.slice(list.length - half);
-    if (half >= 3) check(mean(great, 1) > mean(small, 1), `walls: ${key} walls of the greater towns are ${mean(great, 1).toFixed(1)} m thick and of the smaller ${mean(small, 1).toFixed(1)} m`);
+    const mean = (l, k) => l.reduce((a, x) => a + x[k], 0) / Math.max(1, l.length);
+    // (A fort has the same least wall however few hold it, so only towns are set against towns.)
+    const towns = list.filter((x) => !x[3]), th = Math.floor(towns.length / 2), small = towns.slice(0, th), great = towns.slice(towns.length - th);
+    if (th >= 3) check(mean(great, 1) > mean(small, 1), `walls: ${key} walls of the greater towns are ${mean(great, 1).toFixed(1)} m thick and of the smaller ${mean(small, 1).toFixed(1)} m`);
     lines.push(`${key} ${list.length} (${Math.min(...list.map((x) => x[1]))} to ${Math.max(...list.map((x) => x[1]))} m thick, ${Math.min(...list.map((x) => x[2]))} to ${Math.max(...list.map((x) => x[2]))} m high)`);
   }
   check(WALLSIZE.n > 20 && WALLSIZE.ditched === WALLSIZE.n, `walls: ${WALLSIZE.ditched} of ${WALLSIZE.n} town walls have a ditch`);

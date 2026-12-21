@@ -209,7 +209,7 @@ export function closesText(c) {
   const n = closesOf(c), W = FIELDS.words, U = FIELDS.uses;
   if (!n.all) return '';
   const bits = USE_KEYS.filter((u) => n[u]).map((u) => `${n[u]} ${n[u] > 1 ? U[u].name : U[u].one}`);
-  if (!bits.length) return W.all.replace('{n}', n.all);
+  if (!bits.length) return n.all === 1 ? W.allOne : W.all.replace('{n}', n.all);
   if (n.crop) bits.push(W.ploughed.replace('{n}', n.crop));
   return W.closes.replace('{list}', bits.join(', '));
 }

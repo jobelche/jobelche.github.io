@@ -3488,6 +3488,54 @@ All sixteen worlds were built again and are sound on every one of the six, and
 `tests/run.mjs` holds every world to them. Worlds saved before this are rebuilt
 (`GEN_VERSION` 2026-12-20a).
 
+### 10af. A reading of the pages, and the players' view *(21 December 2026)*
+
+The site was gone through as a phone user at a table would, its pages read as text, and
+what looked wrong was measured over five worlds.
+
+**Mended.**
+
+- *Real names.* The peoples' syllables make some real names by chance (Xinjiang,
+  Nagasaki, Rostov). Every name each people can make was screened against the world's
+  cities of 100,000 and more and the provinces of China; those are listed in
+  `data/names.json` ("real") and never given to a place.
+- *A thread shown twice* on the page of a town it begins and ends in. It is one thread
+  there, with both its steps marked.
+- *An army "that never went home" camped in its own country.* A line of the rumour table
+  may now have `needs` and `not` of its own, asked of the thing it is about: where a war
+  was fought, whether anyone won. The cause and the end of a war are told in words (they
+  had been the bare keys of the chronicle: "over heirs, and ended as a").
+- *Namesakes in one town.* One capital had thirty-eight Far Sun Stones of Tlalok. After
+  the New one and the Old, a house is known by its owner's whole name (`names.json`,
+  "apart"). Shops, which had never been told apart at all, now are; a tavern is named by
+  the people who keep it.
+- *Labels.* "Density" measured how much the land gives, and is called Countryside; a town
+  with a form of government and no named ruler says Government.
+
+**The players' view.** The eye in the top bar. All these pages are written for whoever runs
+the table; with the eye shut the phone can be handed across it. Hidden: whether a rumour
+is so and where it points, the realms' news, the threads, the underworld and its front,
+troubles and tempers in a house, encounter tables, what a hex-crawl would turn up (on
+the page and on the map), and the notes. Left: what anybody could see or be told. **Anything
+new that is for the game master alone must ask `st.player` before it is written.**
+
+**Notes to a file** (`js/ui/notes.js`; the globe's sheet). Notes, home town and company,
+of every world, by seed. Bringing a file back never loses what is here: where both have
+something to say of one hex, the file's is added under it.
+
+**On a phone.** The map opens closer on a tall page, over the middle of where people live;
+marks of places are drawn smaller there and grow to their full size as it is brought in;
+every button is 40 px or more; a great city's shops, inns and shrines are folded by kind
+under their number. Six more threads were written (the bride who turned back, the grain
+counted twice, a toll nobody ordered, good money and bad, the physician's rounds, the
+town that answered letters), each thread has three openings, and a tale is told twice in
+a world only when no other fits.
+
+Two tests were measuring the wrong thing and were put right: villages were counted forty
+to a *hex*, though a district may be twice a hex's size (now by area); and the walls of
+greater and smaller towns were compared with forts among them, which have one least wall
+whatever their number.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

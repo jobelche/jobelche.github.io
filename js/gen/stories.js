@@ -16,6 +16,7 @@ import { PRODUCE } from './land.js';
 import { exploreHex } from './hexcrawl.js';
 import { riverLines, nearestRiver } from './riverlines.js';
 import { HEX, hexAt } from './hexgrid.js';
+import { domainAt } from './landread.js';
 
 export const STORIES = TABLES.stories;
 const S = STORIES, MI = 12 / (HEX * Math.sqrt(3)); // miles to one unit of the map
@@ -235,14 +236,16 @@ export function storiesOf(world) {
   }
   // Threads: each three or four steps in different real places.
   const total = Math.max(S.threads.least, Math.min(S.threads.most, Math.round(world.settlements.length / S.threads.per)));
-  const used = new Set(), starts = new Set();
+  const used = new Set(), starts = new Set(), told = new Map();
+  // (A tale told a second time in one world is told in other words.)
+  const freshHook = (T) => { const had = told.get(T.key) || [], left = T.hook.filter((h) => !had.includes(h)), h = rng.pick(left.length ? left : T.hook); told.set(T.key, [...had, h]); return h; };
   for (let tries = 0; threads.length < total && tries < total * 8; tries++) {
     const realm = rng.weighted(world.realms.map((r) => [r, Math.max(1, known.get(r.id).K.mine.length)])), kn = known.get(realm.id);
     const ctx = { ...kn.K.t, ...kn.gives };
     const pool = S.threads.list.filter((t) => allowed(t, ctx) && !used.has(`${realm.id}:${t.key}`));
     if (!pool.length) continue;
     // (A tale already told somewhere in the world is told again elsewhere only now and then.)
-    const T = rng.weighted(pool.map((x) => [x, (x.weight || 1) / (1 + 5 * threads.filter((t) => t.key === x.key).length)])), slots = kn.casts.cast(T.cast);
+    const T = rng.weighted(pool.map((x) => [x, (x.weight || 1) / (1 + 40 * threads.filter((t) => t.key === x.key).length)])), slots = kn.casts.cast(T.cast);
     used.add(`${realm.id}:${T.key}:${tries >> 3}`); // (the same thread may come again in a large realm, a good deal later)
     if (!slots) { used.add(`${realm.id}:${T.key}`); continue; }
     const steps = [];
@@ -254,7 +257,7 @@ export function storiesOf(world) {
     const key0 = steps.length ? `${steps[0].place.kind}:${steps[0].place.id}` : '';
     if (steps.length < 3 || starts.has(key0) || new Set(steps.map((x) => `${x.place.kind}:${x.place.id}`)).size < 3) continue;
     starts.add(key0); used.add(`${realm.id}:${T.key}`);
-    threads.push({ id: threads.length, key: T.key, title: T.title, realm: realm.id, hook: fill(rng.pick(T.hook), slots), steps });
+    threads.push({ id: threads.length, key: T.key, title: T.title, realm: realm.id, hook: fill(freshHook(T), slots), steps });
   }
   // Where each touches the map.
   const byTown = new Map(), byHex = new Map();
@@ -262,7 +265,10 @@ export function storiesOf(world) {
     const M = place.kind === 'town' ? byTown : byHex, id = place.kind === 'ruin' ? place.hex : place.id;
     if (!M.has(id)) M.set(id, { events: [], steps: [] });
     const e = M.get(id);
-    if (what.event) { if (!e.events.includes(what.event)) e.events.push(what.event); } else e.steps.push(what);
+    if (what.event) { if (!e.events.includes(what.event)) e.events.push(what.event); return; }
+    // (A thread that comes back to where it began is one thread there, with both its steps.)
+    const had = e.steps.find((x) => x.thread === what.thread);
+    if (had) had.ns.push(what.n); else e.steps.push({ ...what, ns: [what.n] });
   };
   for (const e of events) for (const p of e.where) note(p, { event: e });
   for (const t of threads) t.steps.forEach((st, n) => note(st.place, { thread: t, n }));
@@ -299,7 +305,10 @@ export function rumoursFor(world, s, city = null) {
   if (realm) for (const e of world.chronicle.filter((x) => x.kind === 'war' && x.realms && x.realms.includes(realm.id)).slice(-2)) {
     const b = (world.battles || []).find((x) => x.war === e.name), o = world.realms[e.realms.find((i) => i !== realm.id)];
     const link = e.place != null && world.settlements[e.place] ? townPlace(world.settlements[e.place]) : null;
-    cands.push(['war', { war: e.name, battle: (b && b.place) || (link && link.name) || 'the border', neighbour: o ? bare(o.name) : 'enemy', years: Math.round(-e.year), cause: S.words.causes[e.cause] || e.cause || 'an old grudge', outcome: S.words.outcomes[e.outcome] || e.outcome || 'nothing settled' }, link]);
+    // (Where it was fought is this realm's own land, or the other's, or neither's; and whether either had the better of it.)
+    const field = e.place != null && world.settlements[e.place] ? world.settlements[e.place].realm : e.at ? domainAt(world, e.at).realm : -1;
+    const A = world.realms[e.realms[0]], B = world.realms[e.realms[1]], end = (S.words.outcomes[e.outcome] || S.words.outcomes.draw).replace('{a}', A ? bare(A.name) : 'one').replace('{b}', B ? bare(B.name) : 'other');
+    cands.push(['war', { _is: { undecided: e.outcome === 'draw' || e.outcome === 'truce' ? 1 : 0, 'fought:theirs': o && field === o.id ? 1 : 0 }, war: e.name, battle: (b && b.place) || (link && link.name) || 'the border', neighbour: o ? bare(o.name) : 'enemy', years: Math.round(-e.year), cause: S.words.causes[e.cause] || 'an old grudge', outcome: end }, link]);
   }
   // What the town is short of, and who makes it.
   {
@@ -355,9 +364,11 @@ export function rumoursFor(world, s, city = null) {
     const K = kinds[c[0]];
     let truth = K.truth || rng.weighted(Object.entries(R.truth));
     if (!K[truth] || !K[truth].length) truth = K.true ? 'true' : Object.keys(K).find((k) => Array.isArray(K[k]));
-    const text = fill(rng.pick(K[truth]), c[1]).replace(/\s+$/, '');
+    // (A line may be a plain one, or one with what it needs of the thing it is about.)
+    const lines = K[truth].filter((l) => typeof l === 'string' || allowed(l, c[1]._is || {})), line = rng.pick(lines.length ? lines : K[truth]);
+    const text = fill(typeof line === 'string' ? line : line.text, c[1]).replace(/\s+$/, '');
     const really = K.really && K.really[truth] ? fill(K.really[truth], c[1]) : '';
-    out.push({ kind: c[0], text, truth, label: R.words[truth] || truth, really, link: c[2] || null });
+    out.push({ kind: c[0], text, truth, label: R.words[truth] || truth, really, link: c[2] && !(c[2].kind === 'town' && c[2].id === s.id) ? c[2] : null }); // (no need to be sent to the town one is in)
   }
   M.set(key, out);
   return out;

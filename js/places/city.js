@@ -1079,12 +1079,15 @@ export function generateCity(s) {
   // as most alehouses were.
   const signs = new Set(), signAgain = makeRng(`${s.seed}:signs`), nameAgain = makeRng(`${s.seed}:names`);
   const nextTavernName = (bd, word) => {
-    let name = (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, ck);
-    for (let tries = 0; signs.has(name) && tries < 12; tries++) name = tavernName(signAgain, ck);
+    const bc = (bd && bd.culture) || ck; // (a house is named, as it is built, in the way of the people who keep it)
+    let name = (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, bc);
+    for (let tries = 0; signs.has(name) && tries < 12; tries++) name = tavernName(signAgain, bc);
     if (signs.has(name) && bd && bd.owner) {
       const what = word || CULTURES[bd.culture || ck].labels.tavern || TYPES.tavern.label;
       name = WORDS.names.keeper.replace('{owner}', bd.owner.split(' ')[0]).replace('{word}', what);
       if (signs.has(name)) name = WORDS.names.plain.replace('{word}', what).replace('{owner}', bd.owner);
+      // (Two keepers of one name: the later house is the New one, or the Old, or the Lower.)
+      if (signs.has(name)) { const base = name; name = TABLES.names.again.map((w) => `The ${w} ${base}`).find((t) => !signs.has(t)) || base; }
     }
     signs.add(name);
     return name;
@@ -1103,7 +1106,7 @@ export function generateCity(s) {
     else if (E && E.plain) bd.name = nameThing(rng, bc, 'guildhall', { owner: bd.owner, town: s.name, label: word, taken });
     else if (type === 'tavern' || type === 'inn') bd.name = nextTavernName(bd, word);
     else if (PLAIN.has(type)) bd.name = WORDS.names.plain.replace('{word}', word).replace('{owner}', bd.owner);
-    else if (type === 'shop') bd.name = bd.shop ? nameThing(rng, bc, 'shop', { owner: bd.owner, trade: bd.shop, town: s.name }) : WORDS.names.plain.replace('{word}', word).replace('{owner}', bd.owner);
+    else if (type === 'shop') bd.name = bd.shop ? nameThing(rng, bc, 'shop', { owner: bd.owner, trade: bd.shop, town: s.name, taken }) : WORDS.names.plain.replace('{word}', word).replace('{owner}', bd.owner);
     else bd.name = nameThing(rng, bc, nameKind(type), { owner: bd.owner, town: s.name, label: word, taken, god: type === 'temple' || type === 'shrine' ? (F.oneGod ? F.god : type === 'temple' ? patronFor(bc).name : null) : null });
     if (word !== TYPES[type].label) bd.label = word; else delete bd.label;
   };
