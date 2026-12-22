@@ -30,7 +30,19 @@ import { PALETTES, makeTongue } from './tongue.js';
 
 const H = TABLES.hearts, HEARTS = byKey(H.hearts), HOMES = byKey(TABLES.homes.homes), KITCHENS = byKey(TABLES.kitchens.kitchens), ARTS = byKey(TABLES.arts.arts);
 export const JUSTICE = byKey(TABLES.justice.justice), RANKS = byKey(TABLES.ranks.ranks), OFFENCES = byKey(TABLES.offences.offences);
-export const MONEY = byKey(TABLES.currencies.currencies), AVERSIONS = byKey(TABLES.currencies.aversions), JOINS = byKey(TABLES.joins.joins);
+// The moneys there are: those of the table, and every shape of token in every material that
+// takes it (data/currencies.json, "tokens"). Bead money is one thing, and what the bead is
+// made of is what the country has: shell where there is water, bone where there are herds.
+const TOKENS = TABLES.currencies.tokens;
+export const CURRENCIES = [...TABLES.currencies.currencies, ...TOKENS.stuffs.flatMap((s) => s.takes.map((k) => {
+  const f = TOKENS.forms.find((x) => x.key === k), say = (t) => t.replace('{adj}', s.adj).replace('{of}', s.of).replace('{good}', s.good).replace('{best}', s.best);
+  return {
+    key: `${s.key}-${f.key}`, stuff: s.key, form: f.key, weight: TOKENS.weight / s.takes.length, needs: s.needs, not: s.not, likes: s.likes, echo: s.echo, pay: TOKENS.pay,
+    name: say(f.name), units: f.units.map(([name, plural, cp]) => ({ name: say(name), plural: say(plural), cp })), text: say(f.text), judged: `${f.judged} ${s.judged}`, where: s.where, from: s.from,
+    gives: ['money:token', `money:${s.key}`, `money:${f.key}`],
+  };
+}))];
+export const MONEY = byKey(CURRENCIES), AVERSIONS = byKey(TABLES.currencies.aversions), JOINS = byKey(TABLES.joins.joins);
 export { HEARTS, HOMES, KITCHENS, ARTS };
 
 // ---- A kin as the rest of the program reads it ------------------------------------------
@@ -119,6 +131,12 @@ export function makeKins(seed, seats) {
 export const suits = (likes, ctx) => (fit(likes, ctx) / Math.max(1, Object.values(likes || {}).reduce((a, v) => a + Math.abs(v), 0))) * 4;
 
 // ---- What each people of a kin has of its own --------------------------------------------
+// A people's money, with where its people get the stuff of it, if that is told apart.
+export function moneyOf(rec) {
+  const m = MONEY[rec.money], f = m && m.from && (m.from.find((x) => x.key === rec.from) || m.from[0]);
+  return f ? { ...m, where: f.where } : m;
+}
+export const moneyTraits = (rec) => [`money:${rec.money}`, ...((MONEY[rec.money] || {}).gives || []), ...(rec.from ? [`from:${rec.from}`] : [])];
 export const partsOf = (rec, kin) => [HEARTS[kin.heart], HOMES[kin.home], KITCHENS[kin.kitchen], ...kin.arts.map((k) => ARTS[k]), JUSTICE[kin.justice], MONEY[rec.money], AVERSIONS[rec.shuns], RANKS[rec.rank], OFFENCES[rec.offence]].filter(Boolean);
 // Money, aversion, rank and offence, drawn in that order, each under what is known so far;
 // no two peoples of a world share one if there is another to be had.
@@ -126,12 +144,20 @@ export function makeCustoms(rng, rec, kin, ctx, used) {
   let c = ctx;
   const pick = (rows, table, field) => {
     const parts = partsOf(rec, kin), free = rows.filter((e) => allowed(e, c) && !leans(e, parts));
-    const e = rng.weighted(offers(free.length ? free : rows, c, { base: 0.5, pull: 1 }).map(([x, w]) => [x, w * 0.04 ** (used[`${table}:${x.key}`] || 0)]));
+    const e = rng.weighted(offers(free.length ? free : rows, c, { base: 0.5, pull: 1 }).map(([x, w]) => [x, w * 0.04 ** ((used[`${table}:${x.key}`] || 0) + (used[`stuff:${x.stuff}`] || 0)) * 0.5 ** (used[`form:${x.form}`] || 0)]));
     used[`${table}:${e.key}`] = (used[`${table}:${e.key}`] || 0) + 1;
     rec[field] = e.key; c = plus(c, [`${table}:${e.key}`, ...(e.gives || [])]);
     return e;
   };
-  const C = TABLES.currencies, m = pick(C.currencies, 'money', 'money');
+  const C = TABLES.currencies, m = pick(CURRENCIES, 'money', 'money');
+  if (m.stuff) for (const k of [`stuff:${m.stuff}`, `form:${m.form}`]) used[k] = (used[k] || 0) + 1;
+  // (Shell is got from whatever water this people has: a sea, a river, a ditch.)
+  delete rec.from;
+  if (m.from) {
+    const at = m.from.filter((f) => allowed(f, c));
+    rec.from = rng.weighted((at.length ? at : m.from).map((f) => [f.key, 0.2 + Math.max(0, ...f.by.map((k) => c[k] || 0))]));
+    c = plus(c, [`from:${rec.from}`]);
+  }
   // (Whoever pays in struck metal has got over any dislike of it.)
   if (rng.chance(C.chance)) pick(C.aversions.filter((a) => !(m.coin && a.key === 'gold')), 'shuns', 'shuns'); else delete rec.shuns;
   pick(TABLES.ranks.ranks, 'rank', 'rank');
@@ -147,8 +173,10 @@ export function makeJoins(rng, ctx, life, used) {
   while (out.length < n && list.length) {
     const j = rng.weighted(list), met = j.needs.flat().filter((k) => (c[k] || 0) > 0 && !k.startsWith('heart:'));
     out.push(j.key); used[j.key] = (used[j.key] || 0) + 1;
-    for (const k of met) spent.add(k);
-    list = list.filter(([x]) => x !== j && !x.needs.flat().some((k) => spent.has(k)));
+    // (All that is known of its money, shape and stuff and source, is one subject.)
+    const about = (k) => k.replace(/^(money|from):.*/, 'money');
+    for (const k of met) spent.add(about(k));
+    list = list.filter(([x]) => x !== j && !x.needs.flat().some((k) => spent.has(about(k))));
   }
   return out;
 }

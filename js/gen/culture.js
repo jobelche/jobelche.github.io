@@ -27,7 +27,7 @@ import { TABLES, byKey } from './tables.js';
 import { landTraits, plus, blend, fit, allowed, best, draw, offers } from './traits.js';
 import { PACKS, packForLand } from './styles.js';
 import { makeFaiths } from './faith.js';
-import { composeKin, sayings, makeKins, makeCustoms, makeJoins, suits as suitLand, MONEY, AVERSIONS, JUSTICE, RANKS, OFFENCES, JOINS, ARTS, HOMES, KITCHENS } from './kin.js';
+import { composeKin, sayings, makeKins, makeCustoms, makeJoins, moneyOf, moneyTraits, suits as suitLand, AVERSIONS, JUSTICE, RANKS, OFFENCES, JOINS, ARTS, HOMES, KITCHENS } from './kin.js';
 
 const WAYS = byKey(TABLES.ways), NAMES = byKey(TABLES.peopleNames);
 export const CULTURES = {}, KINS = {};
@@ -50,7 +50,7 @@ const lean = (list, prefers, k = 1) => {
 // One people as a culture: its family's ways, with its own name, its own account of
 // itself, its own turn of place-name, and what its way of life changes.
 function compose(key, rec) {
-  const F = CULTURES[rec.family] || CULTURES.common, W = WAYS[rec.way] || {}, coin = MONEY[rec.money];
+  const F = CULTURES[rec.family] || CULTURES.common, W = WAYS[rec.way] || {}, coin = moneyOf(rec);
   return {
     ...F,
     ...(W.prefers ? { shapes: { ...F.shapes, rural: lean(F.shapes.rural, W.prefers), urban: lean(F.shapes.urban, W.prefers, 0.5) } } : {}),
@@ -76,7 +76,7 @@ export function registerPeoples({ kins, peoples }) {
 export function customsOf(ck) {
   const C = CULTURES[ck], P = C && C.custom;
   if (!P) return null;
-  const m = MONEY[P.money], a = AVERSIONS[P.shuns], rank = RANKS[P.rank], off = OFFENCES[P.offence];
+  const m = moneyOf(P), a = AVERSIONS[P.shuns], rank = RANKS[P.rank], off = OFFENCES[P.offence];
   return {
     kin: C.kin, epithet: C.epithet, heart: C.idea, home: HOMES[C.home].text, table: KITCHENS[C.kitchen].text, arts: C.arts.map((k) => ARTS[k].text),
     justice: JUSTICE[C.justice].text, justiceShort: JUSTICE[C.justice].short,
@@ -89,7 +89,7 @@ export function customsOf(ck) {
 export function customTraits(ck) {
   const C = CULTURES[ck], P = C && C.custom;
   if (!P) return [...((C && C.gives) || [])];
-  return [...(P.joins || []).map((k) => `join:${k}`), `money:${P.money}`, ...(P.shuns ? [`shuns:${P.shuns}`] : []), `rank:${P.rank}`, `offence:${P.offence}`, ...C.gives, ...((WAYS[P.way] && WAYS[P.way].gives) || []).map((x) => `life:${x}`)];
+  return [...(P.joins || []).map((k) => `join:${k}`), ...moneyTraits(P), ...(P.shuns ? [`shuns:${P.shuns}`] : []), `rank:${P.rank}`, `offence:${P.offence}`, ...C.gives, ...((WAYS[P.way] && WAYS[P.way].gives) || []).map((x) => `life:${x}`)];
 }
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -276,7 +276,7 @@ export function settleStyles(world) {
   const cr = makeRng(`${seed}:customs`), used = {};
   for (const k of cultures) known[k] = makeCustoms(cr, peoples[k], kins[peoples[k].family], known[k], used);
   // (What a town of theirs is known by, for every choice made in it later.)
-  for (const k of cultures) { const p = peoples[k]; p.traits = [...p.traits, `money:${p.money}`, ...(p.shuns ? [`shuns:${p.shuns}`] : []), `rank:${p.rank}`]; }
+  for (const k of cultures) { const p = peoples[k]; p.traits = [...p.traits, ...moneyTraits(p), ...(p.shuns ? [`shuns:${p.shuns}`] : []), `rank:${p.rank}`]; }
   registerPeoples({ kins, peoples });
   // What each realm's treasury holds, by its ruling people's money: coin, goods that
   // pass as money, or full storehouses and a roll of labour owed. (An army has to be

@@ -3553,9 +3553,18 @@ naming and its faith. The land goes first at every step, by the same rules as ev
 of a people's traits meet, a third thing comes of it: people of the night who ride have lamps
 on the harness; owers who refuse gold always pay one piece short; the quiet who pay in tuned
 chimes have made every purse a kind of speech. Every heart has something written for every
-kind of livelihood (96 rows), and 71 more are rarer meetings, with money, law, rank, craft or
+kind of livelihood (96 rows), and 84 more are rarer meetings, with money, law, rank, craft or
 faith. Each people is given two or three, no two about the same pair, and one already used in
 the world is seldom used again.
+
+**Token money** *(22 December 2026)*. Bead money is one idea; what the bead is made of is
+whatever the country has. So a token is a *shape* (square, bead, ring, button, tube: how a
+changer tries it) in a *material* (shell, amber, ironwood, bone, horn, clay, glass, black
+glass, plum stone, coral, eggshell: what makes a good piece, and where it comes from), 41
+moneys out of 16 short entries, beside 15 moneys that are not tokens. Shell needs water and
+not a coast: it is got from the sea, a river, a lake, a marsh, a small stream or the ditches
+that water the fields, whichever its people have, and each says so in its own way (`from`).
+A new material is one row in `data/currencies.json`.
 
 **Tongues** (`js/gen/tongue.js`, `data/tongues.json`). Fourteen palettes of sounds; a kin
 takes some of the consonants and vowels of one and makes its beginnings and endings of
@@ -3575,7 +3584,7 @@ it. Provinces, realms and offices are the heart's. How many taverns there are go
 drunk; which shops there are, by what is eaten and made; how the dead are kept, by heart and
 house as well as faith. A town's own page shows some of it: lamps along the streets, white
 stones by the roads, painted sills, hives, scaffolds, the scorched ring where the books burn
-(`js/render/customs.js`). Eighteen new things may be happening in a realm that could happen
+(`js/render/customs.js`). Nineteen new things may be happening in a realm that could happen
 only to its kin: a storm that beaches a fortune in shell, a governor whose nine years are up
 and whose successor is lost, a chapel that somebody has finished. In the players' view what a
 stranger gets wrong is left out, and so is how to tell who is who.

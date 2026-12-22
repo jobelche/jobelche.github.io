@@ -178,7 +178,7 @@ No people here is a real one, or a real one renamed. Each world makes four or fi
 - A kin that lives by night and also rides, rides with lamps on the harness, on pale horses, along roads edged with white stones.
 - A kin to whom debt is kinship, and which will not touch gold, pays in squares of dark shell. A changer judges them with a steel set-square held up to a lamp, and a polite payment is always one piece short.
 
-There are 16 hearts, 14 palettes of sound, 10 ways of housing, 10 kitchens, 14 arts, 15 kinds of justice, 50 ways of life, 18 kinds of money, 15 of rank, 28 offences and 167 joins, so hardly any two peoples are ever alike.
+There are 16 hearts, 14 palettes of sound, 10 ways of housing, 10 kitchens, 14 arts, 15 kinds of justice, 50 ways of life, 56 kinds of money (41 of them a shape in a local material), 15 of rank, 28 offences and 180 joins, so hardly any two peoples are ever alike.
 
 **Adding flavour.** `data/flavor.json` holds, for each trait (`heart:lamp`, `money:shell`, `justice:cord`, a join as `join:lamp-h`), lists of lines by kind: `greet`, `proverb`, `insult`, `sight`. A line added there turns up in every world where the trait does, and nothing else has to be changed. `node tests/cultures.mjs` checks that every key is a real trait and every line keeps the rules at the top of the file.
 
