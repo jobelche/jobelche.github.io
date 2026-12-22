@@ -19,13 +19,15 @@ add('money', CURRENCIES);
 for (const s of TABLES.currencies.tokens.stuffs) for (const f of s.from || []) given.add(`from:${f.key}`); add('shuns', TABLES.currencies.aversions); add('rank', TABLES.ranks.ranks); add('offence', TABLES.offences.offences);
 add(null, WAYS); add(null, TABLES.styles); add('faith', TABLES.faiths);
 for (const w of WAYS) for (const g of w.gives || []) given.add(`life:${g}`);
-for (const k of ['money:goods', 'trading']) given.add(k);
+for (const k of ['money:goods', 'trading', 'hub']) given.add(k);
 const asks = (table, rows) => { for (const e of rows) for (const k of [...(e.needs || []).flat(), ...(e.not || []), ...Object.keys(e.likes || {}), ...Object.keys(e.perBy || {}).filter((x) => x !== '*')]) check(given.has(k) || /^(tier|econ|lodging|realm|makes|pattern|rule|kind|dwellers|magic):/.test(k) || ['steep', 'waterside', 'gated', 'border', 'weak', 'remote', 'road', 'small', 'rich', 'peace', 'frontier', 'old', 'seat', 'walled', 'nothing', 'or'].includes(k), `${table}: ${e.key || e.label} asks for "${k}", which nothing gives`); };
 asks('hearts', H); asks('homes', TABLES.homes.homes); asks('kitchens', TABLES.kitchens.kitchens); asks('arts', TABLES.arts.arts); asks('justice', TABLES.justice.justice);
 asks('currencies', CURRENCIES);
 for (const m of CURRENCIES) {
   const cps = m.units.map((u) => u.cp);
   check(m.name && m.text && m.judged && moneyOf({ money: m.key }).where && !/[{}]|undefined/.test([m.name, m.text, m.judged, ...m.units.flatMap((u) => [u.name, u.plural])].join(' ')), `currencies: ${m.key} has a gap in its words`);
+  check(m.reach > 0 || m.key === 'ration', `currencies: how far ${m.key} is good is not said`);
+  check(!m.coin || m.reach >= 50, `currencies: ${m.key} is struck, and is good no further than a bead`);
   check(cps.every((c, k) => c > 0 && (!k || c > cps[k - 1])), `currencies: the pieces of ${m.key} are not in order of worth`);
 }
 // Shell is money wherever there is water that a mussel can live in, salt or fresh, and nowhere else.

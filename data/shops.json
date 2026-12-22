@@ -538,8 +538,9 @@
  {
   "key": "Moneychanger",
   "icon": "coins",
-  "min": "city",
-  "per": 5000,
+  "min": "town",
+  "per": 6000,
+  "perBy": { "hub": 1800 },
   "wards": ["market", "noble", "docks"],
   "needs": ["econ:coin"],
   "items": [

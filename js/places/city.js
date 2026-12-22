@@ -35,6 +35,8 @@ import { makePulls, PULLS } from './pulls.js';
 import { riteOf } from '../gen/burial.js';
 
 const EST = byKey(TABLES.establishments); // kinds of house of business, by key
+// (A town with two moneys keeps the shops of one that pays in coin: economies.json, "as".)
+const ECON = byKey(TABLES.economies), payAs = (k) => (ECON[k] && ECON[k].as) || k || 'coin';
 const WORDS = TABLES.townWords;                // the set names and phrases of a town (data/town_words.json)
 const G = 2; // occupancy grid cell, metres
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -1071,7 +1073,8 @@ export function generateCity(s) {
   // Names already given to this town's notable buildings (no two alike), and the kinds
   // of building too ordinary to have a name of their own.
   const taken = new Set(), PLAIN = ROLE.plain;
-  const nature = customTraits(ck);
+  // (What its people are; and whether it is a great crossroads, which keeps moneychangers.)
+  const nature = [...customTraits(ck), ...((style.traits || {}).hub >= 0.5 ? ['hub'] : [])];
   let storeNo = 0;
   // No two inns of one town share a name. A sign already hanging over another door is
   // drawn again, from a stream of its own, so that nothing else about the town changes
@@ -1371,7 +1374,7 @@ export function generateCity(s) {
   // homes, the outlying ones first; too few take over houses near the middle.
   const census = () => {
     if (crossroads || estate || camp) return;
-    const econ = style.economy || 'coin';
+    const econ = payAs(style.economy);
     const HOMES = ROLE.home;
     // (A great city is drawn with fewer houses than it has; the census counts the
     // people the houses on the map stand for.)
@@ -1439,7 +1442,7 @@ export function generateCity(s) {
   // (A boom town's gambling houses are shops: where the way of paying keeps no shops at
   // all, the storehouse or the gift, there is nothing to stake and none are opened.
   // data/establishments.json says which economies keep shops.)
-  const shopsKept = !(EST.shop && EST.shop.econPer && (style.economy || 'coin') in EST.shop.econPer && EST.shop.econPer[style.economy || 'coin'] === null);
+  const shopsKept = !(EST.shop && EST.shop.econPer && payAs(style.economy) in EST.shop.econPer && EST.shop.econPer[payAs(style.economy)] === null);
   if (s.boom && shopsKept) {
     const gh = buildings.filter((x) => x.type === 'house' && x.w * x.h > 60).slice(0, 2);
     for (const bd of gh) { bd.type = 'shop'; bd.shop = WORDS.shops.boom; rename(bd); }

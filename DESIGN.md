@@ -3566,6 +3566,19 @@ not a coast: it is got from the sea, a river, a lake, a marsh, a small stream or
 that water the fields, whichever its people have, and each says so in its own way (`from`).
 A new material is one row in `data/currencies.json`.
 
+**Whose money is good where** *(22 December 2026; `js/gen/money.js`)*. A bead and a coin are
+the same promise; the coin keeps it further from home, since it lasts and is worth its
+metal. So every money has a reach: within it, it passes at face, and beyond it halves with
+each such distance more, while struck metal never falls below its weight. River shell is
+good for about 35 miles, amber 120, punched silver 300. Each town is measured as a
+crossroads from the travellers and ships that come through it (0 to 1), and that moves
+two things. A busy town is likelier to deal in struck coin, or in **two moneys** (its own
+for bread and beer, struck metal for a horse or anything bound abroad), and keeps more
+moneychangers, while a village at the end of a track keeps to its own or to the tally. And
+a busy town knows more kinds of foreign money from further off. The town page says so under
+*Your money here*: what gold and silver fetch, then each foreign money, whose it is, and
+what it is worth there.
+
 **Tongues** (`js/gen/tongue.js`, `data/tongues.json`). Fourteen palettes of sounds; a kin
 takes some of the consonants and vowels of one and makes its beginnings and endings of
 place-names, its words for river, hill, shore and wood (which its towns' names then end

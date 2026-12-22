@@ -1,6 +1,7 @@
 // What is to be said of a place, in plain words and plain data: the same sentences the
 // town's page shows (ui/main.js) and the same record the sojourner writes down
 // (js/sojourn). Nothing here draws or lays out a page.
+import { purseOf } from '../gen/money.js';
 import { WALLS, ECONOMIES, STRANGERS, PACKS } from '../gen/styles.js';
 import { TYPES } from './types.js';
 import { PRODUCE, BIOMES, placeKind, landName } from '../gen/land.js';
@@ -160,14 +161,27 @@ function moneyText(C, v) {
   if (!m || !cu) return '';
   const [a, b, d] = m.units, out = [];
   if (m.coin && v.pay === 'coin') out.push(m.text, W.pieces.replace('{cp}', a.name).replace('{sp}', b.name).replace('{gp}', d.name), m.judged);
-  else if (!m.coin && v.pay === 'goods') out.push(m.text, m.judged, m.where);
+  else if (!m.coin && (v.pay === 'goods' || v.pay === 'both')) out.push(m.text, m.judged, m.where);
   else if (v.pay !== 'issue') out.push((m.coin ? W.scarce : W.among).replace('{name}', m.name), m.text);
   if (cu.shuns) out.push(cu.shuns);
   return out.join(' ');
 }
+// What a stranger's purse is worth there (gen/money.js), in words: gold and silver, then the
+// money of each people near enough to be known, the best first, and the nearest that is not.
+export function purseText(world, s, v) {
+  const P = purseOf(world, s, v), A = TABLES.currencies.abroad, cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const names = P.unknown.slice(0, 2);
+  return {
+    hub: P.hub, metal: P.metal.says, busy: P.metal.worth ? A.hubs.find((h) => P.hub >= h.from).says : '',
+    // (Those worth the same are named together: At face: punched silver (Shore Ghonous, 40 miles off), ...)
+    rows: A.bands.map((b) => [b.says, P.rows.slice(0, 6).filter((r) => r.says === b.says)]).filter(([, L]) => L.length)
+      .map(([says, L]) => `${cap(says)}: ${L.map((r) => A.row.replace('{name}', r.name).replace('{people}', r.people).replace('{miles}', Math.max(1, r.miles)).replace(/\b1 miles/, '1 mile')).join('; ')}.`),
+    unknown: names.length ? A.unknown.replace('{names}', names.join(' or ')) : '',
+  };
+}
 // How people pay in a place and where a stranger sleeps, in words (its civic choices are
 // its style's: gen/styles.js).
-export function civicsText(c) {
+export function civicsText(c, world = null) {
   const v = (c.settlement && c.settlement.style) || {}, E = ECONOMIES[v.economy], L = STRANGERS[v.lodging];
   if (!E || !L) return null;
   const m = v.money || [], small = m.length ? m.slice().sort((a, b) => a.cp - b.cp)[0].plural : 'small things', large = m.length ? m.slice().sort((a, b) => b.cp - a.cp)[0].plural : 'great ones';
@@ -175,6 +189,7 @@ export function civicsText(c) {
   const none = v.lodging === 'inns' && !inns ? ' There is no inn here, though: ask where drink is sold, or at the biggest house.' : '';
   return {
     pay: { key: v.economy, name: E.name, says: [E.desc.replace('{small}', small).replace('{large}', large), moneyText(CULTURES[c.settlement.culture], v), E.strangers].filter(Boolean).join(' ') },
+    purse: world ? purseText(world, c.settlement, v) : null,
     lodging: { key: v.lodging, name: `Lodge ${L.name}`, says: `${L.desc}${none}` },
   };
 }
@@ -263,7 +278,7 @@ export function townFacts(world, c, home = -1) {
   const C = CULTURES[s.culture], P = (world.peoples || {})[s.culture];
   const faith = v.faith || (P && world.faiths ? world.faiths[P.faith] : null);
   const pack = PACKS[v.pack || (pv && pv.culture === s.culture && pv.pack) || (P && P.pack)];
-  const civics = civicsText(c), u = c.underworld;
+  const civics = civicsText(c, world), u = c.underworld;
   const out = {
     id: s.id, name: s.name, tier: s.tier, kind: s.kind || null, pop: s.pop, size: s.kind ? placeKind(s) : cap(p.sizeLabel), age: p.age,
     founded: s.founded != null ? -s.founded : null, boom: !!s.boom, foundedBy: s.foundedBy != null && world.empires[s.foundedBy] ? world.empires[s.foundedBy].name : null, ruinBeside: s.ruinBeside || null,

@@ -12,6 +12,7 @@
 // A town's wall is a separate choice, made from the pack's habits, what the country
 // round the town can supply, and how rich the town is: a forest town of stone-builders
 // may still have only a palisade, and the capital of the same country a wall of stone.
+import { hubOf } from './money.js';
 import { groundAt, landRound, realmsRound, stepsBetween, peoplesAt } from './landread.js';
 import { TABLES, byKey } from './tables.js';
 import { landTraits, plus, fit, allowed } from './traits.js';
@@ -202,6 +203,8 @@ export function situation(world, s, traits) {
   if (realm && realm.order === 'weak') ctx.weak = 1;
   if (realm && realm.order === 'strong' && !ctx.border && !ctx.frontier) ctx.peace = 1;
   ctx[`realm:${(realm && realm.treasury) || 'coin'}`] = 1;
+  const hub = hubOf(world, s);
+  if (hub > 0) ctx.hub = hub; // (how much of the world passes through: gen/money.js)
   // On a road that goes somewhere, or at the end of a cart track a day or more from the
   // market town (which is as remote as a settled country gets).
   const exits = s.exits || [], through = (e) => /road/.test(e.kind || '') && !/overgrown/.test(e.kind || '');

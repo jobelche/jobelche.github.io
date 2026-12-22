@@ -31,6 +31,7 @@ import { makeWater } from '../js/render/detailtile.js';
 import { CULTURES, peoplesAt, customsOf } from '../js/gen/culture.js';
 import { partsOf, echoesOf } from '../js/gen/kin.js';
 import { isReal } from '../js/gen/tongue.js';
+import { hubOf, purseOf } from '../js/gen/money.js';
 import { TABLES, byKey } from '../js/gen/tables.js';
 import { landTraits, allowed, plus } from '../js/gen/traits.js';
 import { treeLand, SPECIES } from '../js/places/trees.js';
@@ -104,6 +105,25 @@ function checkPeoples(seed, w) {
     const real = [...w.settlements, ...w.ruins].map((x) => x.name).filter((x) => isReal(x));
     check(!real.length, `${seed}: ${real.length} places bear real names or words (${real.slice(0, 5).join(', ')})`);
     console.log(`${seed}: peoples: ${Object.values(w.kins).map((q) => `${q.name} (${q.heart})`).join(', ')}`);
+  }
+  // Money (gen/money.js): the more of the world comes through a town, the likelier it deals
+  // in struck coin and the more foreign money it knows; no money is worth more further from
+  // home than nearer; and struck metal is worth something anywhere it is not shunned.
+  {
+    const by = [[0, 0, 0], [0, 0, 0]];
+    for (const s of w.settlements) {
+      const v = styleOfPlace(w, s, CULTURES, (ck) => defaultFaithOf(ck, CULTURES)), h = hubOf(w, s), P = purseOf(w, s, v), C = CULTURES[s.culture];
+      check(h >= 0 && h <= 1, `${seed}: ${s.name} is a crossroads to the amount of ${h}`);
+      check(v.economy !== 'both' || (C.money && s.tier !== 'village'), `${seed}: ${s.name}, a ${s.tier}, has two moneys and only one of its own`);
+      if (v.economy === 'gift' || v.economy === 'storehouse') { check(!P.rows.length && !P.metal.worth, `${seed}: money is worth something in ${s.name}, where nothing is sold`); continue; }
+      for (const r of P.rows) check(r.key !== (C.coinage || {}).key && r.worth > 0 && r.worth <= 1, `${seed}: ${r.name} fetches ${r.worth} in ${s.name}`);
+      if (s.kind || s.tier === 'fort') continue;
+      const g = by[h >= 0.4 ? 1 : h < 0.1 ? 0 : -1];
+      if (g) { g[0]++; if (['coin', 'both'].includes(v.economy)) g[1]++; g[2] += P.rows.length; }
+    }
+    const [deep, busy] = by.map(([n, coin, rows]) => [coin / Math.max(1, n), rows / Math.max(1, n)]);
+    console.log(`${seed}: struck coin passes in ${Math.round(busy[0] * 100)}% of ${by[1][0]} busy places and ${Math.round(deep[0] * 100)}% of ${by[0][0]} out-of-the-way ones, which know ${busy[1].toFixed(1)} and ${deep[1].toFixed(1)} foreign moneys`);
+    if (by[1][0] >= 8) check(busy[0] > deep[0] * 1.5 && busy[1] > deep[1], `${seed}: trade makes no difference to money (${busy.map((x) => x.toFixed(2))} against ${deep.map((x) => x.toFixed(2))})`);
   }
   for (const f of w.faiths) check(TEMPLES[f.form] && f.name && f.label, `${seed}: faith ${f.name} has no temple form`);
   // A place has the facts of its own ground: its kind of country is that of the spot it was
@@ -187,7 +207,7 @@ function checkCivics(tag, s, c, tally) {
   const tier = s.kind ? 'other' : s.tier;
   for (const [what, k] of [['defence', c.defence], ['economy', v.economy], ['lodging', v.lodging]]) { tally[`${what} ${tier}`] = tally[`${what} ${tier}`] || {}; tally[`${what} ${tier}`][k] = (tally[`${what} ${tier}`][k] || 0) + 1; }
   // Armies need treasure: nothing bigger than a village runs on what neighbours remember.
-  if (s.tier === 'capital' || s.tier === 'city' || s.tier === 'fort') check(['coin', 'goods', 'storehouse'].includes(v.economy), `${tag}: a ${s.tier} that pays by ${v.economy}`);
+  if (s.tier === 'capital' || s.tier === 'city' || s.tier === 'fort') check(['coin', 'both', 'goods', 'storehouse'].includes(v.economy), `${tag}: a ${s.tier} that pays by ${v.economy}`);
   if (v.economy === 'gift') {
     check(s.tier === 'village' && s.pop <= 300, `${tag}: a gift economy in a ${s.tier} of ${s.pop}`);
     if (!s.kind) check(n('shop') === 0 && n('inn') === 0, `${tag}: shops or inns where nothing is sold`);

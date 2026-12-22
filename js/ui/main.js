@@ -954,8 +954,9 @@ const civics = () => (st.city && st.city.settlement && st.city.settlement.style)
 const money = (cp) => priceText(cp, civics().pay, civics().money);
 // How people pay here and where a stranger sleeps, for the town panel.
 function civicsHtml(c) {
-  const t = civicsText(c);
+  const t = civicsText(c, st.world), P = t && t.purse;
   return t ? `<dt>How people pay</dt><dd><strong>${esc(t.pay.name)}.</strong> ${esc(t.pay.says)}</dd>
+    ${P ? `<dt>${esc(TABLES.currencies.abroad.heading)}</dt><dd>${[P.metal, P.busy, ...P.rows, P.unknown].filter(Boolean).map((x) => esc(x)).join('<br>')}</dd>` : ''}
     <dt>Strangers</dt><dd>${esc(t.lodging.name)}. ${esc(t.lodging.says)}</dd>` : '';
 }
 const priceTable = (rows, showStock, trust = null) => `<table class="price">${rows.map((r) => {

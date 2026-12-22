@@ -37,7 +37,7 @@ const TOKENS = TABLES.currencies.tokens;
 export const CURRENCIES = [...TABLES.currencies.currencies, ...TOKENS.stuffs.flatMap((s) => s.takes.map((k) => {
   const f = TOKENS.forms.find((x) => x.key === k), say = (t) => t.replace('{adj}', s.adj).replace('{of}', s.of).replace('{good}', s.good).replace('{best}', s.best);
   return {
-    key: `${s.key}-${f.key}`, stuff: s.key, form: f.key, weight: TOKENS.weight / s.takes.length, needs: s.needs, not: s.not, likes: s.likes, echo: s.echo, pay: TOKENS.pay,
+    key: `${s.key}-${f.key}`, stuff: s.key, form: f.key, weight: TOKENS.weight / s.takes.length, reach: s.reach, needs: s.needs, not: s.not, likes: s.likes, echo: s.echo, pay: TOKENS.pay,
     name: say(f.name), units: f.units.map(([name, plural, cp]) => ({ name: say(name), plural: say(plural), cp })), text: say(f.text), judged: `${f.judged} ${s.judged}`, where: s.where, from: s.from,
     gives: ['money:token', `money:${s.key}`, `money:${f.key}`],
   };

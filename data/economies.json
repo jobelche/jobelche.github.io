@@ -19,9 +19,11 @@
    "realm:coin": 0.6,
    "tier:village": -0.25,
    "remote": -0.2,
+   "hub": 2.5,
    "realm:goods": -2,
    "realm:storehouse": -3
   },
+  "metal": { "worth": 1, "says": "Gold and silver are taken at face, whoever struck them." },
   "gives": ["econ:coin"]
  },
  {
@@ -34,7 +36,8 @@
   "desc": "Coin is scarce here and is kept for the rent and the tax. Neighbours deal on the tally: every debt has its price, but it is paid in work, in grain or in a return favour, and the tallies are reckoned up after the harvest.",
   "strangers": "Nobody gives a tally to someone who will be gone before harvest. A stranger pays in coin, in goods or in work, and pays over the odds.",
   "not": ["tier:capital", "tier:city", "tier:fort"],
-  "likes": { "tier:village": 2, "tier:town": 0.4, "farming": 0.2 },
+  "likes": { "tier:village": 2, "tier:town": 0.4, "farming": 0.2, "hub": -1.5 },
+  "metal": { "worth": 1, "says": "Gold and silver are taken at face, and gladly: the rent is due in them." },
   "gives": ["econ:tally"]
  },
  {
@@ -47,8 +50,24 @@
   "desc": "There are no coins. Small things are paid for in {small} and great ones in {large}, at rates that everybody knows.",
   "strangers": "Coin is taken by weight, as metal, and grudgingly. It is wiser to change it for the local goods first.",
   "needs": ["money:goods"],
-  "likes": { "shuns:gold": 4, "realm:goods": 3, "tier:village": 0.5, "tier:town": 0.5, "tier:city": 1, "tier:capital": 1 },
+  "likes": { "shuns:gold": 4, "realm:goods": 3, "tier:village": 1, "tier:town": 0.5, "remote": 1, "hub": -3 },
+  "metal": { "worth": 0.7, "says": "Gold and silver are weighed as metal, and fetch about two parts in three." },
   "gives": ["econ:goods"]
+ },
+ {
+  "key": "both",
+  "as": "coin",
+  "hub": "market square",
+  "trades": "shops and trades",
+  "weight": 3,
+  "name": "Two moneys",
+  "pay": "both",
+  "desc": "Two kinds of money go round here and seldom meet. Bread, beer and everything else that is small is paid for in {small} and the like, as it always was; cloth by the bale, horses, houses and anything bound for another country are paid for in struck gold and silver, which people elsewhere will also take.",
+  "strangers": "A stranger does well to have some of each, and to know which he is being asked for.",
+  "needs": ["money:goods", ["tier:town", "tier:city", "tier:capital"]],
+  "likes": { "hub": 4, "realm:goods": 2, "tier:city": 1, "tier:capital": 1, "trading": 0.5, "shuns:gold": -6, "realm:storehouse": -3 },
+  "metal": { "worth": 1, "says": "Gold and silver are taken at face for anything dear, and changed at a small loss for anything cheap." },
+  "gives": ["econ:coin", "econ:both"]
  },
  {
   "key": "storehouse",
@@ -62,6 +81,8 @@
   "strangers": "A traveller eats and sleeps at the way-station, and only with a token from an official. Without one there is nothing to be had for any money.",
   "needs": ["realm:storehouse"],
   "likes": { "realm:storehouse": 6 },
+  "closed": true,
+  "metal": { "worth": 0, "says": "Money of any kind buys nothing here." },
   "gives": ["econ:storehouse"]
  },
  {
@@ -75,6 +96,8 @@
   "strangers": "A stranger is fed and housed as a guest, for a few nights. A gift worth keeping is expected at parting, and coin is not much of a gift.",
   "needs": ["small", "remote", "tier:village"],
   "likes": { "fishing": 0.8, "hunting": 0.8, "herding": 0.5, "coast": 0.4 },
+  "closed": true,
+  "metal": { "worth": 0, "says": "Nothing here has a price, and an offer of money is not understood." },
   "gives": ["econ:gift"]
  }
 ]

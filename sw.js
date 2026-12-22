@@ -36,6 +36,7 @@ const FILES = [
  "js/gen/landread.js",
  "js/gen/landways.js",
  "js/gen/legends.js",
+ "js/gen/money.js",
  "js/gen/names.js",
  "js/gen/naming.js",
  "js/gen/noise.js",

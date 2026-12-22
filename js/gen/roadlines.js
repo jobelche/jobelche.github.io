@@ -155,6 +155,8 @@ export function growTogether(roads, hexes, settlements, settle = false) {
       s.pop = Math.round((base.get(s) * (1 + g)) / 10) * 10;
     }
   }
+  // (How many pass through in a day: what makes a place a crossroads for money too, gen/money.js.)
+  for (const s of settlements) { const p = passing.get(s); if (p && p.through > 0) s.passes = p.through; else delete s.passes; }
   for (const [s, g] of grown) if (g >= 0.03) s.trade = Math.round(g * 100) / 100; else delete s.trade;
   for (const r of roads) {
     delete r.keys;

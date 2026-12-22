@@ -180,6 +180,8 @@ No people here is a real one, or a real one renamed. Each world makes four or fi
 
 There are 16 hearts, 14 palettes of sound, 10 ways of housing, 10 kitchens, 14 arts, 15 kinds of justice, 50 ways of life, 56 kinds of money (41 of them a shape in a local material), 15 of rank, 28 offences and 180 joins, so hardly any two peoples are ever alike.
 
+Money is good only so far from home. A town page's *Your money here* says what gold, silver and each foreign money fetch there: a great crossroads takes almost anything, a village deep in the country little but its own (`gen/money.js`).
+
 **Adding flavour.** `data/flavor.json` holds, for each trait (`heart:lamp`, `money:shell`, `justice:cord`, a join as `join:lamp-h`), lists of lines by kind: `greet`, `proverb`, `insult`, `sight`. A line added there turns up in every world where the trait does, and nothing else has to be changed. `node tests/cultures.mjs` checks that every key is a real trait and every line keeps the rules at the top of the file.
 
 Each building's style is drawn from the town's blend of peoples, so border towns are mixed and an ancient town's old quarter keeps its founders' style. Round and courtyard buildings get matching floor plans. Buildings, gates, farms and quarters are named in the people's own habit: after an owner, a patron, a god, a painted sign, a lucky phrase, or where the road goes.

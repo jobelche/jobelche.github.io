@@ -74,6 +74,7 @@ export function shopChoices(ward, tier, ctx, gives, local = null) {
 //   tally  3 sp on the tally
 //   goods  3 dark squares (36 sp): the largest unit that fits, then the next, and what it
 //          comes to in the game's own coin, for whoever runs the table
+//   both   as goods for what is small and as coin for what is dear (currencies.json, "great")
 //   issue  issued from the stores (reckoned at 3 sp)
 //   gift   a gift in return, worth about 3 sp
 export function priceText(cp, pay, money) {
@@ -81,7 +82,7 @@ export function priceText(cp, pay, money) {
   if (pay === 'tally') return `${coin} on the tally`;
   if (pay === 'issue') return `issued (reckoned at ${coin})`;
   if (pay === 'gift') return `a return gift (about ${coin})`;
-  if (pay === 'goods' && money && money.length) {
+  if ((pay === 'goods' || (pay === 'both' && cp < TABLES.currencies.great)) && money && money.length) {
     const units = money.slice().sort((a, b) => b.cp - a.cp), parts = [];
     let left = Math.max(cp, units[units.length - 1].cp);
     for (const u of units) {
