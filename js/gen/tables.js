@@ -3,8 +3,18 @@
 // To change the world, edit the tables.
 //
 // Peoples
-//   families      the culture families: language (name parts, people's names), food,
-//                 gods, shapes of house, and which packs and naming habits they know
+//   hearts        the one idea at the heart of a kin, with the realms, offices, gods' domains,
+//                 bynames and street marks that go with it
+//   tongues       the sounds a kin's language is invented from
+//   realnames     real names and words, packed, that no invented name may be
+//                 (tools/realnames.py makes it)
+//   homes         how a house and a street are set out, and which style packs its builders know
+//   kitchens      what is eaten and drunk         arts      what a kin makes best
+//   justice       how a wrong is settled          labels    its words for the kinds of building
+//   currencies    what a people pays in, how it is judged, and what it will not touch
+//   ranks         how standing is shown           offences  what a stranger gets wrong
+//   joins         what comes of it where two of these traits meet
+//   flavor        lines of colour for each trait: greetings, proverbs, insults, sights
 //   people_names  what a people may be called
 //   ways          ways of life: the "about" of a people, with what land each needs
 //   faiths        kinds of faith            temples   the shapes a temple can take
@@ -30,7 +40,7 @@
 //   styles        the style packs: how houses and roofs look
 //   walls         what a town wall can be built of, and when
 //   defences      whether a place is open, has toll bars, a wall, two walls or a citadel
-//                 (each family's own shares, by size of place, are in families.json)
+//                 (each kin's own shares, by size of place, come of its homes and its heart)
 //   buildings     the kinds of building: rooms, keepers, staff, family, what each sells
 //   wards         the kinds of quarter and the mix of buildings in each
 //   households    people's traits, what a house is built of, its troubles and gossip
@@ -48,7 +58,7 @@
 //                 storehouse, or gift and obligation
 //   strangers     where a stranger may sleep: any inn, the foreign quarter, outside the
 //                 gate, as somebody's guest, or at the state's way-station
-//   establishments how many people it takes to keep one tavern, inn, bakery ... by family
+//   establishments how many people it takes to keep one tavern, inn, bakery ... by what its people are
 //   shops         kinds of shop: stock, prices, and how many people keep one in business
 //   prices        what wealth does to prices, grades of goods, the drinks and beds of a
 //                 western tavern
@@ -63,13 +73,12 @@
 //                 built of, doors with their swing, boards and flags, the lettering
 //   signs         the signs that hang over doors, each a line drawing
 //
-// A people is put together from one entry of each of the first group (gen/culture.js),
-// under the rules in gen/traits.js, so the same name can go with a different way of life
-// in another world.
+// A people is put together from entries of the first group (gen/kin.js, gen/culture.js),
+// under the rules in gen/traits.js, so hardly any two are ever alike.
 //
 // The files are read when the page starts (and again by the world-building worker), by
 // fetch in a browser and from disk under Node, where the tests run.
-const FILES = ['families', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
+const FILES = ['hearts', 'tongues', 'realnames', 'homes', 'kitchens', 'arts', 'justice', 'labels', 'currencies', 'ranks', 'offences', 'joins', 'flavor', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
   'defences', 'economies', 'strangers', 'establishments', 'shops', 'inks',
   'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'marks', 'trees', 'pulls', 'stories', 'chronicle', 'calendar', 'water', 'fields', 'burial', 'plans', 'signs'];
 async function read(name) {

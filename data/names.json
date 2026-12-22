@@ -1,6 +1,4 @@
 {
- "realAbout": "Real cities, provinces and countries that the tables of syllables happen to make (every name each people can make was screened against the cities of the world of 100,000 people and more, and the provinces of China): none of them is given to a place.",
- "real": ["Akishima", "Aksu", "Akusu", "Bahardar", "Baicheng", "Baiguan", "Baishan", "Bamako", "Bamba", "Batikent", "Batkent", "Beian", "Belgorod", "Belgrad", "Chalco", "Changan", "Changyuan", "Changzhou", "Cuautitlan", "Dongcheng", "Dongguan", "Dongling", "Dongyang", "Farsabad", "Fengcheng", "Fengshan", "Fengyuan", "Guicheng", "Guihu", "Guiyang", "Guizhou", "Haicheng", "Haikou", "Haimen", "Haizhou", "Hanguan", "Hantan", "Hanyang", "Harburg", "Huaian", "Jinan", "Jincheng", "Jinchuan", "Jindu", "Jingan", "Jingling", "Jingmen", "Jingzhou", "Jinjiang", "Jinshan", "Jinzhou", "Kalisa", "Kanapura", "Kanpur", "Kawasaki", "Koria", "Koudougou", "Kumaso", "Kumba", "Linchuan", "Linzhou", "Longjiang", "Longshan", "Luan", "Luling", "Luzhou", "Malaba", "Malane", "Malita", "Malta", "Marivan", "Matalan", "Matsumoto", "Matsuyama", "Mixco", "Nagahama", "Nagano", "Nagapur", "Nagapura", "Nagasaki", "Nagpur", "Nagpura", "Nakano", "Nancheng", "Nanchuan", "Nanpu", "Nanqiao", "Nanyang", "Neapolis", "Niala", "Ningyuan", "Novgorod", "Novgrad", "Okasaki", "Okayama", "Okazaki", "Peleum", "Peru", "Pingdu", "Pingshan", "Pingyang", "Qingcheng", "Qingjiang", "Qingpu", "Qingyang", "Qingyuan", "Qingzhou", "Quinton", "Rajgarh", "Rajkot", "Rajnagar", "Rajpur", "Rostov", "Samarqand", "Shankou", "Songcheng", "Songhu", "Songjiang", "Songshan", "Songyuan", "Taian", "Taicheng", "Taihe", "Taishan", "Taiyuan", "Taizhou", "Takasaki", "Tlahuac", "Vladimir", "Wuchuan", "Wuhu", "Wuling", "Wushan", "Wuzhou", "Xian", "Xicheng", "Xinan", "Xincheng", "Xinjiang", "Xinqiao", "Xinshan", "Xinyang", "Xinyuan", "Xinzhou", "Xochimilco", "Yamada", "Yanan", "Yancheng", "Yanjiang", "Yanzhou", "Yuncheng", "Yunhe"],
  "apart": { "trader": "{owner}, {what}", "other": "{what} of {owner}" },
  "again": ["Lower", "Upper", "New", "Old", "Little", "Great", "Far", "Nether", "High", "East", "West", "North", "South"],
  "place": {
@@ -275,7 +273,7 @@
   "sea": { "side": "the {side} Sea", "named": "the Sea of {n}" }
  },
  "byname": {
-  "about": "A byname written 'of {place}' in a family's names (data/families.json) is filled with a town of the world where people of that family live, so that nobody is called after a place that is not on the map. 'noPlace' stands in before any town has a name.",
+  "about": "A byname written 'of {place}' in a family's names (gen/kin.js) is filled with a town of the world where people of that family live, so that nobody is called after a place that is not on the map. 'noPlace' stands in before any town has a name.",
   "noPlace": "the Old Country"
  },
  "faith": {

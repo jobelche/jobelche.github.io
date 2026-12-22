@@ -6,9 +6,9 @@ import { generateCity } from '../places/city.js';
 import { generateBuilding } from '../places/building.js';
 import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
 import { PATTERNS, countryNote, countryLabel } from '../gen/population.js';
-import { CULTURES, registerPeoples } from '../gen/culture.js';
+import { CULTURES, registerPeoples, customsOf, voiceOf } from '../gen/culture.js';
 import { registerPlaces } from '../gen/names.js';
-import { PACKS, WALLS, ECONOMIES, STRANGERS, ESTABLISHMENTS } from '../gen/styles.js';
+import { PACKS, WALLS, ECONOMIES, ESTABLISHMENTS } from '../gen/styles.js';
 import { NAMING } from '../gen/naming.js';
 import { randomSeed } from '../gen/rng.js';
 import { loadSavedWorld, saveWorld, rememberSeed, keptWorlds, forgetWorld } from './store.js';
@@ -30,7 +30,7 @@ import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, 
 import { KNOW_LEVELS, knowLevel } from '../gen/knowledge.js';
 import { makeRng } from '../gen/rng.js';
 import { historyText, ruinText } from '../gen/history.js';
-import { defenceText, peopleText, lieOfLand, produceLines, NO_PRODUCE, docksText, byWater, housingText, closesText, yardsText } from '../places/facts.js';
+import { civicsText, defenceText, peopleText, lieOfLand, produceLines, NO_PRODUCE, docksText, byWater, housingText, closesText, yardsText } from '../places/facts.js';
 import { SEA } from '../gen/sea.js';
 import { WATER } from '../gen/riverlines.js';
 import { BURIAL, burialFor, burialText } from '../gen/burial.js';
@@ -445,7 +445,7 @@ async function loadWorld(seed) {
   rememberSeed(seed, world.name);
   showProgress(1, 'Drawing the map');
   await new Promise((r) => setTimeout(r, 20));
-  registerPeoples(world.peoples); // (a world's peoples are its own: gen/culture.js)
+  registerPeoples(world); // (a world's peoples are its own: gen/culture.js)
   registerPlaces(world); // (and so are the towns its people are called after: gen/names.js)
   st.world = world;
   makeWorldImages();
@@ -954,13 +954,9 @@ const civics = () => (st.city && st.city.settlement && st.city.settlement.style)
 const money = (cp) => priceText(cp, civics().pay, civics().money);
 // How people pay here and where a stranger sleeps, for the town panel.
 function civicsHtml(c) {
-  const v = civics(), E = ECONOMIES[v.economy], L = STRANGERS[v.lodging];
-  if (!E || !L) return '';
-  const m = v.money || [], small = m.length ? m.slice().sort((a, b) => a.cp - b.cp)[0].plural : 'small things', large = m.length ? m.slice().sort((a, b) => b.cp - a.cp)[0].plural : 'great ones';
-  const inns = c.buildings.filter((b) => b.type === 'inn').length;
-  const none = v.lodging === 'inns' && !inns ? ' There is no inn here, though: ask where drink is sold, or at the biggest house.' : '';
-  return `<dt>How people pay</dt><dd><strong>${esc(E.name)}.</strong> ${esc(E.desc.replace('{small}', small).replace('{large}', large))} ${esc(E.strangers)}</dd>
-    <dt>Strangers</dt><dd>Lodge ${esc(L.name)}. ${esc(L.desc)}${none}</dd>`;
+  const t = civicsText(c);
+  return t ? `<dt>How people pay</dt><dd><strong>${esc(t.pay.name)}.</strong> ${esc(t.pay.says)}</dd>
+    <dt>Strangers</dt><dd>${esc(t.lodging.name)}. ${esc(t.lodging.says)}</dd>` : '';
 }
 const priceTable = (rows, showStock, trust = null) => `<table class="price">${rows.map((r) => {
   const refused = trust && !trust.arms && r.arms;
@@ -969,9 +965,24 @@ const priceTable = (rows, showStock, trust = null) => `<table class="price">${ro
 }).join('')}</table>`;
 const nf = (n) => Math.round(n).toLocaleString('en-US');
 
-// The colour a people is tinted on the map: its family's (data/families.json).
+// The colour a people is tinted on the map: its kin's (gen/kin.js).
 const CULTURE_COLORS = new Proxy({}, { get: (_, k) => (CULTURES[k] && CULTURES[k].color) || '#888888' });
 const SHAPE_WORDS = { round: 'round house', long: 'long hall', rect: 'rectangular house', square: 'square house', courtyard: 'courtyard house' };
+// A people's customs, row by row (gen/culture.js, customsOf). What a stranger is meant to get
+// wrong is for whoever runs the table, and so is how to tell who is who.
+function customRows(cu) {
+  if (!cu) return '';
+  const row = (label, text, sub) => (text ? `<dt>${label}</dt><dd>${esc(text)}${sub ? ` <span class="sub">${esc(sub)}</span>` : ''}</dd>` : '');
+  return row('Law', cu.justice) + (cu.rank ? row('Rank', cu.rank.text, st.player ? '' : cu.rank.tell) : '')
+    + (cu.offence && !st.player ? row('Strangers get wrong', cu.offence.text, `To mend it: ${cu.offence.mend.charAt(0).toLowerCase()}${cu.offence.mend.slice(1)}`) : '')
+    + row('House and table', `${cu.home} ${cu.table}`) + row('Known for', `${cu.arts.join('; and ')}.`.replace(/^./, (c) => c.toUpperCase()));
+}
+// Some words of their tongue: what the endings of their towns' names mean.
+const wordsText = (cu) => { const w = Object.entries(cu.words || {}).filter(([k]) => ['river', 'hills', 'coast', 'forest'].includes(k)); return w.length ? `In their speech ${w.map(([k, x]) => `${k === 'hills' ? 'a hill' : `a ${k}`} is \u201c${x}\u201d`).join(', ')}.` : ''; };
+const voiceHtml = (v) => {
+  const said = [v.greet && `They say hello with ${v.greet}`, v.proverbs.length && `They say: ${v.proverbs.map((t) => `\u201c${t}\u201d`).join(' ')}`, v.insult && `The worst thing one can politely say is ${v.insult}`].filter(Boolean);
+  return said.length || v.sights.length ? `<h4>In the streets</h4><p>${esc(v.sights.join(' '))}</p>${said.map((t) => `<p>${esc(t)}</p>`).join('')}` : '';
+};
 // Who lives here: the people and their kin, how they live, how they build, what they
 // believe and how they name things. All of it is this world's own (gen/culture.js).
 function cultureHtml(s) {
@@ -990,17 +1001,20 @@ function cultureHtml(s) {
     for (const b of city.buildings) if (SHAPE_WORDS[b.shape]) n[b.shape] = (n[b.shape] || 0) + 1;
     shapes = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${v} ${SHAPE_WORDS[k]}${v === 1 ? '' : 's'}`).join(', ');
   }
+  const cu = C.people ? customsOf(C.people) : null;
   return `<h3>People and customs</h3>
-  <p><strong>${esc(C.name)}</strong>${C.people ? `, a people of the ${esc(C.kin)}` : ''}. ${esc(C.about)}</p>
+  <p><strong>${esc(C.name)}</strong>${C.people ? `, a people of the ${esc(C.kin)}, whom others call the ${esc(C.epithet)}` : ''}. ${esc(C.about)}</p>
+  ${cu ? `<p>${esc(cu.heart)}</p>${cu.joins.map((t) => `<p>${esc(t)}</p>`).join('')}` : ''}
   <dl class="stats">
-    ${C.people ? `<dt>Kin</dt><dd>${esc(C.lore)}</dd>` : ''}
+    ${customRows(cu)}
     ${pack ? `<dt>Building</dt><dd>${esc(pack.name.charAt(0).toUpperCase() + pack.name.slice(1))}. ${esc(pack.desc)}${shapes ? ` <span class="sub">(${shapes})</span>` : ''}</dd>` : ''}
     ${wall ? `<dt>Town wall</dt><dd>${esc(wall.desc.charAt(0).toUpperCase() + wall.desc.slice(1))}, with ${city.wall.towers.length} towers and ${city.wall.gates.length} gate${city.wall.gates.length === 1 ? '' : 's'}${city.wall.water.length ? `. ${city.wall.water.some((w) => w.kind === 'arches') ? 'Where it meets the river it is carried over on arches, with a grating in each' : city.wall.water.some((w) => w.kind === 'piles') ? 'Across the river it is carried on piles, with a floating log to close the gap' : 'The river is closed by a chain slung between a tower on each bank'}` : ''}.</dd>` : ''}
     ${faith ? `<dt>Faith</dt><dd>${esc(faith.name.charAt(0).toUpperCase() + faith.name.slice(1))}. They worship ${esc(faith.says)}${faith.where ? `; they gather ${esc(faith.where)}` : ''}.</dd>` : ''}
-    ${habit ? `<dt>Names</dt><dd>${esc(habit.desc)}</dd>` : ''}
+    ${habit ? `<dt>Names</dt><dd>${esc(habit.desc)}${cu ? ` <span class="sub">${esc(wordsText(cu))}</span>` : ''}</dd>` : ''}
     <dt>${esc(CALENDAR.words.label)}</dt><dd>${esc(calendarText(calendarOf(W, s.culture)))}</dd>
     ${deadRow(s, city)}
   </dl>
+  ${C.people ? voiceHtml(voiceOf(C.people, s.seed || s.id, s.name)) : ''}
   ${mix.length || (s.oldCulture && CULTURES[s.oldCulture]) ? `<p>${mix.length ? `Being near other peoples, the town also shows ${mix.map(([c, w]) => `${esc(CULTURES[c].adjective)} ways (${Math.round(w * 100)}%)`).join(' and ')}: in its buildings, its names and its food.` : ''}${s.oldCulture && CULTURES[s.oldCulture] ? (s.foundedBy != null ? ` Its oldest quarter still stands in the ${esc(CULTURES[s.oldCulture].adjective)} style of the empire that founded it.` : ` Its oldest quarter is built in the ${esc(CULTURES[s.oldCulture].adjective)} style, of stone from the ruins beside it.`) : ''}</p>` : ''}`;
 }
 
@@ -1120,6 +1134,18 @@ function chronicleHtml(w) {
   return `<h3>Chronicle</h3><details class="chron"><summary>What is remembered: ${C.length} entries, from ${esc(yearsAgo(C[0].year))}</summary><ul class="list">${C.map((e) => `<li class="k-${e.kind}"><strong>${esc(cap(yearsAgo(e.year)))}.</strong> ${esc(e.text)}</li>`).join('')}</ul></details>`;
 }
 
+// The kins of the world, each with its heart, its law and its peoples, folded shut.
+function peoplesHtml(w) {
+  return Object.values(w.kins || {}).map((q) => {
+    const K = CULTURES[q.key], own = (w.cultures || []).filter((c) => w.peoples[c] && w.peoples[c].family === q.key && CULTURES[c]), n = w.settlements.filter((s) => own.includes(s.culture)).length;
+    if (!K || !own.length) return '';
+    const cu = customsOf(own[0]);
+    return `<details class="kins"><summary><span class="swatch" style="background:${K.color}"></span><strong>The ${esc(K.name)}, or ${esc(K.epithet)}</strong> <span class="sub">${n ? `${nf(n)} place${n === 1 ? '' : 's'}` : 'none left living; known by their ruins'}</span></summary>
+      <p>${esc(K.idea)}</p><p><strong>Their law.</strong> ${esc(cu.justice)}</p>
+      <ul>${own.map((c) => { const C = CULTURES[c], x = customsOf(c); return `<li><strong>${esc(C.name)}</strong> <span class="sub">— ${esc(C.about)} They build in ${esc((PACKS[w.peoples[c].pack] || {}).name || 'their own way')} and pay in ${esc(x.money ? x.money.name : 'coin')}.</span></li>`; }).join('')}</ul></details>`;
+  }).join('');
+}
+
 function worldPanel() {
   const w = st.world;
   const big = w.settlements.filter((s) => s.tier !== 'village').sort((a, b) => b.pop - a.pop);
@@ -1127,7 +1153,7 @@ function worldPanel() {
   <p>A hard, low-magic world. Towns feed themselves from the villages around them, the long roads between towns are dangerous and seldom travelled, and people who wander for a living are rare and mistrusted.</p>
   ${st.home >= 0 ? `<p><strong>Your home:</strong> <a data-city="${st.home}">${esc(w.settlements[st.home].name)}</a></p>` : ''}
   <h3>Realms</h3><ul class="list">${w.realms.map((r) => `<li><span class="swatch" style="background:${r.color}"></span>${esc(r.name)} <span class="sub">— ${r.provinces.length} province${r.provinces.length === 1 ? '' : 's'}, founded ${(-r.founded).toLocaleString()} years ago, ${r.order === 'strong' ? 'a strong, settled realm whose safe interior is homesteaded' : 'a weak realm whose people still huddle in villages under their lords'}, capital <a data-city="${r.capital}">${esc(w.settlements[r.capital].name)}</a>; ruled by ${esc(r.ruler)}${r.rulerName ? `, ${esc(r.rulerName)}${lineText(r) ? ` (${esc(lineText(r))})` : ''}` : ''}</span></li>`).join('')}</ul>
-  <h3>Peoples</h3><ul>${(w.cultures || []).map((c) => { const C = CULTURES[c], P = (w.peoples || {})[c] || {}; return C ? `<li><span class="swatch" style="background:${CULTURE_COLORS[c]}"></span><strong>${esc(C.name)}</strong> <span class="sub">(${esc(C.kin)}) — ${esc(C.about.split('. ')[0].replace(/\.$/, ''))}. They build in ${esc((PACKS[P.pack] || {}).name || 'their own way')}.</span></li>` : ''; }).join('')}</ul>
+  <h3>Peoples</h3>${peoplesHtml(w)}
   <h3>Faiths</h3><ul>${(w.faiths || []).map((f) => `<li><strong>${esc(f.name.charAt(0).toUpperCase() + f.name.slice(1))}</strong> <span class="sub">— ${esc(f.label)}s; held by ${esc((w.cultures || []).filter((c) => (w.peoples[c] || {}).faith === f.id && CULTURES[c]).map((c) => CULTURES[c].name).join(', ') || 'few now')}.</span></li>`).join('')}</ul>
   <h3>Fallen empires</h3><ul>${w.empires.map((e) => `<li><strong>${esc(e.name)}</strong> <span class="sub">${CULTURES[e.culture] ? `${CULTURES[e.culture].adjective} · ` : ''}${(-e.start).toLocaleString()} to ${(-e.end).toLocaleString()} years ago · ${e.cities.filter((c) => c.living != null).length} of its cities still lived in, ${e.cities.filter((c) => c.ruin != null).length} in ruins</span></li>`).join('')}</ul>
   ${storiesHtml(w)}

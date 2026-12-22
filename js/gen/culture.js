@@ -1,22 +1,22 @@
-// Cultures: how a people names things, builds, worships, eats and lays out its towns.
+// Cultures: how a people names things, builds, worships, eats, pays, judges and lays out
+// its towns.
 //
-// Nothing about any culture is written here. It all comes from the tables in /data
-// (gen/tables.js), drawn under the rules in gen/traits.js:
-//   A FAMILY is a language and its household ways: how names sound, what is eaten, the
-//   gods' names, the shapes of house. There are twelve (data/families.json), each drawn
-//   loosely from real traditions, mixed and renamed so that none is a copy.
-//   A PEOPLE is a family's kin living one way in one kind of country. It is put together
-//   afresh in every world from separate tables: a name (people_names), a way of life
-//   (ways: the "about"), a style of building (styles), a faith and its temple (faiths,
-//   temples) and a habit of naming things (naming). The same name can therefore go with
-//   another way of life in another world, and no two worlds have the same peoples.
+// Nothing about any culture is written here, and none is a real one. It all comes from the
+// tables in /data (gen/tables.js), drawn under the rules in gen/traits.js:
+//   A KIN is a language and a heart, made up afresh in every world with its own houses, food
+//   and law: gen/kin.js puts it together, gen/tongue.js makes its language.
+//   A PEOPLE is a part of a kin living one way in one kind of country: a name
+//   (people_names), a way of life (ways: the "about"), a style of building (styles), a faith
+//   and its temple (faiths, temples), a habit of naming things (naming), and its own money,
+//   ranks and manners (gen/kin.js). No two worlds have the same kins, let alone peoples.
 // Each choice must suit what is already known (a way of life needs its land, a name must
 // fit the country, a temple must be buildable in the people's materials), and each adds
 // to what is known for the choices after it.
 //
-// CULTURES is the register the rest of the program reads: one entry per family, under
-// its key ('hearth'), and one per people of the world now open, under 'family.name'
-// ('hearth.wealdmen'), which is what a settlement's `culture` holds.
+// CULTURES is the register the rest of the program reads: one entry per kin of the world now
+// open, under its key ('sheloneth'), one per people of it, under 'kin.name'
+// ('sheloneth.river-sheloneth'), which is what a settlement's `culture` holds; and first of
+// all 'common', the kin of a town that belongs to no world.
 import { peoplesAt } from './landread.js';
 export { peoplesAt };
 import { makeRng } from './rng.js';
@@ -27,14 +27,18 @@ import { TABLES, byKey } from './tables.js';
 import { landTraits, plus, blend, fit, allowed, best, draw, offers } from './traits.js';
 import { PACKS, packForLand } from './styles.js';
 import { makeFaiths } from './faith.js';
+import { composeKin, sayings, makeKins, makeCustoms, makeJoins, suits as suitLand, MONEY, AVERSIONS, JUSTICE, RANKS, OFFENCES, JOINS, ARTS, HOMES, KITCHENS } from './kin.js';
 
-const FAM = byKey(TABLES.families), WAYS = byKey(TABLES.ways), NAMES = byKey(TABLES.peopleNames);
-export const FAMILY_KEYS = TABLES.families.map((f) => f.key);
-export const CULTURES = {};
-for (const F of TABLES.families) {
-  CULTURES[F.key] = { ...F, family: F.key, kin: F.name, adjective: F.name, about: F.desc, lore: F.desc, habit: F.habits[0][0], traits: [] };
+const WAYS = byKey(TABLES.ways), NAMES = byKey(TABLES.peopleNames);
+export const CULTURES = {}, KINS = {};
+// Make a kin known to the register, from its recipe.
+function registerKin(rec) { KINS[rec.key] = composeKin(rec); CULTURES[rec.key] = KINS[rec.key]; return KINS[rec.key]; }
+// (The kin of a town that belongs to no world: always the same one, and always there.)
+{
+  const [rec] = Object.values(makeKins('common', [{ at: [0, 0], land: { grass: 0.6, river: 1 } }]));
+  registerKin({ ...rec, key: 'common' });
 }
-export const familyOf = (ck) => (CULTURES[ck] ? CULTURES[ck].family : FAMILY_KEYS[0]);
+export const familyOf = (ck) => (CULTURES[ck] ? CULTURES[ck].family : 'common');
 
 // A way of life can favour a shape of house (herders their long houses, riders their
 // round tents): the family's own mix, leaned that way.
@@ -46,34 +50,59 @@ const lean = (list, prefers, k = 1) => {
 // One people as a culture: its family's ways, with its own name, its own account of
 // itself, its own turn of place-name, and what its way of life changes.
 function compose(key, rec) {
-  const F = CULTURES[rec.family], W = WAYS[rec.way] || {};
+  const F = CULTURES[rec.family] || CULTURES.common, W = WAYS[rec.way] || {}, coin = MONEY[rec.money];
   return {
     ...F,
     ...(W.prefers ? { shapes: { ...F.shapes, rural: lean(F.shapes.rural, W.prefers), urban: lean(F.shapes.urban, W.prefers, 0.5) } } : {}),
     ...(W.pens != null ? { pens: W.pens } : {}),
     ...(W.planned != null ? { planned: W.planned } : {}),
-    name: rec.name, adjective: rec.name.replace(/s$/, ''), about: W.desc || F.about, people: key, way: rec.way,
+    name: rec.name, adjective: rec.name, about: W.desc || F.about, people: key, way: rec.way,
+    // What it pays in passes as money where a town deals in goods; struck coin is coin.
+    money: coin && !coin.coin ? coin.units : null, coinage: coin || null, custom: rec,
+    marks: [...new Set([...(F.marks || []), ...(rec.joins || []).flatMap((k) => (JOINS[k] && JOINS[k].marks) || [])])],
     packs: rec.pack ? [rec.pack] : F.packs, habit: rec.habit || F.habit, traits: rec.traits || W.gives || [],
     names: { ...F.names, end: rec.ends && rec.ends.length ? [...rec.ends, ...rec.ends, ...F.names.end] : F.names.end },
   };
 }
 // Make a world's peoples known to the register. (Called as a world is made, and again
 // whenever a saved world is opened: its peoples are its own.)
-export function registerPeoples(peoples) {
+export function registerPeoples({ kins, peoples }) {
+  for (const rec of Object.values(kins || {})) registerKin(rec);
   for (const [key, rec] of Object.entries(peoples || {})) CULTURES[key] = compose(key, rec);
+}
+// What is said of a people's customs, row by row, for the pages and the sojourner: the idea
+// at its heart, how it houses and feeds itself, what it is known for, what it pays in, how
+// it judges, who stands above whom, what never to do, and what comes of all that together.
+export function customsOf(ck) {
+  const C = CULTURES[ck], P = C && C.custom;
+  if (!P) return null;
+  const m = MONEY[P.money], a = AVERSIONS[P.shuns], rank = RANKS[P.rank], off = OFFENCES[P.offence];
+  return {
+    kin: C.kin, epithet: C.epithet, heart: C.idea, home: HOMES[C.home].text, table: KITCHENS[C.kitchen].text, arts: C.arts.map((k) => ARTS[k].text),
+    justice: JUSTICE[C.justice].text, justiceShort: JUSTICE[C.justice].short,
+    money: m ? { name: m.name, text: m.text, judged: m.judged, where: m.where, coin: !!m.coin, units: m.units } : null, shuns: a ? a.text : null,
+    rank: rank ? { text: rank.text, tell: rank.tell } : null, offence: off ? { text: off.text, mend: off.mend } : null,
+    joins: (P.joins || []).map((k) => JOINS[k] && JOINS[k].text).filter(Boolean), words: C.words,
+  };
+}
+// Everything a people is made of, as traits: what the lines of colour are chosen by.
+export function customTraits(ck) {
+  const C = CULTURES[ck], P = C && C.custom;
+  if (!P) return [...((C && C.gives) || [])];
+  return [...(P.joins || []).map((k) => `join:${k}`), `money:${P.money}`, ...(P.shuns ? [`shuns:${P.shuns}`] : []), `rank:${P.rank}`, `offence:${P.offence}`, ...C.gives, ...((WAYS[P.way] && WAYS[P.way].gives) || []).map((x) => `life:${x}`)];
 }
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // A world's peoples.
-//  1. Four or five of the families live in a world: those whose homelands best suit the
-//     country round its towns, with some luck in it.
-//  2. Each realm is ruled by the family that best fits its capital, and its ruling
+//  1. Four or five kins live in a world, each made for the country of one of its
+//     provinces (gen/kin.js).
+//  2. Each realm is ruled by the kin that best fits its capital, and its ruling
 //     people is made for the land there.
-//  3. Each province is settled by a people of the ruling family: the ruling people
+//  3. Each province is settled by a people of the ruling kin: the ruling people
 //     itself near the capital, another already in the world if one suits the land, or a
 //     new one made for it. A far province may instead be home to a subject people of
-//     another family altogether.
+//     another kin altogether.
 //  4. Fallen empires were often other peoples than those who rule the land now; towns
 //     an empire founded keep an old quarter in its style.
 // What a people's way of life is checked against besides its land (data/ways.json,
@@ -95,6 +124,14 @@ export function peopleState(world, ck) {
   for (const e of world.empires || []) if (e.culture === ck) take({ urban: 1, prey: 1 });
   return st;
 }
+// What is heard and seen in a people's streets: how it says hello, a proverb or two, the
+// worst polite thing it can say, and things to describe (data/flavor.json). Which of them,
+// goes by the place, so that two towns of one people are not described in the same words.
+export function voiceOf(ck, seed, town = '') {
+  const rng = makeRng(`${seed}:voice`), traits = customTraits(ck), C = CULTURES[ck] || {};
+  const some = (kind, n) => rng.shuffle(sayings(traits, kind)).slice(0, n).map((t) => t.replace('{town}', town).replace('{kin}', C.kin || ''));
+  return { greet: some('greet', 1)[0] || null, proverbs: some('proverb', 2), insult: some('insult', 1)[0] || null, sights: some('sight', 2) };
+}
 export const wayFits = (way, st) => !!way && !(way.unless || []).some((k) => st[k]) && (way.only || []).every((k) => st[k]);
 export const wayOf = (people) => (people ? WAYS[people.way] : null);
 
@@ -104,15 +141,9 @@ export function assignCultures(world) {
   // (The land of a place, or of an old empire's heart: the ground it stands on, gen/settlements.js.)
   const land = (x) => landTraits(groundAt(world, x.at, x.tier || 'city'));
   const seats = provinces.map((p) => land(settlements[p.seat]));
-  const left = TABLES.families.slice(), pool = [];
-  // How well a family suits a land, on one scale for all of them (a family whose table
-  // lists many likings is not thereby at home everywhere).
-  const suit = (f, ctx) => (fit(f.likes, ctx) / Math.max(1, Object.values(f.likes || {}).reduce((a, v) => a + Math.abs(v), 0))) * 4;
-  for (let want = rng.int(4, 5); pool.length < want && left.length;) {
-    const pick = rng.weighted(left.map((f) => [f, f.weight * (1 + 0.6 * seats.reduce((a, c) => a + suit(f, c), 0) / Math.max(1, seats.length))]));
-    pool.push(pick); left.splice(left.indexOf(pick), 1);
-  }
-  // Peoples differ: a family already chosen is less likely to be chosen again.
+  const kins = makeKins(seed, provinces.map((p, k) => ({ at: settlements[p.seat].at, land: seats[k] })));
+  const FAM = Object.fromEntries(Object.values(kins).map((rec) => [rec.key, registerKin(rec)])), pool = Object.values(FAM), suit = (f, ctx) => suitLand(f.likes, ctx);
+  // Peoples differ: a kin already chosen is less likely to be chosen again.
   const used = {};
   const family = (ctx, spread = 1.6, among = pool) => {
     const scored = among.map((f) => [f.key, suit(f, ctx) + rng.next() * 1.5 - (used[f.key] || 0) * spread]).sort((a, b) => b[1] - a[1]);
@@ -212,8 +243,10 @@ export function assignCultures(world) {
   // What is kept of each people: the table entries it is made of.
   const kept = {}, homes = {};
   for (const k of cultures) { const p = peoples[k]; kept[k] = { family: p.family, name: p.name, way: p.way, ends: p.ends }; homes[k] = blend(lands[k]); }
-  registerPeoples(kept);
-  return { cultures, peoples: kept, homes };
+  // (A kin nobody belongs to in the end is not kept.)
+  const keptKins = Object.fromEntries(Object.values(kins).filter((q) => cultures.some((k) => kept[k].family === q.key)).map((q) => [q.key, q]));
+  registerPeoples({ kins: keptKins, peoples: kept });
+  return { cultures, kins: keptKins, peoples: kept, homes };
 }
 
 // How each people of this world builds, names things and believes, drawn from the seed
@@ -221,8 +254,8 @@ export function assignCultures(world) {
 // those its family's builders know, a habit of naming, and a faith with the shape of its
 // temples. Then each province takes the pack that suits its own land.
 export function settleStyles(world) {
-  const { seed, hexes, settlements, provinces, cultures, peoples, homes, realms } = world;
-  const rng = makeRng(`${seed}:style`), known = {}, built = {};
+  const { seed, hexes, settlements, provinces, cultures, kins, peoples, homes, realms } = world;
+  const rng = makeRng(`${seed}:style`), known = {}, built = {}, FAM = KINS;
   for (const k of cultures) {
     const rec = peoples[k], F = FAM[rec.family], W = WAYS[rec.way];
     let ctx = plus(plus(homes[k] || {}, F.gives), W.gives);
@@ -239,21 +272,30 @@ export function settleStyles(world) {
     rec.traits = [...(W.gives || []), ...(pack.gives || [])];
     known[k] = ctx;
   }
-  registerPeoples(peoples);
-  // What each realm's treasury holds, by its ruling family's custom: coin, goods that
+  // What it pays in, what it will not touch, how rank shows and what gives offence.
+  const cr = makeRng(`${seed}:customs`), used = {};
+  for (const k of cultures) known[k] = makeCustoms(cr, peoples[k], kins[peoples[k].family], known[k], used);
+  // (What a town of theirs is known by, for every choice made in it later.)
+  for (const k of cultures) { const p = peoples[k]; p.traits = [...p.traits, `money:${p.money}`, ...(p.shuns ? [`shuns:${p.shuns}`] : []), `rank:${p.rank}`]; }
+  registerPeoples({ kins, peoples });
+  // What each realm's treasury holds, by its ruling people's money: coin, goods that
   // pass as money, or full storehouses and a roll of labour owed. (An army has to be
   // paid or fed by somebody; no realm runs on what neighbours remember of each other.)
   const tr = makeRng(`${seed}:treasury`);
-  for (const r of realms || []) r.treasury = tr.weighted(Object.entries((FAM[r.family] && FAM[r.family].treasury) || { coin: 1 }));
+  for (const r of realms || []) r.treasury = tr.weighted(Object.entries((CULTURES[r.culture].coinage || {}).pay || { coin: 1 }));
   const F = makeFaiths(seed, cultures, CULTURES, known);
   for (const k of cultures) peoples[k].faith = F.of[k];
+  // And, last, what comes of it all together: the joins (data/joins.json).
+  const jr = makeRng(`${seed}:joins`), met = {};
+  for (const k of cultures) peoples[k].joins = makeJoins(jr, plus(known[k], [`faith:${F.faiths[F.of[k]].kind}`]), WAYS[peoples[k].way].gives || [], met);
+  registerPeoples({ kins, peoples });
   for (const p of provinces) p.pack = packForLand(FAM[peoples[p.culture].family].packs, peoples[p.culture].pack, groundAt(world, settlements[p.seat].at, 'town'), `${seed}:${p.id}`);
   return { faiths: F.faiths };
 }
 
 // Cultures fade and mix with distance: a people is strongest on its own ground, its
 // neighbours leak in near the borders, and the culture of any old empire whose heartland
-// a place was survives as an older layer underneath (like Roman stones in a Turkish town).
+// a place was survives as an older layer underneath (old stones in new walls).
 //
 // The blend is worked out on the land, not hex by hex: how far each piece of ground lies
 // from each people's own country, going over the land itself (round a bay, not across it),

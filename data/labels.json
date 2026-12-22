@@ -1,0 +1,149 @@
+{
+ "about": "What a kin calls each kind of building, in plain words: one is drawn from each list, by what is known of the kin (gen/kin.js): what it drinks, how it builds, what is at its heart. A temple goes by its faith's word (faiths.json) and only falls back on the word here.",
+ "labels": {
+  "tavern": [
+   {"label": "Alehouse", "needs": ["drinks:ale"]},
+   {"label": "Tap Room", "needs": ["drinks:ale"]},
+   {"label": "Kettle House", "needs": ["drinks:tea"]},
+   {"label": "Leaf House", "needs": ["drinks:tea"]},
+   {"label": "Wine Cellar", "needs": ["drinks:wine"]},
+   {"label": "Jug House", "needs": ["drinks:wine"]},
+   {"label": "Milk House", "needs": ["drinks:milk"]},
+   {"label": "Fire Yard", "needs": ["drinks:milk"]},
+   {"label": "Spirit House", "needs": ["drinks:spirit"]},
+   {"label": "Thimble House", "needs": ["drinks:spirit"]},
+   {"label": "Lamp House", "needs": ["heart:lamp"], "weight": 9},
+   {"label": "Hush House", "needs": ["heart:quiet"], "weight": 9},
+   {"label": "Open Table", "needs": ["heart:doorless"], "weight": 9},
+   {"label": "Down-Steps", "needs": ["heart:low"], "weight": 9},
+   {"label": "Bench House", "needs": ["heart:halves"], "weight": 6}
+  ],
+  "inn": [
+   {"label": "Travellers' House"},
+   {"label": "Road House"},
+   {"label": "Guest Yard"},
+   {"label": "Bed House"},
+   {"label": "Night Lodge", "needs": ["heart:lamp"], "weight": 9},
+   {"label": "Day Lodge", "needs": ["heart:lamp"], "weight": 6},
+   {"label": "Two-Bed House", "needs": ["heart:halves"], "weight": 6},
+   {"label": "Halfway House", "needs": ["heart:unfinished"], "weight": 6},
+   {"label": "House of the Next Street", "needs": ["heart:moving"], "weight": 5}
+  ],
+  "shrine": [
+   {"label": "Wayside Altar"},
+   {"label": "Little Altar"},
+   {"label": "Prayer Stone"},
+   {"label": "Hive Altar", "needs": ["heart:bees"], "weight": 9},
+   {"label": "Lamp Niche", "needs": ["heart:lamp"], "weight": 9},
+   {"label": "Low Altar", "needs": ["heart:low"], "weight": 6},
+   {"label": "Bank Altar", "needs": ["heart:wed"], "weight": 6}
+  ],
+  "temple": [
+   {"label": "Temple"},
+   {"label": "House of the God"},
+   {"label": "High Altar"}
+  ],
+  "market": [
+   {"label": "Market"},
+   {"label": "Trading Ground"},
+   {"label": "Weighing Square"},
+   {"label": "Night Market", "needs": ["heart:lamp"], "weight": 9},
+   {"label": "Quiet Market", "needs": ["heart:quiet"], "weight": 9},
+   {"label": "Settling Ground", "needs": ["heart:owing"], "weight": 9},
+   {"label": "Market Pit", "needs": ["heart:low"], "weight": 9},
+   {"label": "Front Market", "needs": ["heart:moving"], "weight": 6},
+   {"label": "Open Counters", "needs": ["heart:doorless"], "weight": 6}
+  ],
+  "keep": [
+   {"label": "Stronghold"},
+   {"label": "Castle"},
+   {"label": "High House", "weight": 2},
+   {"label": "Warded House"},
+   {"label": "The Low Hall", "needs": ["heart:low"], "weight": 12},
+   {"label": "Governor's House", "needs": ["heart:stranger"], "weight": 9},
+   {"label": "Hall of the Name", "needs": ["heart:lent"], "weight": 6},
+   {"label": "Lamp Tower", "needs": ["heart:lamp"], "weight": 6},
+   {"label": "Two-Door Hall", "needs": ["heart:twolaws"], "weight": 6},
+   {"label": "Host's House", "needs": ["heart:doorless"], "weight": 8},
+   {"label": "Great Hive", "needs": ["heart:bees"], "weight": 5},
+   {"label": "The Undertaking", "needs": ["heart:unfinished"], "weight": 5}
+  ],
+  "barracks": [
+   {"label": "Watch House"},
+   {"label": "Guard Yard"},
+   {"label": "Muster House"},
+   {"label": "Wall Office", "needs": ["heart:wall"], "weight": 9},
+   {"label": "Dark Watch", "needs": ["heart:lamp"], "weight": 8}
+  ],
+  "guildhall": [
+   {"label": "Guild House"},
+   {"label": "Masters' Hall"},
+   {"label": "Trades Hall"},
+   {"label": "Hall of Books", "needs": ["heart:burners"], "weight": 5},
+   {"label": "Reckoning House", "needs": ["heart:owing"], "weight": 9},
+   {"label": "Hall of Hands", "needs": ["heart:quiet"], "weight": 7},
+   {"label": "Hall of Pairs", "needs": ["heart:halves"], "weight": 7}
+  ],
+  "manor": [
+   {"label": "Great House"},
+   {"label": "Manor"},
+   {"label": "Family Seat"},
+   {"label": "Sunk House", "needs": ["heart:low"], "weight": 8},
+   {"label": "Open House", "needs": ["heart:doorless"], "weight": 6},
+   {"label": "Lent House", "needs": ["heart:lent"], "weight": 6}
+  ],
+  "stable": [
+   {"label": "Stable"},
+   {"label": "Horse Yard"},
+   {"label": "Beast House"}
+  ],
+  "quarter": [
+   {"label": "Quarter"},
+   {"label": "Ward"},
+   {"label": "Row"},
+   {"label": "End"},
+   {"label": "Side"},
+   {"label": "Steps", "needs": ["home:stairs"], "weight": 6},
+   {"label": "Ring", "needs": ["home:ring"], "weight": 6},
+   {"label": "Yards", "needs": ["home:wellyard"], "weight": 5},
+   {"label": "Year", "needs": ["heart:moving"], "weight": 8},
+   {"label": "Half", "needs": ["heart:halves"], "weight": 6},
+   {"label": "Course", "needs": ["heart:wall"], "weight": 4}
+  ],
+  "farm": [
+   {"label": "Farm"},
+   {"label": "Farmstead"},
+   {"label": "Holding"},
+   {"label": "Croft"},
+   {"label": "Fold", "needs": ["home:ring"], "weight": 5}
+  ],
+  "caravanserai": [
+   {"label": "Drovers' Yard"},
+   {"label": "Carters' Yard"},
+   {"label": "Beast and Bed"},
+   {"label": "Wagon Yard"},
+   {"label": "Lamp Yard", "needs": ["heart:lamp"], "weight": 7}
+  ],
+  "factory": [
+   {"label": "Foreign Merchants' House"},
+   {"label": "House of the Far Traders"},
+   {"label": "Outlanders' Counting House"},
+   {"label": "Brokers' House", "needs": ["heart:stranger"], "weight": 6}
+  ],
+  "waystation": [
+   {"label": "Way-Station"},
+   {"label": "Runners' House"},
+   {"label": "Relay House"},
+   {"label": "Messengers' Yard"},
+   {"label": "Lit Station", "needs": ["heart:lamp"], "weight": 7}
+  ],
+  "school": [
+   {"label": "School"},
+   {"label": "House of Letters"},
+   {"label": "Learners' Hall"},
+   {"label": "Bench School", "needs": ["heart:bench"], "weight": 9},
+   {"label": "House of Signs", "needs": ["heart:quiet"], "weight": 9},
+   {"label": "Hall of Copies", "needs": ["heart:burners"], "weight": 6}
+  ]
+ }
+}

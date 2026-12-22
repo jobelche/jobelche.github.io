@@ -109,6 +109,14 @@ export function generateWorld(seed, onProgress = () => {}, probe = null) {
     ['Spreading daughter villages along the roads', 2, () => {
       addSatellites(W);
       datesForTheRest(W);
+      // (A village founded on the very stones of an old city, or within a mile of them, has
+      // grown up beside its ruins as surely as a town the empire left there.)
+      const MI = 12 / (HEX * Math.sqrt(3));
+      for (const r of W.ruins) {
+        if (r.beside != null || r.x == null) continue;
+        const near = W.settlements.filter((s) => s.at && !s.ruinBeside && Math.hypot(s.at[0] - r.x, s.at[1] - r.y) * MI < 1.5).sort((a, b) => Math.hypot(a.at[0] - r.x, a.at[1] - r.y) - Math.hypot(b.at[0] - r.x, b.at[1] - r.y))[0];
+        if (near) { r.beside = near.id; near.ruinBeside = r.name; }
+      }
     }],
     ['Drawing each realm in to what it holds', 1, () => {
       // Every place is founded now: a realm holds the land within reach of its own
@@ -169,6 +177,6 @@ export function generateWorld(seed, onProgress = () => {}, probe = null) {
   onProgress(1, 'Done');
   return {
     seed, name: worldName(rng), hexes: W.hexes, domains: W.domains, springs: W.springs, battles: W.battles, coreAt: W.coreAt, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
-    provinces: W.provinces, cultures: W.cultures, peoples: W.peoples, faiths: W.faiths, roads: W.roads, crossings: W.crossings, seaRoutes: W.seaRoutes, chronicle: W.chronicle, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
+    provinces: W.provinces, cultures: W.cultures, kins: W.kins, peoples: W.peoples, faiths: W.faiths, roads: W.roads, crossings: W.crossings, seaRoutes: W.seaRoutes, chronicle: W.chronicle, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
   };
 }

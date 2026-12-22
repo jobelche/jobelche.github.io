@@ -1,0 +1,33 @@
+{
+ "about": "The thing a stranger gets wrong (gen/kin.js): one is drawn for each people, and some hearts bring their own. 'text' is what not to do and why; 'mend' is how to put it right. Written for whoever runs the table: it is meant to happen.",
+ "offences": [
+  { "key": "paidfull", "weight": 40, "needs": ["owes"], "text": "Never pay the whole price. To leave nothing owing is to say that you hope not to meet again.", "mend": "Come back at once and borrow something." },
+  { "key": "noon", "weight": 40, "needs": ["nocturnal"], "text": "Never knock by daylight. Only bailiffs and the dying do.", "mend": "Leave a lit lamp on the step and come back at dusk." },
+  { "key": "whosename", "weight": 40, "needs": ["namelent"], "text": "Never ask who somebody was before they had their name.", "mend": "Ask after the name's health, and mean the name." },
+  { "key": "otherhalf", "weight": 40, "needs": ["twolaws"], "text": "Never praise the government of the other half of the year. It is not treason, but it is in very poor taste, like praising a guest's late husband.", "mend": "Say that it was a long winter." },
+  { "key": "stay", "weight": 40, "needs": ["shifting"], "text": "Never ask where a family has always lived.", "mend": "Admire where they are going." },
+  { "key": "readwall", "weight": 40, "needs": ["penance"], "text": "Never read a wall aloud. Everyone knows what it says and whose grandfather it was.", "mend": "Carry a stone for somebody." },
+  { "key": "saidaloud", "weight": 40, "needs": ["silent"], "text": "Never speak idly. A pleasantry is an oath here: more than one trader who said 'I could eat a horse' has been brought one, and watched.", "mend": "Do it." },
+  { "key": "alone", "weight": 40, "needs": ["paired"], "text": "Never address one of a pair as if the other were not there, even if the other is in fact not there.", "mend": "Greet the empty place beside them." },
+  { "key": "curtain", "weight": 40, "needs": ["open"], "text": "Never shut, screen or cover anything. A stranger who hangs a coat across a doorway will find the whole street gathered to ask what they have done.", "mend": "Sit outside in full view until evening." },
+  { "key": "toldbees", "weight": 40, "needs": ["hives"], "text": "Never do anything important without telling the hive. A bargain that the bees have not heard is only two people talking.", "mend": "Go and tell them now, and apologise for the hour." },
+  { "key": "finish", "weight": 40, "needs": ["unfinished"], "text": "Never finish: not your plate, not your drink, and above all not somebody else's sentence.", "mend": "Leave your left boot unlaced for the day." },
+  { "key": "younger", "weight": 40, "needs": ["childjudged"], "text": "Never tell a child that it will understand when it is older. It may be sitting on your case.", "mend": "Explain it properly." },
+  { "key": "river", "weight": 40, "needs": ["townwed"], "text": "Never speak ill of the town's spouse, or call it 'it'. If the river has flooded, it was provoked.", "mend": "Bring a small present to the bank." },
+  { "key": "remember", "weight": 40, "needs": ["forgetting"], "text": "Never remind anybody of anything from before the last burning. People have been thrown out of towns for a fond reminiscence.", "mend": "Ask to be introduced, as if for the first time." },
+  { "key": "lookup", "weight": 40, "needs": ["lowly"], "text": "Never offer a great person the high seat, and never look down at one without first saying sorry for the view.", "mend": "Sit on the floor. All the way down." },
+  { "key": "friend", "weight": 40, "needs": ["foreignruled"], "text": "Never be seen to befriend the governor. He is not allowed friends, and you will both be asked to explain.", "mend": "Complain about him loudly in the market." },
+  { "key": "thanked", "weight": 3, "text": "Never say thank you at the time. It closes the matter, as if you were settling a bill; thanks are sent the next day, with a vegetable.", "mend": "Send two." },
+  { "key": "whistle", "weight": 3, "likes": { "coast": 0.4, "seafaring": 0.5 }, "text": "Never whistle under a roof. It is how one calls the wind, and it has been known to come.", "mend": "Hold your breath for a count of twenty while they watch the shutters." },
+  { "key": "praisebaby", "weight": 3, "echo": ["levant"], "text": "Never praise a baby. Say that it is plain and will probably amount to nothing, and everybody will be delighted.", "mend": "Find a fault, quickly." },
+  { "key": "point", "weight": 3, "text": "Never point with a finger, only with the chin. A finger is a thing you do to a goat you have decided to buy.", "mend": "Buy something." },
+  { "key": "firstcup", "weight": 3, "text": "Never drink the first cup. It is poured for whoever sat there before you, and is tipped on the ground.", "mend": "Pour the next one yourself, for them." },
+  { "key": "countus", "weight": 3, "likes": { "herding": 0.5 }, "text": "Never count people aloud. Counting is for beasts, and for beasts it means slaughter.", "mend": "Include yourself, and then get it wrong." },
+  { "key": "goodbye", "weight": 3, "likes": { "nomad": 0.4, "trading": 0.3 }, "text": "Never say goodbye. They simply stop being there, and a traveller who makes a speech of it is thought to be hinting at something.", "mend": "Leave, properly this time." },
+  { "key": "threshold", "weight": 3, "not": ["open"], "echo": ["steppe"], "text": "Never stand on a doorsill. In or out. The sill belongs to somebody else, who is small, and holds grudges.", "mend": "Put a little fat on it." },
+  { "key": "back", "weight": 3, "text": "Never sit with your back to a fire. It has been good to you.", "mend": "Feed it a stick with your own hand." },
+  { "key": "weather", "weight": 3, "likes": { "farming": 0.4 }, "text": "Never call the weather fine. It is listening, and it likes to be asked nicely.", "mend": "Say it could be worse." },
+  { "key": "gift", "weight": 3, "text": "Never open a gift in front of the giver. Your face is your own affair.", "mend": "Wrap it up again." },
+  { "key": "hat", "weight": 3, "likes": { "cold": 0.3 }, "text": "Never put a hat on a table. It is where one is put when there is no longer a head to go in it.", "mend": "Give the hat away." }
+ ]
+}

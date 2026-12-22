@@ -3,7 +3,7 @@
 //
 // A pack is a way of building that grows out of what a land offers: straw and timber,
 // turf and field stone, mud brick under a flat roof, grey tile over a courtyard. Each
-// culture family knows a few. In each world a people takes, of those its family knows,
+// kin knows a few (data/homes.json). In each world a people takes, of those its kin knows,
 // the one that suits its homeland; then every province picks again for its own land
 // (staying with its people's pack unless the land argues hard against it) and shifts
 // the colours a shade. So the look of the houses changes a little from province to
@@ -29,7 +29,7 @@ function hashStr(str) {
 }
 const unit = (str) => hashStr(str) / 4294967296;
 
-// The pack a province builds in: of those its people's family knows, the one that suits
+// The pack a province builds in: of those its people's kin knows, the one that suits
 // its land best, with a strong pull toward the pack the people as a whole took.
 export function packForLand(packKeys, base, hx, salt) {
   const ctx = landTraits(hx);
@@ -168,7 +168,7 @@ export function standing(world, s, traits, faith, civics) {
 //
 // Each is drawn for the place from a table, by what is known of it, and always with
 // chance in it: a town that has every reason for a wall may still have none.
-//  - Defences (data/defences.json). Each family's table says what share of its capitals,
+//  - Defences (data/defences.json). Each kin's homes and heart say what share of its capitals,
 //    cities, towns and villages had a wall, a citadel alone, or only bars across the
 //    roads (the shares come from what is known of real towns: DESIGN.md 10f). The place's
 //    own situation then shifts the odds: a border, the wild at its back, a weak realm,

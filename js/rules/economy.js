@@ -40,11 +40,18 @@ for (const e of TABLES.shops) for (const w of e.wards || []) (WARD_SHOPS[w] = WA
 // (How a size of place ranks for what its shops can stock: data/tiers.json.)
 const TIERS = byKey(TABLES.tiers), TIER_RANK = Object.fromEntries(TABLES.tiers.map((t) => [t.key, t.rank]));
 export const shopAllowed = (kind, tier) => TIER_RANK[tier] >= TIER_RANK[SHOPS[kind].min];
+// How many people keep one in business: the table's number, or that of the first trait in
+// its 'perBy' that the people have ('*': whoever has none of them; null: no such place).
+export function perFor(e, gives) {
+  for (const [k, n] of Object.entries(e.perBy || {})) if (k === '*' || (gives || []).includes(k)) return n;
+  return e.per;
+}
 // The kinds of shop a ward of this town may have, each with its chance: commoner where
 // fewer people are needed to keep one (a cobbler to every 150 people, a locksmith to
 // every 1,900), and not at all where the people, the land or the way of paying rules
-// it out. `fam` is the culture family, `ctx` what is known of the town.
-export function shopChoices(ward, tier, ctx, fam, local = null) {
+// it out. `gives` is what the people of the house are (gen/kin.js), `ctx` what is known of
+// the town.
+export function shopChoices(ward, tier, ctx, gives, local = null) {
   // (With what draws people to the spot given, a ward's own list of trades is kept only
   // loosely: any trade may open anywhere, a trade from outside the list being that much
   // rarer, and each made likelier or rarer by the pulls there: places/pulls.js.)
@@ -52,7 +59,7 @@ export function shopChoices(ward, tier, ctx, fam, local = null) {
   const list = (local ? Object.keys(SHOPS).filter((k) => (SHOPS[k].wards || []).length) : own).filter((k) => shopAllowed(k, tier));
   const base = [];
   for (const k of list) {
-    const e = SHOPS[k], per = e.kinPer && fam in e.kinPer ? e.kinPer[fam] : e.per;
+    const e = SHOPS[k], per = perFor(e, gives);
     if (!per || (ctx && !allowed(e, ctx))) continue;
     base.push([k, 1000 / per]);
   }
@@ -65,7 +72,8 @@ export function shopChoices(ward, tier, ctx, fam, local = null) {
 // "pay" in data/economies.json); money: the family's goods that pass as money.
 //   coin   3 sp
 //   tally  3 sp on the tally
-//   goods  3 cotton cloaks (the largest unit that fits, then the next)
+//   goods  3 dark squares (36 sp): the largest unit that fits, then the next, and what it
+//          comes to in the game's own coin, for whoever runs the table
 //   issue  issued from the stores (reckoned at 3 sp)
 //   gift   a gift in return, worth about 3 sp
 export function priceText(cp, pay, money) {
@@ -85,7 +93,7 @@ export function priceText(cp, pay, money) {
       left -= n * u.cp;
       if (left < units[units.length - 1].cp * 0.5 || left < cp * 0.08) break;
     }
-    return parts.join(' and ');
+    return `${parts.join(' and ')} (${coin})`;
   }
   return coin;
 }

@@ -349,7 +349,7 @@ export function auditWorld(world, visited = null) {
     let nHouses = 0, nPeople = 0, nTemples = 0, nDishes = 0, nShared = 0;
     const PACK = Object.fromEntries(TABLES.styles.map((p) => [p.key, p])), TRAIT = Object.fromEntries(TABLES.households.traits.filter((e) => typeof e !== 'string').map((e) => [e.text, e]));
     const dishes = new Map();
-    for (const F of TABLES.families) for (const item of [...(F.food || []), ...(F.drinks || [])]) if (item[2] && !dishes.has(item[0])) dishes.set(item[0], item[2]);
+    for (const F of TABLES.kitchens.kitchens) for (const item of [...(F.food || []), ...(F.drinks || [])]) if (item[2] && !dishes.has(item[0])) dishes.set(item[0], item[2]);
     for (const item of [...TABLES.prices.fare.food, ...TABLES.prices.fare.drinks]) if (item[2] && !dishes.has(item[0])) dishes.set(item[0], item[2]);
     const K = TABLES.households.census;
     for (const t of visited) {

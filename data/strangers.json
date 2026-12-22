@@ -15,18 +15,11 @@
   "desc": "Foreigners live and trade in their own quarter, under their own headman, who answers for them. They may walk the rest of the town by day.",
   "needs": [["tier:town", "tier:city", "tier:capital"]],
   "not": ["econ:gift"],
-  "likes": {
+  "likes": { "heart:stranger": 1, "heart:halves": 0.6, "heart:twolaws": 0.5,
    "trading": 0.8,
    "coast": 0.5,
    "tier:city": 0.6,
-   "tier:capital": 0.8,
-   "kin:liang": 1.2,
-   "kin:qasr": 1,
-   "kin:wagar": 1,
-   "kin:akitsu": 0.8,
-   "kin:thalassa": 0.5,
-   "kin:varuni": 0.4,
-   "kin:iteru": 0.4
+   "tier:capital": 0.8
   },
   "gives": ["lodging:quarter"]
  },
@@ -37,12 +30,7 @@
   "desc": "No stranger sleeps within the gates, which are shut at dusk. Whoever comes unannounced lodges at the strangers' house outside them, and does business inside by day, with leave.",
   "needs": ["gated"],
   "not": ["econ:gift"],
-  "likes": {
-   "kin:liang": 1.2,
-   "kin:akitsu": 1.2,
-   "kin:wagar": 0.8,
-   "kin:borov": 0.6,
-   "kin:tollan": 0.4,
+  "likes": { "heart:quiet": 1.5, "heart:wall": 1, "heart:lamp": 0.5,
    "border": 0.5,
    "weak": 0.3
   },
@@ -54,7 +42,7 @@
   "name": "as a guest in a house",
   "desc": "There is no inn. A traveller asks at the headman's door and is given a place by somebody's fire; to refuse a guest is shameful, and to overstay is worse.",
   "not": ["tier:city", "tier:capital"],
-  "likes": { "tier:village": 1.2, "econ:gift": 4, "econ:tally": 0.8, "nomad": 1.5, "kin:tengri": 1, "remote": 0.6 },
+  "likes": { "heart:doorless": 3, "heart:owing": 1, "rank:guests": 1.5, "tier:village": 1.2, "econ:gift": 4, "econ:tally": 0.8, "nomad": 1.5, "remote": 0.6 },
   "gives": ["lodging:hosts"]
  },
  {
@@ -62,8 +50,8 @@
   "weight": 2,
   "name": "at the state's way-station",
   "desc": "Travel is the state's business. Messengers, officials and those with a pass lodge at the way-station; anyone else is asked what they are doing on the road.",
-  "needs": [["econ:storehouse", "officials", "kin:tawan"]],
-  "likes": { "econ:storehouse": 4, "kin:liang": 0.6, "kin:akitsu": 0.6, "kin:tawan": 1 },
+  "needs": [["econ:storehouse", "officials"]],
+  "likes": { "econ:storehouse": 4 },
   "gives": ["lodging:state"]
  }
 ]

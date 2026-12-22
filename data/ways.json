@@ -19,7 +19,7 @@
  {
   "key": "boat-raiders",
   "weight": 3,
-  "desc": "Boat-builders and raiders of the open coast. The ship-shed is the biggest building in any village, and a chief is buried in his boat.",
+  "desc": "Wreckers and raiders of the open coast, who hold that whatever the sea brings in is a present, and that a ship can sometimes do with a hint.",
   "needs": ["coast"],
   "not": ["hot"],
   "likes": { "coast": 2, "cold": 1 },
@@ -88,7 +88,7 @@
  {
   "key": "rice-officials",
   "weight": 3,
-  "desc": "Rice-growers and record-keepers of the great river plain, whose villages each share a single surname.",
+  "desc": "Growers and record-keepers of the great river plain, where every field has a number, every number a clerk, and every clerk a cousin.",
   "needs": ["river", ["warm", "wet"]],
   "not": ["cold"],
   "likes": { "river": 2, "wet": 0.5 },
@@ -172,7 +172,7 @@
  {
   "key": "old-citizens",
   "weight": 3,
-  "desc": "Citizens of old cities, proud of their theatres, their law courts and their quarrels.",
+  "desc": "Citizens of old cities, proud of their drains, their opinions and their quarrels.",
   "likes": { "warm": 1, "river": 0.6 },
   "gives": ["townsfolk", "trading"]
  },
@@ -189,7 +189,7 @@
  {
   "key": "surveyed-colonists",
   "weight": 3,
-  "desc": "Veterans and settlers of new land, whose towns were pegged out by surveyors before the first house was built.",
+  "desc": "Settlers of new land, whose towns were pegged out with string before the first house was built, and who still trip over it.",
   "likes": { "grass": 0.8, "forest": 0.5 },
   "gives": ["townsfolk"],
   "planned": true
@@ -213,7 +213,7 @@
  {
   "key": "march-warriors",
   "weight": 3,
-  "desc": "Warriors and caravan masters of the dry marches, who build on hilltops and hold a grudge for seven generations.",
+  "desc": "Warriors and toll-takers of the dry marches, who will rob a caravan or guard one for the same fee, and give receipts.",
   "needs": ["dry"],
   "likes": { "dry": 1.5, "desert": 1.5 },
   "gives": ["raiding", "trading"], "only": ["prey"] },
@@ -245,7 +245,7 @@
  {
   "key": "portage-merchants",
   "weight": 3,
-  "desc": "Merchants of the river portages, grown rich on what passes through their hands, who meet in the square to argue out the town's business.",
+  "desc": "Merchants of the river portages, who grew rich by dragging other people's boats across half a mile of mud, and have never let anyone build a canal.",
   "needs": ["river"],
   "likes": { "river": 2 },
   "gives": ["trading", "townsfolk"]
@@ -271,7 +271,7 @@
  {
   "key": "flood-calendar",
   "weight": 3,
-  "desc": "Farmers of the black flood-land, whose whole year turns on the river's rise.",
+  "desc": "Farmers of the black flood-land, who lose their hedges every spring and find them again by argument.",
   "needs": ["river"],
   "likes": { "river": 2 },
   "gives": ["farming", "irrigation"]
@@ -304,7 +304,7 @@
  {
   "key": "lake-gardeners",
   "weight": 3,
-  "desc": "Gardeners of the lakes, who build their fields out of mud and reeds on the water and reach their towns by causeway.",
+  "desc": "Gardeners of the lakes, who grow their greens on rafts of reed and tow a field round to whichever side has the sun.",
   "needs": [["lake", "river"]],
   "likes": { "lake": 2, "river": 1.5 },
   "gives": ["gardening", "farming"],
@@ -321,7 +321,7 @@
  {
   "key": "valley-potters",
   "weight": 3,
-  "desc": "Potters and stone-knappers of the dry mountain valleys, where four families share one yard.",
+  "desc": "Potters and stone-knappers of the dry mountain valleys, whose rubbish heaps are dug over by their grandchildren for ideas.",
   "needs": ["high"],
   "not": ["wet"],
   "likes": { "hills": 1.8, "dry": 0.6 },
@@ -331,7 +331,7 @@
  {
   "key": "gold-and-salt",
   "weight": 3,
-  "desc": "Boatmen, traders and scholars of the great river, grown rich carrying gold one way and salt the other.",
+  "desc": "Boatmen and brokers of the great river, grown rich carrying one thing up, another down, and gossip both ways.",
   "needs": ["river"],
   "likes": { "river": 2, "dry": 0.5 },
   "gives": ["trading"]
@@ -367,7 +367,7 @@
  {
   "key": "post-road",
   "weight": 3,
-  "desc": "Farmers and craftsmen of the crowded plains, whose houses front the post roads.",
+  "desc": "Farmers and makers of small useful things on the crowded plains, who sell to whoever is passing and arrange for people to pass.",
   "needs": [["warm", "wet", "river"]],
   "not": ["cold"],
   "likes": { "river": 1.2, "grass": 0.6 },
@@ -385,7 +385,7 @@
  {
   "key": "bear-festival",
   "weight": 3,
-  "desc": "Horse breeders and hunters of the cold north, who came late to the plough and still keep the bear festival.",
+  "desc": "Breeders of shaggy horses and hunters of the cold north, who came late to the plough and still apologise to it.",
   "needs": ["cold"],
   "likes": { "cold": 2 },
   "gives": ["hunting", "riders"]

@@ -1,0 +1,19 @@
+{
+ "about": "What a kin makes that nobody else makes so well: two are drawn for each kin (gen/kin.js). 'gives' lets a town have the shop for it (shops.json).",
+ "arts": [
+  { "key": "glass", "likes": { "coast": 0.5, "dry": 0.5 }, "gives": ["art:glass"], "text": "blown glass, with one bubble left in it on purpose" },
+  { "key": "rugs", "likes": { "grass": 0.6, "dry": 0.6, "hills": 0.3 }, "gives": ["art:rugs"], "text": "knotted rugs that are maps of the weaver's own village" },
+  { "key": "baths", "likes": { "warm": 0.3, "cold": 0.3, "river": 0.3 }, "gives": ["art:baths"], "text": "bath-houses, where all serious talking is done" },
+  { "key": "feathers", "likes": { "wet": 0.4, "forest": 0.5, "swamp": 0.6 }, "gives": ["art:feathers"], "text": "cloaks and screens of feathers, laid like tiles" },
+  { "key": "bells", "likes": { "hills": 0.5 }, "gives": ["art:bells"], "text": "bells, each cast to answer another in the next valley" },
+  { "key": "dye", "likes": { "coast": 0.4, "warm": 0.3 }, "gives": ["art:dye"], "text": "a blue dye that comes off on whoever touches it, and is meant to" },
+  { "key": "clocks", "likes": { "river": 0.6 }, "gives": ["art:clocks"], "text": "water-clocks, no two of which agree, each town swearing by its own" },
+  { "key": "puppets", "likes": { "cold": 0.4 }, "gives": ["art:puppets"], "text": "puppet plays that go on for nine nights and are allowed to name the living" },
+  { "key": "kites", "likes": { "coast": 0.4, "grass": 0.4, "high": 0.3 }, "gives": ["art:kites"], "text": "kites big enough to carry a child, which one of them now and then does" },
+  { "key": "knives", "likes": { "hills": 0.4 }, "gives": ["art:knives"], "text": "folding knives, given at birth and buried with the owner" },
+  { "key": "maps", "likes": { "coast": 0.3, "dry": 0.3 }, "gives": ["art:maps"], "text": "maps sewn in thread, to be read with the fingers in the dark" },
+  { "key": "pigeons", "likes": { "dry": 0.3, "grass": 0.3 }, "gives": ["art:pigeons"], "text": "message pigeons, bred for spite, since a bird that hates being away flies home the faster" },
+  { "key": "masks", "likes": { "forest": 0.5, "warm": 0.2 }, "gives": ["art:masks"], "text": "wooden masks, worn when saying anything one might be sorry for" },
+  { "key": "saddles", "likes": { "grass": 0.8 }, "gives": ["art:saddles"], "text": "saddles, which outlast three horses and are left to daughters" }
+ ]
+}

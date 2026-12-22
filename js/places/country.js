@@ -208,13 +208,15 @@ export function districtMap(world, d) {
   for (const id of D.ruins) {
     // (Where the world put it, if that is dry ground of this district; or as near as may be.)
     const R0 = world.ruins[id], r0 = [(R0.x - D.x) * MI, (R0.y - D.y) * MI];
-    for (let k = 0; k < 60; k++) {
-      const far = Math.min(3, k * 0.06), u = r0[0] + (k ? rng.range(-far, far) : 0), v = r0[1] + (k ? rng.range(-far, far) : 0);
-      if (!owns(u, v) || isWet(u, v)) continue;
+    // (Of sixty spots about it, the nearest that will do.)
+    let spot = null, off = Infinity;
+    for (let k = 0; k < 60 && off > 0; k++) {
+      const far = Math.min(3, k * 0.06), u = r0[0] + (k ? rng.range(-far, far) : 0), v = r0[1] + (k ? rng.range(-far, far) : 0), d = Math.hypot(u - r0[0], v - r0[1]);
+      if (d >= off || !owns(u, v) || isWet(u, v)) continue;
       if (main && Math.hypot(u - main.x, v - main.y) < (R0.beside != null ? 0.6 : 1.5)) continue;
-      items.push({ kind: 'ruin', ruin: id, x: u, y: v });
-      break;
+      spot = [u, v]; off = d;
     }
+    if (spot) items.push({ kind: 'ruin', ruin: id, x: spot[0], y: spot[1] });
   }
 
   // ---- Roads: the world's roads, along the same lines on the land as on the world map.

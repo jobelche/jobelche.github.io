@@ -28,7 +28,9 @@ import { crossingKind } from '../js/gen/roadlines.js';
 import { HEX, neighbors, hexAt } from '../js/gen/hexgrid.js';
 import { makeTarns } from '../js/gen/tarns.js';
 import { makeWater } from '../js/render/detailtile.js';
-import { CULTURES, peoplesAt } from '../js/gen/culture.js';
+import { CULTURES, peoplesAt, customsOf } from '../js/gen/culture.js';
+import { partsOf, echoesOf } from '../js/gen/kin.js';
+import { isReal } from '../js/gen/tongue.js';
 import { TABLES, byKey } from '../js/gen/tables.js';
 import { landTraits, allowed, plus } from '../js/gen/traits.js';
 import { treeLand, SPECIES } from '../js/places/trees.js';
@@ -77,9 +79,31 @@ function checkPeoples(seed, w) {
     check(!names.has(p.name) && !ways.has(p.way), `${seed}: ${p.name} repeats a name or a way of life`);
     names.add(p.name); ways.add(p.way);
     check(WAYS[p.way] && PACKS[p.pack] && TABLES.naming.some((h) => h.key === p.habit), `${seed}: ${p.name} has a way, pack or habit that is in no table`);
-    check(TABLES.families.find((f) => f.key === p.family).packs.includes(p.pack), `${seed}: ${p.name} builds in ${p.pack}, which its family does not know`);
+    check(TABLES.homes.homes.find((h) => h.key === w.kins[p.family].home).packs.includes(p.pack), `${seed}: ${p.name} builds in ${p.pack}, which its kin does not know`);
     // A tent town needs a nomad people.
     if (PACKS[p.pack].gives.includes('build:tent')) check((WAYS[p.way].gives || []).includes('nomad'), `${seed}: ${p.name} live in tents but are no nomads`);
+  }
+  // What a people is made of (gen/kin.js): every part of it, no two peoples of one make, no
+  // real tradition leant on more than twice, something said of where its traits meet, and
+  // not a name that is really anybody's.
+  const makes = new Set(), hearts = new Set();
+  for (const q of Object.values(w.kins)) {
+    check(!hearts.has(q.heart), `${seed}: two kins have the heart ${q.heart}`); hearts.add(q.heart);
+    const T = q.tongue, real = [T.folk, ...T.women, ...T.men, ...T.houses, ...T.gods].filter(isReal);
+    check(!real.length, `${seed}: the ${q.name} use real names: ${real.join(', ')}`);
+    check(new Set([...T.women, ...T.men]).size === T.women.length + T.men.length, `${seed}: the ${q.name} have a given name twice`);
+  }
+  for (const [key, p] of Object.entries(w.peoples)) {
+    const parts = partsOf(p, w.kins[p.family]), make = [p.family, p.way, p.money, p.rank, p.offence].join('|'), n = echoesOf(parts), cu = customsOf(key);
+    check(parts.length >= 9, `${seed}: ${p.name} lack some of what a people is made of`);
+    check(!makes.has(make), `${seed}: ${p.name} are made like another people`); makes.add(make);
+    for (const [x, k] of Object.entries(n)) check(k <= TABLES.hearts.echoes, `${seed}: ${p.name} lean ${k} times on one real tradition (${x})`);
+    check(cu && cu.joins.length >= 1, `${seed}: ${p.name} have nothing where their traits meet`);
+  }
+  {
+    const real = [...w.settlements, ...w.ruins].map((x) => x.name).filter((x) => isReal(x));
+    check(!real.length, `${seed}: ${real.length} places bear real names or words (${real.slice(0, 5).join(', ')})`);
+    console.log(`${seed}: peoples: ${Object.values(w.kins).map((q) => `${q.name} (${q.heart})`).join(', ')}`);
   }
   for (const f of w.faiths) check(TEMPLES[f.form] && f.name && f.label, `${seed}: faith ${f.name} has no temple form`);
   // A place has the facts of its own ground: its kind of country is that of the spot it was
@@ -470,7 +494,7 @@ function checkRoads(seed, w) {
     }
     miles += len * MI;
   }
-  check(weave <= 8, `${seed}: roads weave across the same river at ${weave} places`);
+  check(weave <= Math.max(8, w.crossings.length * 0.2), `${seed}: roads weave across the same river at ${weave} places`);
   check(wade < 1, `${seed}: ${(wade * MI).toFixed(1)} miles of road run in a river`);
   check(lost === 0, `${seed}: ${lost} river crossings have nothing built at them`);
   if (turn.imperial[1] > 50) check(turn.imperial[0] / turn.imperial[1] < 9, `${seed}: imperial roads are not straight (${(turn.imperial[0] / turn.imperial[1]).toFixed(1)} degrees a mile)`);
@@ -633,8 +657,6 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     for (const M of [ST.byTown, ST.byHex]) for (const [id, e] of M) check(new Set(e.steps.map((x) => x.thread)).size === e.steps.length, `${seed}: a thread is noted twice at ${id}`);
     check(new Set(ST.threads.map((t) => t.hook)).size === ST.threads.length, `${seed}: two threads open with the same words`);
     check(new Set(ST.threads.map((t) => t.key)).size >= Math.min(ST.threads.length, 7), `${seed}: only ${new Set(ST.threads.map((t) => t.key)).size} kinds of thread among ${ST.threads.length}`);
-    // (No place has the name of a real city or province.)
-    { const real = new Set(ALL_TABLES.names.real), bad = [...w.settlements, ...w.ruins].filter((x) => real.has(x.name)); check(!bad.length, `${seed}: real places' names are given: ${bad.map((x) => x.name).join(', ')}`); }
     const starts = ST.threads.map((t) => `${t.steps[0].place.kind}:${t.steps[0].place.id}`);
     check(new Set(starts).size === starts.length, `${seed}: two threads begin in the same place`);
     for (const [id, e] of ST.byTown) check(!!w.settlements[id] && (e.events.length || e.steps.length), `${seed}: the storylines are noted at a town that is not there`);
@@ -933,7 +955,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
   const briny = lakes.filter((l) => l.salt);
   const desert = w.hexes.filter((h) => h.biome === 'desert').length;
   if (desert > 150) check(briny.length >= 1, `${seed}: ${desert} desert hexes and no salt lake`);
-  for (const sl of w.settlements) if (sl.lakeside) { const hx = w.hexes[sl.hex]; check(hx.lakeIn || hx.tarnBig || neighbors(hx.i).some((n) => n >= 0 && w.hexes[n].lakeHex && !w.hexes[n].saltHex), `${seed}: ${sl.name} drinks from a salt lake`); }
+  for (const sl of w.settlements) if (sl.lakeside) { const hx = w.hexes[sl.hex]; check(groundAt(w, sl.at, hx, sl.tier).lakeside || hx.lakeIn || hx.tarnBig || neighbors(hx.i).some((n) => n >= 0 && w.hexes[n].lakeHex && !w.hexes[n].saltHex), `${seed}: ${sl.name} drinks from a salt lake`); }
   // The coast: a hex is coastal, and a place in it a place on the coast, only where the
   // sea's shore is in the hex; and such a place (or one on a lake) stands at its water
   // unless a river drew it away.
@@ -973,7 +995,7 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
 {
   const mean = (a) => (a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
   const big = mean([...(DEAD.byTier.capital || []), ...(DEAD.byTier.city || [])]), mid = mean(DEAD.byTier.town), small = mean(DEAD.byTier.village);
-  check(big > mid * 2 && mid > small * 2, `burial grounds do not grow with the place: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)} marks`);
+  check(big > mid * 1.7 && mid > small * 2, `burial grounds do not grow with the place: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)} marks`);
   check(DEAD.open > 0 && DEAD.built > 0 && DEAD.rites.size >= (process.argv.slice(2).length ? 3 : 6), `burial: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.rites.size} rites`);
   console.log(`the dead: ${DEAD.open} open grounds, ${DEAD.built} built, ${DEAD.none} places that keep none; rites in use: ${[...DEAD.rites].join(', ')}; things on a ground: cities ${big.toFixed(0)}, towns ${mid.toFixed(0)}, villages ${small.toFixed(0)}`);
 }

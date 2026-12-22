@@ -2,18 +2,18 @@
 // key; without one, names come from a generic old-European pool.
 import { TABLES } from './tables.js';
 import { CULTURES } from './culture.js';
+import { isReal, sayable } from './tongue.js';
 const cn = (ck) => (ck && CULTURES[ck] ? CULTURES[ck].names : null);
 
 // The names of a land with no people of its own to name it (a "generic" culture), and the
 // patterns realms, the world and the features of the map are named on, are data
-// (data/names.json). A people's own names are in its family (data/families.json).
+// (data/names.json). A people's own names are in its tongue (gen/tongue.js).
 const N = TABLES.names;
 const P_START = N.place.start, P_MID = N.place.mid, P_END = N.place.end, FIRST = N.first, L_START = N.family.start, L_END = N.family.end;
 const ADJ = N.tavern.a, NOUN = N.tavern.b, DEITY_A = N.gods.start, DEITY_B = N.gods.end, DOMAINS = N.gods.domains;
 
-// Some peoples name places after their founders or their gods (Gunnarby, Faridabad,
-// Bogdanovo, Per-Rahor): how often, and with what endings, is the family's `eponym`
-// (data/families.json).
+// Some peoples name places after their founders or their gods : how often, and with what endings, is the kin's `eponym`
+// (gen/kin.js).
 export function eponymOf(rng, ck, who) {
   const C = CULTURES[ck], E = C && C.eponym;
   if (!E) return null;
@@ -25,12 +25,11 @@ export function eponymOf(rng, ck, who) {
   return stem + end;
 }
 
-// (No place of these worlds is called by the name of a real one: Nagasaki, Rostov, Xinjiang.
-// The syllables of the peoples make some of them by chance: data/names.json, "real".)
-const REAL = new Set(N.real);
+// (No place of these worlds is called by the name of a real one, or by a real word: the
+// syllables make some of them by chance, and gen/tongue.js knows them.)
 export function placeName(rng, ck) {
   let n = makePlaceName(rng, ck);
-  for (let k = 0; k < 40 && REAL.has(n); k++) n = makePlaceName(rng, ck);
+  for (let k = 0; k < 60 && (n.length > 12 || isReal(n) || !sayable(n.toLowerCase())); k++) n = makePlaceName(rng, ck);
   return n;
 }
 function makePlaceName(rng, ck) {
@@ -63,8 +62,7 @@ export function worldName(rng) {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
 
-// A surname written "his form|her form" in the tables (son of Koli|daughter of Koli,
-// Borisov|Borisova) is taken in the form that suits the given name; a family's women's
+// A surname written "his form|her form" in the tables (a pair of forms with a bar between) is taken in the form that suits the given name; a family's women's
 // names are listed beside its given names.
 const formOf = (n, family, first, ck) => placed(family.includes('|') ? family.split('|')[n.women && n.women.includes(first) ? 1 : 0] : family, first, ck);
 

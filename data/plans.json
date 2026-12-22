@@ -12,7 +12,7 @@
    { "of": ["stone", "rubble", "marble", "granite", "flint", "slate"], "thick": 0.56, "hatch": "cross", "gap": 0.17 },
    { "of": ["brick", "mud", "earth", "adobe", "cob", "daub", "turf", "clay"], "thick": 0.46, "hatch": "diagonal", "gap": 0.13 },
    { "of": ["felt", "lattice", "hide", "canvas", "woven", "reed", "wicker"], "thick": 0.2, "hatch": "dots", "gap": 0.2 },
-   { "of": ["timber", "log", "plank", "wood", "bamboo"], "thick": 0.3, "hatch": "solid" }
+   { "of": ["timber", "log", "plank", "wood", "cane"], "thick": 0.3, "hatch": "solid" }
   ],
   "other": { "thick": 0.44, "hatch": "diagonal", "gap": 0.14 },
   "inner": 0.13,

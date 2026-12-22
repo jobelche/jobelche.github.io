@@ -6,30 +6,23 @@
 //  - A building is nearly always known by WHO (owner, founder, patron, god) or WHERE
 //    (what it stands by, where its road leads), seldom by a description of its users.
 //    A town's one guild house is "the Guildhall"; nobody calls it after the trade inside.
-//  - Northern Europe: the owner's name and a plain word; inns and town houses by the
-//    sign that hung on them, before houses had numbers.
-//  - The Near East: the patron who endowed it, or a poet's count of its glories (forty
-//    columns, eight paradises).
-//  - China: lucky and poetic names (halls of harmony, towers named for their view); a
-//    merchants' lodge named for the home town of the merchants who built it.
-//  - Rome and Greece: the family that gave the building to the city, or the god.
-//  - India: the god, or the queen or prince who gave it; forts and palaces by colour.
-//  - Japan: a shop named for its founder's home province with "-ya"; temples by a poetic
-//    quality; castles by a bird.
+//  - What differs from people to people is which of those comes first: the owner, whoever
+//    paid, a god, a painted sign, a hope, a number in the order of building, or something
+//    that happened there. Those are the nine habits; none is any one real country's.
 //  - Gates, almost everywhere: the town the road leads to.
 //
-// The habits themselves are a table (data/naming.json); each family knows a few and a
-// people takes one. A pattern is a phrase with gaps: {first} and {house} are the owner's given name and
+// The habits themselves are a table (data/naming.json); each heart leans to a few
+// (data/hearts.json) and a people takes one. A pattern is a phrase with gaps: {first} and {house} are the owner's given name and
 // family; {owner} both; {god}; {sign} a beast or emblem; {look} a colour or quality;
 // {label} this people's word for the kind of building; {trade} what a shop sells;
 // {town} this town; {toward} where the gate's road goes; {dir} north, south, east or
 // west; {other} some other town of this people; {eponym} a place-name made from the
-// owner's name; and whatever word lists the family adds ({virtue}, {view}, {num} ...).
+// owner's name; and whatever word lists the habit adds ({virtue}, {view}, {num} ...).
 import { CULTURES } from './culture.js';
 import { TABLES, byKey } from './tables.js';
 import { placeName, deity, eponymOf } from './names.js';
 
-// The habits of naming (data/naming.json). A people has one of those its family knows.
+// The habits of naming (data/naming.json). A people has one of those its kin's heart leans to.
 export const NAMING = byKey(TABLES.naming);
 // Which of a habit's pattern lists a kind of building is named from (data/naming_kinds.json).
 const KIND_OF = Object.fromEntries(TABLES.namingKinds.map((e) => [e.key, e.named]));

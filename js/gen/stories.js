@@ -12,6 +12,7 @@ import { TABLES } from './tables.js';
 import { makeRng } from './rng.js';
 import { allowed, landTraits } from './traits.js';
 import { personName } from './names.js';
+import { customTraits } from './culture.js';
 import { PRODUCE } from './land.js';
 import { exploreHex } from './hexcrawl.js';
 import { riverLines, nearestRiver } from './riverlines.js';
@@ -51,6 +52,9 @@ function realmTraits(world, realm) {
     if (e.kind === 'event' && e.realm === realm.id && e.what === 'rising') t['rising:past'] = 1;
   }
   if (world.ruins.some((r) => world.hexes[r.hex] && world.hexes[r.hex].realm === realm.id)) t.ruins = 1;
+  // (And what its ruling people is made of: a kin that marries its towns to rivers has other
+  // troubles than one that burns its books: gen/culture.js, customTraits.)
+  for (const k of customTraits(realm.culture)) t[k] = 1;
   if (mine.some((s) => s.river)) t.river = 1;
   if (mine.some((s) => s.kind === 'mining camp')) t.mines = 1;
   const cap = world.settlements[realm.capital], land = cap && world.hexes[cap.hex] ? landTraits(world.hexes[cap.hex]) : {};

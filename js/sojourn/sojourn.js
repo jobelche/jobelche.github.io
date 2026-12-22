@@ -142,7 +142,7 @@ function worldFacts(world) {
 }
 
 export function sojourn(world, opts = {}, onProgress = () => {}) {
-  registerPeoples(world.peoples);
+  registerPeoples(world);
   registerPlaces(world);
   const S = { ...((TABLES.setting && TABLES.setting.sojourner) || {}), ...opts };
   const H = world.hexes, rng = makeRng(`${world.seed}:sojourner`);

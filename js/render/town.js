@@ -1,5 +1,6 @@
 // Town map: organic streets, lots, water, walls and fields. Local coordinates are in
 // metres with the same orientation as the world map (x east, y south).
+import { drawMarks } from './customs.js';
 import { theme, ink, paper, css, inkPen, trace, KEEP, SYMBOLS, washed, water, dye, stain, hued, handMark } from './ink.js';
 import { TYPES } from '../places/types.js';
 import { SHOPS } from '../rules/economy.js';
@@ -672,6 +673,7 @@ function drawCityIn(ctx, city, cam, view, opts) {
     drawShape(ctx, b, roofLook(b, style, TYPES[b.type].plainRoof ? null : TYPES[b.type].color, quarters ? pullLean(b) : null), lw, Math.min(b.w, b.h) > 15 * px);
     if (TYPES[b.type].works) drawWorks(ctx, b, px);
   }
+  drawMarks(ctx, city, px, { x0: cam.x - vw, x1: cam.x + vw, y0: cam.y - vh, y1: cam.y + vh }); // (what its people's customs leave in the streets)
   drawTrees(ctx, city.trees, px, { x0: cam.x - vw, x1: cam.x + vw, y0: cam.y - vh, y1: cam.y + vh });
 
   // Walls, towers and gates, and what closes the river (render/walls.js).

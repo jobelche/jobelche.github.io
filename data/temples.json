@@ -25,7 +25,7 @@
   "key": "hall",
   "weight": 3,
   "label": "Temple Hall",
-  "desc": "in long timber halls with a tiered roof and the god's image at the far end",
+  "desc": "in long timber halls with the god's seat, empty, at the far end",
   "plan": "long",
   "not": ["desert", "build:tent"],
   "likes": { "build:timber": 1.5, "forest": 0.5 }
@@ -52,7 +52,7 @@
  {
   "key": "pagoda",
   "weight": 3,
-  "label": "Pagoda",
+  "label": "Tiered Tower",
   "desc": "at towers of stacked roofs, each storey smaller than the one below",
   "plan": "round",
   "not": ["build:tent"],
@@ -78,7 +78,7 @@
  {
   "key": "basilica",
   "weight": 3,
-  "label": "Basilica",
+  "label": "Aisled Hall",
   "desc": "in long aisled halls with a rounded end, where the whole town can stand together",
   "plan": "long",
   "likes": { "build:stone": 1, "build:brick": 1, "townsfolk": 0.5 }
@@ -86,7 +86,7 @@
  {
   "key": "cross",
   "weight": 3,
-  "label": "Minster",
+  "label": "Four-Armed Temple",
   "desc": "in temples built in the shape of a cross, with a cupola over the crossing",
   "plan": "round",
   "likes": { "build:timber": 0.8, "build:stone": 0.8 }
@@ -102,8 +102,8 @@
  {
   "key": "stepped",
   "weight": 3,
-  "label": "Step Pyramid",
-  "desc": "on the tops of stepped pyramids, up a stair too steep to climb without thinking about it",
+  "label": "Stair Temple",
+  "desc": "on the tops of great stepped platforms, up a stair too steep to climb without thinking about it",
   "plan": "round",
   "likes": { "build:stone": 1.2, "build:mud": 1.2, "masonry": 0.6 }
  },

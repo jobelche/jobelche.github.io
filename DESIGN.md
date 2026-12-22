@@ -364,10 +364,10 @@ top of other fields. Now each town or village map is built from its hex
 
 ## 6. Peoples and cultures
 
-- Twelve culture families, each with its own language, food, house shapes and town
-  plans. The peoples of a world are put together from tables (a family, a way of life,
-  a name, a style of building, a habit of naming, a faith), so no two worlds have the
-  same ones: section 10d. *(built)*
+- No people is a real one, or a real one renamed. Each world makes its own kins, with
+  invented languages, out of parts, and each people of a kin has money, ranks and manners
+  of its own: section 10ag. (Until 21 December 2026 there were twelve culture families,
+  each after a real tradition.) *(built)*
 - Cultures fade and mix toward borders. *(built)*
 - **Technology follows culture, and it is a chance, not a rule.** Each people has its own
   odds of building each kind of mill or waterworks. Odds are lower in villages (×0.6)
@@ -380,22 +380,7 @@ top of other fields. Now each town or village map is built from its hex
   is no mill, flour is ground by hand at home, and the town panel says so. *(built;
   since section 10o it is said in the line for the grain itself, not in a row of its own)*
 
-  | Family | Watermill | Windmill | Animal mill | Tide mill | Water wheel | Qanat | Aqueduct | Cistern | Stepwell |
-  |---|---|---|---|---|---|---|---|---|---|
-  | Hearthfolk | 60% | 12% | 20% | 30% |  |  |  |  |  |
-  | Qasrani | 25% | 45% | 40% |  | 55% | 60% |  | 55% |  |
-  | Liang | 75% | 5% | 30% |  | 45% |  |  |  |  |
-  | Tengri | 6% | 4% | 15% |  |  |  |  |  |  |
-  | Thalassan | 45% | 25% | 55% | 10% |  |  | 50% | 40% |  |
-  | Varuni | 20% | 6% | 40% |  | 35% |  |  |  | 60% |
-  | Borovan | 60% | 30% | 20% |  |  |  |  |  |  |
-  | Iteran | 10% | 10% | 45% |  | 60% |  |  | 35% |  |
-  | Tollani | 5% | 2% | 10% |  |  |  | 40% | 50% |  |
-  | Wagari | 3% | 2% | 15% |  |  |  |  | 30% |  |
-  | Akitsu | 70% | 3% | 15% |  | 30% |  |  |  |  |
-  | Tawani | 10% | 2% | 5% |  |  |  | 55% | 30% |  |
-
-  (The odds are each family's `tech` in `data/families.json`.)
+  (The odds are the `tech` of each way of housing in `data/homes.json`.)
 
 ## 7. Politics *(planned)*
 
@@ -1041,7 +1026,7 @@ table; to add a people's name, a way of life, a crop, a temple or a wall, add an
 
 | File | Entries | What an entry is |
 |---|---|---|
-| `families.json` | 12 | A culture family: its language (name parts, given names with the women's names marked, surnames, gods), its food and drink, house shapes, mills and waterworks, the style packs it builds in and the naming habits it knows, its word for each kind of building |
+| `hearts.json` and eleven more | | What peoples are made of: section 10ag |
 | `people_names.json` | 77 | What a people may be called ("River {kin}", "Wealdmen", "People of the Bend"), and the land or the way of life the name asks for |
 | `ways.json` | 50 | A way of life: the "about" of a people, the land it needs, and the traits it gives (herding, seafaring, trading, masonry ...) |
 | `styles.json` | 12 | A style pack: walls, roofs, roof forms and textures, yards, the walls and towers its builders favour |
@@ -1070,7 +1055,6 @@ An entry of any table can then say:
 - `needs`: traits that must be there (a list inside the list means any one of them);
 - `not`: traits that must not be;
 - `likes`: traits that make it likelier, by how much;
-- `kin`: the families it belongs to;
 - `gives`: what choosing it adds to what is known.
 
 A trait counts as there from a quarter of its full amount. Among the entries allowed,
@@ -1081,31 +1065,24 @@ a tavern's board only where palms grow. A tent town needs a nomad people. A temp
 of timber is not raised by tent-dwellers or in a desert, and a sea-god has no temple
 inland. If nothing in a table is allowed the whole table is offered, so no draw fails.
 
-**Families and peoples** (`js/gen/culture.js`). A *family* is a language and its
-household ways. There are twelve, each loosely after a real tradition: Hearthfolk
-(northern Europe), Borovan (the northern forests), Thalassan (the Mediterranean),
-Qasrani (the Near East), Iteran (the Nile), Wagari (the Sahel), Tengri (the steppe),
-Varuni (India), Liang (China), Akitsu (Japan), Tollani (Mesoamerica) and Tawani (the
-Andes). A *people* is what a traveller meets, and is put together afresh in each world:
+**Kins and peoples** (`js/gen/kin.js`, `js/gen/culture.js`). A *kin* is a language and a
+heart, made for the world (section 10ag; there used to be twelve fixed families here). A
+*people* is what a traveller meets:
 
-1. A world holds four or five of the families, drawn with a lean toward those whose
-   homelands are like the country round its towns.
-2. Each realm is ruled by the family in the world that suits its capital best (with
-   some luck, and less chance for a family that rules already).
-3. A people of that family is made for the land: a way of life the land allows, then a
-   name that fits both. Neither is used twice in a world. A name and a way of life must
-   be about the same country (no "Coast" people of upland millet farmers), and a name
-   that implies a way of life asks for it in the table (the Horse clans ride or herd;
-   the Boat People fish, sail or trade).
-4. The people takes one of its family's style packs (the usual one most often, by
-   what the land likes), one of its family's naming habits, and a faith.
+1. A world holds four or five kins, each made for the country of one of its provinces.
+2. Each realm is ruled by the kin in the world that suits its capital best (with some
+   luck, and less chance for a kin that rules already).
+3. A people of that kin is made for the land: a way of life the land allows, then a name
+   that fits both. Neither is used twice in a world. A name and a way of life must be
+   about the same country (no "Coast" people of upland millet farmers), and a name that
+   implies a way of life asks for it in the table (Horse peoples ride; Boat peoples fish
+   or sail).
+4. The people takes one of its kin's style packs (the usual one most often, by what the
+   land likes), one of the naming habits its heart leans to, a faith, and its own money,
+   ranks and manners.
 5. Each province is settled by the ruling people near the capital, by another people of
-   the family where the land is different, or, far from the capital, by a subject
-   people of another family.
-
-Twelve families, fifty ways of life and seventy-seven names make far more peoples than
-a map holds: a world shows seven to eleven of them. "River Iteran" may be cattle-keepers
-of the wooded valleys in one world and canal-diggers in the next.
+   the kin where the land is different, or, far from the capital, by a subject people of
+   another kin.
 
 **What the land yields** (`produce.json`, `js/gen/land.js`). A village's two kinds of
 produce are drawn by the same rule from thirty-four: grain, rice, millet, cattle,
@@ -1308,8 +1285,8 @@ should have walls. There should always be some randomization in everything."
   and it also controlled who and what came in); defence was a hilltop stronghold or a
   walled precinct.
 
-**How it is applied** (`data/defences.json`, each family's `defence` in
-`families.json`, `civicsOf` in `js/gen/styles.js`). A place has one of five things:
+**How it is applied** (`data/defences.json`, each kin's shares, from
+`homes.json` and `hearts.json`, `civicsOf` in `js/gen/styles.js`). A place has one of five things:
 nothing; bars and a ditch (gates where tolls are taken, and no wall); a citadel alone
 with the town open below it; a town wall; or an old wall inside a newer one.
 
@@ -3535,6 +3512,82 @@ Two tests were measuring the wrong thing and were put right: villages were count
 to a *hex*, though a district may be twice a hex's size (now by area); and the walls of
 greater and smaller towns were compared with forts among them, which have one least wall
 whatever their number.
+
+### 10ag. Peoples made of parts *(built 21 December 2026)*
+
+The twelve culture families were real ones under other names: one had the Norse gods' halls,
+one the shoguns' titles, one the Nile. Echoes of history are welcome here; real peoples,
+places and gods are not. So the families are gone, and with them the bundle: what a people
+speaks, how it builds, what it eats and how it is ruled are now drawn apart, and never come
+back together as anybody's.
+
+**A kin** (`js/gen/kin.js`) is a group of peoples with one language and one *heart*, the
+single idea everything else about it bends to (`data/hearts.json`):
+
+| Heart | In a line |
+|---|---|
+| Owers | Debt is kinship; to pay somebody in full is to be done with them |
+| Lamp-Wakers | They live by night |
+| Name-Bearers | A name belongs to the town and is lent, with its debts and feuds |
+| Two-Year People | One government while the days lengthen, another while they shorten |
+| Shifting Folk | The town walks: pulled down at one end each year and built at the other |
+| Wall-Makers | The guilty build the wall, and their stones say why |
+| Quiet Folk | Anything said aloud is an oath, so they talk with their hands |
+| Halved People | Each is joined for life to a child of another house, and neither can act alone |
+| Doorless | No doors, and no word for one |
+| Hive-Tellers | What the bees have not been told has not, in law, happened |
+| Unfinishers | What is finished is dead |
+| Young-Bench People | Children judge |
+| Wedded Towns | A town is married to its river or its hill, which has a seat in council |
+| Book-Burners | Every seventh year all debts, verdicts and grudges are burned |
+| Low-Seated | The higher the person, the lower the chair |
+| Stranger-Ruled | No one born in a town may rule it |
+
+Then a tongue, a way of housing, a kitchen, two arts, a law and its words for things, each
+from its own table. **A people** of the kin adds its way of life, its money, what it will not
+touch, how it shows rank, what a stranger gets wrong, its style of building, its habit of
+naming and its faith. The land goes first at every step, by the same rules as everything else
+(section 10d): shell money needs a shore, water tokens a dry country.
+
+**Where traits meet** (`data/joins.json`). A list of oddities is not a culture. So where two
+of a people's traits meet, a third thing comes of it: people of the night who ride have lamps
+on the harness; owers who refuse gold always pay one piece short; the quiet who pay in tuned
+chimes have made every purse a kind of speech. Every heart has something written for every
+kind of livelihood (96 rows), and 71 more are rarer meetings, with money, law, rank, craft or
+faith. Each people is given two or three, no two about the same pair, and one already used in
+the world is seldom used again.
+
+**Tongues** (`js/gen/tongue.js`, `data/tongues.json`). Fourteen palettes of sounds; a kin
+takes some of the consonants and vowels of one and makes its beginnings and endings of
+place-names, its words for river, hill, shore and wood (which its towns' names then end
+with), its given names, houses and gods. A word must be sayable, and must not be real: it is
+tried against 120,000 cities, countries, gods, titles, given names, surnames and common words
+of sixteen languages. The list is kept as a Bloom filter, 145 kB instead of 1 MB: it never
+lets a listed word through, and now and then refuses a harmless one, which costs a throw of
+the dice. `tools/realnames.py` makes it.
+
+**Real traditions.** An entry that leans on one says so (`echo`), and no people may lean on
+any one of them more than twice. The tests hold the tables to it, and look through them for
+real peoples and titles.
+
+**What it changes.** Prices are asked in the people's own money, with the game's coin beside
+it. Provinces, realms and offices are the heart's. How many taverns there are goes by what is
+drunk; which shops there are, by what is eaten and made; how the dead are kept, by heart and
+house as well as faith. A town's own page shows some of it: lamps along the streets, white
+stones by the roads, painted sills, hives, scaffolds, the scorched ring where the books burn
+(`js/render/customs.js`). Eighteen new things may be happening in a realm that could happen
+only to its kin: a storm that beaches a fortune in shell, a governor whose nine years are up
+and whose successor is lost, a chapel that somebody has finished. In the players' view what a
+stranger gets wrong is left out, and so is how to tell who is who.
+
+**Flavour, and a script to come.** `data/flavor.json` is lines by trait and kind (greetings,
+proverbs, insults, sights). It is shaped so that a script can fill it: a key is a trait, a
+kind is one of four, a line is a line, and `tests/cultures.mjs` says what is wrong with any
+of them. No model is called by the site.
+
+**Mended on the way.** A ruin that has to stand off a town now takes the nearest spot that
+will do, not the first; a strangers' lodge is never put up inside the line it is meant to
+stand outside of.
 
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 

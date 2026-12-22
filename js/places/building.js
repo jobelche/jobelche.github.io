@@ -166,7 +166,7 @@ export function generateBuilding(b, city, world) {
   const family = T.family || HOME.family;
   const last = b.owner.split(' ').slice(-1)[0];
   for (let k = rng.int(family[0], family[1]); k > 0; k--) {
-    const fam = b.culture && CULTURES[b.culture] && !CULTURES[b.culture].generic;
+    const fam = b.culture && CULTURES[b.culture];
     let role = rng.pick(HOME.relations);
     if (role === 'spouse' && people.some((q) => q.role === 'spouse')) role = 'child';
     if (role === 'parent' && people.filter((q) => q.role === 'parent').length >= 2) role = 'child';

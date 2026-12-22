@@ -33,14 +33,14 @@
   "name": "the Rites of the Ancestors",
   "desc": "their own dead, who are fed at the family altar and asked for counsel, and {god} who keeps them",
   "forms": [["hall", 3], ["pagoda", 2], ["court", 1.5], ["grove", 1], ["mound", 1]],
-  "shrine": "Ancestral Hall",
+  "shrine": "Forebears' House",
   "shrineShape": "rect",
   "oneGod": false,
   "office": "keeper of the ancestors",
   "lesser": "ancestor who watches over {domain}",
   "takes": ["dead", "underworld"],
   "gives": ["faith:ancestors"],
-  "labels": { "hall": "Ancestral Temple", "mound": "Ancestors' Mound" }
+  "labels": { "hall": "Hall of the Forebears", "mound": "Ancestors' Mound" }
  },
  {
   "key": "sky",
@@ -60,7 +60,7 @@
   "key": "fire",
   "weight": 3,
   "name": "the Undying Flame",
-  "desc": "a sacred fire that must never go out, the sign of {god} and of the light's long war against the dark",
+  "desc": "a fire that was lit by {god} on the first cold night and has never been let out, from which every hearth is kindled afresh once a year",
   "forms": [["dome", 3], ["tower", 2], ["court", 1.5], ["rotunda", 1]],
   "shrine": "Fire Altar",
   "shrineShape": "dome",
@@ -68,13 +68,13 @@
   "office": "whose sign is the undying flame",
   "gives": ["faith:fire"],
   "likes": { "dry": 0.6 },
-  "labels": { "dome": "Fire Temple", "tower": "Fire Tower" }
+  "labels": { "dome": "Fire House", "tower": "Fire Tower" }
  },
  {
   "key": "one",
   "weight": 3,
   "name": "the Covenant of {god}",
-  "desc": "{god} alone, maker of everything, and hold all other gods to be idols or servants",
+  "desc": "{god} alone, who made everything in one go, was not wholly pleased with it, and is thinking",
   "forms": [["basilica", 3], ["cross", 3], ["dome", 2], ["court", 2]],
   "shrine": "Chapel",
   "shrineShape": "rect",
@@ -82,13 +82,13 @@
   "office": "maker of everything",
   "gives": ["faith:one"],
   "likes": { "trading": 0.5, "townsfolk": 0.5 },
-  "labels": { "court": "Prayer Court" }
+  "labels": { "court": "Listening Court" }
  },
  {
   "key": "path",
   "weight": 3,
   "name": "the Way of {god}",
-  "desc": "no god so much as a teaching: the Way taught by {god}, of right living and release from the wheel of rebirth, kept by monks",
+  "desc": "no god so much as a teaching: the Way taught by {god}, of travelling light and leaving a place tidier than one found it, kept by brothers and sisters who own one bowl between two",
   "forms": [["mound", 3], ["pagoda", 3], ["court", 1.5], ["hall", 1]],
   "shrine": "Prayer Hall",
   "shrineShape": "rect",
@@ -113,7 +113,7 @@
   "key": "sun",
   "weight": 3,
   "name": "the Sun Cult of {god}",
-  "desc": "the sun, {god}, whose child sits on the throne and whose rising the priests must earn each day",
+  "desc": "the sun, {god}, who is old and forgetful, and has to be sung up every morning in case",
   "forms": [["stepped", 3], ["pylon", 3], ["colonnade", 1.5], ["ring", 1.5]],
   "shrine": "Sun Stone",
   "shrineShape": "cairn",
@@ -121,7 +121,7 @@
   "office": "the sun",
   "gives": ["faith:sun"],
   "likes": { "dry": 0.6, "warm": 0.6, "farming": 0.4 },
-  "labels": { "ring": "Sun Circle", "stepped": "Sun Pyramid" }
+  "labels": { "ring": "Sun Circle", "stepped": "Sun Stair" }
  },
  {
   "key": "dead",
@@ -137,13 +137,13 @@
   "takes": ["dead", "underworld"],
   "gives": ["faith:dead"],
   "likes": { "dry": 0.6, "masonry": 0.5 },
-  "labels": { "mound": "Great Barrow", "stepped": "Tomb Pyramid", "dome": "Domed Tomb" }
+  "labels": { "mound": "Great Barrow", "stepped": "Tomb Stair", "dome": "Domed Tomb" }
  },
  {
   "key": "sea",
   "weight": 3,
   "name": "the Tide Faith of {god}",
-  "desc": "the sea, {god}, who gives and drowns, and to whom every launched boat owes its first catch",
+  "desc": "the sea, {god}, who gives and drowns, never remembers which, and is owed the first catch of every boat",
   "forms": [["colonnade", 2], ["rotunda", 2], ["hall", 1.5], ["ring", 1]],
   "shrine": "Sailors' Shrine",
   "shrineShape": "rect",

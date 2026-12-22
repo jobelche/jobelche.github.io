@@ -5,10 +5,9 @@
 //   "needs": ["warm", ["coast", "river"]]   all of these (an inner list means any one)
 //   "not":   ["cold", "desert"]             none of these
 //   "likes": { "forest": 2, "cold": 1 }     how much likelier each of these makes it
-//   "kin":   ["hearth", "borov"]            only for these culture families
 //   "gives": ["herding", "nomad"]           what choosing it adds to what is known
 // "What is known" is a set of traits, handed down and added to at each step: the land
-// gives some (cold, wet, forest, coast ...), then the family, then the people's way of
+// gives some (cold, wet, forest, coast ...), then its kin (its heart, its houses, its table), then the people's way of
 // life, then the way they build, then their faith, then the town. So a later choice
 // inherits every earlier one: no palm wine is poured in a cold mountain village, no
 // sea-god is worshipped inland, and no temple of timber is raised where there are no
@@ -52,7 +51,6 @@ export function blend(list) {
   return out;
 }
 export function allowed(e, ctx) {
-  if (e.kin && !e.kin.some((f) => has(ctx, `kin:${f}`))) return false;
   if (e.needs) for (const n of e.needs) if (!(Array.isArray(n) ? n.some((k) => has(ctx, k)) : has(ctx, n))) return false;
   if (e.not) for (const n of e.not) if (has(ctx, n)) return false;
   return true;

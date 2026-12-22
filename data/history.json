@@ -1,7 +1,7 @@
 {
  "empires": {
   "prefixes": ["Old ", "Elder ", "First ", "Drowned ", "Iron ", "Golden ", ""],
-  "words": ["Empire", "Imperium", "Dominion", "Hegemony", "Kingdom", "Thalassocracy", "League"]
+  "words": ["Empire", "Supremacy", "Dominion", "Ascendancy", "Kingdom", "Concord", "League"]
  },
  "booms": {
   "about": "Why a boom town sprang up, by what it lives on; each reason is one its own ground allows (gen/traits.js). 'told' is how its history reads: with the road that has reached it, or the track that has not.",

@@ -15,11 +15,11 @@
   "animalMill": "{label} of {town}",
   "animalMillLabel": "Animal Mill",
   "waterWheel": "Water Wheel",
-  "qanatCistern": "Qanat Cistern",
+  "channelCistern": "Deep Channel Cistern",
   "aqueductCistern": "Aqueduct Cistern",
   "publicCistern": "Public Cistern",
   "stepwell": "{label} of {town}",
-  "stepwellLabel": "Stepwell"
+  "stepwellLabel": "Stair Well"
  },
  "shops": {
   "boom": "Gambling House",

@@ -466,8 +466,8 @@ ul.talk li:last-child, ul.now li:last-child { border-bottom: 0; }
 .truth.t-half { color: #8a6412; }
 .truth.t-false { color: #8a3a22; }
 .truth.t-gossip { color: #6b6257; }
-details.thread { border-top: 1px dotted var(--line, #cdbb94); padding: 4px 0; }
-details.thread summary { cursor: pointer; padding: 4px 0; line-height: 1.35; }
+details.thread, details.kins { border-top: 1px dotted var(--line, #cdbb94); padding: 4px 0; }
+details.thread summary, details.kins summary { cursor: pointer; padding: 4px 0; line-height: 1.35; }
 details.thread ol { margin: 4px 0 8px; padding-left: 1.3em; }
 details.thread li { padding: 3px 0; line-height: 1.4; }
 details.thread li.here { background: rgba(138, 58, 34, .08); }
@@ -481,7 +481,7 @@ details.fold > ul.list, ul.list.one { margin: 0; padding-left: 14px; list-style:
 .page ul.list.one { border-bottom: 1px dotted var(--line, #cdbb94); padding: 7px 0; margin: 0; }
 .page details.fold > ul.list { padding-left: 14px; }
 .page section:has(details.fold) { break-inside: auto; }
-@media (max-width: 760px) { details.fold > summary, details.thread > summary { min-height: 30px; padding: 9px 0; } }
+@media (max-width: 760px) { details.fold > summary, details.thread > summary, details.kins > summary { min-height: 30px; padding: 9px 0; } }
 
 /* The players' view: a mark of it that cannot be missed, and what was just said. */
 body.players header { box-shadow: inset 0 -3px 0 #c0521a; }

@@ -2,7 +2,7 @@
 // (data/faiths.json, data/temples.json).
 //
 // Each world has its own faiths: what a people worships, and the shape of the temple it
-// builds for it, are drawn afresh from the seed. A family leans toward some kinds of
+// builds for it, are drawn afresh from the seed. A kin leans toward some kinds of
 // faith and a kind of faith toward some shapes of temple, but neither is fixed, so the
 // people who raise stone circles in one world may build domed temples to a single god
 // in the next. The draw still has to make sense (gen/traits.js): only a people of the
@@ -16,13 +16,13 @@ export const FAITHS = byKey(TABLES.faiths);
 
 const listed = (pairs, key, other) => (pairs.find(([x]) => x === key) || [0, other])[1];
 
-// The gods of a family, settled once for a world, so that a god holds one office wherever
+// The gods of a kin, settled once for a world, so that a god holds one office wherever
 // he is worshipped and no two gods hold the same one.
 //  - The god a faith is named for holds the office that faith gives him ("judge of the
 //    dead", "maker of everything": data/faiths.json, "office"). A faith of one god has no
-//    others; and where two peoples of one family hold different faiths, neither counts
+//    others; and where two peoples of one kin hold different faiths, neither counts
 //    the other's god among its own.
-//  - The family's remaining gods each take one of its domains, shared out afresh in each
+//  - The kin's remaining gods each take one of its domains, shared out afresh in each
 //    world and the same in every faith that knows them. A kind of domain the setting has
 //    no god for is left out (data/setting.json: no god of magic in a world with little of
 //    it); and in a faith whose own god already holds a domain ("takes": the judge of the
@@ -36,12 +36,12 @@ function lesserGods(rng, C, chiefs, taken = []) {
   let domains = [...new Set(C.names.domains.map((d) => without(d, barred)).filter(Boolean))];
   if (domains.length < names.length) domains = [...new Set(domains.flatMap((d) => d.split(' and ')))];
   rng.shuffle(domains);
-  // (A domain one of the family's faiths gives its own god goes last, to whoever is left.)
+  // (A domain one of the kin's faiths gives its own god goes last, to whoever is left.)
   const free = (d) => without(d, taken) === d;
   domains = [...domains.filter(free), ...domains.filter((d) => !free(d))];
   return names.map((name, k) => ({ name, domain: domains[k] || null }));
 }
-// A faith's own gods and what it says of them, once its family's gods are settled.
+// A faith's own gods and what it says of them, once its kin's gods are settled.
 function settle(f, C, lesser) {
   const kind = FAITHS[f.kind] || TABLES.faiths[0], phrase = kind.lesser || 'god of {domain}';
   const gods = [{ name: f.god, office: kind.office || '', chief: true }];
@@ -70,7 +70,7 @@ function record(kind, form, C, god) {
 }
 // One faith for a people of culture C, given what is known of it (ctx). `avoid` is its
 // kin's faith, when this people is to differ from them.
-function drawFaith(rng, C, ctx, avoid) {
+function drawFaith(rng, C, ctx, avoid, named = []) {
   let kinds = TABLES.faiths.filter((k) => allowed(k, ctx) && !(avoid && avoid.kind === k.key));
   if (!kinds.length) kinds = TABLES.faiths;
   const kind = rng.weighted(kinds.map((k) => [k, listed(C.creeds || [], k.key, 0.25) * (1 + fit(k.likes, ctx))]));
@@ -80,11 +80,12 @@ function drawFaith(rng, C, ctx, avoid) {
   const form = rng.weighted(forms.map((t) => [t, listed(kind.forms, t.key, 0.12) * (1 + fit(t.likes, c2) * 0.6) * (avoid && avoid.form === t.key ? 0.15 : 1)]));
   // (A people apart names its faith for another god than its kin's: the next in its list.)
   let god = rng.pick(C.names.gods);
-  if (avoid && avoid.god === god) god = C.names.gods[(C.names.gods.indexOf(god) + 1) % C.names.gods.length];
+  // (Nor for one that another of its kin's faiths is named for already.)
+  for (let k = 0; avoid && k < C.names.gods.length && (avoid.god === god || named.includes(god)); k++) god = C.names.gods[(C.names.gods.indexOf(god) + 1) % C.names.gods.length];
   return record(kind, form, C, god);
 }
 
-// The faiths of one world. Every family present has one; now and then a people breaks
+// The faiths of one world. Every kin present has one; now and then a people breaks
 // from its kin and holds another. Returns the list, and for each people the index of its
 // faith. ctxs: what is known of each people (its homeland, way of life and building).
 export function makeFaiths(seed, cultures, CULTURES, ctxs) {
@@ -95,9 +96,9 @@ export function makeFaiths(seed, cultures, CULTURES, ctxs) {
     const C = CULTURES[k], fam = C.family, ctx = ctxs[k] || {};
     if (byFamily[fam] == null) { byFamily[fam] = faiths.length; faiths.push({ id: faiths.length, ...drawFaith(rng, C, ctx) }); of[k] = byFamily[fam]; first[fam] = C; continue; }
     // A people apart: a different kind of faith from its kin's, and a different temple.
-    if (count[fam] > 1 && rng.chance(0.22)) { of[k] = faiths.length; faiths.push({ id: faiths.length, ...drawFaith(rng, C, ctx, faiths[byFamily[fam]]), sect: k }); } else of[k] = byFamily[fam];
+    if (count[fam] > 1 && rng.chance(0.22)) { of[k] = faiths.length; faiths.push({ id: faiths.length, ...drawFaith(rng, C, ctx, faiths[byFamily[fam]], faiths.filter((f) => f.family === fam).map((f) => f.god)), sect: k }); } else of[k] = byFamily[fam];
   }
-  // The gods of each family, and what each of its faiths makes of them.
+  // The gods of each kin, and what each of its faiths makes of them.
   for (const [fam, C] of Object.entries(first)) {
     const own = faiths.filter((f) => f.family === fam), lesser = lesserGods(makeRng(`${seed}:gods:${fam}`), C, own.map((f) => f.god), own.flatMap((f) => (FAITHS[f.kind] && FAITHS[f.kind].takes) || []));
     for (const f of own) settle(f, C, lesser);
@@ -116,7 +117,7 @@ export function makeFaiths(seed, cultures, CULTURES, ctxs) {
 }
 
 // The faith a culture has when there is no world to say (a town built on its own): its
-// family's most usual kind, in the temple its builders are used to.
+// kin's most usual kind, in the temple its builders are used to.
 export function defaultFaith(ck, CULTURES) {
   const C = CULTURES[ck] || CULTURES[Object.keys(CULTURES)[0]];
   const kind = FAITHS[(C.creeds || [[TABLES.faiths[0].key]])[0][0]] || TABLES.faiths[0];

@@ -16,12 +16,12 @@
 import { makeRng } from '../gen/rng.js';
 import { makeNoise } from '../gen/noise.js';
 import { TYPES, WARD_TYPES, WARDS, ROLE } from './types.js';
-import { shopChoices } from '../rules/economy.js';
+import { shopChoices, perFor } from '../rules/economy.js';
 import { TABLES, byKey } from '../gen/tables.js';
 import { allowed } from '../gen/traits.js';
 import { settlementProfile } from './profile.js';
 import { personName, familyName, tavernName, deity } from '../gen/names.js';
-import { CULTURES } from '../gen/culture.js';
+import { CULTURES, customTraits } from '../gen/culture.js';
 import { nameThing, nameKind } from '../gen/naming.js';
 import { defaultFaith, TEMPLES, patronOf } from '../gen/faith.js';
 import { PACKS, WALLS, ECONOMIES } from '../gen/styles.js';
@@ -1066,21 +1066,22 @@ export function generateCity(s) {
   const patrons = {}, patronFor = (bc) => patrons[bc] || (patrons[bc] = patronOf(styleFor(bc).faith, `${s.seed}:${bc}`));
   const god = { name: patronFor(ck).name, office: patronFor(ck).office, domain: patronFor(ck).domain || null, faith: style.faith ? style.faith.name : null };
   let tavernIdx = 0;
-  const westernTaverns = !!C.generic;
+  // (A kin that eats off the griddle has the plain tavern names of fsg.json beside its own.)
+  const plainTaverns = !!C.generic;
   // Names already given to this town's notable buildings (no two alike), and the kinds
   // of building too ordinary to have a name of their own.
   const taken = new Set(), PLAIN = ROLE.plain;
-  const famKey = C.family || ck;
+  const nature = customTraits(ck);
   let storeNo = 0;
   // No two inns of one town share a name. A sign already hanging over another door is
   // drawn again, from a stream of its own, so that nothing else about the town changes
   // for it. A people has only so many signs, and a great city has more inns than that:
-  // when no free sign turns up, the house is known by its keeper ("Nefer's Beer House"),
+  // when no free sign turns up, the house is known by its keeper ("Shelin's Kettle House"),
   // as most alehouses were.
   const signs = new Set(), signAgain = makeRng(`${s.seed}:signs`), nameAgain = makeRng(`${s.seed}:names`);
   const nextTavernName = (bd, word) => {
     const bc = (bd && bd.culture) || ck; // (a house is named, as it is built, in the way of the people who keep it)
-    let name = (westernTaverns && profile.tavernNames[tavernIdx++]) || tavernName(rng, bc);
+    let name = (plainTaverns && tavernIdx < 4 && profile.tavernNames[tavernIdx++]) || tavernName(rng, bc);
     for (let tries = 0; signs.has(name) && tries < 12; tries++) name = tavernName(signAgain, bc);
     if (signs.has(name) && bd && bd.owner) {
       const what = word || CULTURES[bd.culture || ck].labels.tavern || TYPES.tavern.label;
@@ -1094,7 +1095,7 @@ export function generateCity(s) {
   };
   // A building is named the way its people name things (gen/naming.js): after its owner,
   // a patron, a god, a painted sign, a lucky phrase. What it is called as a kind of
-  // building ("Fire Temple", "Merchants' Khan") is its people's word for it; a temple's
+  // building ("Fire Temple", "Brokers' House") is its people's word for it; a temple's
   // is its faith's. (Also used whenever a building is later put to another use.)
   const rename = (bd) => {
     const bc = bd.culture, type = bd.type, F = styleFor(bc).faith;
@@ -1123,7 +1124,7 @@ export function generateCity(s) {
       if (type === 'keep') bd.owner = s.lord.name;
       else for (let k = 0; bd.owner === s.lord.name && k < 8; k++) bd.owner = personName(nameAgain, bc);
     }
-    if (type === 'shop') { bd.shop = rng.weighted(shopChoices(ward, s.tier, style.traits, famKey, pulls.shopLocal(r.cx, r.cy, districts[b.district] && districts[b.district].shop))); pulls.noteShop(bd); }
+    if (type === 'shop') { bd.shop = rng.weighted(shopChoices(ward, s.tier, style.traits, nature, pulls.shopLocal(r.cx, r.cy, districts[b.district] && districts[b.district].shop))); pulls.noteShop(bd); }
     pulls.mark(bd);
     rename(bd);
     if (styleFor(bc).pack !== style.pack) bd.pack = styleFor(bc).pack;
@@ -1364,7 +1365,7 @@ export function generateCity(s) {
   // ---- Houses of business in proportion to the people (data/establishments.json).
   // Each kind is kept by so many people: an alehouse to every 150 among ale-drinkers, a
   // coffeehouse to every 700, an inn to every 2,000, no bakery at all where the staple
-  // is rice or maize. The numbers differ by family and by how people pay, and what the
+  // is rice or maize. The numbers differ by what the people are and by how they pay, and what the
   // place allows (its economy, where strangers may sleep) rules some kinds out. A place
   // too small for a whole one has that much chance of one. Too many of a kind become
   // homes, the outlying ones first; too few take over houses near the middle.
@@ -1377,7 +1378,7 @@ export function generateCity(s) {
     const people = Math.min(pop, buildings.length * 7);
     const wantOf = (E) => {
       if (!allowed(E, style.traits)) return 0;
-      let per = E.kinPer && famKey in E.kinPer ? E.kinPer[famKey] : E.per;
+      let per = perFor(E, nature);
       if (E.econPer && econ in E.econPer) per = E.econPer[econ];
       if (!per) return 0;
       const x = (people / per) * rng.range(0.75, 1.3);
@@ -1404,7 +1405,7 @@ export function generateCity(s) {
           for (; at < cs.length - 1 && (pick -= ws[at]) > 0; at++);
           const b = cs.splice(at, 1)[0];
           b.type = type;
-          if (type === 'shop') { b.shop = rng.weighted(shopChoices(b.ward, s.tier, style.traits, famKey, pulls.shopLocal(b.cx, b.cy, districts[b.district] && districts[b.district].shop))); pulls.noteShop(b); }
+          if (type === 'shop') { b.shop = rng.weighted(shopChoices(b.ward, s.tier, style.traits, nature, pulls.shopLocal(b.cx, b.cy, districts[b.district] && districts[b.district].shop))); pulls.noteShop(b); }
           have.push(b); fresh.add(b);
         }
       }
@@ -1603,7 +1604,7 @@ export function generateCity(s) {
       const a = towardHills(), src = [Math.cos(a) * B * 0.95, Math.sin(a) * B * 0.95];
       const end = [hub[0] + Math.cos(a) * R * 0.25, hub[1] + Math.sin(a) * R * 0.25];
       qanats.push({ pts: [src, end] });
-      convert('cistern', WORDS.names.qanatCistern, 'round', end);
+      convert('cistern', WORDS.names.channelCistern, 'round', end);
     }
     if ((s.tier === 'city' || s.tier === 'capital') && has('aqueduct')) {
       const a = towardHills(), src = [Math.cos(a) * B * 0.98, Math.sin(a) * B * 0.98];
@@ -1913,7 +1914,7 @@ export function generateCity(s) {
       const outBy = Math.max(22, wallReach(wall) + 8.5), ditchOf = wallBlocks(wall, M);
       for (const [more, side] of [[0, 1], [0, -1], [7, 1], [7, -1], [15, 1], [15, -1], [26, 1], [26, -1]]) {
         const x = g.x + nx * (outBy + more) + g.tx * side * (g.w / 2 + 9), y = g.y + ny * (outBy + more) + g.ty * side * (g.w / 2 + 9);
-        if (placed || inWater(x, y, 8) || !rectFree(x, y, 14, 9, g.ta, 0.5) || ditchOf.rect(x, y, 14, 9, g.ta)) continue;
+        if (placed || within(x, y) || inWater(x, y, 8) || !rectFree(x, y, 14, 9, g.ta, 0.5) || ditchOf.rect(x, y, 14, 9, g.ta)) continue;
         markRect(x, y, 14, 9, g.ta);
         const b = addBuilding({ cx: x, cy: y, w: 14, h: 9, rot: g.ta, shape: 'rect' }, 'inn', 'residential', { district: districtOf(x, y) });
         b.est = 'strangers'; rename(b); placed++;

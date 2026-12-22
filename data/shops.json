@@ -234,7 +234,7 @@
   "min": "village",
   "per": 800,
   "wards": ["residential"],
-  "not": ["kin:liang", "kin:akitsu", "kin:tollan", "kin:tawan", "kin:tengri"],
+  "needs": [["eats:bread", "eats:flatbread"]],
   "items": [
    ["Loaf of bread", 2, "farming"],
    ["Honey cake", 4, "farming"],
@@ -250,7 +250,7 @@
   "min": "village",
   "per": 1400,
   "wards": [],
-  "not": ["kin:qasr", "kin:tengri"],
+  "needs": [["drinks:ale", "drinks:spirit"]],
   "items": [
    ["Ale, gallon", 20, "farming"],
    ["Stout, gallon", 30, "farming"],
@@ -317,7 +317,7 @@
   "min": "town",
   "per": 2500,
   "wards": ["market", "craft"],
-  "not": ["kin:tollan", "kin:tawan", "kin:tengri"],
+  "needs": [["art:glass", "tier:city", "tier:capital"]], "perBy": { "art:glass": 1100 },
   "items": [
    ["Glass bottle", 200],
    ["Vial", 100],
@@ -351,7 +351,7 @@
   "min": "village",
   "per": 2300,
   "wards": ["market", "noble", "fort", "village"],
-  "not": ["kin:tollan", "kin:tawan"],
+  "perBy": { "riders": 1200, "shifting": 1600 },
   "items": [
    ["Riding horse", 7500],
    ["Draft horse", 5000],
@@ -525,7 +525,7 @@
   "min": "town",
   "per": 1900,
   "wards": ["market", "residential", "docks"],
-  "kinPer": { "qasr": 900, "borov": 700, "akitsu": 1200, "tollan": 800, "thalassa": 1400, "iteru": 2500, "hearth": 3500, "tengri": null },
+  "perBy": { "art:baths": 700 },
   "items": [
    ["A bath", 2],
    ["Bath, scrub and oil", 10],
@@ -592,7 +592,7 @@
   "min": "town",
   "per": 700,
   "wards": ["craft", "docks"],
-  "not": ["kin:tollan", "kin:tawan", "kin:liang", "kin:akitsu"],
+  "needs": [["drinks:ale", "drinks:wine", "drinks:spirit", "forestry", "eats:sour"]],
   "items": [
    ["Bucket", 5, "forestry"],
    ["Barrel", 200, "forestry"],
@@ -608,7 +608,7 @@
   "min": "town",
   "per": 1000,
   "wards": ["craft", "market"],
-  "not": ["kin:tollan", "kin:tawan"],
+  "perBy": { "art:saddles": 500, "riders": 600 },
   "items": [
    ["Riding saddle", 1000, "farming"],
    ["Pack saddle", 500, "farming"],
@@ -624,7 +624,7 @@
   "min": "town",
   "per": 900,
   "wards": ["market", "noble", "docks"],
-  "kin": ["thalassa", "hearth", "varuni", "iteru", "liang", "akitsu", "borov"],
+  "needs": [["drinks:wine", "tier:city", "tier:capital"]], "perBy": { "drinks:wine": 700 },
   "items": [
    ["Common wine, a pitcher", 20, "farming"],
    ["Common wine, a cask", 400, "farming"],
@@ -640,7 +640,7 @@
   "min": "town",
   "per": 1200,
   "wards": ["market", "residential"],
-  "kin": ["liang", "akitsu", "tengri", "qasr"],
+  "needs": ["drinks:tea"],
   "items": [
    ["Common tea, a brick", 120],
    ["Leaf tea, 1 oz", 20],
@@ -656,7 +656,7 @@
   "min": "town",
   "per": 2000,
   "wards": ["craft", "market"],
-  "kin": ["qasr", "tengri", "varuni", "tawan"],
+  "needs": ["art:rugs"], "perBy": { "art:rugs": 1200 },
   "items": [
    ["Felt rug", 80, "farming"],
    ["Woven mat", 30, "farming"],
@@ -672,7 +672,7 @@
   "min": "town",
   "per": 2500,
   "wards": ["craft", "noble"],
-  "kin": ["tollan", "tawan"],
+  "needs": ["art:feathers"], "perBy": { "art:feathers": 1400 },
   "items": [
    ["Feather fan", 100],
    ["Feathered headband", 300],

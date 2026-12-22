@@ -17,7 +17,7 @@ self.onmessage = async (e) => {
   try {
     if (m.type === 'world') {
       world = m.world; maps.clear();
-      registerPeoples(world.peoples); registerPlaces(world); // (a world's peoples and place-names are its own)
+      registerPeoples(world); registerPlaces(world); // (a world's peoples and place-names are its own)
       return;
     }
     const land = (d) => {

@@ -9,7 +9,7 @@
   "desc": "Things are bought and sold for coin, at the market and at the shop door. Wages, rents and taxes are paid in it, and so is the garrison.",
   "strangers": "A stranger's coin is as good as anyone's. Only people who are known here are given credit.",
   "needs": [["tier:town", "tier:city", "tier:capital", "tier:fort", "road"]],
-  "likes": {
+  "likes": { "shuns:gold": -6,
    "tier:capital": 4,
    "tier:city": 3,
    "tier:town": 1.2,
@@ -47,7 +47,7 @@
   "desc": "There are no coins. Small things are paid for in {small} and great ones in {large}, at rates that everybody knows.",
   "strangers": "Coin is taken by weight, as metal, and grudgingly. It is wiser to change it for the local goods first.",
   "needs": ["money:goods"],
-  "likes": { "realm:goods": 3, "tier:village": 0.5, "tier:town": 0.5, "tier:city": 1, "tier:capital": 1 },
+  "likes": { "shuns:gold": 4, "realm:goods": 3, "tier:village": 0.5, "tier:town": 0.5, "tier:city": 1, "tier:capital": 1 },
   "gives": ["econ:goods"]
  },
  {

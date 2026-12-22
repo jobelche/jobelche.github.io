@@ -20,6 +20,10 @@ shown = lambda pg, sel: pg.evaluate("(s) => { const e = document.querySelector(s
 has = lambda pg, cls: pg.evaluate("(c) => document.body.classList.contains(c)", cls)
 def middle(pg):
     return pg.evaluate("(() => { const r = document.getElementById('map').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+def inside(pg):
+    # (The address changes once the town is laid out, which takes a slow machine some seconds.)
+    try: pg.wait_for_function("location.hash.includes('town=')", timeout=20000)
+    except Exception: pass
 def find_town(pg):
     # (The finder puts the first city it lists in the middle of the map, and picks it. A city: a lesser town is not drawn until the map is brought closer.)
     pg.click('#search'); pg.fill('#q', 'a'); time.sleep(0.3)
@@ -139,7 +143,7 @@ def run(p, tag, opts, narrow):
     tx, ty = pg.evaluate("(() => { const c = document.getElementById('card'), r = document.getElementById('map').getBoundingClientRect(); return [r.x + +c.dataset.ax, r.y + +c.dataset.ay]; })()")
     if narrow: pg.touchscreen.tap(tx, ty)
     else: pg.mouse.click(tx, ty)
-    time.sleep(2.5); ready(pg)
+    inside(pg); ready(pg)
     check(f'{tag}: a second tap on a picked town goes in', 'town=' in pg.evaluate('location.hash'), pg.evaluate('location.hash'))
     if not narrow:
         pg.goto(URL + '#seed=' + SEED); pg.reload(); ready(pg)
@@ -148,7 +152,7 @@ def run(p, tag, opts, narrow):
         pg.keyboard.press('Escape'); time.sleep(0.4)
         unpicked = not shown(pg, '#card')
         # (Letting it go shut the book, and the map did not move under the pointer for that.)
-        pg.mouse.dblclick(tx, ty); time.sleep(2.5); ready(pg)
+        pg.mouse.dblclick(tx, ty); inside(pg); ready(pg)
         check(f'{tag}: a double-click on a town goes straight in', unpicked and 'town=' in pg.evaluate('location.hash'), pg.evaluate('location.hash'))
     check(f'{tag}: no errors on the page', not errs, '; '.join(errs)[:400])
     b.close()

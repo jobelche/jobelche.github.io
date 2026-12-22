@@ -90,21 +90,27 @@ The record is one JSON file (`format: "sojourner/1"`), about 0.3 MB a world, or 
 
 ## Data
 
-Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 45 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
+Nothing about a people, a crop, a building, a job, a price or a colour is written into the code. It is all in 60 JSON tables in `data/`, read when the page starts, in the same spirit as my earlier Python project, *fantasy_settlement_generator*, which read its tables from XML. An entry has a `key`, a `weight` and a `desc`, plus the fields its table needs. To change the world, edit a table.
 
 | Table | What it holds |
 | --- | --- |
 | `stories.json` | Storylines: what may be happening now in a realm and when, the threads and their steps, what is said in taverns in its true, half-true and false tellings, and how many rumours a place of each size hears |
-| `families.json` | The twelve culture families: language, names, gods, food, house shapes, which style packs and naming habits each knows |
+| `hearts.json` | The sixteen hearts: the one idea a kin of peoples is built round, with its realms and offices, its gods' domains, bynames, house signs, and what it leaves in the streets |
+| `tongues.json`, `realnames.json` | The sounds languages are invented from; and 120,000 real names and words, packed small, that no invented name may be (made by `tools/realnames.py`) |
+| `homes.json`, `kitchens.json`, `arts.json` | How houses and streets are set out; what is eaten and drunk; what a kin makes best |
+| `justice.json`, `labels.json` | How a wrong is settled; what each kind of building is called |
+| `currencies.json`, `ranks.json`, `offences.json` | What a people pays in, how it is judged and what it will not touch; how standing is shown; what a stranger gets wrong and how to mend it |
+| `joins.json` | What comes of it where two traits meet: people of the night who also ride, ride with lamps |
+| `flavor.json` | Lines of colour for each trait: greetings, proverbs, insults, sights. The file to add to (see below) |
 | `people_names.json`, `ways.json` | What a people may be called, and the ways of life it may have |
 | `styles.json` | The twelve style packs |
 | `faiths.json`, `temples.json` | Kinds of faith and the forms a temple can take |
 | `walls.json` | What a town wall can be built of, how each is drawn, and its measures as a small town builds it and as a great city does: how thick at the foot and at the top, how high, its ditch and berm, its towers |
 | `naming.json`, `naming_kinds.json` | Habits of naming buildings, gates, farms and quarters |
 | `produce.json` | What the land yields, the land each crop, herd or ore needs, the kind of plot it wants (an orchard, a vineyard, a paddock) and how much of a place's land, and what becomes of it: how it is worked where it is grown, what is done with it, and where the rest goes |
-| `defences.json` | Whether a place is open, has toll bars, a citadel, a wall or two walls; each family's historical shares are in `families.json` |
+| `defences.json` | Whether a place is open, has toll bars, a citadel, a wall or two walls; each kin's shares come of its `homes.json` and `hearts.json` |
 | `economies.json`, `strangers.json` | How people pay (coin, tally, goods as money, storehouse, gift) and where a stranger may sleep |
-| `establishments.json`, `shops.json` | How many people it takes to keep one tavern, inn, bakery or shop, by family and economy; shop stock and prices |
+| `establishments.json`, `shops.json` | How many people it takes to keep one tavern, inn, bakery or shop, by what its people are and how they pay; shop stock and prices |
 | `inks.json` | The colours of the ink map: paper and ink, the washes on land and water, how much of its own colour each kind of thing keeps, the pigments, and which pigment each mark (road, river, place, bridge) and each land symbol is drawn in; and the reader's own marks (what is picked out, ringed twice in vermilion; the home town's hex) |
 | `buildings.json`, `wards.json` | The kinds of building (rooms, keepers, staff, family size, what each sells, its sign and how much that sign matters; for a barn or a stable, which buildings it stands beside, how often, and how it finds its ground) and the kinds of quarter with their mix of buildings |
 | `households.json`, `town_words.json` | People's traits, what a house is built and roofed with, its troubles and gossip; and the set names and phrases of a town (the Sheriff's Office, the Diggings, what a gang is called) |
@@ -147,7 +153,7 @@ Base equipment prices follow the 5e SRD.
 | Country people on the land | `population.js` | The custom people settle by, the market each piece of ground is worked from and the people on it are worked out for each spot of the land (a fifth of a hex across) and kept as a raster; a hex reads what its ground comes to, and the country close up is laid out by the ground's own custom. |
 | Several places to a hex | `settlements.js` | A hex has a chief place (`hx.settlement`) and may have companions (`hx.places`): villages founded close by, joined to the roads by lanes in the close-up, each with its own page. Villages stand close together on good ground and far apart on poor. |
 | Realms | `realms.js` | Each realm grows out from its capital until terrain and distance stop it. Some are strong, some weak. A realm is called after its capital, and its name says who rules it: one person with a title and a name, or a council (`data/realms.json`). |
-| Peoples | `culture.js`, `styles.js`, `faith.js` | Four or five of the twelve culture families live in a world. Each realm is ruled by the family that best fits its capital, and each province is settled by a people of that family made for its land (a way of life, a name, a style of building, a habit of naming, a faith), or by a subject people of another family. Cultures blend toward borders, and an old empire's style survives in the towns it founded. |
+| Peoples | `kin.js`, `tongue.js`, `culture.js`, `styles.js`, `faith.js` | Four or five kins are made for the world, each with a heart and an invented language. Each realm is ruled by the kin that best fits its capital, and each province is settled by a people of that kin made for its land (a way of life, a name, money, ranks and manners, a style of building, a habit of naming, a faith), or by a subject people of another kin. Cultures blend toward borders, and an old empire's style survives in the towns it founded. |
 | Provinces | `realms.js` | Each realm is split into provinces governed from seats: crown lands around the capital, plus the realm's cities and largest towns. |
 | Villages and mines | `settlements.js` | Villages on the farmland around each town. Mines where there is ore, water, and a market town within reach. |
 | Forts | `defense.js` | Garrisons at desert springs, mountain passes, realm borders, and province edges that face the unclaimed wilds. |
@@ -167,14 +173,14 @@ The country close up, towns and buildings are built later, when someone looks at
 
 ### Peoples
 
-There are twelve culture families, each a language and its household ways, drawn loosely from real traditions:
+No people here is a real one, or a real one renamed. Each world makes four or five **kins**, groups of peoples with one invented language and one *heart*, out of separate tables: how they build, what they eat, how they judge, what they make best. Each **people** of a kin then has a way of life, money, ranks, manners, a style of building and a faith of its own. The land comes first, so shell money is found by the sea and people who live by night where the days are hot. And where two traits meet, they make a third:
 
-- **Hearthfolk** (northern Europe), **Borovan** (the northern forests), **Thalassan** (the Mediterranean)
-- **Qasrani** (the Near East), **Iteran** (the Nile), **Wagari** (the Sahel)
-- **Tengri** (the steppe), **Varuni** (India), **Liang** (China), **Akitsu** (Japan)
-- **Tollani** (Mesoamerica), **Tawani** (the Andes)
+- A kin that lives by night and also rides, rides with lamps on the harness, on pale horses, along roads edged with white stones.
+- A kin to whom debt is kinship, and which will not touch gold, pays in squares of dark shell. A changer judges them with a steel set-square held up to a lamp, and a polite payment is always one piece short.
 
-A world holds four or five of them. The peoples a traveller meets are put together for each world from the tables: a family, a way of life the land allows, a name that fits both, one of the family's style packs, one of its naming habits, and a faith whose temples take one form in that world. "River Iteran" may be cattle-keepers of the wooded valleys in one world and canal-diggers in the next, and the Sun Cult may build step pyramids in one and gateway temples in another.
+There are 16 hearts, 14 palettes of sound, 10 ways of housing, 10 kitchens, 14 arts, 15 kinds of justice, 50 ways of life, 18 kinds of money, 15 of rank, 28 offences and 167 joins, so hardly any two peoples are ever alike.
+
+**Adding flavour.** `data/flavor.json` holds, for each trait (`heart:lamp`, `money:shell`, `justice:cord`, a join as `join:lamp-h`), lists of lines by kind: `greet`, `proverb`, `insult`, `sight`. A line added there turns up in every world where the trait does, and nothing else has to be changed. `node tests/cultures.mjs` checks that every key is a real trait and every line keeps the rules at the top of the file.
 
 Each building's style is drawn from the town's blend of peoples, so border towns are mixed and an ancient town's old quarter keeps its founders' style. Round and courtyard buildings get matching floor plans. Buildings, gates, farms and quarters are named in the people's own habit: after an owner, a patron, a god, a painted sign, a lucky phrase, or where the road goes.
 

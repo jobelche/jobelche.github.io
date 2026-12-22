@@ -4,7 +4,7 @@
 import { WALLS, ECONOMIES, STRANGERS, PACKS } from '../gen/styles.js';
 import { TYPES } from './types.js';
 import { PRODUCE, BIOMES, placeKind, landName } from '../gen/land.js';
-import { CULTURES } from '../gen/culture.js';
+import { CULTURES, customsOf, voiceOf } from '../gen/culture.js';
 import { NAMING } from '../gen/naming.js';
 import { historyText } from '../gen/history.js';
 import { effectiveTrust } from '../rules/jobs.js';
@@ -153,6 +153,18 @@ export function housingText(c) {
 // The widest river in a town's own map, in metres (0 where it has none).
 export const widestRiver = (c) => (c.river && c.river.lines.length ? Math.round(Math.max(...c.river.lines.map((l) => l.hw * 2))) : 0);
 
+// What a town's own money is, how it is judged, and what its people will not touch
+// (data/currencies.json), as it bears on the way the town pays.
+function moneyText(C, v) {
+  const m = C && C.coinage, cu = C && C.people ? customsOf(C.people) : null, W = TABLES.currencies.words;
+  if (!m || !cu) return '';
+  const [a, b, d] = m.units, out = [];
+  if (m.coin && v.pay === 'coin') out.push(m.text, W.pieces.replace('{cp}', a.name).replace('{sp}', b.name).replace('{gp}', d.name), m.judged);
+  else if (!m.coin && v.pay === 'goods') out.push(m.text, m.judged, m.where);
+  else if (v.pay !== 'issue') out.push((m.coin ? W.scarce : W.among).replace('{name}', m.name), m.text);
+  if (cu.shuns) out.push(cu.shuns);
+  return out.join(' ');
+}
 // How people pay in a place and where a stranger sleeps, in words (its civic choices are
 // its style's: gen/styles.js).
 export function civicsText(c) {
@@ -162,7 +174,7 @@ export function civicsText(c) {
   const inns = c.buildings.filter((b) => b.type === 'inn').length;
   const none = v.lodging === 'inns' && !inns ? ' There is no inn here, though: ask where drink is sold, or at the biggest house.' : '';
   return {
-    pay: { key: v.economy, name: E.name, says: `${E.desc.replace('{small}', small).replace('{large}', large)} ${E.strangers}` },
+    pay: { key: v.economy, name: E.name, says: [E.desc.replace('{small}', small).replace('{large}', large), moneyText(CULTURES[c.settlement.culture], v), E.strangers].filter(Boolean).join(' ') },
     lodging: { key: v.lodging, name: `Lodge ${L.name}`, says: `${L.desc}${none}` },
   };
 }
@@ -290,7 +302,7 @@ export function townFacts(world, c, home = -1) {
       markets: c.plazas.filter((x) => ['market', 'bazaar', 'green'].includes(x.kind)).length, keeps: count(c, ['keep']), barracks: count(c, ['barracks']), mills: count(c, MILLS),
     },
     underworld: u ? { kind: u.kind, hands: u.strength, reach: u.reach, front: u.front >= 0 && c.buildings[u.front] ? c.buildings[u.front].name : null } : null,
-    people: C ? { name: C.name, kin: C.people ? C.kin : null, about: C.about, lore: C.people ? C.lore : null, builds: pack ? `${cap(pack.name)}. ${pack.desc}` : null, names: NAMING[C.habit] ? NAMING[C.habit].desc : null } : null,
+    people: C ? { name: C.name, kin: C.people ? C.kin : null, about: C.about, lore: C.people ? C.lore : null, customs: C.people ? customsOf(C.people) : null, voice: C.people ? voiceOf(C.people, s.seed || s.id, s.name) : null, builds: pack ? `${cap(pack.name)}. ${pack.desc}` : null, names: NAMING[C.habit] ? NAMING[C.habit].desc : null } : null,
     mix: (s.cultureMix || []).filter(([ck]) => CULTURES[ck]).map(([ck, w]) => ({ people: CULTURES[ck].name, share: Math.round(w * 100) })),
     oldQuarter: s.oldCulture && CULTURES[s.oldCulture] ? { style: CULTURES[s.oldCulture].adjective, founded: s.foundedBy != null } : null,
     districts: c.districts.map((d) => ({ name: d.name, kind: d.trait.key })),

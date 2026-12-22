@@ -55,10 +55,11 @@ async def run(b, device, tag, p):
         worst = max(worst, float(await pg.evaluate("document.querySelector('canvas').dataset.edge || '9'")))
     print(tag, 'a town stays inside its drawn ground:', worst, lvl(await pg.evaluate('location.hash')), errs[:2]); assert worst <= 1.0 and lvl(await pg.evaluate('location.hash')) == 'town' and not errs
     # The map goes only so close (data/marks.json, "deepest"), and stays a map there.
-    await pg.goto('http://localhost:8000/#seed=test'); await pg.reload(); await ready(pg)
+    # (From a page of its own: going there from the town would only bring the map back to it, close up.)
+    await pg.goto('about:blank'); await pg.goto('http://localhost:8000/#seed=test'); await ready(pg)
     ahead = 0
     for k in range(30):
-        await pg.click('#zoomIn'); await pg.wait_for_timeout(120)
+        await pg.click('#zoomIn'); await pg.wait_for_timeout(120 if ahead else 350)
         # (Short of the close-up, and the map lying still: the country it is coming to is laid out ahead.)
         zz = float(await pg.evaluate("document.querySelector('canvas').dataset.zoom || '0'"))
         if not ahead and 9 <= zz < 22:

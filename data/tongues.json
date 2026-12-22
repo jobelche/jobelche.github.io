@@ -1,0 +1,24 @@
+{
+ "about": "The sounds a language is invented from (gen/tongue.js). Each world draws a few of these, takes some of the sounds in each and makes from them a people's place-names, given names, houses and gods, so that no two worlds share a language and none is a real one: every word made is tried against data/realnames.json and thrown again if it is a real name, god or word. 'on' begins a syllable, 'v' is its vowel, 'off' closes it; 'shapes' are the kinds of syllable and how common each is (O on, V vowel, C close). 'folk' ends the name of the people. 'one' are the pairs of letters that make one sound; 'no' is what may not be in a word once each of those is written as a 1. 'woman' is how a woman's name is told from a man's, where it is. 'first' true: the house's name goes before the given one.",
+ "take": { "on": [8, 10], "v": [3, 4], "off": [3, 5] },
+ "make": { "starts": 26, "ends": 9, "landEnds": 2, "first": 26, "houses": 9, "gods": 6 },
+ "lands": ["river", "hills", "coast", "forest", "grass", "desert", "dry", "wet", "swamp"],
+ "one": "sh|th|ch|ph|wh|gh|zh|dh|qu|ts",
+ "no": ["(.)\\1\\1", "aa|ii|uu", "[^aeiouy]{3}", "^[^aeiouy1]{2}[^aeiouylr1]", "[aeiouy]{3}", "(..+)\\1", "([^aeiouy]+)[aeiouy]+\\1[aeiouy]+\\1", "w[^aeiouy]", "[uw]w", "11", "[iy]y|yi", "(ton|ville|burg|grad|stan|abad|pur|shima|polis|heim|land|city|ford|ham|bury|sk|tlan|gawa|yama|wick|dorf|stad)$", "^(mac|van|von|bin|ibn|al|el|de|di)$", "(shit|fuk|fuck|cunt|nig|rape|cock|dick|piss|slut|tits|anus|nazi|jew|gook|spic|fag|coon|paki|cum|poo|pee|wank|turd|fart|arse|homo|hitl)"],
+ "palettes": [
+  { "key": "soft",   "on": ["v", "l", "s", "sh", "th", "m", "n", "r", "f", "h"], "v": ["i", "e", "o", "ai"], "off": ["l", "s", "n", "th", "r"], "shapes": [["OV", 5], ["OVC", 4], ["VC", 1]], "folk": ["ir", "eth", "olin"], "woman": "vowel" },
+  { "key": "stone",  "on": ["k", "g", "r", "d", "b", "t", "gr", "dr", "v", "n"], "v": ["o", "u", "a", "oe"], "off": ["r", "k", "g", "m", "lt"], "shapes": [["OVC", 6], ["OV", 3]], "folk": ["ok", "ud", "arn"], "woman": "none" },
+  { "key": "round",  "on": ["b", "d", "g", "m", "n", "l", "w", "y", "bl"], "v": ["u", "o", "e", "ue"], "off": ["b", "m", "n", "l", "d"], "shapes": [["OV", 5], ["OVC", 3], ["VC", 1]], "folk": ["um", "obel", "une"], "woman": "ending" },
+  { "key": "click",  "on": ["ts", "k", "t", "p", "s", "z", "v", "st", "sp"], "v": ["e", "i", "a"], "off": ["k", "t", "ps", "x", "f"], "shapes": [["OVC", 5], ["OV", 4]], "folk": ["ex", "ist", "ate"], "woman": "none" },
+  { "key": "glide",  "on": ["y", "w", "m", "n", "l", "h", "j", "wh", "r"], "v": ["o", "e", "oa", "a", "i"], "off": ["n", "m", "r", "l", "nd"], "shapes": [["OV", 6], ["OVC", 2], ["V", 1]], "folk": ["owen", "yem", "olan"], "woman": "ending", "first": true },
+  { "key": "buzz",   "on": ["zh", "v", "d", "z", "r", "n", "m", "vr"], "v": ["i", "e", "u"], "off": ["r", "n", "zh", "v", "z"], "shapes": [["OVC", 4], ["OV", 4], ["VC", 1]], "folk": ["izh", "even", "ur"], "woman": "vowel" },
+  { "key": "reed",   "on": ["ph", "l", "c", "d", "r", "n", "g", "t", "cl"], "v": ["ae", "i", "o", "a"], "off": ["l", "n", "c", "r"], "shapes": [["OV", 4], ["OVC", 4], ["VC", 2]], "folk": ["ael", "ock", "oran"], "woman": "ending" },
+  { "key": "queue",  "on": ["qu", "p", "l", "n", "s", "t", "m", "pr"], "v": ["a", "o", "ei"], "off": ["p", "n", "s", "sk", "m"], "shapes": [["OVC", 4], ["OV", 4]], "folk": ["asp", "eip", "on"], "woman": "none", "first": true },
+  { "key": "thump",  "on": ["h", "d", "b", "t", "n", "j", "st", "g"], "v": ["o", "e", "i", "au"], "off": ["dd", "nd", "m", "t", "ft"], "shapes": [["OVC", 6], ["OV", 2]], "folk": ["odd", "imm", "eft"], "woman": "ending" },
+  { "key": "hush",   "on": ["r", "l", "sh", "n", "m", "k", "h", "s"], "v": ["e", "i", "u", "ea"], "off": ["sh", "r", "m", "l"], "shapes": [["VC", 4], ["OV", 4], ["OVC", 3]], "folk": ["esh", "ulim", "ir"], "woman": "vowel" },
+  { "key": "growl",  "on": ["w", "wr", "br", "r", "l", "g", "n", "m"], "v": ["u", "a", "y"], "off": ["n", "ld", "rn", "g", "l"], "shapes": [["OVC", 5], ["OV", 3], ["VC", 1]], "folk": ["yrn", "ald", "ug"], "woman": "none" },
+  { "key": "flint",  "on": ["p", "f", "pl", "k", "l", "t", "sk", "n"], "v": ["e", "u", "i"], "off": ["l", "p", "f", "n", "t"], "shapes": [["OVC", 5], ["OV", 4]], "folk": ["elk", "up", "inne"], "woman": "vowel" },
+  { "key": "deep",   "on": ["gh", "d", "j", "l", "n", "m", "h", "dh"], "v": ["o", "a", "i", "au", "u"], "off": ["gh", "l", "n", "s", "m"], "shapes": [["OV", 5], ["OVC", 4]], "folk": ["aum", "ighel", "ous"], "woman": "ending", "first": true },
+  { "key": "lace",   "on": ["ch", "t", "s", "l", "v", "m", "n", "f"], "v": ["e", "a", "io", "ie"], "off": ["t", "v", "s", "l", "n"], "shapes": [["OV", 6], ["OVC", 3], ["VC", 1]], "folk": ["ievet", "essel", "at"], "woman": "vowel" }
+ ]
+}

@@ -177,7 +177,7 @@ function drawHexIn(ctx, world, hm, img, cam, opts) {
   ctx.setLineDash([]);
 
   // Places
-  const K = CULTURES[hm.culture] || CULTURES.hearth;
+  const K = CULTURES[hm.culture] || CULTURES.common;
   const roundFolk = K.shapes.rural[0][0] === 'round';
   const sel = opts.sel;
   const house = (x, y, s, round, fill) => {
@@ -341,7 +341,7 @@ function farmstead(ctx, it, culture) {
   for (const ch of it.seed) h = (h * 31 + ch.charCodeAt(0)) | 0;
   const r = (k) => (((h >>> (k * 3)) & 63) / 63);
   const rot = r(1) * Math.PI;
-  const K = CULTURES[culture] || CULTURES.hearth, round = K.shapes.rural[0][0] === 'round';
+  const K = CULTURES[culture] || CULTURES.common, round = K.shapes.rural[0][0] === 'round';
   ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(rot); ctx.scale(1 / M, 1 / M);
   ctx.fillStyle = 'rgba(190,170,120,.6)'; ctx.fillRect(-18, -14, 36, 28); // yard
   ctx.strokeStyle = 'rgba(40,30,20,.8)'; ctx.lineWidth = 0.8;

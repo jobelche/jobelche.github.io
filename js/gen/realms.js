@@ -11,6 +11,7 @@ import { HEX } from './hexgrid.js';
 import { BIOMES } from './land.js';
 import { realmName, placeName, personName, personOf } from './names.js';
 import { makeRng } from './rng.js';
+import { CULTURES } from './culture.js';
 
 // The colours realms are told apart by, what provinces are called and who governs them
 // are data (data/realms.json).
@@ -154,16 +155,23 @@ export function supplyForts(world) {
 // ("Kingdom of {n}", "Free Town of {n}"), and its name says how it is ruled: by one
 // person with a title, or by a council (data/realms.json, "rulers"). A ruler has a name,
 // and no two office-holders of one world share one.
-// What a family of peoples calls its provinces, each with the title of who governs one
-// (data/realms.json, "kin"); the plain words for a family that has none of its own.
+// What a kin calls its provinces, each with the title of who governs one (data/hearts.json);
+// the plain words for a realm whose people is not known (data/realms.json).
 export function provinceTitles(family) {
-  const P = REALMS.provinces, own = P.kin && P.kin[family];
+  const P = REALMS.provinces, own = CULTURES[family] && CULTURES[family].provinces;
   return own || Object.fromEntries(P.words.map((w) => [w, (P.titles || {})[w] || REALMS.governors[0]]));
 }
 
 // The title a ruler of this realm bears (a queen where the table has a word for one).
+// (A kin's own kinds of realm say who rules them: data/hearts.json, "realms": [pattern, title,
+// a woman's title, rule]. Any other goes by the words of its name: data/realms.json.)
+function rulerOf(realm) {
+  const C = CULTURES[realm.culture], own = C && C.realms && C.realms.find((r) => r[0] === realm.pattern);
+  if (own) return { title: own[1], her: own[2] || undefined, rule: own[3] };
+  return REALMS.rulers.find((x) => realm.name.includes(x.match)) || REALMS.rulers[REALMS.rulers.length - 1];
+}
 export function rulerTitle(realm, woman) {
-  const R = REALMS.rulers.find((x) => realm.name.includes(x.match)) || REALMS.rulers[REALMS.rulers.length - 1];
+  const R = rulerOf(realm);
   return woman && R.her ? R.her : R.title;
 }
 
@@ -172,7 +180,7 @@ export function crownRealms({ seed, realms, settlements }) {
   for (const r of realms) {
     const capital = settlements[r.capital];
     if (r.pattern && capital && capital.name) r.name = r.pattern.replace('{n}', capital.name);
-    const R = REALMS.rulers.find((x) => r.name.includes(x.match)) || REALMS.rulers[REALMS.rulers.length - 1];
+    const R = rulerOf(r);
     r.rule = R.rule || 'crown';
     r.ruler = R.title; r.rulerName = null;
     if (r.rule !== 'crown') continue;
