@@ -20,8 +20,9 @@ const $ = (id) => box.querySelector(`#${id}`);
 
 function markup() {
   return `<div class="loadbox startbox sjbox">
-    <div class="loadtitle">The sojourner</div>
-    <p>A traveller sets out from the easternmost town of each world, walks east until the land ends, then west through every town until it ends again, and comes home by another way, writing down what this site shows of every place and counting where the world contradicts itself.</p>
+    <div class="loadtitle">World checker</div>
+    <p class="sub">A tool for whoever tends this site, not a part of any game.</p>
+    <p>A sojourner sets out from the easternmost town of each world, walks east until the land ends, then west through every town until it ends again, and comes home by another way, writing down what this site shows of every place and counting where the world contradicts itself.</p>
     <p class="sub">The work is done on this machine, a world or more at a time, and nothing is sent anywhere. When it is finished, save the record as one file.</p>
     <label for="sjSeeds"><strong>Worlds to walk</strong> <span class="sub">(one seed to a line)</span></label>
     <textarea id="sjSeeds" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="dune"></textarea>

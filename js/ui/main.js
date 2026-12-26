@@ -2,7 +2,7 @@
 import { generateWorld, BIOMES, landName, MAP_W, MAP_H, hexAt, TIER_LABEL, PRODUCE, placeKind } from '../gen/world.js';
 import { HEX, MILES_PER_HEX } from '../gen/hexgrid.js';
 import { jobsFor, trustLevel, effectiveTrust, backgroundsFor, TRUST, KINDS } from '../rules/jobs.js';
-import { generateCity } from '../places/city.js';
+import { generateCity, holdsKeep } from '../places/city.js';
 import { generateBuilding } from '../places/building.js';
 import { exploreHex, rollEntry } from '../gen/hexcrawl.js';
 import { PATTERNS, countryNote, countryLabel } from '../gen/population.js';
@@ -16,14 +16,15 @@ import { TYPES, WARDS } from '../places/types.js';
 import { formatPrice, priceText } from '../rules/economy.js';
 import { prerenderWorld, prerenderFog, drawWorld } from '../render/world.js';
 import { drawCity, drawPicked, cityHit, iconFor } from '../render/town.js';
-import { drawBuilding, roomHit, planReach } from '../render/building.js';
+import { drawBuilding, roomHit, planReach, squaresOf } from '../render/building.js';
+import { thingsIn } from '../places/furnish.js';
 import { districtMap, dressMap, HEX_R, MI } from '../places/country.js';
 import { makePlaces } from './places.js';
 import { districtsOf } from '../places/districts.js';
 import { farmingText, fieldSystem } from '../places/fields.js';
 import { hexPlace as makeHexPlace, hexPlaceName as placeNameInHex, siteTown, placeItem } from '../places/townsite.js';
 import { prerenderCountry, drawCountry, countryHit } from '../render/country.js';
-import { makeDetail } from '../render/detail.js';
+import { makeDetail, printDetail } from '../render/detail.js';
 import { theme, inkPen, cssVars } from '../render/ink.js';
 import { grainAir, vignetteAir, blankAir } from '../render/aerial.js';
 import { travelDays, route as findRoute, trustMap, drawOverlays, drawFurniture, drawNeatline, legendHtml, wallKeyHtml, wallSectionHtml, TRUST_COL } from './maptools.js';
@@ -35,7 +36,8 @@ import { SEA } from '../gen/sea.js';
 import { WATER } from '../gen/riverlines.js';
 import { BURIAL, burialFor, burialText } from '../gen/burial.js';
 import { yearsAgo, lineText } from '../gen/chronicle.js';
-import { gatherNotes, restoreNotes } from './notes.js';
+import { gatherNotes, restoreNotes, placeKey, hexOf } from './notes.js';
+import { splitSeed, joinSeed, seedWords, REALMS_LEAST, REALMS_MOST } from '../gen/seed.js';
 import { STORIES, storiesOf, rumoursFor, barTalk } from '../gen/stories.js';
 import { CALENDAR, calendarOf, calendarText } from '../gen/calendar.js';
 import { icon, drawIcons } from './icons.js';
@@ -67,11 +69,14 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const fmtPop = (n) => n.toLocaleString('en-US');
 
+// How well a piece of country is known, as this map has it: with the edge of the known
+// world cleared away (Map layers), all of it is.
+const knownOf = (h) => (st.layers.fog ? h.know : 1);
 function bounds() {
   if (st.view === 'world') {
     // Frame the known world rather than the whole sheet of parchment.
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const h of st.world.hexes) if (h.know > 0.2) { x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x); y1 = Math.max(y1, h.y); }
+    for (const h of st.world.hexes) if (knownOf(h) > 0.2) { x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x); y1 = Math.max(y1, h.y); }
     const m = 40;
     return x0 < x1 ? { x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(MAP_W, x1 + m), y1: Math.min(MAP_H, y1 + m) } : { x0: 0, y0: 0, x1: MAP_W, y1: MAP_H };
   }
@@ -104,6 +109,9 @@ function fit() {
   // A building's plan is small enough to lie under the tools at the map's edge. Where it
   // would (a narrow map: a phone), it is fitted into what is left beside them instead.
   if (st.view === 'building') {
+    // (Above it is the scale, which needs its room however small the plan is.)
+    const over = 46, under = 22, tall = st.building.h + 2 * (planReach(st.building) - st.building.w / 2), sy = Math.min(st.cam.s, Math.max(1, (H - over - under) / tall));
+    st.fitS = st.cam.s = sy; st.cam.y = -(over - under) / 2 / sy;
     const half = planReach(st.building), keep = toolsReach(), from = keep + FIT_GAP, to = W - 2 * FIT_GAP;
     if (keep && to > from && W / 2 - half * st.cam.s < from) {
       const s = Math.min(st.cam.s, (to - from) / (2 * half));
@@ -172,6 +180,12 @@ function zoomAt(sx, sy, f) {
 }
 
 // ---------- drawing ----------
+// The map of the world as it is looked at (st.cam, on a page W by H), for the page itself
+// or for a picture that is to be saved; and the rose, scale and title that go over it.
+const paintWorld = (g, more = {}) => drawWorld(g, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, all: !st.layers.fog, detail: st.tiles, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null, redraw: requestDraw, ...more });
+const frameWorld = (g) => drawFurniture(g, { w: W, h: H }, st.cam, DPR, 1 / MI, { title: st.world.name, note: `${MILES_PER_HEX} miles to the hex`, narrow: W < 560 });
+// What the reader has asked a floor plan to show (the layers of a building).
+const planShows = () => ({ squares: st.layers.squares, things: st.layers.things, names: st.layers.names });
 let pending = false;
 function requestDraw() { if (!pending) { pending = true; requestAnimationFrame(draw); } }
 function draw() {
@@ -194,7 +208,7 @@ function draw() {
   if (st.view === 'world' && (st.terrain._lost || st.fog._lost)) checkWorldImages();
   if (cardAt) placeCard();
   try {
-  if (st.view === 'world') drawWorld(ctx, st.world, st.cam, { w: W, h: H }, { terrain: st.terrain, fog: st.fog, detail: st.tiles, dpr: DPR, layers: st.layers, cultureColors: CULTURE_COLORS, selHex: st.selHex, fitS: st.fitS, home: st.home, hexLayer: deep() ? hexLayer : null, redraw: requestDraw });
+  if (st.view === 'world') paintWorld(ctx);
   if (st.view === 'world') drawOverlays(ctx, st.world, st.cam, overlayOpts());
   else if (st.view === 'city') {
     // A town's own page is the map of the country drawn closer: the same ink, every house
@@ -204,14 +218,14 @@ function draw() {
   } else {
     // (A floor plan in ink: the same drawing with the pen turned to ink.)
     if (theme.ink) inkPen(ctx, true);
-    try { drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom }); } finally { if (theme.ink) inkPen(ctx, false); }
+    try { drawBuilding(ctx, st.building, st.detail, st.floor, st.cam, { selRoom: st.selRoom, ...planShows() }); } finally { if (theme.ink) inkPen(ctx, false); }
   }
   } catch (err) { console.error('draw failed', err); }
   ctx.restore();
   if (st.view === 'city' && st.layers.air) vignetteAir(ctx, W, H); // (the darkened corners of a view from the air)
   // The map's furniture: its rose, its scale and its title on the map of the world; and
   // round every map the two rules of its neatline.
-  if (st.view === 'world') drawFurniture(ctx, { w: W, h: H }, st.cam, DPR, 1 / MI, { title: st.world.name, note: `${MILES_PER_HEX} miles to the hex`, narrow: W < 560 });
+  if (st.view === 'world') frameWorld(ctx);
   if (st.view === 'city' && st.layers.air) { theme.aerial = true; try { drawNeatline(ctx, { w: W, h: H }, DPR); } finally { theme.aerial = false; } } else drawNeatline(ctx, { w: W, h: H }, DPR);
   updateHint();
   lookAhead(); // (the country the reader is coming to is laid out while the map lies still)
@@ -367,7 +381,7 @@ function fitBox() { const r = canvas.getBoundingClientRect(); if (Math.abs(r.wid
 function listKept() {
   const kept = keptWorlds();
   document.getElementById('startKept').innerHTML = kept.length
-    ? `<h3>Or go back to a world you have opened here</h3>${kept.map((w) => `<div class="row"><button type="button" data-seed="${esc(w.seed)}">${w.name ? `<span>${esc(w.name)}</span> <small>seed: ${esc(w.seed)}</small>` : `<span>Seed: ${esc(w.seed)}</span>`}</button><button type="button" class="forget" data-forget="${esc(w.seed)}" title="Forget this world" aria-label="Forget ${esc(w.name || w.seed)}">\u00d7</button></div>`).join('')}${kept.length > 1 ? '<button type="button" class="forget all" data-forget="">Forget all of them</button>' : ''}<p class="note">Forgetting a world only clears it from this list and from this device. Its seed builds it again.</p>`
+    ? `<h3>Or go back to a world you have opened here</h3>${kept.map((w) => `<div class="row"><button type="button" data-seed="${esc(w.seed)}">${w.name ? `<span>${esc(w.name)}</span> <small>seed: ${esc(seedWords(w.seed))}</small>` : `<span>Seed: ${esc(seedWords(w.seed))}</span>`}</button><button type="button" class="forget" data-forget="${esc(w.seed)}" title="Forget this world" aria-label="Forget ${esc(w.name || w.seed)}">\u00d7</button></div>`).join('')}${kept.length > 1 ? '<button type="button" class="forget all" data-forget="">Forget all of them</button>' : ''}<p class="note">Forgetting a world only clears it from this list and from this device. Its seed builds it again.</p>`
     : '';
 }
 function showStart() {
@@ -377,8 +391,11 @@ function showStart() {
   setCover(true);
 }
 const openSeed = (seed) => { st.savedCams = {}; loadWorld(seed).then((ok) => ok && goWorld(true)); };
-document.getElementById('startForm').onsubmit = (e) => { e.preventDefault(); openSeed(startSeed.value.trim() || randomSeed()); };
-document.getElementById('startRandom').onclick = () => openSeed(randomSeed());
+// (How many realms a world is to have may be asked for with its seed: gen/seed.js.)
+const startRealms = document.getElementById('startRealms'), menuRealms = document.getElementById('menuRealms');
+for (const el of [startRealms, menuRealms]) el.innerHTML = `<option value="">as many as chance gives</option>${Array.from({ length: REALMS_MOST - REALMS_LEAST + 1 }, (_, k) => `<option value="${k + REALMS_LEAST}">${k + REALMS_LEAST}</option>`).join('')}`;
+document.getElementById('startForm').onsubmit = (e) => { e.preventDefault(); openSeed(joinSeed(startSeed.value.trim() || randomSeed(), startRealms.value)); };
+document.getElementById('startRandom').onclick = () => openSeed(joinSeed(randomSeed(), startRealms.value));
 document.getElementById('startKept').onclick = (e) => {
   const f = e.target.closest('button[data-forget]');
   if (f) {
@@ -425,7 +442,7 @@ function buildWorld(seed) {
 // A world is built once and kept in the browser; after that it opens from there.
 async function loadWorld(seed) {
   st.seed = seed;
-  seedInput.value = seed;
+  seedInput.value = splitSeed(seed).base; menuRealms.value = splitSeed(seed).realms || '';
   start.hidden = true;
   setCover(false);
   // Put the new seed in the address at once, so a reload or a shared link while the
@@ -616,7 +633,7 @@ function pumpAhead() {
   if (ptrs.size || still < A.rest || hexQueue.length) { aheadTimer = setTimeout(pumpAhead, Math.max(80, A.rest - still)); return; }
   // (The view as it will be when the close-up first shows; or, in it already, a little wider than it is.)
   const L = DG().list, s = Math.min(cam.s, HEX_DETAIL * MI), k = deep() ? A.beyond : 1, rx = (W / 2 / s) * k, ry = (H / 2 / s) * k;
-  const want = L.filter((D) => D.know >= 0.08 && Math.abs(D.x - cam.x) <= rx + D.R / MI && Math.abs(D.y - cam.y) <= ry + D.R / MI)
+  const want = L.filter((D) => knownOf(D) >= 0.08 && Math.abs(D.x - cam.x) <= rx + D.R / MI && Math.abs(D.y - cam.y) <= ry + D.R / MI)
     .sort((a, b) => Math.hypot(a.x - cam.x, a.y - cam.y) - Math.hypot(b.x - cam.x, b.y - cam.y)).slice(0, A.most);
   landAhead.clear();
   for (const D of want) landAhead.add(D.i);
@@ -648,7 +665,7 @@ const hexLayer = {
       const rx = W / 2 / cam.s, ry = H / 2 / cam.s, L = DG().list;
       for (const D of L) {
         const reach = D.R / MI;
-        if (D.know < 0.08 || Math.abs(D.x - cam.x) > rx + reach || Math.abs(D.y - cam.y) > ry + reach) continue;
+        if (knownOf(D) < 0.08 || Math.abs(D.x - cam.x) > rx + reach || Math.abs(D.y - cam.y) > ry + reach) continue;
         landInView.add(D.i);
         const e = st.landCache.get(D.i);
         if (e) { this.list.push([D, e.hm]); for (const it of e.hm.items) if (it.kind === 'ruin') this.ruins.add(it.ruin); }
@@ -1045,9 +1062,17 @@ const currentTrust = () => {
 };
 function trustBanner() {
   const t = currentTrust();
-  if (t == null) return `<p class="trust none">No home set. A company is known in one town and works for people there. <button class="btn secondary" data-act="home">Make this our home</button></p>`;
+  // (A village cannot be a home: it is too small to have patrons who send people out. It
+  // says so, and where the nearest place that can be is.)
+  const s = st.city.settlement, small = s.tier === 'village' || s.synthetic;
+  if (t == null) {
+    if (!small) return `<p class="trust none">No home set. A company is known in one town and works for people there. <button class="btn secondary" data-act="home">Make this our home</button></p>`;
+    let m = s.parent >= 0 ? st.world.settlements[s.parent] : null;
+    while (m && m.tier === 'village' && m.parent >= 0) m = st.world.settlements[m.parent];
+    return `<p class="trust none">No home set. A company makes its home in a market town or a city: a place this small has nobody to give it work.${m && m.tier !== 'village' ? ` The nearest market is <a class="link" data-city="${m.id}">${esc(m.name)}</a>.` : ''}</p>`;
+  }
   const why = t.why.length ? ` <em>(${t.why.join('; ')})</em>` : '';
-  return `<p class="trust t${t.level}"><strong>${t.label}.</strong> ${t.note}${why}${t.level === 0 ? '' : ` <a class="link" data-act="home">Make this our home instead</a>`}</p>`;
+  return `<p class="trust t${t.level}"><strong>${t.label}.</strong> ${t.note}${why}${t.level === 0 || small ? '' : ` <a class="link" data-act="home">Make this our home instead</a>`}</p>`;
 }
 const produceList = (s) => s.produce.map((p) => PRODUCE[p].label).join(', ');
 // What a place produces, told as what becomes of each thing: one line for each, with how
@@ -1268,7 +1293,7 @@ function hexPanel(i, country = null) {
   const w = st.world, h = w.hexes[i];
   // (What the close-up has found in this hex, if the country under it has been looked at.)
   const seen = h.water ? null : hexCountry(i, false);
-  const lvl = knowLevel(h.know), K = KNOW_LEVELS[lvl];
+  const lvl = knowLevel(knownOf(h)), K = KNOW_LEVELS[lvl];
   const code = `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`;
   // Hearsay can be wrong: in rumored country the reported terrain may not be the real one.
   const rr = makeRng(`${w.seed}:hearsay:${i}`);
@@ -1371,6 +1396,7 @@ function placePanel() {
   ${trustBanner()}
   <p>One of the many places in its hex that the world map does not name. ${parent ? `Its people take their goods to <a class="link" data-city="${parent.id}">${esc(parent.name)}</a>.` : ''}</p>
   <dl class="stats"><dt>Produces</dt><dd>${producesHtml(s, c)}</dd><dt>Buildings</dt><dd>${c.buildings.length}${yardsText(c) ? ` (${esc(yardsText(c))})` : ''}</dd><dt>The land</dt><dd>${esc(lieOfLand(c))}</dd>${farmedRow(s, c)}${treesRow(c)}${docksText(c) ? `<dt>Waterfront</dt><dd>${esc(docksText(c))}</dd>` : ''}</dl>
+  ${notesHtml(placeKey(st.cityId), s.name)}
   ${cultureHtml(s)}
   ${notable.length ? `<h3>Places to visit</h3><ul class="list">${notable.map((b) => `<li>${signOf(b)} <a data-b="${b.id}">${esc(b.name)}</a></li>`).join('')}</ul>` : ''}
   <button class="btn secondary" data-act="tohex">← Back to the hex</button>`;
@@ -1427,6 +1453,12 @@ function foldedList(list) {
     : `<details class="fold"><summary>${signOf(l[0])} ${esc(k)} <span class="n">${l.length}</span></summary><ul class="list">${l.sort((a, b) => (a.name < b.name ? -1 : 1)).map((b) => row(b, true)).join('')}</ul></details>`)).join('');
 }
 
+// The places a road leads to, nearest first: the first few named, the rest a touch away.
+function leadsTo(ids) {
+  const link = (id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`, n = ids.length <= TABLES.marks.exits.page + 1 ? ids.length : TABLES.marks.exits.page, rest = ids.slice(n);
+  return rest.length ? `${ids.slice(0, n).map(link).join(', ')} <details class="rest"><summary>and ${rest.length} more</summary>${rest.map(link).join(', ')}</details>` : ids.map(link).join(', ');
+}
+
 function cityPanel() {
   const c = st.city, s = c.settlement, p = c.profile;
   const count = (t) => c.buildings.filter((b) => b.type === t);
@@ -1461,10 +1493,11 @@ function cityPanel() {
     ${whyHere(s) ? `<dt>Why here</dt><dd>${esc(whyHere(s))}</dd>` : ''}
     <dt>Defenses</dt><dd>${esc(defenceText(c))}</dd>
     ${civicsHtml(c)}
-    <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${e.to.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(' & ')}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
+    <dt>Roads</dt><dd>${s.exits.length ? s.exits.map((e) => `${cap(e.kind)}${e.to.length ? ` to ${leadsTo(e.to)}` : e.toNames.length ? ` to ${esc(e.toNames[0])}` : ''}`).join('<br>') : 'None. Only footpaths lead here.'}</dd>
     <dt>Buildings</dt><dd>${c.buildings.length} (${count('house').length + count('hovel').length + count('farmhouse').length} homes${yardsText(c) ? `, ${esc(yardsText(c))}` : ''})</dd>
     ${housingText(c) ? `<dt>Homes</dt><dd>${esc(housingText(c))}</dd>` : ''}
     <dt>${esc(p.dwellers.label)}</dt><dd>${p.dwellers.list.map((r) => `${esc(cap(r.name))} ${r.pct}%`).join(', ')}</dd></dl>
+  ${notesHtml(placeKey(st.cityId), s.name)}
   ${guardsHtml(c)}
   ${cultureHtml(s)}
   ${s.villages.length ? `<h3>Villages that feed ${esc(s.name)}</h3><ul class="list">${s.villages.map((v) => st.world.settlements[v]).map((v) => `<li><a data-city="${v.id}">${esc(v.name)}</a> <span class="sub">${v.kind ? `${esc(v.kind)}: ` : ''}${produceList(v)}</span></li>`).join('')}</ul>` : ''}
@@ -1479,6 +1512,13 @@ function cityPanel() {
 // from the street it offers the way in, inside it has its floors.
 function buildingPreview(b) {
   return buildingPanel(b, b._detail || (b._detail = generateBuilding(b, st.city, st.world)), false);
+}
+
+// A length of the plan in the game's feet, and what stands in the room picked out.
+const feet = (m) => Math.round(m / 0.3048);
+function roomHolds() {
+  const T = thingsIn(st.building, st.detail, st.floor, st.selRoom);
+  return T.length ? `: ${esc(T.map((t) => (t.n > 1 ? `${t.name} (${t.n})` : t.name)).join(', '))}` : '';
 }
 
 function buildingPanel(b = st.building, d = st.detail, inside = true) {
@@ -1502,10 +1542,11 @@ function buildingPanel(b = st.building, d = st.detail, inside = true) {
   ${inside ? `<div class="tabs">${d.floors.map((f, k) => `<button data-floor="${k}" class="${k === st.floor ? 'on' : ''}">${esc(f.name)}</button>`).join('')}</div>` : ''}
   ${inside ? `<button class="btn secondary" data-act="back">← Back to ${esc(c.settlement.name)}</button>` : `<button class="btn" data-b="${b.id}">Go inside →</button><button class="btn secondary" data-act="deselect" title="Back to ${esc(c.settlement.name)}">← <span class="full">${esc(c.settlement.name)}</span><span class="brief">Back</span></button>`}
   ${est ? `<p class="sub">${esc(est.desc)}</p>` : ''}
-  ${inside && st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} ${st.selRoom.kind === 'sector' ? '' : `(${st.selRoom.w.toFixed(1)} × ${st.selRoom.h.toFixed(1)} m)`}</p>` : ''}
+  ${inside && st.selRoom ? `<p><strong>Selected:</strong> ${esc(st.selRoom.label)} ${st.selRoom.kind === 'sector' ? '' : `(${feet(st.selRoom.w)} × ${feet(st.selRoom.h)} feet)`}${roomHolds()}</p>` : ''}
   ${d.atmosphere ? `<p class="flavor">${esc(d.atmosphere)}</p>` : ''}
   <p>${esc(d.desc)}</p>
-  ${b.secret && !st.player ? `<p class="sub"><strong>For the GM:</strong> ${esc(b.secret)}</p>` : ''}`;
+  ${b.secret && !st.player ? `<p class="sub"><strong>For the GM:</strong> ${esc(b.secret)}</p>` : ''}
+  ${notesHtml(placeKey(st.cityId, b.id), b.name)}`;
   if (d.menu) {
     html += `<h3>Menu</h3><p><strong>Today's special:</strong> ${esc(d.menu.special)}</p>
     ${trust && trust.level >= 3 ? `<p class="sub">Strangers' prices (×${trust.mult}).</p>` : ''}
@@ -1586,6 +1627,12 @@ function layoutSheet(html) {
   panel.textContent = '';
   panel.append(rule);
   rule.append(...sections);
+  // (On a phone there are no pages to turn: everything runs down one column.)
+  if (matchMedia('(max-width: 760px)').matches) {
+    rule.className = 'page one';
+    mainEl.scrollTop = 0;
+    return;
+  }
   const style = getComputedStyle(panel), tall = Math.max(220, panel.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)), room = tall * 2 * 0.92;
   const label = (el) => el.tagName === 'H3' || (el.tagName === 'P' && el.children.length === 1 && el.firstElementChild.tagName === 'STRONG' && el.textContent.trim() === el.firstElementChild.textContent.trim());
   const flows = sections.map((sec) => {
@@ -1676,7 +1723,7 @@ const card = document.getElementById('card');
 let cardAt = null, cardBox = null; // where on the map it belongs, and how big it is
 function cardHtml() {
   if (st.view !== 'world' || st.routeMode || st.route || st.selHex < 0) return null;
-  const w = st.world, i = st.selHex, h = w.hexes[i], lvl = knowLevel(h.know), open = document.body.classList.contains('drawer');
+  const w = st.world, i = st.selHex, h = w.hexes[i], lvl = knowLevel(knownOf(h)), open = document.body.classList.contains('drawer');
   const shut = `<button type="button" class="cardx" data-act="unpick" title="Let it go">${icon('close', 14)}</button>`;
   const more = open ? '' : `<button type="button" class="btn small secondary" data-act="more">More</button>`;
   const code = `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`;
@@ -1845,7 +1892,7 @@ function townAt(p) {
   let best = null, bd = reach;
   for (const t of st.world.settlements) {
     const h = st.world.hexes[t.hex];
-    if (h.know < 0.15 || (t.tier === 'village' && !showVillages && s < st.fitS * 1.4)) continue;
+    if (knownOf(h) < 0.15 || (t.tier === 'village' && !showVillages && s < st.fitS * 1.4)) continue;
     if (!(t.tier === 'capital' || t.tier === 'city' || showTowns || showVillages)) continue;
     const d = Math.hypot((t.x ?? h.x) - p.x, (t.y ?? h.y) - p.y);
     if (d < bd) { bd = d; best = t; }
@@ -1853,7 +1900,7 @@ function townAt(p) {
   return best;
 }
 // The town of a hex, where the map knows of one.
-const townOf = (i) => { const h = st.world.hexes[i]; return h && h.settlement >= 0 && knowLevel(h.know) < 3 ? st.world.settlements[h.settlement] : null; };
+const townOf = (i) => { const h = st.world.hexes[i]; return h && h.settlement >= 0 && knowLevel(knownOf(h)) < 3 ? st.world.settlements[h.settlement] : null; };
 
 const ptrs = new Map();
 let moved = 0, pinch = null, eaten = false;
@@ -1974,7 +2021,7 @@ function zoomOutOf() {
 document.getElementById('zoomFit').onclick = () => { closeAll(); fit(); requestDraw(); };
 // ---------- map tools ----------
 function loadLayers() {
-  const def = { political: false, culture: false, roads: true, borders: true, grid: true, labels: true, trust: false, rings: false, colour: false, air: false };
+  const def = { political: false, culture: false, fog: true, squares: false, things: true, names: true, roads: true, borders: true, grid: true, labels: true, trust: false, rings: false, colour: false, air: false };
   let L = def;
   try { L = { ...def, ...JSON.parse(localStorage.getItem('layers') || '{}') }; } catch (e) { /* keep the defaults */ }
   // The map is drawn in ink on parchment unless colour has been asked for.
@@ -1995,7 +2042,8 @@ function restoreCompany() {
 }
 function loadNotes(seed) {
   const set = new Set();
-  try { for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k); if (key.startsWith(`note:${seed}:`) && localStorage.getItem(key)) set.add(+key.split(':')[2]); } } catch (e) { /* ignore */ }
+  // (A note on a town, or on a house in it, marks the hex the town stands in.)
+  try { for (let k = 0; k < localStorage.length; k++) { const key = localStorage.key(k), pre = `note:${seed}:`; if (key.startsWith(pre) && localStorage.getItem(key).trim()) { const h = hexOf(key.slice(pre.length), st.world, DG); if (h >= 0) set.add(h); } } } catch (e) { /* ignore */ }
   return set;
 }
 function overlayOpts() {
@@ -2060,19 +2108,23 @@ function floorSteps() {
 }
 function syncTools() {
   for (const b of toolsEl.querySelectorAll('[data-views]')) b.hidden = !b.dataset.views.split(' ').includes(st.view);
-  for (const [id, kind] of [['layers', 'layers'], ['search', 'search'], ['legendBtn', 'legend'], ['findBtn', 'find'], ['townKeyBtn', 'townkey'], ['helpBtn', 'help']]) $(id).classList.toggle('on', popKind === kind);
+  for (const [id, kind] of [['layers', 'layers'], ['search', 'search'], ['legendBtn', 'legend'], ['findBtn', 'find'], ['townKeyBtn', 'townkey'], ['exportBtn', 'save'], ['helpBtn', 'help']]) $(id).classList.toggle('on', popKind === kind);
   $('routeBtn').classList.toggle('on', st.routeMode || !!st.route);
   const plan = !st.layers.air, pb = $('planBtn');
   if (pb.dataset.shown !== String(plan)) { pb.dataset.shown = String(plan); pb.innerHTML = icon(plan ? 'air' : 'plan'); pb.title = plan ? 'Show the town from the air' : 'Show the town as a drawn plan'; }
   if (st.view === 'building' && st.detail) { const [down, up] = floorSteps(); $('floorUp').disabled = up < 0; $('floorDown').disabled = down < 0; }
+  $('layers').title = st.view === 'building' ? 'What the plan shows' : 'Map layers';
   canvas.classList.toggle('routing', st.view === 'world' && st.routeMode);
 }
 // (On a narrow page the tools past the first two are folded away behind the third.)
 $('trayBtn').onclick = () => { const open = !toolsEl.classList.contains('open'); closeAll(); toolsEl.classList.toggle('open', open); $('trayBtn').classList.toggle('on', open); $('trayBtn').setAttribute('aria-expanded', String(open)); };
 
-const LAYER_NAMES = [['colour', 'Painted in full, not ink and wash'], ['air', 'A town as it is seen from the air, not as a map'], ['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
+const LAYER_NAMES = [['colour', 'Painted in full, not ink and wash'], ['air', 'A town as it is seen from the air, not as a map'], ['political', 'Kingdoms (tint)'], ['culture', 'Peoples'], ['roads', 'Roads'], ['borders', 'Borders'], ['grid', 'Hex grid'], ['labels', 'Names'], ['fog', 'Fog where the known world ends'], ['trust', 'How well your company is known'], ['rings', "Days' walk from home"]];
+const PLAN_LAYERS = [['squares', 'Squares of 5 feet, for the game'], ['things', 'Furniture'], ['names', 'Names of the rooms']];
+const layerRow = ([k, n]) => `<label><input type="checkbox" data-layer="${k}" ${st.layers[k] ? 'checked' : ''}> <span>${n}</span></label>`;
 function layersHtml() {
   const noHome = st.home < 0;
+  if (st.view === 'building') return `<h3>On the plan</h3>${PLAN_LAYERS.map(layerRow).join('')}`;
   return `<h3>Map layers</h3>${LAYER_NAMES.map(([k, n]) => {
     const needsHome = (k === 'trust' || k === 'rings') && noHome;
     return `<label class="${needsHome ? 'off' : ''}"><input type="checkbox" data-layer="${k}" ${st.layers[k] ? 'checked' : ''} ${needsHome ? 'disabled' : ''}> <span>${n}${needsHome ? ' <small>(set a home town first)</small>' : ''}</span></label>`;
@@ -2088,7 +2140,9 @@ pop.addEventListener('change', (e) => {
   if (k === 'culture' && e.target.checked) st.layers.political = false;
   if (k === 'colour') setInk(!e.target.checked);
   saveLayers();
-  setPop(layersHtml());
+  // (Cleared of its fog the map is of the whole land, and not only of what is known of it.)
+  if (k === 'fog' && st.view === 'world') { fit(); renderPanel(); }
+  setPop(popKind === 'save' ? saveHtml() : layersHtml());
   syncTools();
   requestDraw();
 });
@@ -2097,36 +2151,81 @@ function searchItems() {
   const w = st.world, out = [];
   // (Each where it stands, and with its weight: among names that match alike, the greater place is listed first.)
   const weight = { capital: 6, city: 5, town: 4, fort: 2, village: 1 };
-  for (const s of w.settlements) out.push({ name: s.name, sub: placeKind(s), x: s.x ?? w.hexes[s.hex].x, y: s.y ?? w.hexes[s.hex].y, hex: s.hex, weight: weight[s.tier] || 1, known: w.hexes[s.hex].know >= 0.15 });
+  for (const s of w.settlements) out.push({ s, name: s.name, sub: placeKind(s), x: s.x ?? w.hexes[s.hex].x, y: s.y ?? w.hexes[s.hex].y, hex: s.hex, weight: weight[s.tier] || 1, known: knownOf(w.hexes[s.hex]) >= 0.15 });
   w.realms.forEach((r, k) => { const c = w.settlements[r.capital]; if (c) out.push({ name: r.name, sub: 'realm', x: w.hexes[c.hex].x, y: w.hexes[c.hex].y, hex: c.hex, known: true }); });
   const F = w.features || {};
   for (const [kind, list] of Object.entries(F)) for (const f of list) {
     const pt = f.pts ? f.pts[Math.floor(f.pts.length / 2)] : [f.x, f.y];
     out.push({ name: f.name.replace(/^the /, ''), sub: { rivers: 'river', ranges: 'mountains', forests: 'forest', seas: 'sea', lakes: 'lake' }[kind], x: pt[0], y: pt[1], hex: hexAt(pt[0], pt[1]), known: true });
   }
+  // And by what they are (data/marks.json, "finds"): castles, forts, mines, ruins,
+  // crossings, harbours, springs, fields of battle.
+  const at = (x, y) => { const i = hexAt(x, y); return { x, y, hex: i, known: i >= 0 && knownOf(w.hexes[i]) >= 0.15 }; };
+  const ports = new Set((w.seaRoutes || []).flatMap((q) => [q.a, q.b])); // (where ships put in: every waterside place has a landing of some sort)
+  const near = (x, y) => { let b = null, bd = Infinity; for (const s of w.settlements) { const d = Math.hypot((s.x ?? 0) - x, (s.y ?? 0) - y); if (d < bd) { bd = d; b = s; } } return b ? b.name : ''; };
+  for (const o of out) if (o.s) {
+    const s = o.s;
+    o.kinds = [holdsKeep(s) && 'castle', s.tier === 'fort' && 'fort', (/mining/.test(s.kind || '') || (s.produce || []).some((p) => PRODUCE[p] && PRODUCE[p].pit)) && 'mine', ports.has(s.id) && 'harbour'].filter(Boolean);
+  }
+  for (const r of w.ruins) out.push({ name: `Ruins of ${r.name}`, sub: `a lost ${r.kind || 'place'}`, kinds: ['ruin'], ...at(r.x ?? w.hexes[r.hex].x, r.y ?? w.hexes[r.hex].y) });
+  for (const c of w.crossings || []) {
+    if (!['bridge', 'ferry', 'ford'].includes(c.kind)) continue;
+    // (Told by the place it is nearest and, where the river has a name on the map, by that.)
+    const river = (F.rivers || []).find((f) => f.pts.some(([x, y]) => Math.hypot(x - c.x, y - c.y) < 4)), by = near(c.x, c.y);
+    out.push({ name: `${cap(c.kind)} by ${by}`, sub: `${c.kind === 'bridge' ? (c.stone ? 'stone' : 'timber') : 'crossing'}${river ? `, over the ${river.name.replace(/^the /i, '')}` : ''}`, kinds: [c.kind === 'bridge' ? 'bridge' : 'ferry'], weight: 1 + Math.min(1.9, (c.traffic || 0) / 1500), ...at(c.x, c.y) });
+  }
+  for (const [x, y] of w.springs || []) out.push({ name: `Spring by ${near(x, y)}`, sub: 'spring', kinds: ['spring'], weight: 0.5, ...at(x, y) });
+  for (const b of w.battles || []) out.push({ name: `Field of ${b.place || 'battle'}`, sub: `a battle of ${b.war}`, kinds: ['battle'], ...at(b.at[0], b.at[1]) });
   return out.filter((o) => o.known);
 }
+// What has been typed, taken apart: a word that is a kind of place (or the beginning of
+// one long enough to tell) looks for that kind, and the rest of the words for a name.
+function askedFor(v, kinds) {
+  if (!kinds) return { kind: null, rest: v };
+  const words = v.split(/\s+/).filter(Boolean);
+  for (let k = 0; k < words.length; k++) {
+    const q = words[k].length > 3 ? words[k].replace(/s$/, '') : words[k], K = kinds.find((x) => x.words.some((t) => t === words[k] || t === q || (q.length >= 4 && t.startsWith(q))));
+    if (K) return { kind: K.key, rest: words.filter((_, j) => j !== k).join(' ') };
+  }
+  return { kind: null, rest: v };
+}
 // (A finder: a line to type in and what it finds; `pick` is told which was chosen.)
-function openFinder(kind, title, placeholder, items, none, pick) {
-  if (!openPop(kind, `<h3>${title}</h3><input type="search" id="q" placeholder="${placeholder}" autocomplete="off"><div id="results"></div>`)) return;
+function openFinder(kind, title, placeholder, items, none, pick, kinds = null) {
+  // (With kinds to look for, each there is any of is a button of its own: the same as typing it.)
+  const has = kinds ? kinds.filter((k) => items.some((o) => o.kinds && o.kinds.includes(k.key))) : [];
+  if (!openPop(kind, `<h3>${title}</h3><input type="search" id="q" aria-label="${title}" placeholder="${placeholder}" autocomplete="off">${has.length ? `<div class="tabs finds">${has.map((k) => `<button type="button" data-find="${k.words[0]}">${esc(k.label)}</button>`).join('')}</div>` : ''}<div id="results"></div>`)) return;
   const q = $('q'), results = $('results');
   // (Not on a touch screen, where it would raise the keyboard over the map before anything is asked.)
   if (!matchMedia('(pointer: coarse)').matches) q.focus();
   const show = () => {
-    const v = q.value.trim().toLowerCase();
-    const hits = v ? items.filter((o) => o.name.toLowerCase().includes(v) || (o.also && o.also.toLowerCase().includes(v))).sort((a, b) => { const pa = a.name.toLowerCase().indexOf(v), pb = b.name.toLowerCase().indexOf(v); return ((b.weight || 3) + (pb === 0 ? 2.5 : 0)) - ((a.weight || 3) + (pa === 0 ? 2.5 : 0)) || (pa + 1 || 99) - (pb + 1 || 99); }).slice(0, 30) : items.filter((o) => o.first).slice(0, 30);
-    results.innerHTML = hits.map((o) => `<div class="res" data-k="${items.indexOf(o)}">${o.sign || ''}${esc(o.name)} <small>${esc(o.sub)}</small></div>`).join('') || (v ? `<p class="sub">${none}</p>` : '');
+    const typed = q.value.trim().toLowerCase();
+    // (A place called by such a word, Castle Ghos or Minehead, is found by its name as before.)
+    const ask = askedFor(typed, kinds), v = ask.kind ? ask.rest : typed, most = ask.kind ? 60 : 30;
+    const of = (o) => !ask.kind || (o.kinds && o.kinds.includes(ask.kind));
+    for (const b of pop.querySelectorAll('[data-find]')) b.classList.toggle('on', !!ask.kind && has.find((k) => k.key === ask.kind) === has[[...pop.querySelectorAll('[data-find]')].indexOf(b)]);
+    const byName = (o) => !v || o.name.toLowerCase().includes(v) || (o.also && o.also.toLowerCase().includes(v)) || (ask.kind && o.sub.toLowerCase().includes(v));
+    const hits = v || ask.kind ? items.filter((o) => (of(o) && byName(o)) || (ask.kind && o.name.toLowerCase().includes(typed))).sort((a, b) => { const pa = a.name.toLowerCase().indexOf(v), pb = b.name.toLowerCase().indexOf(v); return ((b.weight || 3) + (pb === 0 ? 2.5 : 0)) - ((a.weight || 3) + (pa === 0 ? 2.5 : 0)) || (pa + 1 || 99) - (pb + 1 || 99) || (a.name < b.name ? -1 : 1); }).slice(0, most) : items.filter((o) => o.first).slice(0, 30);
+    results.innerHTML = hits.map((o) => `<button type="button" class="res" data-k="${items.indexOf(o)}">${o.sign || ''}${esc(o.name)} <small>${esc(o.sub)}</small></button>`).join('') || (typed ? `<p class="sub">${none}</p>` : '');
   };
   q.oninput = show;
   show();
+  // (By the keys: Enter takes the first, the arrows go down the list and back up it.)
+  q.onkeydown = (e) => { const first = results.querySelector('.res'); if (first && (e.key === 'Enter' || e.key === 'ArrowDown')) { e.preventDefault(); if (e.key === 'Enter') first.click(); else first.focus(); } };
+  results.onkeydown = (e) => {
+    const at = document.activeElement.closest('.res');
+    if (!at || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    e.preventDefault();
+    (e.key === 'ArrowDown' ? at.nextElementSibling || at : at.previousElementSibling || q).focus();
+  };
+  for (const b of pop.querySelectorAll('[data-find]')) b.onclick = () => { q.value = b.classList.contains('on') ? '' : b.dataset.find; show(); };
   results.onclick = (e) => { const r = e.target.closest('.res'); if (r) { closePop(); pick(items[+r.dataset.k]); } };
 }
-$('search').onclick = () => openFinder('search', 'Find a place', 'Town, realm, river…', searchItems(), 'Nothing by that name on the known map.', (o) => {
+$('search').onclick = () => openFinder('search', 'Find a place', 'A name, or castle, mine, bridge…', searchItems(), 'Nothing of that name or kind on the known map.', (o) => {
   if (st.view !== 'world') goWorld();
   st.cam.x = o.x; st.cam.y = o.y; st.cam.s = Math.max(st.cam.s, st.fitS * 3);
   st.selHex = o.hex; st.hexSel = null; st.route = null;
   renderPanel(); requestDraw();
-});
+}, TABLES.marks.finds.kinds);
 // A route is begun with the dividers and given up with them (or with Escape).
 $('routeBtn').onclick = () => {
   closeAll();
@@ -2178,32 +2277,139 @@ function helpHtml() {
     ${helpRow('lens', 'Find a building by its name or its trade.')}
     ${helpRow('scroll', 'The key: this town’s signs, and the kinds of wall.')}
     ${helpRow('map', 'In the corner: give the map the whole page, or bring the book back.')}
-    ${helpRow('save', 'Save what the map shows as a picture.')}`;
+    ${helpRow('save', 'Save a picture: this view, sharper than the page shows it, or the whole town.')}
+    <p class="sub">What you write under “Your notes” on a town’s page or a house’s is kept in this browser, and goes into the same file as the rest of your notes.</p>`;
+  if (st.view === 'building') return `<h3>Reading a plan</h3>
+    <p>Tap a room to see how big it is and what stands in it. The street is at the foot of the plan.</p>
+    <h4>The tools</h4>
+    ${helpRow('stairsUp', 'Up a floor, and down one.')}
+    ${helpRow('layers', 'What the plan shows: the game’s 5-foot squares, the furniture, the names of the rooms.')}
+    ${helpRow('save', 'Save this floor as a picture for a virtual tabletop or the printer.')}
+    ${helpRow('back', 'Back to the street.')}`;
   return `<h3>Reading the map</h3>
     <p>Drag to move the map; pinch, scroll or use + and − to bring it closer. Closer in, the ${MILES_PER_HEX}-mile hexes appear; closer still, each hex shows its villages, farms and fields.</p>
     <p>Tap a hex to pick it out. Tap a town for its card, then <em>Enter</em> (or tap it again, or double-click it) to walk its streets.</p>
     <p>The <em>Gazetteer</em> at the edge of the map is the book of this world: its realms, peoples and faiths, and what is known of whatever you have picked.</p>
     <h4>The tools</h4>
-    ${helpRow('layers', 'Map layers: ink or paint, kingdoms, peoples, roads and names; and with a home town set, how well your company is known and how many days’ walk it is from home.')}
-    ${helpRow('lens', 'Find a town, a realm, a river or a range by name.')}
+    ${helpRow('layers', 'Map layers: ink or paint, kingdoms, peoples, roads and names, and the fog where the known world ends; and with a home town set, how well your company is known and how many days’ walk it is from home.')}
+    ${helpRow('lens', 'Find a town, a realm, a river or a range by name; or every castle, fort, mine, ruin or bridge.')}
     ${helpRow('dividers', 'Plan a route: tap where it starts, then where it ends. The same tool, or Esc, gives it up.')}
     ${helpRow('scroll', 'The key to the map’s lines and symbols.')}
-    ${helpRow('save', 'Save what the map shows as a picture.')}
-    ${helpRow('globe', 'In the top bar: this world’s seed, another seed, or a world left to chance.')}
+    ${helpRow('save', 'Save a picture: this view, sharper than the page shows it, or the whole map.')}
+    ${helpRow('globe', 'In the top bar: this world’s seed, another seed and how many realms it is to have, or a world left to chance.')}
     <p class="sub">Set a home town on a town’s page to see how far your company’s name carries.</p>`;
 }
 $('helpBtn').onclick = () => openPop('help', helpHtml(), true);
-$('exportBtn').onclick = () => {
-  closeAll();
-  canvas.toBlob((b) => {
-    if (!b) return;
+// ---- Pictures to keep: for a virtual tabletop, a printer, a handout -------------------
+// A picture is drawn afresh on a sheet of its own, never copied from the page: this view,
+// sharper than a screen is, or the whole of the map; and a floor as a tabletop wants it, a
+// whole number of dots to each of the game's squares and nothing round it but whole squares.
+const PICTURE = TABLES.marks.picture;
+const plainName = (t) => String(t).replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim();
+function floorPicture() {
+  const G = squaresOf(st.building, st.detail, st.floor), nx = Math.round((G.x1 - G.x0) / G.u), ny = Math.round((G.y1 - G.y0) / G.u);
+  const dots = PICTURE.squares.find((q) => nx * ny * q * q <= PICTURE.most) || PICTURE.squares[PICTURE.squares.length - 1];
+  return { G, nx, ny, dots };
+}
+function saveHtml() {
+  const note = '<p class="sub" id="picWord" role="status"></p>';
+  if (st.view === 'building') {
+    const { nx, ny, dots } = floorPicture();
+    return `<h3>Save this floor</h3>${PLAN_LAYERS.map(layerRow).join('')}
+      <button type="button" class="btn wide" data-pic="floor">Save ${esc(st.detail.floors[st.floor].name.toLowerCase())}</button>
+      <p class="sub">${nx} squares by ${ny}, ${dots} dots to the 5-foot square. The picture begins and ends on a line of the squares, so a virtual tabletop’s own grid will lie on it: set it to ${dots} dots, or ${nx} squares across.</p>${note}`;
+  }
+  const town = st.view === 'city';
+  return `<h3>Save a picture</h3>
+    <button type="button" class="btn wide" data-pic="view">This view, ${PICTURE.sharper} times as sharp</button>
+    <button type="button" class="btn secondary wide" data-pic="whole">${town ? `The whole of ${esc(st.city.settlement.name)}` : 'The whole map'}</button>
+    <p class="sub">${town ? 'It is drawn as the page shows it now, as a map or from the air.' : 'It is drawn with the layers the page shows now. For the whole land with no fog at its edge, turn the fog off in Map layers first.'}</p>${note}`;
+}
+$('exportBtn').onclick = () => openPop('save', saveHtml());
+pop.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pic]');
+  if (!b || b.disabled) return;
+  const word = $('picWord'), all = pop.querySelectorAll('[data-pic]'), say = (t) => { if (word.isConnected) word.textContent = t; };
+  for (const x of all) x.disabled = true;
+  say('Drawing it…');
+  // (A breath first, so that the word is on the page before the work begins.)
+  setTimeout(() => (b.dataset.pic === 'floor' ? saveFloor() : saveMap(b.dataset.pic, (p) => say(`Drawing it… ${Math.round(p * 100)}%`))).then(
+    (done) => say(`Saved, ${done.w} dots by ${done.h}.`),
+    (err) => { console.error('picture failed', err); say('This browser has not the room to draw a picture so large. Bring the map closer and save the view instead.'); },
+  ).finally(() => { for (const x of all) x.disabled = false; requestDraw(); }), 30);
+});
+// The sheet as a file. (Its memory is given back at once: a phone has little to spare.)
+function savePng(sheet, name) {
+  const { width: w, height: h } = sheet;
+  return new Promise((resolve, reject) => sheet.toBlob((blob) => {
+    sheet.width = sheet.height = 0;
+    if (!blob) { reject(new Error('no picture')); return; }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
-    a.download = `${(st.world.name || 'world').replace(/[^\w -]/g, '')} ${st.view}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }, 'image/png');
-};
+    a.href = URL.createObjectURL(blob); a.download = `${name}.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    resolve({ w, h });
+  }, 'image/png'));
+}
+async function saveFloor() {
+  const { G, nx, ny, dots } = floorPicture(), sheet = document.createElement('canvas'), k = dots / PICTURE.pen, s = PICTURE.pen / G.u;
+  sheet.width = nx * dots; sheet.height = ny * dots;
+  const g = sheet.getContext('2d');
+  g.setTransform(s * k, 0, 0, s * k, -G.x0 * s * k, -G.y0 * s * k);
+  if (theme.ink) inkPen(g, true);
+  try { drawBuilding(g, st.building, st.detail, st.floor, { x: (G.x0 + G.x1) / 2, y: (G.y0 + G.y1) / 2, s }, { ...planShows(), scale: false }); } finally { if (theme.ink) inkPen(g, false); }
+  // (The number of squares goes into the name: some tabletops read it from there.)
+  return savePng(sheet, plainName(`${st.city.settlement.name} ${st.detail.name} ${st.detail.floors[st.floor].name} ${nx}x${ny}`));
+}
+// The map looked at from somewhere else, on a page of another size, while `run` is run.
+function asIf(page, run) {
+  const was = { W, H, DPR, cam: st.cam, fitS: st.fitS, selHex: st.selHex };
+  W = page.w; H = page.h; DPR = page.dpr; st.cam = { ...page.cam }; st.fitS = page.fitS; if (page.bare) st.selHex = -1;
+  try { return run(); } finally { ({ W, H, DPR } = was); st.cam = was.cam; st.fitS = was.fitS; st.selHex = was.selHex; }
+}
+async function saveMap(kind, tell) {
+  const world = st.world, view = st.view, city = st.city, whole = kind === 'whole';
+  let page = { w: W, h: H, dpr: DPR * PICTURE.sharper, cam: { ...st.cam }, fitS: st.fitS };
+  if (whole) {
+    const b = bounds(), bw = b.x1 - b.x0, bh = b.y1 - b.y0, s = PICTURE.long / Math.max(bw, bh);
+    page = { w: Math.round(bw * s), h: Math.round(bh * s), dpr: PICTURE.dense, cam: { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, s }, fitS: s / (view === 'city' ? PICTURE.town : PICTURE.close), bare: true };
+    // (A town is drawn out to a circle and no farther: the sheet is kept inside it.)
+    if (view === 'city') asIf(page, () => { clampCam(); page.cam = { ...st.cam }; });
+  }
+  page.dpr = Math.min(page.dpr, Math.sqrt(PICTURE.most / (page.w * page.h)));
+  const still = () => { if (st.world !== world || st.view !== view || st.city !== city) throw new Error('the page was left'); };
+  let detail = null;
+  if (view === 'world') {
+    // What lies in the view is laid out first, if it is near enough to be shown.
+    if (asIf(page, deep)) {
+      const rx = page.w / 2 / page.cam.s, ry = page.h / 2 / page.cam.s;
+      const L = DG().list.filter((D) => knownOf(D) >= 0.08 && Math.abs(D.x - page.cam.x) <= rx + D.R / MI && Math.abs(D.y - page.cam.y) <= ry + D.R / MI);
+      for (const D of L) { landInView.add(D.i); if (offThread()) await askLand(D.i); else { landData(D.i); await new Promise((ok) => setTimeout(ok, 0)); } still(); }
+    }
+    detail = await printDetail(world, st.tiles, page.cam, page, page.dpr, tell);
+    still();
+    checkWorldImages();
+  }
+  const sheet = document.createElement('canvas');
+  sheet.width = Math.round(page.w * page.dpr); sheet.height = Math.round(page.h * page.dpr);
+  const g = sheet.getContext('2d');
+  asIf(page, () => {
+    const cam = st.cam, box = { w: W, h: H }, air = view === 'city' && st.layers.air, was = theme.ink;
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.save();
+    g.translate(W / 2, H / 2); g.scale(cam.s, cam.s); g.translate(-cam.x, -cam.y);
+    if (air) { theme.ink = false; theme.aerial = true; }
+    try {
+      if (view === 'world') { paintWorld(g, { detail, whole: true }); drawOverlays(g, world, cam, overlayOpts()); }
+      else drawCity(g, city, cam, box, { selBuilding: null, fitS: st.fitS, backdrop: cityBackdrop, avoid: [] });
+    } finally { if (air) theme.ink = was; g.restore(); }
+    if (air) { grainAir(g, W, H); vignetteAir(g, W, H); }
+    if (view === 'world') frameWorld(g);
+    try { drawNeatline(g, box, DPR); } finally { theme.aerial = false; }
+  });
+  if (detail) detail.dispose();
+  const name = view === 'city' ? `${city.settlement.name}, ${world.name}` : world.name;
+  return savePng(sheet, plainName(`${name}${whole ? '' : ' part'}`));
+}
 // ---- The players' view. Everything on these pages is written for whoever runs the table;
 // with the eye shut the phone can be handed across it. What is hidden: whether a rumour is
 // so, the threads and the realm's news, the underworld and its front, troubles and
@@ -2223,9 +2429,9 @@ $('playerBtn').onclick = () => {
   if (st.player && st.hexSel && st.hexSel.kind === 'feature') st.hexSel = null;
   if (st.player) lastRoll = null;
   closeAll(); syncPlayer();
-  const top = panel.scrollTop;
+  const top = panel.scrollTop, down = mainEl.scrollTop;
   if (st.world) { renderPanel(); requestDraw(); }
-  panel.scrollTop = top;
+  panel.scrollTop = top; mainEl.scrollTop = down;
   sayBriefly(st.player ? 'Player view: the secrets are hidden' : 'Game master\u2019s view: everything is shown');
 };
 let sayTimer = 0;
@@ -2240,7 +2446,7 @@ syncPlayer();
 $('notesSave').onclick = () => {
   let d;
   try { d = gatherNotes(); } catch (e) { $('notesWord').textContent = 'This browser keeps no notes here.'; return; }
-  if (!Object.keys(d.worlds).length) { $('notesWord').textContent = 'There are no notes to save yet. Pick a hex on the map to write one.'; return; }
+  if (!Object.keys(d.worlds).length) { $('notesWord').textContent = 'There are no notes to save yet. Pick a hex on the map, or go into a town or a house, to write one.'; return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
   a.download = `world notes ${d.made.slice(0, 10)}.json`; a.click();
@@ -2263,8 +2469,8 @@ $('notesFile').onchange = async (e) => {
 menuBtn.onclick = () => {
   if (!menu.hidden) { closeMenu(); return; }
   closeAll();
-  $('menuWorld').textContent = st.world ? `${st.world.name} · seed “${st.seed}”` : '';
-  seedInput.value = st.seed || '';
+  $('menuWorld').textContent = st.world ? `${st.world.name} · seed “${splitSeed(st.seed).base}” · ${st.world.realms.length} realms${splitSeed(st.seed).realms > st.world.realms.length ? ` (you asked for ${splitSeed(st.seed).realms}: this land has no room for more)` : ''}` : '';
+  seedInput.value = splitSeed(st.seed || '').base; menuRealms.value = splitSeed(st.seed || '').realms || '';
   menu.hidden = false; menuBtn.classList.add('on'); menuBtn.setAttribute('aria-expanded', 'true');
 };
 $('toStart').onclick = () => { closeMenu(); try { history.pushState(null, '', location.pathname + location.search); } catch (e) { /* sandboxed preview */ } showStart(); };
@@ -2279,23 +2485,33 @@ function routePanel() {
   <dt>Realms</dt><dd>${r.realms.map((k) => esc(w.realms[k].name)).join(' → ') || 'unclaimed land'}</dd>
   <dt>Wild country</dt><dd>${r.risky} hex${r.risky === 1 ? '' : 'es'} where meetings tend to go badly</dd>
   ${r.unknown ? `<dt>Unmapped</dt><dd>${r.unknown} hex${r.unknown === 1 ? '' : 'es'} beyond any map</dd>` : ''}
-  <dt>Places on the way</dt><dd>${r.places.map((s) => esc(s.name)).join(', ') || 'none'}</dd></dl>
+  <dt>Places on the way</dt><dd>${r.places.map((s) => `<a class="link" data-city="${s.id}">${esc(s.name)}</a>`).join(', ') || 'none'}</dd></dl>
   <p class="sub">The quickest way on foot, at about 18 miles a day on roads and less in rough country. The dots on the map mark each day's end.</p>
   <button class="btn secondary" data-act="clearroute">Clear the route</button>`;
 }
-// Notes on a hex, kept in this browser.
-function notesHtml(i) {
+// Notes, kept in this browser: on a hex, a town or a house in one (`key`: ui/notes.js).
+function noteAt(key) { try { return localStorage.getItem(`note:${st.seed}:${key}`) || ''; } catch (e) { return ''; } }
+function notesHtml(key, what = 'this hex') {
   if (st.player) return ''; // (what the game master has written is his own)
-  let v = '';
-  try { v = localStorage.getItem(`note:${st.seed}:${i}`) || ''; } catch (e) { /* ignore */ }
-  return `<h3>Your notes</h3><textarea class="note" data-note="${i}" placeholder="Anything to remember about this hex…">${esc(v)}</textarea>`;
+  // Written of a town, the houses in it that have notes are named under its own; written of
+  // a hex, so is its town.
+  let more = '';
+  const s = st.city && st.view === 'city' ? st.city : null;
+  if (s && key === placeKey(st.cityId)) {
+    const L = s.buildings.filter((b) => b.name && noteAt(placeKey(st.cityId, b.id)).trim());
+    if (L.length) more = `<p class="sub">You have written of ${L.slice(0, 24).map((b) => `<a class="link" data-b="${b.id}">${esc(b.name)}</a>`).join(', ')}${L.length > 24 ? ` and ${L.length - 24} more` : ''} too.</p>`;
+  } else if (st.view === 'world') {
+    const L = (st.world.hexes[+key].places || []).filter((id) => noteAt(placeKey(id)).trim());
+    if (L.length) more = `<p class="sub">You have written of ${L.map((id) => `<a class="link" data-city="${id}">${esc(st.world.settlements[id].name)}</a>`).join(', ')} too.</p>`;
+  }
+  return `<h3>Your notes</h3><textarea class="note" data-note="${esc(key)}" aria-label="Your notes on ${esc(what)}" placeholder="Anything to remember about ${esc(what)}…">${esc(noteAt(key))}</textarea>${more}`;
 }
 panel.addEventListener('input', (e) => {
-  const i = e.target.dataset.note;
-  if (i === undefined) return;
-  try { localStorage.setItem(`note:${st.seed}:${i}`, e.target.value); } catch (err) { /* ignore */ }
-  if (e.target.value.trim()) st.notes.add(+i); else st.notes.delete(+i);
-  requestDraw();
+  const key = e.target.dataset.note;
+  if (key === undefined) return;
+  try { if (e.target.value.trim()) localStorage.setItem(`note:${st.seed}:${key}`, e.target.value); else localStorage.removeItem(`note:${st.seed}:${key}`); } catch (err) { /* ignore */ }
+  st.notes = loadNotes(st.seed);
+  if (st.view === 'world') requestDraw();
 });
 // Hover: what is under the pointer, on the world map.
 canvas.addEventListener('pointermove', (e) => {
@@ -2315,7 +2531,7 @@ canvas.addEventListener('pointermove', (e) => {
   const h = st.world.hexes[i];
   // (What is picked has its card: it needs no second label under the pointer.)
   if (i === st.selHex && !card.hidden) { tip.hidden = true; return; }
-  if (h.know < 0.15) { tip.textContent = 'Unknown'; }
+  if (knownOf(h) < 0.15) { tip.textContent = 'Unknown'; }
   else {
     const parts = [`${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.water ? (h.lakeHex ? (h.saltHex ? 'Salt lake' : 'Lake') : 'Sea') : landName(h)];
     if (h.realm >= 0) parts.push(st.world.realms[h.realm].name);
@@ -2328,11 +2544,11 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerleave', () => { tip.hidden = true; });
 document.getElementById('seedForm').onsubmit = (e) => {
   e.preventDefault();
-  const v = seedInput.value.trim() || randomSeed();
+  const v = joinSeed(seedInput.value.trim() || randomSeed(), menuRealms.value);
   closeAll();
   st.savedCams = {}; loadWorld(v).then((ok) => ok && goWorld(true));
 };
-document.getElementById('random').onclick = () => { closeAll(); st.savedCams = {}; loadWorld(randomSeed()).then((ok) => ok && goWorld(true)); };
+document.getElementById('random').onclick = () => { closeAll(); st.savedCams = {}; loadWorld(joinSeed(randomSeed(), menuRealms.value)).then((ok) => ok && goWorld(true)); };
 
 // ---------- start ----------
 drawIcons();

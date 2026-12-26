@@ -304,7 +304,7 @@ export function sojourn(world, opts = {}, onProgress = () => {}) {
   const who = personOf(makeRng(`${world.seed}:sojourner:name`), home.culture);
   onProgress(1, 'Home again');
   return {
-    format: FORMAT, seed: world.seed,
+    format: FORMAT, seed: world.key || world.seed,
     world: worldFacts(world),
     traveller: { name: who.name, home: home.name, people: CULTURES[home.culture] ? CULTURES[home.culture].name : null, calendar: { months: cal.months, over: cal.over, era: cal.era, days: cal.days } },
     plan: {

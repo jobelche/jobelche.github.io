@@ -1,21 +1,37 @@
 // What the reader has written, saved to a file and brought back from one. Notes on the
-// hexes, the home town and the company's members are kept in this browser alone
+// hexes, the towns and the houses in them, the home town and the company's members are kept in this browser alone
 // (localStorage): clear the browser and they are gone, change phones and they stay
 // behind. The file holds those of every world, by its seed. The worlds themselves are not
 // in it: a seed builds its world again.
+import { hexAt } from '../gen/hexgrid.js';
 export const FORMAT = 'world-notes/1';
 const KINDS = ['note', 'home', 'company'];
 const DIVIDER = '\n\n--- from the file ---\n';
 
-// The parts of a key: "note:<seed>:<hex>", "home:<seed>", "company:<seed>". (A seed may
-// itself have a colon in it; a hex never has.)
+// What a note is on, as it is written at the end of its key: a hex by its number ("2310"),
+// a town by its own ("t12"), a place of the close-up country by its district and number
+// ("d40.3"), and a house in either after a "b" ("t12b87").
+export const placeKey = (id, b = null) => `${typeof id === 'string' ? id.replace(':', '.') : `t${id}`}${b === null ? '' : `b${b}`}`;
+const ON = /^(?:\d+|(?:t\d+|d\d+\.\d+)(?:b\d+)?)$/;
+// The hex a note belongs in, to mark it there (-1 where this world has no such place).
+export function hexOf(on, world, districts) {
+  if (!ON.test(on)) return -1;
+  if (/^\d/.test(on)) return world.hexes[+on] ? +on : -1;
+  const n = parseInt(on.slice(1), 10);
+  if (on[0] === 't') return world.settlements[n] ? world.settlements[n].hex : -1;
+  const D = districts().list[n];
+  return D ? hexAt(D.x, D.y) : -1;
+}
+
+// The parts of a key: "note:<seed>:<what it is on>", "home:<seed>", "company:<seed>". (A
+// seed may itself have a colon in it; what comes after the last never has.)
 function read(key) {
   const kind = KINDS.find((k) => key.startsWith(`${k}:`));
   if (!kind) return null;
   const rest = key.slice(kind.length + 1);
   if (kind !== 'note') return { kind, seed: rest };
   const at = rest.lastIndexOf(':'), hex = rest.slice(at + 1);
-  return at > 0 && /^\d+$/.test(hex) ? { kind, seed: rest.slice(0, at), hex } : null;
+  return at > 0 && ON.test(hex) ? { kind, seed: rest.slice(0, at), hex } : null;
 }
 
 export function gatherNotes(store = localStorage) {
@@ -42,7 +58,7 @@ export function restoreNotes(text, store = localStorage) {
     if (!w || typeof w !== 'object') continue;
     out.worlds++;
     for (const [hex, v] of Object.entries(w.notes || {})) {
-      if (!/^\d+$/.test(hex) || typeof v !== 'string' || !v.trim()) continue;
+      if (!ON.test(hex) || typeof v !== 'string' || !v.trim()) continue;
       const key = `note:${seed}:${hex}`, had = store.getItem(key) || '';
       if (!had.trim()) { store.setItem(key, v); out.added++; } else if (had.includes(v)) out.same++; else { store.setItem(key, had + DIVIDER + v); out.joined++; }
     }

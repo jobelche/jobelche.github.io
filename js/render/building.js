@@ -2,18 +2,18 @@
 // outer wall a band hatched by what the house is built of, thinner walls between the
 // rooms with a door in each and the arc its leaf swings through, the floor laid with
 // boards, flags, cobbles or bare earth, a window in each outside wall, and the names of
-// the rooms in the map's own lettering. All of it lies on the game's 5-foot squares.
+// the rooms in the map's own lettering. Its furniture stands in it, seen from above
+// (data/furniture.json), and the game's 5-foot squares are ruled over it when asked for.
 import { TABLES } from '../gen/tables.js';
 import { handMark } from './ink.js';
+import { byWalls, materialOf, wallKind, isRound, sizeOf, doorsOf, furnish } from '../places/furnish.js';
 
-const PLAN = TABLES.plans;
+const PLAN = TABLES.plans, FURN = TABLES.furniture;
 // How far from its middle the outside of a plan's wall can lie (by the widest wall there
 // is): what a plan is fitted to its page by.
 const WIDEST = Math.max(PLAN.walls.other.thick, ...PLAN.walls.kinds.map((k) => k.thick));
 export const planReach = (b) => b.w / 2 + WIDEST / 2;
 const widths = new Map(); // how wide a room's name is, for each unit of its letters' height
-// The first row of a list one of whose words is found in what the walls are built of.
-const byWalls = (rows, material, other) => rows.find((k) => k.of.some((w) => material.includes(w))) || other;
 // A number between 0 and 1 that is always the same for the same two whole numbers.
 const dice = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h % 10007) / 10007; };
 
@@ -135,22 +135,51 @@ function outerWall(ctx, kind, band, edges, box, px) {
   edges();
 }
 
+// The game's squares, from the inside corner of the walls outward, so that the rooms
+// begin on a line (a round house has one through its middle).
+export function squaresOf(b, detail, floorIdx) {
+  const { W, H } = sizeOf(b), T = wallKind(detail).thick, u = PLAN.grid.size, round = isRound(detail.floors[floorIdx]);
+  const x = round ? 0 : -W / 2 + T / 2, y = round ? 0 : -H / 2 + T / 2, R = Math.min(W, H) / 2;
+  const reach = round ? { x0: -R - T / 2, y0: -R - T / 2, x1: R + T / 2, y1: R + T / 2 } : { x0: -W / 2 - T / 2, y0: -H / 2 - T / 2, x1: W / 2 + T / 2, y1: H / 2 + T / 2 };
+  // (The whole squares that hold the building, outer walls and all.)
+  return { u, x0: x + Math.floor((reach.x0 - x) / u + 1e-6) * u, y0: y + Math.floor((reach.y0 - y) / u + 1e-6) * u, x1: x + Math.ceil((reach.x1 - x) / u - 1e-6) * u, y1: y + Math.ceil((reach.y1 - y) / u - 1e-6) * u };
+}
+function rule(ctx, b, detail, floorIdx, colour, width) {
+  const G = squaresOf(b, detail, floorIdx), u = G.u, m = 4;
+  ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.setLineDash([]);
+  ctx.beginPath();
+  for (let x = G.x0 - m * u; x <= G.x1 + m * u + 0.01; x += u) { ctx.moveTo(x, G.y0 - m * u); ctx.lineTo(x, G.y1 + m * u); }
+  for (let y = G.y0 - m * u; y <= G.y1 + m * u + 0.01; y += u) { ctx.moveTo(G.x0 - m * u, y); ctx.lineTo(G.x1 + m * u, y); }
+  ctx.stroke();
+}
+// One piece of furniture, seen from above: its shapes from the table, each filled with
+// its stuff and drawn round in ink. Too small for its lines to be told apart, it is only
+// its outline.
+function thing(ctx, t, px) {
+  const P = FURN.pieces[t.a], small = Math.min(t.w, t.d) / px < FURN.least.pixels;
+  ctx.save();
+  ctx.translate(t.x, t.y); ctx.rotate(t.t); ctx.translate(-t.w / 2, -t.d / 2);
+  ctx.strokeStyle = FURN.line; ctx.lineWidth = Math.max(0.018, (small ? 0.6 : 0.85) * px); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (const [kind, ...v] of small ? P.draw.filter((q) => q[0] !== 'line') : P.draw) {
+    ctx.beginPath();
+    if (kind === 'line') { for (let k = 0; k < v.length; k += 2) ctx[k ? 'lineTo' : 'moveTo'](v[k] * t.w, v[k + 1] * t.d); }
+    else if (kind === 'box') ctx.rect(v[0] * t.w, v[1] * t.d, v[2] * t.w, v[3] * t.d);
+    else ctx.arc(v[0] * t.w, v[1] * t.d, v[2], 0, Math.PI * 2);
+    if (kind !== 'line') { ctx.fillStyle = FURN.tones[(kind === 'box' ? v[4] : v[3]) || P.tone]; ctx.fill(); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawBuilding(ctx, b, detail, floorIdx, cam, opts) {
   const px = 1 / cam.s, Wl = PLAN.walls;
   ctx.fillStyle = PLAN.sheet;
   ctx.fillRect(-500, -500, 1000, 1000);
   const floor = detail.floors[floorIdx];
-  const W = Math.round(b.w * 2) / 2, H = Math.round(b.h * 2) / 2;
-  const material = String((detail.built && detail.built.walls) || '').toLowerCase();
-  const kind = byWalls(Wl.kinds, material, Wl.other), T = kind.thick;
-  const round = floor.shape === 'round' || floor.shape === 'ring', R = Math.min(W, H) / 2;
+  const { W, H } = sizeOf(b), material = materialOf(detail), kind = wallKind(detail), T = kind.thick;
+  const round = isRound(floor), R = Math.min(W, H) / 2;
   // The game's squares, faint under everything.
-  const G = PLAN.grid;
-  ctx.strokeStyle = G.line; ctx.lineWidth = px;
-  ctx.beginPath();
-  for (let x = -W / 2 - 6; x <= W / 2 + 6; x += G.size) { ctx.moveTo(x, -H / 2 - 6); ctx.lineTo(x, H / 2 + 6); }
-  for (let y = -H / 2 - 6; y <= H / 2 + 6; y += G.size) { ctx.moveTo(-W / 2 - 6, y); ctx.lineTo(W / 2 + 6, y); }
-  ctx.stroke();
+  if (!opts.squares) rule(ctx, b, detail, floorIdx, PLAN.grid.line, px);
   // The floors of the rooms, and what each is laid with.
   const tint = (r) => (r.court ? PLAN.court : PLAN.rooms[r.label] || PLAN.floor);
   floor.rooms.forEach((r, k) => {
@@ -175,20 +204,9 @@ export function drawBuilding(ctx, b, detail, floorIdx, cam, opts) {
   // The walls between the rooms.
   ctx.strokeStyle = PLAN.ink; ctx.lineWidth = Math.max(Wl.inner, 1.2 * px); ctx.lineJoin = 'miter';
   for (const r of floor.rooms) { roomPath(ctx, r); ctx.stroke(); }
-  // A door in the middle of each wall a room shares with the next: its leaf opens into the room.
-  const D = PLAN.doors;
-  if (!round) for (const r of floor.rooms) {
-    if (r.court) continue;
-    const thick = Math.max(Wl.inner, 1.2 * px);
-    if (r.x + r.w < W / 2 - 0.01 && r.h > D.width + 0.3) { const y = r.y + r.h / 2 - D.width / 2; door(ctx, r.x + r.w, y, 0, 1, -1, 0, D.width, thick, tint(r), px); }
-    if (r.y + r.h < H / 2 - 0.01 && r.w > D.width + 0.3) { const x = r.x + r.w / 2 - D.width / 2; door(ctx, x, r.y + r.h, 1, 0, 0, -1, D.width, thick, tint(r), px); }
-  }
-  // (In a round house each room opens on the middle one.)
-  if (round) for (const r of floor.rooms) {
-    if (r.kind !== 'sector' || !(r.r0 > 0) || (r.a1 - r.a0) * r.r0 < D.width * 1.3) continue;
-    const am = (r.a0 + r.a1) / 2 - D.width / 2 / r.r0, ux = -Math.sin(am), uy = Math.cos(am);
-    door(ctx, Math.cos(am) * r.r0, Math.sin(am) * r.r0, ux, uy, Math.cos(am), Math.sin(am), D.width, Math.max(Wl.inner, 1.2 * px), tint(r), px);
-  }
+  // The doors between the rooms (places/furnish.js): each leaf opens into its room.
+  const D = PLAN.doors, doors = doorsOf(b, detail, floorIdx), street = doors.find((d) => d.street);
+  for (const d of doors) if (!d.street) door(ctx, d.x, d.y, d.ux, d.uy, d.vx, d.vy, d.w, Math.max(Wl.inner, 1.2 * px), tint(d.room), px);
   // The outer wall.
   if (round) {
     outerWall(ctx, kind, () => { ctx.beginPath(); ctx.arc(0, 0, R + T / 2, 0, Math.PI * 2); ctx.moveTo(R - T / 2, 0); ctx.arc(0, 0, R - T / 2, 0, Math.PI * 2); },
@@ -213,8 +231,8 @@ export function drawBuilding(ctx, b, detail, floorIdx, cam, opts) {
       const edge = 0.02;
       for (const r of floor.rooms) {
         if (r.court || r.kind === 'sector') continue;
-        // (Not where the street door is, in the middle of the front wall on the ground floor.)
-        const front = floorIdx === 0 && r.x < D.front && r.x + r.w > -D.front;
+        // (Not where the street door is, in the front wall on the ground floor.)
+        const front = street && Math.abs(r.x + r.w / 2 - (street.x + street.w / 2)) < (street.w + Wn.width) / 2 + 0.2;
         if (r.w >= Wn.wall) {
           if (Math.abs(r.y + H / 2) < edge) win(r.x + r.w / 2, -H / 2, 1, 0);
           if (Math.abs(r.y + r.h - H / 2) < edge && !front) win(r.x + r.w / 2, H / 2, 1, 0);
@@ -228,10 +246,14 @@ export function drawBuilding(ctx, b, detail, floorIdx, cam, opts) {
   }
   // The street door, on the ground floor: in the middle of the front wall, with its sill.
   if (floorIdx === 0) {
-    const dy = round ? R : H / 2, w = D.front;
-    door(ctx, -w / 2, dy, 1, 0, 0, -1, w, T, PLAN.floor, px);
-    ctx.fillStyle = D.sill; ctx.fillRect(-w / 2, dy + T / 2 - Math.max(0.05, 1.4 * px), w, Math.max(0.1, 2.8 * px));
+    const dy = street.y, w = street.w;
+    door(ctx, street.x, dy, 1, 0, 0, -1, w, T, PLAN.floor, px);
+    ctx.fillStyle = D.sill; ctx.fillRect(street.x, dy + T / 2 - Math.max(0.05, 1.4 * px), w, Math.max(0.1, 2.8 * px));
   }
+  // What stands in the rooms, and the game's squares ruled over all of it.
+  const things = opts.things === false ? [] : furnish(b, detail, floorIdx);
+  for (const t of things) thing(ctx, t, px);
+  if (opts.squares) rule(ctx, b, detail, floorIdx, PLAN.grid.over, px * PLAN.grid.wide);
   // The room the reader has picked out.
   if (opts.selRoom) handMark(ctx, px, (inset) => {
     const r = opts.selRoom;
@@ -245,7 +267,7 @@ export function drawBuilding(ctx, b, detail, floorIdx, cam, opts) {
   const Lb = PLAN.labels;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const wide = (t) => { let w = widths.get(t); if (w === undefined) { ctx.font = `100px ${Lb.font}`; w = ctx.measureText(t).width / 100; if (widths.size > 4000) widths.clear(); widths.set(t, w); } return w; };
-  for (const r of floor.rooms) {
+  if (opts.names !== false) for (const r of floor.rooms) {
     let x = r.x + r.w / 2, y = r.y + r.h / 2, w = r.w, h = r.h;
     if (r.kind === 'sector') {
       const am = (r.a0 + r.a1) / 2, rm = r.r0 > 0 ? (r.r0 + r.r1) / 2 : 0;
@@ -264,10 +286,26 @@ export function drawBuilding(ctx, b, detail, floorIdx, cam, opts) {
       if (!best || fs > best.fs * 1.08) best = { fs, lines };
     }
     if (best.fs * cam.s < Lb.least) continue;
+    // (The name steps aside for the furniture: of the places it could stand in the room,
+    // the one with least under it, and the nearest to the middle of those.)
+    if (things.length) {
+      const tw = Math.max(...best.lines.map(wide)) * best.fs / 2, th = best.lines.length * best.fs * 0.56, reach = Math.hypot(w, h) / 2 + 2;
+      const near = things.filter((t) => Math.hypot(t.x - x, t.y - y) < reach && !FURN.pieces[t.a].flat), k = round ? 0.5 : 1;
+      let least = Infinity, spot = [0, 0];
+      const mx = Math.max(0, (w - T) / 2 - tw - 0.1) * k, my = Math.max(0, (h - T) / 2 - th - 0.1) * k;
+      for (let v = -4; v <= 4; v++) for (let u = -2; u <= 2; u++) {
+        const ox = (mx * u) / 2, oy = (my * v) / 4;
+        let under = Math.hypot(ox, oy) * 0.02;
+        for (const t of near) { const c = Math.abs(Math.cos(t.t)), s = Math.abs(Math.sin(t.t)), hw = (t.w * c + t.d * s) / 2, hd = (t.w * s + t.d * c) / 2; under += Math.max(0, Math.min(t.x + hw, x + ox + tw) - Math.max(t.x - hw, x + ox - tw)) * Math.max(0, Math.min(t.y + hd, y + oy + th) - Math.max(t.y - hd, y + oy - th)); }
+        if (under < least - 1e-9) { least = under; spot = [ox, oy]; }
+      }
+      x += spot[0]; y += spot[1];
+    }
     ctx.font = `${best.fs}px ${Lb.font}`;
     ctx.strokeStyle = tint(r); ctx.lineWidth = best.fs * 0.3; ctx.fillStyle = Lb.color;
     best.lines.forEach((t, n) => { const ly = y + (n - (best.lines.length - 1) / 2) * best.fs * 1.12; ctx.strokeText(t, x, ly); ctx.fillText(t, x, ly); });
   }
+  if (opts.scale === false) return;
   // The scale, drawn over the plan at its left: so many of the game's squares, lettered in feet.
   const S = PLAN.scale, sx = -W / 2 - T / 2, sy = -(round ? R : H / 2) - T / 2 - Math.max(0.55, 16 * px), unit = PLAN.grid.size, tick = Math.max(0.1, 3.5 * px);
   ctx.strokeStyle = PLAN.ink; ctx.fillStyle = PLAN.ink; ctx.lineWidth = Math.max(0.03, px);

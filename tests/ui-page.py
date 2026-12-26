@@ -127,7 +127,7 @@ def run(p, tag, opts, narrow):
     wall, reach = pg.evaluate("(() => { const c = document.getElementById('map'), t = document.getElementById('tools').getBoundingClientRect(), r = c.getBoundingClientRect(); return [+c.dataset.plan, t.right - r.left]; })()")
     check(f'{tag}: its plan lies clear of the tools', wall >= reach, f'wall at {wall} px, tools to {round(reach)} px')
     if narrow: pg.click('#trayBtn'); time.sleep(0.2)
-    check(f'{tag}: a building has its floors and the way back, and no more', shown(pg, '#floorUp') and shown(pg, '#floorDown') and shown(pg, '#backBtn') and not any(shown(pg, s) for s in ['#planBtn', '#findBtn', '#layers', '#exportBtn', '#helpBtn']))
+    check(f'{tag}: a building has its floors and the way back, and no more', shown(pg, '#floorUp') and shown(pg, '#floorDown') and shown(pg, '#backBtn') and all(shown(pg, s) for s in ['#layers', '#exportBtn', '#helpBtn']) and not any(shown(pg, s) for s in ['#planBtn', '#findBtn', '#search', '#routeBtn']))
     pg.click('#backBtn'); time.sleep(1.5)
     check(f'{tag}: back to the street', 'town=' in pg.evaluate('location.hash') and '&b=' not in pg.evaluate('location.hash'))
     # The world's own sheet.

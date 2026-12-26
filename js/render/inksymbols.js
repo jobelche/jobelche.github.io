@@ -453,7 +453,7 @@ export function makeInkSymbols(world) {
   }
 
   return {
-    draw(ctx, cam, view, dpr) {
+    draw(ctx, cam, view, dpr, all = false) {
       const sh = getSheet(dpr), px = 1 / cam.s;
       const k = Math.max(KMIN, Math.min(KTOP, Math.ceil(Math.log2(D / cam.s)))), S = cellOf(k);
       const t = Math.max(0, Math.min(1, (S * cam.s - D) / D));
@@ -467,7 +467,7 @@ export function makeInkSymbols(world) {
         for (const p of tile) {
           if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
           if (p.home === k && p.turn >= t) continue;      // not its turn yet
-          if (world.hexes[p.hex].know < 0.06) continue;   // nobody has mapped it
+          if (!all && world.hexes[p.hex].know < 0.06) continue;   // nobody has mapped it
           list.push(p);
         }
       }

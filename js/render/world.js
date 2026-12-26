@@ -309,7 +309,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     const K = inkLayers(world, opts.redraw);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (close) {
-      const shown = K.lines.draw(ctx, cam, view, opts.dpr || 1);
+      const shown = K.lines.draw(ctx, cam, view, opts.dpr || 1, !!opts.whole);
       const wide = opts.detail.rivers(ctx, cam, view);
       K.lines.coast(ctx, cam, shown);
       opts.detail.riverWash(ctx, cam, wide);
@@ -318,7 +318,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
       ctx.strokeStyle = ink(1); ctx.lineWidth = 1.1 * px;
       for (const piece of K.far) if (Math.abs(piece.x + K.PIECE / 2 - cam.x) < rx && Math.abs(piece.y + K.PIECE / 2 - cam.y) < ry) ctx.stroke(piece.path);
     }
-    K.symbols.draw(ctx, cam, view, opts.dpr || 1);
+    K.symbols.draw(ctx, cam, view, opts.dpr || 1, !!opts.all);
   }
 
   // Political layer: each realm's colour washed over the land it holds (as it lies on the
@@ -518,7 +518,9 @@ export function drawWorld(ctx, world, cam, view, opts) {
     ctx.stroke();
   }
 
-  // Fog over the unknown
+  // Fog over the unknown (unless the reader has cleared it away, to see the whole land
+  // as it is: opts.all, which every name and mark goes by as well).
+  if (!opts.all) {
   ctx.drawImage(opts.fog, 0, 0, MAP_W, MAP_H);
   if (inked && opts.fog._hatch) { ctx.strokeStyle = ink(0.26); ctx.lineWidth = 0.7 * px; ctx.stroke(opts.fog._hatch); }
   // Where trustworthy maps end and hearsay begins: a fine dotted line.
@@ -529,6 +531,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
   if (lines) for (const l of lines.known) if (seen(l)) draw(l.pts);
   ctx.stroke();
   ctx.setLineDash([]);
+  }
 
   // Hex grid, only when zoomed in
   const hexPx = HEX * s;
@@ -540,7 +543,7 @@ export function drawWorld(ctx, world, cam, view, opts) {
     ctx.stroke();
     if (hexPx > 90) {
       for (const h of world.hexes) {
-        if (!vis(h) || (h.water && h.know < 0.15) || h.i === opts.selHex) continue;
+        if (!vis(h) || (h.water && !opts.all && h.know < 0.15) || h.i === opts.selHex) continue;
         label(ctx, `${String(h.col).padStart(2, '0')}${String(h.row).padStart(2, '0')}`, h.x, h.y - HEX * 0.62, 9 * px, { color: 'rgba(46,36,25,.7)', halo: 'rgba(255,255,255,.35)' });
       }
     }
@@ -568,13 +571,13 @@ export function drawWorld(ctx, world, cam, view, opts) {
   const small = Math.max(0.55, Math.min(1, Math.sqrt(view.w / 1000))), mk = small + (1 - small) * Math.max(0, Math.min(1, (s / opts.fitS - 1) / 4));
   for (const st of world.settlements) {
     const h = world.hexes[st.hex], x = st.x ?? h.x, y = st.y ?? h.y;
-    if (h.know < 0.15) continue;
+    if (!opts.all && h.know < 0.15) continue;
     if (st.tier === 'village' && !showVillages && s < opts.fitS * 1.4) continue;
     // (Its mark, which it keeps however close the map is brought: never smaller than the
     // ground its houses cover.)
     const r = settlementSymbol(ctx, st, x, y, px * mk * Math.min(1.7, Math.max(1, Math.pow(s / opts.fitS, 0.3))), (townSize(st).R / M_PER_UNIT) * 0.85);
     const show = st.tier === 'capital' || st.tier === 'city' || ((st.tier === 'town' || st.tier === 'fort') && showTowns) || showVillages;
-    if (show) symbols.push({ st, x, y, r, text: h.know < 0.4 ? `${st.name}?` : st.name, faded: h.know < 0.4 });
+    if (show) symbols.push({ st, x, y, r, text: h.know < 0.4 && !opts.all ? `${st.name}?` : st.name, faded: h.know < 0.4 && !opts.all });
   }
 
   // All lettering, placed so nothing overlaps.

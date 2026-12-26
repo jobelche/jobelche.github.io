@@ -35,14 +35,17 @@ import { assignCultures, blendCultures, settleStyles } from './culture.js';
 import { placeName, realmNameParts, registerPlaces } from './names.js';
 import { tellLegends } from './legends.js';
 import { chartSeas } from './sea.js';
+import { splitSeed } from './seed.js';
 import { writeChronicle } from './chronicle.js';
 
 export { COLS, ROWS, HEX, CORNERS, EDGE_CORNERS, hexCenter, MAP_W, MAP_H, neighbors, hexDistance, hexAt, MILES_PER_HEX, BIOMES, landName, PRODUCE, TIER_LABEL, placeKind };
 
 // (probe(label, W): called after each stage with the world so far; tests/overlay.mjs uses it.)
-export function generateWorld(seed, onProgress = () => {}, probe = null) {
+export function generateWorld(key, onProgress = () => {}, probe = null) {
+  // (The key is the seed and whatever is asked of the world besides: gen/seed.js.)
+  const { base: seed, realms: realmsAsked } = splitSeed(key);
   const rng = makeRng(`${seed}:world`);
-  const W = { seed, rng, settlements: [] };
+  const W = { seed, realmsAsked, rng, settlements: [] };
   const stages = [
     ['Raising the land and carving its rivers', 60, () => {
       W.terrain = generateTerrain(rng, MAP_W, MAP_H, (f, label) => onProgress(f * 0.6, label), seed);
@@ -176,7 +179,7 @@ export function generateWorld(seed, onProgress = () => {}, probe = null) {
   }
   onProgress(1, 'Done');
   return {
-    seed, name: worldName(rng), hexes: W.hexes, domains: W.domains, springs: W.springs, battles: W.battles, coreAt: W.coreAt, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
+    seed, key, name: worldName(rng), hexes: W.hexes, domains: W.domains, springs: W.springs, battles: W.battles, coreAt: W.coreAt, rivers: W.terrain.rivers, settlements: W.settlements, realms: W.realms,
     provinces: W.provinces, cultures: W.cultures, kins: W.kins, peoples: W.peoples, faiths: W.faiths, roads: W.roads, crossings: W.crossings, seaRoutes: W.seaRoutes, chronicle: W.chronicle, terrain: W.terrain, coreHex: W.coreHex, empires: W.empires, ruins: W.ruins, check: W.check, features: W.features,
   };
 }

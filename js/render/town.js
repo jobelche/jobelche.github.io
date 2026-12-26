@@ -792,9 +792,11 @@ function drawNames(ctx, city, cam, view, opts, px, inked) {
     const [x, y] = e.labelAt || P[Math.max(0, n - 8)];
     const [x2, y2] = e.labelAt || P[Math.max(0, n - 12)];
     const size = 12 * px * small, o = { serif: true, color: 'rgba(60,45,30,.95)' };
-    // (Where a road goes to more places than the page is wide, the nearest is named.)
-    let text = `to ${e.names.join(' & ')}`;
-    if (e.names.length > 1 && textWidth(ctx, text, true) * size > (page.w - 28) * px) text = `to ${e.names[0]} & beyond`;
+    // (The nearest one or two of the places it goes to are named and the rest counted; one
+    // alone, where the page is too narrow for two.)
+    const told = (n) => { const more = e.names.length - n; return `to ${e.names.slice(0, n).join(more ? ', ' : ' & ')}${more ? ` & ${more} more` : ''}`; };
+    let text = told(Math.min(TABLES.marks.exits.map, e.names.length));
+    if (e.names.length > 1 && textWidth(ctx, text, true) * size > (page.w - 28) * px) text = told(1);
     let lx = x + (x2 - x) * 0.5, ly = y + (y2 - y) * 0.5 - 10 * px;
     // (A road that leaves at the page's edge has its name kept on the page.)
     const half = textWidth(ctx, text, true) * size / 2 + size * 0.25, limX = page.w / 2 * px - half - 8 * px, limY = page.h / 2 * px - size * 1.4;

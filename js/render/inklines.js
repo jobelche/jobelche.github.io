@@ -77,7 +77,8 @@ export function makeInkLines(world, onReady) {
   return {
     // Draws what is in view. Tiles not yet traced are made a few at a time, with the
     // nearest coarser or finer tracing standing in for them meanwhile.
-    draw(ctx, cam, view, dpr) {
+    // (For a picture to be saved all of them are made at once: `whole`.)
+    draw(ctx, cam, view, dpr, whole = false) {
       const ppu = cam.s * dpr, px = 1 / cam.s;
       const c = Math.min(1, Math.max(1 / 256, Math.pow(2, Math.ceil(Math.log2(2.2 / ppu)))));
       const size = CELLS * c;
@@ -90,7 +91,7 @@ export function makeInkLines(world, onReady) {
         const key = `${c}:${tx}:${ty}`;
         let t = cache.get(key);
         if (t) { cache.delete(key); cache.set(key, t); }
-        else if (made < 2 || performance.now() - t0 < 6) { t = build(c, tx, ty); cache.set(key, t); made++; }
+        else if (whole || made < 2 || performance.now() - t0 < 6) { t = build(c, tx, ty); cache.set(key, t); made++; }
         else {
           missing = true;
           const up = cache.get(`${c * 2}:${Math.floor(tx / 2)}:${Math.floor(ty / 2)}`);

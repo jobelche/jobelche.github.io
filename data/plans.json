@@ -1,7 +1,7 @@
 {
  "about": "How the plan of a building's floor is drawn (render/building.js): a draughtsman's plan in ink, not a diagram. The outer wall is a band, hatched by what the house is built of; the rooms inside are parted by thinner walls with a door in each, drawn with the arc its leaf swings through; each floor is laid with boards, flags, cobbles or bare earth; and the names of the rooms are lettered in the map's own type. Lengths are metres. Colours are as painted: on the ink map the pen thins them like every other colour.",
  "sheet": "#e6dcc2",
- "grid": { "about": "The 5-foot squares of the game, kept faint under the drawing.", "size": 1.524, "line": "rgba(80,60,40,.09)" },
+ "grid": { "about": "The 5-foot squares of the game: 'line' under the drawing where nothing else is, 'over' ruled over the whole plan when the reader asks for squares, 'wide' pixels wide. They are laid out from the inside corner of the plan's walls, so that the rooms begin on a line.", "size": 1.524, "line": "rgba(80,60,40,.09)", "over": "rgba(20,14,8,.62)", "wide": 1.1 },
  "ink": "#2b2117",
  "floor": "#f5edd9",
  "court": "#ded2b0",
@@ -37,9 +37,10 @@
   "fine": 3
  },
  "doors": {
-  "about": "A door between two rooms is 'width' wide, the street door 'front'; its leaf is drawn open and the arc it swings through is drawn thin. 'sill' is the colour of the street door's threshold.",
+  "about": "A door between two rooms is 'width' wide, the street door 'front'; its leaf is drawn open and the arc it swings through is drawn thin. 'sill' is the colour of the street door's threshold. Every room has a door to somewhere; two rooms already joined some other way have one between them as well where they share a wall longer than 'more.from', by the chance 'more.odds'.",
   "width": 0.86,
   "front": 1.15,
+  "more": { "from": 3.2, "odds": 0.3 },
   "swing": "rgba(43,33,23,.5)",
   "sill": "#8a3b1f"
  },

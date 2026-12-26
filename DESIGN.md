@@ -3611,6 +3611,65 @@ of them. No model is called by the site.
 will do, not the first; a strangers' lodge is never put up inside the line it is meant to
 stand outside of.
 
+### 10ah. What is taken to the table *(built 26 December 2026)*
+
+Fourteen things asked for by the owner after using the site, all toward the same end: that
+what is on the page can be lifted off it and put in front of players.
+
+**Floor plans.** The squares were always the game's 5 feet, but ruled so faintly, and only
+outside the walls, that they read as graph paper of no particular size. They are now a layer
+of the plan ("On the plan": squares, furniture, names of the rooms), ruled over everything
+from the inside corner of the walls outward so that the rooms begin on a line. The save tool
+in a building draws the floor afresh, a whole number of squares each way and a whole number
+of dots to a square (140 where it fits, `data/marks.json` "picture"), with nothing round it,
+and puts the number of squares into the file's name.
+
+**Furniture** (`js/places/furnish.js`, `data/furniture.json`). A room's label says what is
+put in it: a piece, how many or one to so many square metres, and the odds of it. A piece
+says where it stands (a wall, a corner, the open floor, the middle), how far in front of it
+must be clear, what lesser piece does where there is no room for it, and what it looks like
+from above. Doors are settled in the same place and first, because each has to keep out of
+the other's way. Two faults of the old plans went with it: a door was put in the middle of a
+room's own wall, though the wall of the next room might end just there; and the front door
+could open on to the end of a partition. Now a door goes in the middle of what two rooms
+share, enough of them that every room can be reached, and the first room lies at the front.
+A tent's people have mats, low tables and a fire in the middle for beds, tables and hearths
+(`swaps`). `tests/plans.mjs` walks every floor of some hundreds of buildings on a net of
+points, through the doors and round the furniture, and fails if a room cannot be entered.
+
+**Pictures.** The save tool used to copy the canvas, which with the book open was a box of
+820 by 862. It now looks at the map *as if* from another page (`asIf` in `js/ui/main.js`):
+the same view with twice the dots, or the whole of it on a sheet 2200 wide at two dots each.
+The close-up land for it is made tile by tile and let go (`printDetail`), so that a phone
+needs only the picture's own memory. No picture is over 15 million dots.
+
+**The fog** is a layer. Off, `opts.all` goes to everything that asks what is known: names,
+symbols, places, the finder, the hexes' own pages. The page is fitted again, since what is
+to be shown is then the whole land.
+
+**Realms** (`js/gen/seed.js`). Two to five by the odds in `data/setting.json`, or as many as
+are asked for, two to six. What is asked is written at the end of the seed (`dune~5`), so the
+address, the saved world, the notes and a friend's copy all follow without another word; the
+land is the plain seed's. Seats are first looked for nine steps apart, then nearer by
+degrees; where a land will not carry so many, the world's sheet says so.
+
+**Notes** may be of a town or a house as well as a hex (`js/ui/notes.js`: `t12`, `t12b87`,
+`d40.3`). A town's page names the houses in it that have been written of, a hex's its towns,
+and all of them go into the one file. Files saved before still come back.
+
+**The finder** knows kinds (`data/marks.json` "finds"). So that it can tell where the castles
+are without laying out a town, whether a city has one is now settled by the city itself
+(`holdsKeep` in `js/places/city.js`), and the test holds every town to it.
+
+**On a phone** a town's page and a building's are one column that scrolls as a whole.
+Side by side the particulars were a strip two fingers wide with the buttons lying over the
+words. **Smaller things:** a road names the nearest one or two places it leads to and counts
+the rest; a village says that it cannot be a home, and where the nearest market is; the
+places on a route are links; the sojourner's door on the cover is "World checker", and says
+that it is not needed to play; what the finder finds are buttons, and the arrows go down them;
+a realm's name looks for clear ground where a town's own stands in the middle of it.
+`tests/ui-tools.py` holds all of it, on a phone and on a wide page.
+
 ## 11. Rules: Mini Six (Bare Knuckle Edition) plus house rules
 
 The core rules and the house rules for fatigue, wounds and skirmishes are in

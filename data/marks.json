@@ -1,6 +1,19 @@
 {
  "about": "The marks a place is shown by on the map (render/world.js, render/country.js). The map stays a map however close it is brought: a place is always a mark on it, never its streets, which are seen by going in. 'deepest' is as close as the map goes, in pixels to the mile: close enough to tell one farm from the next, and not so close that a mark is smaller than the ground its place covers. 'named' are the marks of the places the map names, by tier, or by kind for the lesser ones: each comes in the sizes listed, and a place takes the last whose 'from' its people reach. 'size' is the mark's size in pen-widths; 'ring', 'towers', 'double' and 'bailey' add to its shape. 'key' is what the map key calls it. 'harbour' is the little boat drawn beside a place that keeps boats. 'country' are the marks of the villages, hamlets, estates and farms of the country close up, which have no names till they are looked at: so many houses, with what else stands among them, again by how many people live there.",
  "deepest": 100,
+ "picture": { "about": "A picture saved from the page (ui/main.js). The view on the page is saved 'sharper' times as sharp as the page shows it. A whole map or a whole town is drawn on a sheet 'long' across its longer side, its lettering the size it would have on a page that wide, 'dense' picture dots to each; 'close' is how much nearer than the whole a map counts as seen from, and a town ('town'), so that the lesser places are named and the signs hung out. No picture has more than 'most' dots (a phone cannot hold more). A floor is saved with one of 'squares' dots to each of the game's squares, the first that fits; its lines and letters are as heavy as where a square is 'pen' wide.", "sharper": 2, "long": 2200, "dense": 2, "close": 1.45, "town": 1.7, "most": 15000000, "squares": [140, 100, 70, 50, 35, 20], "pen": 62 },
+ "exits": { "about": "How many of the places a road leads to are written by it where it leaves a town's map, and in the town's particulars, before the rest are only counted.", "map": 2, "page": 3 },
+ "finds": { "about": "What may be looked for on the map of the world by its kind as well as by its name (ui/main.js, the finder): 'words' are what a reader might type for it.", "kinds": [
+  { "key": "castle", "label": "Castles", "words": ["castle", "keep", "citadel", "palace"] },
+  { "key": "fort", "label": "Forts", "words": ["fort", "fortress", "tower", "garrison", "guard", "post"] },
+  { "key": "mine", "label": "Mines", "words": ["mine", "mining", "ore", "quarry"] },
+  { "key": "ruin", "label": "Ruins", "words": ["ruin", "lost", "dead"] },
+  { "key": "bridge", "label": "Bridges", "words": ["bridge"] },
+  { "key": "ferry", "label": "Fords and ferries", "words": ["ferry", "ferries", "ford", "crossing"] },
+  { "key": "harbour", "label": "Harbours", "words": ["harbour", "harbor", "port", "dock"] },
+  { "key": "spring", "label": "Springs", "words": ["spring", "well", "oasis"] },
+  { "key": "battle", "label": "Battlefields", "words": ["battle", "battlefield", "war"] }
+ ] },
  "ahead": {
   "about": "Looking ahead (ui/main.js). The country close up takes a moment to lay out, so it is laid out before it is asked for. Once the map is brought within 'from' of the zoom at which the close-up first shows, the districts round the middle of the view are made while the map lies still for 'rest' milliseconds, nearest first, 'most' of them at the most; in the close-up itself, those out to 'beyond' times the view are made the same way, so that moving the map finds them ready.",
   "from": 0.4,

@@ -12,7 +12,8 @@ export function drawLabels(ctx, world, cam, view, opts, symbols) {
   const s = cam.s, fit = opts.fitS, z = s / fit;
   const W2 = view.w / 2, H2 = view.h / 2;
   const scr = (x, y) => [(x - cam.x) * s + W2, (y - cam.y) * s + H2];
-  const known = (x, y, min = 0.15) => { const i = hexAt(x, y); return i >= 0 && world.hexes[i].know >= min; };
+  // (With the map's edge cleared of hearsay every name is known: render/world.js.)
+  const known = (x, y, min = 0.15) => { const i = hexAt(x, y); return i >= 0 && (opts.all || world.hexes[i].know >= min); };
   const C = [];
   const F = world.features || { rivers: [], ranges: [], forests: [], seas: [], lakes: [] };
 
@@ -28,13 +29,16 @@ export function drawLabels(ctx, world, cam, view, opts, symbols) {
       for (const h of hs) { const dx = h.x - cx, dy = h.y - cy; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
       let a = 0.5 * Math.atan2(2 * sxy, sxx - syy);
       if (Math.abs(a) > 0.35) a = Math.sign(a) * 0.35; // never steeper than about 30 degrees
-      return { x: cx, y: cy, a, len: Math.sqrt(sxx / hs.length) * 3 };
+      // (Other places its name could go, where a town's stands in the middle of it: the
+      // country nearest its middle.)
+      const members = hs.filter((h, k) => k % 5 === 0).map((h) => [h.x, h.y]).sort((p, q) => Math.hypot(p[0] - cx, p[1] - cy) - Math.hypot(q[0] - cx, q[1] - cy)).slice(0, 26);
+      return { members, x: cx, y: cy, a, len: Math.sqrt(sxx / hs.length) * 3 };
     });
     world.realms.forEach((r, k) => {
       const sh = world._realmShape[k];
       if (!sh) return;
       const size = Math.max(12, Math.min(24, sh.len * s * 0.07));
-      C.push({ p: 95, area: true, text: r.name.toUpperCase(), x: sh.x, y: sh.y, a: sh.a, size, font: SERIF, spacing: 0.32, color: 'rgba(110,32,26,0.78)', maxW: sh.len * s * 1.1 });
+      C.push({ p: 95, area: true, text: r.name.toUpperCase(), x: sh.x, y: sh.y, members: sh.members, home: true, a: sh.a, size, font: SERIF, spacing: 0.32, color: 'rgba(110,32,26,0.78)', maxW: sh.len * s * 1.1 });
     });
   }
   // Seas, bays and lakes.
@@ -77,8 +81,8 @@ export function drawLabels(ctx, world, cam, view, opts, symbols) {
   for (const r of world.ruins) {
     if (z < 2.6) continue;
     const h = world.hexes[r.hex];
-    if (h.know < 0.15) continue;
-    C.push({ p: 20, text: `ruins of ${r.name}`, x: h.x, y: h.y, a: 0, size: 10, font: SERIF, spacing: 0, color: 'rgba(80,65,50,.85)', place: 8 });
+    if (!opts.all && h.know < 0.15) continue;
+    C.push({ p: 20, text: `ruins of ${r.name}`, x: r.x ?? h.x, y: r.y ?? h.y, a: 0, size: 10, font: SERIF, spacing: 0, color: 'rgba(80,65,50,.85)', place: 8 });
   }
 
   // Place them.
@@ -111,7 +115,7 @@ export function drawLabels(ctx, world, cam, view, opts, symbols) {
       const cand = [[c.x, c.y], ...((c.members || []).filter(([x, y]) => known(x, y, 0.1)))];
       const mx = cam.x, my = cam.y;
       spots = cand.map(([x, y]) => scr(x, y)).filter(([x, y]) => x > 0 && y > 0 && x < view.w && y < view.h)
-        .sort((p, q) => Math.hypot(p[0] - W2, p[1] - H2) - Math.hypot(q[0] - W2, q[1] - H2)).slice(0, 6)
+        .sort((p, q) => (c.home ? 0 : Math.hypot(p[0] - W2, p[1] - H2) - Math.hypot(q[0] - W2, q[1] - H2))).slice(0, c.home ? 27 : 6)
         .map(([x, y]) => [x, y + (c.dy || 0)]);
       if (c.x === cand[0][0] && spots.length === 0) spots = [];
     }

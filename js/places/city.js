@@ -41,6 +41,14 @@ const WORDS = TABLES.townWords;                // the set names and phrases of a
 const G = 2; // occupancy grid cell, metres
 const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
 
+// Whether a town has a castle in it: a capital has, and a city its people laid out round
+// the governor's seat; of other cities every second one. (Settled by the place itself, so
+// that the map of the world can say where the castles are with no town laid out.)
+export function holdsKeep(s) {
+  const C = CULTURES[s.culture] || {};
+  return s.tier === 'capital' || (s.tier === 'city' && (!!C.planned || makeRng(`${s.seed}:keep`).chance(0.5)));
+}
+
 export function generateCity(s) {
   const rng = makeRng(s.seed);
   const nz = makeNoise(rng);
@@ -274,12 +282,11 @@ export function generateCity(s) {
   [first.x, first.y] = findDry(first.x, first.y);
   anchors.push({ ...first, sigma: R * 0.55, strength: 1, old: true });
   const extra = fort || crossroads || estate || camp ? [] : village ? [] : s.tier === 'town' ? (rng.chance(0.6) ? ['temple'] : [])
-    : s.tier === 'city' ? ['market', rng.pick(['temple', 'keep'])] : ['temple', 'keep', 'market'];
+    : s.tier === 'city' ? ['market', holdsKeep(s) ? 'keep' : 'temple'] : ['temple', 'keep', 'market'];
   // What the place's rulers cannot do without (a temple, where priests rule: data/fsg.json, "wants").
   for (const type of profile.wants) {
     if (extra.includes(type) || first.type === type || fort || village) continue;
-    const swap = s.tier === 'city' ? extra.indexOf('keep') : -1;
-    if (swap >= 0) extra[swap] = type; else extra.push(type);
+    extra.push(type);
   }
   if (first.type !== 'market' && !village && !extra.includes('market') && !fort && !crossroads && !estate && !camp) extra.unshift('market');
   for (const type of extra) {

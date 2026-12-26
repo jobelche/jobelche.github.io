@@ -30,6 +30,7 @@
           <input id="seed" aria-label="World seed" autocomplete="off" autocapitalize="off" spellcheck="false">
           <button type="submit" class="btn">Build</button>
         </div>
+        <label class="realms">Realms in it <select id="menuRealms"></select></label>
       </form>
       <button type="button" id="random" class="btn secondary wide" data-icon="die" data-icon-size="18">A world left to chance</button>
       <h3>Your notes</h3>
@@ -47,7 +48,7 @@
         <button type="button" id="trayBtn" class="chip narrowonly" data-icon="more" title="More tools" aria-expanded="false"></button>
         <div class="tray" id="tray">
           <button type="button" id="zoomFit" class="chip" data-icon="fit" title="Fit to the page"></button>
-          <button type="button" id="layers" class="chip" data-icon="layers" data-views="world" title="Map layers"></button>
+          <button type="button" id="layers" class="chip" data-icon="layers" data-views="world building" title="Map layers"></button>
           <button type="button" id="search" class="chip" data-icon="lens" data-views="world" title="Find a place"></button>
           <button type="button" id="routeBtn" class="chip" data-icon="dividers" data-views="world" title="Plan a route"></button>
           <button type="button" id="legendBtn" class="chip" data-icon="scroll" data-views="world" title="Map key"></button>
@@ -57,8 +58,8 @@
           <button type="button" id="floorUp" class="chip" data-icon="stairsUp" data-views="building" title="Up a floor"></button>
           <button type="button" id="floorDown" class="chip" data-icon="stairsDown" data-views="building" title="Down a floor"></button>
           <button type="button" id="backBtn" class="chip" data-icon="back" data-views="building" title="Back to the town"></button>
-          <button type="button" id="exportBtn" class="chip" data-icon="save" data-views="world city" title="Save this view as a picture"></button>
-          <button type="button" id="helpBtn" class="chip" data-icon="help" data-views="world city" title="How to use the map"></button>
+          <button type="button" id="exportBtn" class="chip" data-icon="save" data-views="world city building" title="Save a picture"></button>
+          <button type="button" id="helpBtn" class="chip" data-icon="help" data-views="world city building" title="How to use the map"></button>
         </div>
       </div>
       <button type="button" id="bigMap" class="chip corner" data-icon="map" title="Give the map the whole page" hidden></button>
@@ -73,12 +74,13 @@
           <div class="coverrule" aria-hidden="true"><svg viewBox="0 0 120 24" width="120" height="24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M2 12h40M78 12h40"/><circle cx="60" cy="12" r="8.5"/><circle cx="60" cy="12" r="5.6" stroke-width=".7"/><path d="M60 1.5 62.2 12 60 22.5 57.8 12zM49.5 12 60 9.8 70.5 12 60 14.2z" fill="currentColor" stroke-width=".6"/></svg></div>
           <p class="covertext">Every world grows from a seed: any word or phrase you like. The same seed always builds the same world, so you can come back to it or share it.</p>
           <input id="startSeed" aria-label="World seed" placeholder="Type a seed" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <label class="realms">Realms in it <select id="startRealms"></select></label>
           <div class="startrow">
             <button type="submit" class="btn">Build this world</button>
             <button type="button" id="startRandom" class="btn secondary" data-icon="die" data-icon-size="18">A world left to chance</button>
           </div>
           <div id="startKept" class="kept"></div>
-          <p class="startmore"><button type="button" id="startSojourner" class="linkish">Or send a sojourner across many worlds →</button></p>
+          <p class="startmore">For whoever tends this site: <button type="button" id="startSojourner" class="linkish">World checker →</button><small>It walks many worlds by itself and lists what does not add up in them. You do not need it to play.</small></p>
         </form>
       </div>
       <div id="sojourner" class="loading start" hidden></div>

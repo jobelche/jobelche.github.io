@@ -180,6 +180,61 @@ export function makeDetail(world, onReady) {
   };
 }
 
+// The close-up land for a picture that is to be saved, as sharp as the picture is: every
+// tile in view is made once, set down on a sheet of its own and let go, so that a picture
+// far larger than the page never needs more memory than itself. `live` is the map's own
+// detail (its rivers are drawn the same way). Gives back something to draw with in its place.
+export async function printDetail(world, live, cam, view, dpr, onProgress = () => {}) {
+  const T = world.terrain, ppu = cam.s * dpr, res = ppu <= 5 ? 4 : ppu <= 11 ? 8 : 16, inked = theme.ink;
+  const sheet = document.createElement('canvas');
+  sheet.width = Math.round(view.w * dpr); sheet.height = Math.round(view.h * dpr);
+  const g = sheet.getContext('2d');
+  g.setTransform(ppu, 0, 0, ppu, sheet.width / 2 - cam.x * ppu, sheet.height / 2 - cam.y * ppu);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  const rx = view.w / 2 / cam.s, ry = view.h / 2 / cam.s, jobs = [];
+  const maxX = Math.ceil(T.W * T.CS / TILE) - 1, maxY = Math.ceil(T.H * T.CS / TILE) - 1;
+  for (let iy = Math.max(0, Math.floor((cam.y - ry) / TILE)); iy <= Math.min(maxY, Math.floor((cam.y + ry) / TILE)); iy++) for (let ix = Math.max(0, Math.floor((cam.x - rx) / TILE)); ix <= Math.min(maxX, Math.floor((cam.x + rx) / TILE)); ix++) jobs.push([ix, iy]);
+  const small = document.createElement('canvas'), q = small.getContext('2d');
+  const lay = (ix, iy, n, data) => {
+    if (small.width !== n) small.width = small.height = n;
+    q.putImageData(new ImageData(data, n, n), 0, 0);
+    g.drawImage(small, ix * TILE, iy * TILE, TILE + 0.02, TILE + 0.02);
+  };
+  let done = 0;
+  await new Promise((resolve) => {
+    let worker = null;
+    // (Without a thread of its own the work is done here, a little at a time.)
+    const here = () => {
+      if (worker) { worker.terminate(); worker = null; }
+      const make = makeTiler(T, world.seed), step = () => {
+        const t0 = performance.now();
+        while (done < jobs.length && performance.now() - t0 < 40) { const [ix, iy] = jobs[done++], { n, data } = make(ix, iy, res, inked); lay(ix, iy, n, data); }
+        onProgress(done / Math.max(1, jobs.length));
+        if (done < jobs.length) setTimeout(step, 0); else resolve();
+      };
+      step();
+    };
+    if (!jobs.length) { resolve(); return; }
+    try { worker = new Worker(new URL('./detailworker.js', import.meta.url), { type: 'module' }); } catch (e) { here(); return; }
+    const ask = () => { const [ix, iy] = jobs[done]; worker.postMessage({ type: 'tile', key: done, gen: 0, ix, iy, res, ink: inked }); };
+    worker.onmessage = (e) => {
+      const [ix, iy] = jobs[done];
+      lay(ix, iy, e.data.n, new Uint8ClampedArray(e.data.buf));
+      done++; onProgress(done / jobs.length);
+      if (done < jobs.length) ask(); else { worker.terminate(); resolve(); }
+    };
+    worker.onerror = here;
+    worker.postMessage({ type: 'init', terrain: { W: T.W, H: T.H, CS: T.CS, elev: T.elev, water: T.water, lake: T.lake, salt: T.salt, rain: T.rain, temp: T.temp }, seed: world.seed });
+    ask();
+  });
+  small.width = small.height = 0;
+  return {
+    draw(ctx) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(sheet, 0, 0); ctx.restore(); if (!theme.ink) live.rivers(ctx, cam, view); return true; },
+    rivers: (...a) => live.rivers(...a), riverWash: (...a) => live.riverWash(...a),
+    dispose() { sheet.width = sheet.height = 0; },
+  };
+}
+
 // The shared river lines, with how wide each is drawn: true width (a great river is a few
 // hundred yards across), but never thinner on screen than its importance deserves.
 function buildRivers(world) {

@@ -11,7 +11,7 @@ import { defaultFaith as defaultFaithOf } from '../js/gen/faith.js';
 import { countryAt } from '../js/gen/population.js';
 import { nearestPlace } from '../js/gen/hexcrawl.js';
 import { generateWorld } from '../js/gen/world.js';
-import { generateCity } from '../js/places/city.js';
+import { generateCity, holdsKeep } from '../js/places/city.js';
 import { generateBuilding } from '../js/places/building.js';
 import { drawBuilding } from '../js/render/building.js';
 import { backgroundsFor, jobsFor } from '../js/rules/jobs.js';
@@ -480,7 +480,7 @@ function checkRoads(seed, w) {
   lines.forEach((r, ri) => { for (let k = 1; k < r.pts.length; k++) { const a = r.pts[k - 1], b = r.pts[k]; for (let iy = Math.floor(Math.min(a[1], b[1])); iy <= Math.floor(Math.max(a[1], b[1])); iy++) for (let ix = Math.floor(Math.min(a[0], b[0])); ix <= Math.floor(Math.max(a[0], b[0])); ix++) { const q = key(ix, iy); if (!hash.has(q)) hash.set(q, []); hash.get(q).push([a[0], a[1], b[0], b[1], ri]); } } });
   const X = w.crossings || [];
   let weave = 0, wade = 0, lost = 0, miles = 0;
-  const weaves = [];
+  const weaves = [], waded = new Map();
   const turn = { imperial: [0, 0], other: [0, 0] };
   for (const r of w.roads) {
     if (!r.pts) continue;
@@ -506,7 +506,7 @@ function checkRoads(seed, w) {
       for (let q = 0; q < n; q++) {
         const x = ax + (rx * (q + 0.5)) / n, y = ay + (ry * (q + 0.5)) / n, nr = nearestRiver(lines, x, y, 1);
         // In the water away from any crossing (and away from the road's own ends and the places it goes through, where a riverside place stands at the water's edge).
-        if (nr.r && nr.d < nr.r.w / 2 / (MI * 1609.34) && !X.some((c) => Math.hypot(c.x - x, c.y - y) < 0.6) && Math.min(Math.hypot(x - r.pts[0][0], y - r.pts[0][1]), Math.hypot(x - r.pts[r.pts.length - 1][0], y - r.pts[r.pts.length - 1][1])) > 0.4 && !halts.some((h2) => Math.hypot(h2.x - x, h2.y - y) < 0.4)) wade += d / n;
+        if (nr.r && nr.d < nr.r.w / 2 / (MI * 1609.34) && !X.some((c) => Math.hypot(c.x - x, c.y - y) < 0.6) && Math.min(Math.hypot(x - r.pts[0][0], y - r.pts[0][1]), Math.hypot(x - r.pts[r.pts.length - 1][0], y - r.pts[r.pts.length - 1][1])) > 0.4 && !halts.some((h2) => Math.hypot(h2.x - x, h2.y - y) < 0.4)) { const spot = `${Math.round(x * 4)},${Math.round(y * 4)}`, whose = waded.get(spot) || r; waded.set(spot, whose); if (whose === r) wade += d / n; } // (a stretch many roads share is counted for one of them)
       }
       if (k > 1) { const a0 = Math.atan2(ay - r.pts[k - 2][1], ax - r.pts[k - 2][0]), a1 = Math.atan2(by - ay, bx - ax); let da = Math.abs(a1 - a0); if (da > Math.PI) da = 2 * Math.PI - da; turn[r.ancient ? 'imperial' : 'other'][0] += da * 57.3; }
       turn[r.ancient ? 'imperial' : 'other'][1] += d * MI;
@@ -726,6 +726,8 @@ for (const seed of process.argv.slice(2).length ? process.argv.slice(2) : ['test
     if (s.exits && s.exits.length && hm.roads.length) check(Math.min(...hm.roads.map((r) => toLine(mine.x, mine.y, r.pts))) * M < 40, `${seed}: ${s.name} is off its own road`);
     const c = generateCity(siteTown(s, hm, w, getHex));
     checkTown(`${seed}: ${s.name}`, c, hm, mine.x, mine.y);
+    // (A castle is where the map of the world says one is, and in no other town.)
+    if (['capital', 'city', 'town'].includes(s.tier)) check(holdsKeep(s) === c.buildings.some((b) => b.type === 'keep'), `${seed}: ${s.name} ${holdsKeep(s) ? 'should have a castle and has none' : 'has a castle nobody knows of'}`);
     checkSent(`${seed}: ${s.name}`, c, hm, w);
     { // No two houses of business, shrines or halls of one town share a name.
       const seen = new Map(); let twice = 0, ex = '';

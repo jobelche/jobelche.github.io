@@ -69,6 +69,7 @@
 // Drawing
 //   inks          the colours of the ink map       paints   the colours of the painted map
 //   aerial        how a town looks on its own page, seen from the air: sun, shadows, haze
+//   furniture     what stands in each kind of room, and what each piece looks like from above
 //   plans         how the plan of a building's floor is drawn: walls hatched by what they are
 //                 built of, doors with their swing, boards and flags, the lettering
 //   signs         the signs that hang over doors, each a line drawing
@@ -80,7 +81,7 @@
 // fetch in a browser and from disk under Node, where the tests run.
 const FILES = ['hearts', 'tongues', 'realnames', 'homes', 'kitchens', 'arts', 'justice', 'labels', 'currencies', 'ranks', 'offences', 'joins', 'flavor', 'people_names', 'ways', 'styles', 'walls', 'faiths', 'temples', 'naming', 'naming_kinds', 'produce', 'fsg',
   'defences', 'economies', 'strangers', 'establishments', 'shops', 'inks',
-  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'marks', 'trees', 'pulls', 'stories', 'chronicle', 'calendar', 'water', 'fields', 'burial', 'plans', 'signs'];
+  'buildings', 'wards', 'households', 'trust', 'backgrounds', 'jobs', 'hexcrawl', 'sites', 'names', 'history', 'realms', 'land', 'tiers', 'prices', 'minisix', 'town_words', 'paints', 'aerial', 'setting', 'sea', 'marks', 'trees', 'pulls', 'stories', 'chronicle', 'calendar', 'water', 'fields', 'burial', 'plans', 'furniture', 'signs'];
 async function read(name) {
   const url = new URL(`../../data/${name}.json`, import.meta.url);
   if (url.protocol === 'file:') { const { readFile } = await import('node:fs/promises'); return JSON.parse(await readFile(url, 'utf8')); }

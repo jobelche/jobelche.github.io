@@ -402,7 +402,7 @@ export function districtMap(world, d) {
   // ---- Lanes: each village, hamlet and estate joins the nearest way there is, over the
   // lie of the land (tracks.js).
   const wetVal = (u, v) => wetness(D.x + u / MI, D.y + v / MI);
-  const laid = layTracks(world, d, { RAD, rivers, roads, main, inside: district.inside, places: [...companions, ...placed.filter((p) => p.kind !== 'farm')], wetVal, isWet, anyWater: water.includes(1) });
+  const laid = layTracks(world, d, { RAD, rivers, roads, main, inside: district.inside, places: [...companions, ...placed.filter((p) => p.kind !== 'farm')], farms: placed.filter((p) => p.kind === 'farm'), wetVal, isWet, anyWater: water.includes(1) });
   const tracks = laid.tracks;
   for (const p of placed) siteWater(p, 0.5);
 

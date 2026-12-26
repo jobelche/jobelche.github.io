@@ -124,11 +124,12 @@ export function placeTowns(world) {
   // government, chosen among the places there are by their worth, by how well they can be
   // held and by chance, and far enough from the next seat. It need be neither the best
   // spot nor the largest place. The court and its followers add to its people.
-  const want = rng.int(2, 3), seats = [];
+  // (As many as the reader has asked for, or by the odds: data/setting.json, "realms".)
+  const drawn = rng.weighted(F.realms.odds), want = world.realmsAsked || drawn, seats = [];
   const ranked = places.map((q) => ({ q, w: Math.sqrt(q.c.worth) * (1 + (q.c.p.hill ? F.held.hills : 0) + (q.c.p.river ? F.held.river : 0)) * rng.range(0.5, 1.5) })).sort((x, y) => y.w - x.w);
-  for (const { q } of ranked) {
+  for (let gap = F.apart.seat; seats.length < want && gap >= F.realms.nearest; gap *= F.realms.closer) for (const { q } of ranked) {
     if (seats.length >= want) break;
-    if (seats.some((o) => Math.hypot(o.c.p.x - q.c.p.x, o.c.p.y - q.c.p.y) < F.apart.seat * STEP)) continue;
+    if (seats.includes(q) || seats.some((o) => Math.hypot(o.c.p.x - q.c.p.x, o.c.p.y - q.c.p.y) < gap * STEP)) continue;
     seats.push(q);
   }
   if (!seats.length && ranked.length) seats.push(ranked[0].q);

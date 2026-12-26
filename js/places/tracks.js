@@ -217,7 +217,9 @@ export function layTracks(world, i, env) {
   if (!todo.length) return { tracks: [], fords: [] };
   let any = false;
   for (let c = 0; c < NN && !any; c++) any = way[c] === 1;
-  if (!any) { const p = todo.find((t) => t.place) || todo[0], c = cellAt(p.x, p.y); if (c >= 0) { way[c] = 1; wayPt.set(c, { p: [p.x, p.y], d: -1 }); } }
+  // (Where there is no road and no village, a lane coming in goes to the nearest farm.)
+  const steading = () => (env.farms || []).filter((f) => { const c = cellAt(f.x, f.y); return c >= 0 && look(c) !== 3; }).sort((p, q) => Math.hypot(p.x - todo[0].x, p.y - todo[0].y) - Math.hypot(q.x - todo[0].x, q.y - todo[0].y))[0];
+  if (!any) { const p = todo.find((t) => t.place) || steading() || todo[0], c = cellAt(p.x, p.y); if (c >= 0) { way[c] = 1; wayPt.set(c, { p: [p.x, p.y], d: -1 }); } }
   // Nearest first, so the far ones join the near ones' lanes.
   const ways = [];
   for (let c = 0; c < NN; c++) if (way[c]) ways.push(wayPt.get(c).p);

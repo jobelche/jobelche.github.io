@@ -94,9 +94,12 @@ export function computeExits({ settlements, roads, ruins }) {
       }
     }
   }
-  const tr = { capital: 4, city: 3, town: 2, fort: 1, village: 0 };
+  // (Told by what lies nearest along it, as a finger-post would: the towns first, then the
+  // forts, then the villages.)
+  const tr = { capital: 2, city: 2, town: 2, fort: 1, village: 0 };
   for (const st of settlements) for (const e of st.exits) {
-    e.to.sort((x, y) => tr[settlements[y].tier] - tr[settlements[x].tier]);
+    const off = (id) => Math.hypot((settlements[id].x ?? 0) - st.x, (settlements[id].y ?? 0) - st.y);
+    e.to.sort((x, y) => tr[settlements[y].tier] - tr[settlements[x].tier] || off(x) - off(y) || x - y);
     e.toNames = e.to.map((id) => settlements[id].name);
     if (!e.toNames.length && e.ruin) e.toNames = [`the ruins of ${e.ruin}`];
   }

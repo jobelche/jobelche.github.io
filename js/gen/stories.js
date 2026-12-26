@@ -371,6 +371,7 @@ export function rumoursFor(world, s, city = null) {
     // (A line may be a plain one, or one with what it needs of the thing it is about.)
     const lines = K[truth].filter((l) => typeof l === 'string' || allowed(l, c[1]._is || {})), line = rng.pick(lines.length ? lines : K[truth]);
     const text = fill(typeof line === 'string' ? line : line.text, c[1]).replace(/\s+$/, '');
+    if (out.some((o) => o.text === text)) continue; // (two wars that ended alike are not told twice in the same words)
     const really = K.really && K.really[truth] ? fill(K.really[truth], c[1]) : '';
     out.push({ kind: c[0], text, truth, label: R.words[truth] || truth, really, link: c[2] && !(c[2].kind === 'town' && c[2].id === s.id) ? c[2] : null }); // (no need to be sent to the town one is in)
   }

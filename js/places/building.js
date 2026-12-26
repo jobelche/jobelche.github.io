@@ -79,7 +79,7 @@ function roundLayout(r, labels, out) {
   out.push({ kind: 'sector', r0: 0, r1: hearth, a0: 0, a1: Math.PI * 2, label: 'Hearth', x: -hearth, y: -hearth, w: 2 * hearth, h: 2 * hearth });
   const wts = labels.map((l, i) => (l === 'Stairs' ? 0.5 : i === 0 ? 2 : 1));
   const tot = wts.reduce((a, b) => a + b, 0);
-  let a = -Math.PI / 2;
+  let a = Math.PI / 2 - (wts[0] / tot) * Math.PI; // (the first room lies round the street door, at the foot of the plan)
   labels.forEach((l, i) => {
     const da = (wts[i] / tot) * Math.PI * 2;
     out.push({ kind: 'sector', r0: hearth, r1: r, a0: a, a1: a + da, label: l, x: -r, y: -r, w: 2 * r, h: 2 * r });
@@ -127,6 +127,9 @@ export function generateBuilding(b, city, world) {
     if (shape === 'round' || shape === 'ring') roundLayout(Math.min(W, H) / 2, shape === 'ring' ? ['Sacred ring'] : labels, rooms);
     else if (shape === 'courtyard' && W >= 9 && H >= 9) courtyardLayout(W, H, labels, rooms, rng);
     else layout({ x: -W / 2, y: -H / 2, w: W, h: H }, labels, rooms, rng);
+    // (The front of the house is the foot of the plan: the first room, the one a caller
+    // comes into, lies there.)
+    for (const r of rooms) if (r.kind !== 'sector') r.y = -(r.y + r.h);
     floors.push({ name, rooms, shape });
   };
   for (let f = 0; f < floorsN; f++) {
